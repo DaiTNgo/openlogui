@@ -9,8 +9,7 @@
 //! unit, or a row of choices. Changes apply at once and are kept in the
 //! config folder (`prefs`). Keymap lists every Command with its Shortcuts
 //! (`log_core::keymap`); Log Formats lists the library with Edit…; Plugins
-//! lists the Reader Plugins (`plugins_ui`); Terminal commands lists the
-//! built-in / commands.
+//! lists the Reader Plugins (`plugins_ui`).
 
 pub mod prefs;
 pub(crate) mod appearance;

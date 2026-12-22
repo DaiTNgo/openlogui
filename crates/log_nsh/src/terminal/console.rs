@@ -1,4 +1,4 @@
-//! The Terminal's panel: console lines, `/` list, prompt row, Settings page.
+//! The Terminal's panel: console lines, `/` list, prompt row.
 
 use nsh_icon_lucide::Lucide;
 use crate::commands::engine::{needs_value, spec_on};
@@ -655,54 +655,6 @@ pub fn body(w: Ws) -> View {
         view()
     });
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("terminal").child(keys).child(comp_keys).child(stop_keys).child(ask_keys).child(body).child(field)
-}
-
-// ----- Settings › Terminal commands -----------------------------------------------
-
-/// The Settings page: Terminal Commands have their own dock (run, pin, share
-/// them there; ✎ edits one in a tab); their shortcuts are in Keymap. Files
-/// that could not be read are said here too.
-pub fn settings_page(w: Ws) -> View {
-    let l = w.term.loaded.get();
-    let mut out = view().child(
-        view()
-            .flex_row()
-            .items_center()
-            .gap_3p5()
-            .p_4()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme().cell_line())
-            .bg(theme().sidebar)
-            .test_id("set-term-card")
-            .child(
-                view()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(ui("Terminal Commands have their own dock").text_sm().font_weight(FontWeight::MEDIUM))
-                    .child(ui("Run, pin and share them from the Commands dock; ✎ on a command edits it in a tab. Their shortcuts are in Keymap.").whitespace_normal().mt_1().text_xs().text_color(theme().faint())),
-            )
-            .child(
-                view()
-                    .h(px(size::SMALL_BAR_H))
-                    .px_3()
-                    .rounded_md()
-                    .bg(theme().primary)
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .test_id("set-term-open-dock")
-                    .on_press(move || crate::commands::show_dock(w))
-                    .child(ui("Open the Commands dock").font_weight(FontWeight::MEDIUM).text_color(theme().background)),
-            ),
-    );
-    if let Some(p) = l.project.clone() {
-        out = out.child(ui("Open .logviewer/commands.toml").mt_2p5().text_xs().text_color(theme().primary).cursor_pointer().test_id("set-term-open").on_press(move || open_file(w, p.clone())));
-    }
-    for e in &l.errors {
-        out = out.child(ui(e.clone()).whitespace_normal().mt_1p5().text_xs().text_color(theme().destructive));
-    }
-    out
 }
 
 /// Opens a file in the app the system gives it; says so when it could not.

@@ -17,11 +17,10 @@ pub enum SetPage {
     Keymap,
     Formats,
     Plugins,
-    Terminal,
 }
 
 impl SetPage {
-    pub const ALL: [SetPage; 9] = [SetPage::Appearance, SetPage::LogView, SetPage::Files, SetPage::Devices, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins, SetPage::Terminal];
+    pub const ALL: [SetPage; 8] = [SetPage::Appearance, SetPage::LogView, SetPage::Files, SetPage::Devices, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -33,7 +32,6 @@ impl SetPage {
             SetPage::Keymap => "Keymap",
             SetPage::Formats => "Log Formats",
             SetPage::Plugins => "Plugins",
-            SetPage::Terminal => "Terminal commands",
         }
     }
 
@@ -44,10 +42,9 @@ impl SetPage {
             SetPage::Files => "How much of your files the app keeps and reads, in memory and on disk.",
             SetPage::Devices => "How the app reaches and uses a Device, and the adb server.",
             SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}).", crate::palette::key_label("mod+k")),
+            SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}). A Terminal Command's shortcut is not listed here: it is the key line of its commands.toml, opened from the Commands dock.", crate::palette::key_label("mod+k")),
             SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
             SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
-            SetPage::Terminal => "The / commands of the Terminal and their shortcuts.",
         };
         text.to_string()
     }
@@ -62,7 +59,6 @@ impl SetPage {
             SetPage::Keymap => "keys",
             SetPage::Formats => "formats",
             SetPage::Plugins => "plugins",
-            SetPage::Terminal => "cmds",
         }
     }
 
@@ -488,10 +484,9 @@ mod tests {
     }
 
     #[test]
-    fn plugins_follows_log_formats_before_terminal_commands() {
+    fn plugins_follows_log_formats() {
         let at = |p| SetPage::ALL.iter().position(|x| *x == p).unwrap();
         assert_eq!(at(SetPage::Plugins), at(SetPage::Formats) + 1);
-        assert_eq!(at(SetPage::Terminal), at(SetPage::Plugins) + 1);
         assert_eq!((SetPage::Plugins.label(), SetPage::Plugins.id()), ("Plugins", "plugins"));
         assert!(!Prefs::default().page_changed(SetPage::Plugins));
     }

@@ -74,9 +74,10 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     settle(&mut app, 300);
     let all = texts(&app);
     println!("SETTINGS {all:?}");
-    for t in ["Log view", "Files and memory", "Devices", "Agents", "Keymap", "Log Formats", "Terminal commands", "Syntax Color", "Density"] {
+    for t in ["Log view", "Files and memory", "Devices", "Agents", "Keymap", "Log Formats", "Syntax Color", "Density"] {
         assert!(all.iter().any(|x| x == t), "{t}: {all:?}");
     }
+    assert!(app.press("id:set-page-cmds").is_err(), "Terminal Commands have no page: they are in their dock");
     // Settings has only the dock icons in the status bar.
     assert!(app.press("id:errors").is_err(), "no Log Space status bar on Settings");
     assert!(app.press("id:dock-devices").is_ok());
