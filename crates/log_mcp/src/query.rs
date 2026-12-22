@@ -147,8 +147,15 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     let mut notes = log.changed()?;
     let (mut set, said) = selected(log, pick, stop)?;
     notes.extend(said);
-    if page.with_block {
-        set = as_parents(log, &set);
+    // A page of `read` is a page of entries: stack trace lines would take the
+    // place of the rows asked for. `search` keeps the line that matched.
+    let mut hidden = 0;
+    if page.with_block || !searched {
+        let entries = as_parents(log, &set);
+        if !page.with_block {
+            hidden = set.len() - entries.len();
+        }
+        set = entries;
     }
 
     let total = set.len();
@@ -170,7 +177,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     let len = log.space.len();
     let mut first = if searched {
         format!("{total} matches in {len} rows")
-    } else if total == len {
+    } else if total + hidden == len {
         format!("{total} rows")
     } else {
         format!("{total} of {len} rows pass")
@@ -178,6 +185,9 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     first.push_str(&format!("; {} shown", out.shown));
     if out.folded > 0 {
         first.push_str(&format!(" ({} folded)", out.folded));
+    }
+    if hidden > 0 {
+        first.push_str(&format!("; {hidden} Continuation Lines not shown (with_block)"));
     }
     if page.last.is_some() {
         if out.left > 0 {

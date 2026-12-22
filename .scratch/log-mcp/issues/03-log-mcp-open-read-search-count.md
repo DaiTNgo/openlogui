@@ -15,12 +15,13 @@ New crate `crates/log_mcp`, a member of the root workspace: a stdio MCP server o
 | `open` | `paths` (files or globs), optional `log_format` (a name or id) or `template`, `order` | `log` (an id), row count, time span, Log Format, the columns with a few of their most frequent values |
 | `read` | `log`, `from` or `last`, `limit`, `columns`, `where`, `time_from`, `time_to`, `format`, `fold`, `max_chars` | rows, how many pass, where to read on |
 | `search` | as `read`, with `query` and `regex` | matching rows, `total` |
-| `count` | `log`, `by`, `where`, `query`, `regex`, `time_from`, `time_to`, `limit` | a table: each group, its rows, first and last time |
+| `count` | `log`, `by`, `where`, `query`, `regex`, `time_from`, `time_to`, `limit` | a table: each group and its rows; with no stretch of time in `by`, also its first and last time |
 
 - `where`: per column, values to show or hide, as the Filter means them (`log_core::filter::FilterState`); a bad time or column is an error, not an empty answer.
 - `query` is a Search Expression, or one regex with `regex` (`log_core::search::Compiled`).
 - Defaults: `columns` = row, time, level, module, message; `format` = text; `limit` = 50; `fold` as 02.
-- `with_block` (default off): Continuation Lines come with their Parent Line, so a stack trace is whole.
+- `with_block` (default off): Continuation Lines come with their Parent Line, so a stack trace is whole. Without it `read` pages Parent Lines only and says how many Continuation Lines it left out (`last: 50` errors are 50 errors); `search` gives the line that matched, whichever it is.
+- A `where` on a column no row has is an error that says how to name the column; a value no row has is said in a note. No rows must not look like a clean log.
 - `last: n` gives the n newest rows that pass, in the log's order (oldest of them first), and where to read further back. Not together with `from`.
 
 ### count

@@ -22,7 +22,7 @@ fn a_file_that_cannot_be_read_is_logged_with_operation_name_and_error() {
     std::fs::create_dir(&path).unwrap();
     let r = Space::open_named("t".into(), &[path.clone()], &[], None, 8, 4);
     assert!(r.is_err());
-    let lines = logbuf::query(log::Level::Warn, Some("log_nsh"), Some(before), logbuf::MAX_LIMIT);
+    let lines = logbuf::query(log::Level::Warn, Some("log_core"), Some(before), logbuf::MAX_LIMIT);
     let line = lines.iter().find(|e| e.message.contains("unreadable-app.log")).unwrap_or_else(|| panic!("no line for the file: {lines:?}"));
     assert!(line.message.starts_with("read file failed: unreadable-app.log ("), "{}", line.message);
     assert!(line.message.contains(&path.display().to_string()), "{}", line.message);
@@ -38,6 +38,6 @@ fn a_missing_file_is_logged_as_not_found_with_its_path() {
     let dir = scratch("missing");
     let path = dir.join("gone-app.log");
     let _ = Space::open_named("t".into(), &[path.clone()], &[], None, 8, 4);
-    let lines = logbuf::query(log::Level::Warn, Some("log_nsh"), Some(before), logbuf::MAX_LIMIT);
+    let lines = logbuf::query(log::Level::Warn, Some("log_core"), Some(before), logbuf::MAX_LIMIT);
     assert!(lines.iter().any(|e| e.message.starts_with("read file failed: not found (") && e.message.contains("gone-app.log")), "{lines:?}");
 }

@@ -66,7 +66,7 @@ pub struct ReadArgs {
     /// Rows in a run that repeat: same (default), similar or off.
     pub fold: Option<String>,
     pub max_chars: Option<usize>,
-    /// Give stack traces whole, with their first line.
+    /// Give stack traces too, whole, under their first line.
     #[serde(default)]
     pub with_block: bool,
 }

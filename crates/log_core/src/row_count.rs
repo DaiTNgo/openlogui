@@ -215,7 +215,7 @@ impl Counter {
     /// The groups kept are the ones with most rows; among equal ones the earlier
     /// stretch, then the key. The others are one "other" line. With a stretch of
     /// time the kept groups are listed by time, then most rows first; without,
-    /// most rows first.
+    /// most rows first, each with its first and last time.
     pub fn finish(self, limit: usize) -> Table {
         let total = self.all.rows;
         let mut text = String::new();
@@ -232,7 +232,9 @@ impl Counter {
             }
             text.push('\t');
         }
-        text.push_str("rows\tfirst\tlast\n");
+        // The stretch already says when: first and last would only repeat it.
+        let timed = self.by.iter().any(|b| matches!(b, By::Every(_)));
+        text.push_str(if timed { "rows\n" } else { "rows\tfirst\tlast\n" });
 
         let step = self.by.iter().find_map(|b| match b {
             By::Every(step) => Some(*step),
@@ -290,19 +292,23 @@ impl Counter {
                 text.push('\t');
             }
             let span = &group.span;
-            let _ = writeln!(text, "{}\t{}\t{}", span.rows, escape(&span.first), escape(&span.last));
+            let _ = match timed {
+                true => writeln!(text, "{}", span.rows),
+                false => writeln!(text, "{}\t{}\t{}", span.rows, escape(&span.first), escape(&span.last)),
+            };
         }
 
         // The label is in the first column; the count stays under "rows".
         let keys = self.by.len();
+        let end = if timed { "" } else { "\t\t" };
         if !cut.is_empty() {
             let rows: usize = cut.iter().map(|g| g.span.rows).sum();
-            let _ = writeln!(text, "(other: {} groups){}{rows}\t\t", cut.len(), "\t".repeat(keys));
+            let _ = writeln!(text, "(other: {} groups){}{rows}{end}", cut.len(), "\t".repeat(keys));
         }
         if self.not_grouped > 0 {
             let _ = writeln!(
                 text,
-                "(not grouped: past {} groups){}{}\t\t",
+                "(not grouped: past {} groups){}{}{end}",
                 self.max_groups,
                 "\t".repeat(keys),
                 self.not_grouped
@@ -441,13 +447,13 @@ mod tests {
         assert_eq!(
             lines(&t),
             [
-                "time\tmodule\trows\tfirst\tlast",
-                "2026-12-22 10:00\tnet\t2\t1\t59",
-                "2026-12-22 10:00\tui\t1\t0\t0",
-                "2026-12-22 10:01\tui\t1\t60\t60",
+                "time\tmodule\trows",
+                "2026-12-22 10:00\tnet\t2",
+                "2026-12-22 10:00\tui\t1",
+                "2026-12-22 10:01\tui\t1",
                 "(gap: 3 empty)",
-                "2026-12-22 10:05\tdb\t1\t300\t300",
-                "(no time)\tui\t1\t?\t?",
+                "2026-12-22 10:05\tdb\t1",
+                "(no time)\tui\t1",
             ]
         );
         assert_eq!(t.total, 6);
@@ -464,11 +470,11 @@ mod tests {
         assert_eq!(
             lines(&t),
             [
-                "time\trows\tfirst\tlast",
-                "2026-12-22 10:00:00\t2\tt\tt",
+                "time\trows",
+                "2026-12-22 10:00:00\t2",
                 "(gap: 1 empty)",
-                "2026-12-22 10:00:03\t2\tt\tt",
-                "(other: 1 groups)\t1\t\t",
+                "2026-12-22 10:00:03\t2",
+                "(other: 1 groups)\t1",
             ]
         );
         assert_eq!(summed(&t, 1), 5);

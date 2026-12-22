@@ -299,3 +299,22 @@ fn a_filter_nothing_can_match_says_why() {
     let none = s.ok("read", json!({ "log": 2, "where": { "module": { "show": ["db"] } } }));
     assert!(none.starts_with("0 of 2 rows") && none.contains("no row has module \"db\""), "{none}");
 }
+
+/// The newest errors are errors, not the lines of their stack traces.
+#[test]
+fn read_pages_entries_not_stack_trace_lines() {
+    let mut s = Server::start();
+    let mut text = String::new();
+    for i in 0..5 {
+        text += &format!("2026-12-08 10:00:0{i}.000 ERROR [API] failed {i}\n    at a.B\n    at a.C\n");
+    }
+    let path = s.file("svc.log", &text);
+    s.ok("open", json!({ "paths": [path] }));
+    let errors = json!({ "level": { "show": ["ERROR"] } });
+    let plain = s.ok("read", json!({ "log": 1, "last": 3, "where": errors, "columns": ["row", "message"] }));
+    assert!(plain.contains("failed 2") && plain.contains("failed 4") && !plain.contains("failed 1"), "{plain}");
+    assert!(!plain.contains("at a.B") && plain.contains("10 Continuation Lines not shown"), "{plain}");
+    let whole = s.ok("read", json!({ "log": 1, "last": 3, "where": errors, "with_block": true, "fold": "off" }));
+    assert_eq!(whole.matches("at a.B").count(), 3, "{whole}");
+    assert!(whole.contains("failed 2") && !whole.contains("not shown"), "{whole}");
+}

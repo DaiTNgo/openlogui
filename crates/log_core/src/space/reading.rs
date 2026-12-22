@@ -424,11 +424,11 @@ mod tests {
     /// A scratch file in the temp dir, removed on drop (no dev-dependency).
     mod tempfile_path {
         use std::io::Write;
-        pub struct Guard {
-            pub path: std::path::PathBuf,
+        pub(super) struct Guard {
+            pub(super) path: std::path::PathBuf,
         }
         impl Guard {
-            pub fn new(text: &str) -> Self {
+            pub(super) fn new(text: &str) -> Self {
                 let path = std::env::temp_dir().join(format!("log_core_reading_{}_{:?}.log", std::process::id(), std::thread::current().id()));
                 std::fs::File::create(&path).unwrap().write_all(text.as_bytes()).unwrap();
                 Guard { path }
