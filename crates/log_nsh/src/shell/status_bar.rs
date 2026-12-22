@@ -17,7 +17,7 @@ pub fn status_bar(w: Ws) -> View {
     let only_docks = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
     let start = computed(move || w.page.with(|p| p.is_none()) && w.tabs.with(|v| v.is_empty()));
     // One for all the forms of this bar, so a change of tab starts at the width already measured.
-    let width = BarWidth::new();
+    let width = BarWidth::new(w.toast_has_button());
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
@@ -46,11 +46,12 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
     let live = computed(move || crate::live::shown(w).is_some());
     // What gives way, first to last (ADR-0050): below Full the Δt chip goes and Follow is an icon; below Medium
     // the Log Format goes and the state is a dot; below Narrow the Filter chip is an icon and "lines" goes.
+    // While the note has a button, the state is a dot and the Filter chip an icon at every tier.
     let short_follow = width.below(BarTier::Full);
     let no_delta = width.below(BarTier::Full);
     let no_format = width.below(BarTier::Medium);
-    let dot_state = width.below(BarTier::Medium);
-    let short_filter = width.below(BarTier::Narrow);
+    let dot_state = width.yields(BarTier::Medium);
+    let short_filter = width.yields(BarTier::Narrow);
     let short_info = width.below(BarTier::Narrow);
     // The info in full ("12,345 lines", "3 of 40"), or without "lines".
     let info = move |short: bool| {
@@ -193,6 +194,8 @@ const FOLLOW_SLOT_W: f32 = 140.0;
 /// is cut off cannot be seen or pressed, and the line info beside it is never cut, so the text gives way. The whole
 /// text stays in the note's announcement for screen readers.
 const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
+/// The note's `gap_2`, between its text and its buttons.
+const TOAST_GAP: f32 = 8.0; // token-ok: what gap_2 is
 
 /// The note the app says (with Undo, or another button), at the right of the status bar.
 ///
@@ -208,6 +211,8 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
     let undo = move || w.undo();
     let button = move || toast.with(|t| t.as_ref().and_then(|t| t.button.clone()));
     let focus = move |on: bool| w.toast_hold(ToastHold::Focus, on);
+    // As wide as the buttons drawn: the note keeps that much, so none is cut.
+    let buttons_w = signal(0.0f32);
     when(move || toast.with(|t| t.is_some()), move || {
     cleanup(move || w.toast_unheld());
     view()
@@ -218,7 +223,8 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         // The note gives way first when the bar is tight, so what follows it
         // (line info, Follow) never pushes the buttons at the
         // right end under the right dock's footer.
-        .min_w(px(0.0))
+        // With a button it stops at the text's minimum and the buttons; text alone goes on to nothing.
+        .min_w(move || px(if button().is_some() { TOAST_TEXT_MIN_W + TOAST_GAP + buttons_w.get() } else { 0.0 }))
         .flex_shrink(1.0)
         .overflow_hidden()
         .role(AccessibilityRole::Status)
@@ -227,25 +233,33 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         .on_mouse_leave(move |_: &MouseEvent| w.toast_hold(ToastHold::Pointer, false))
         .test_id("toast")
         .child(ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).truncate().min_w(px(TOAST_TEXT_MIN_W)).flex_shrink(1.0).text_xs().text_color(theme().fg_2()))
-        .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
-            note_btn(
-                "undo",
-                focus,
-                undo,
-                view()
-                    .flex_row()
-                    .gap_1p5()
-                    .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
-                    .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint())),
-            )
-        }))
-        .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
-            note_btn(
-                "toast-action",
-                focus,
-                move || w.toast_act(),
-                ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
-            )
+        .child(when(move || button().is_some(), move || {
+            view()
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .on_layout(move |b: &Bounds<Points>| buttons_w.set(b.size.width.0))
+                .child(when(move || matches!(button(), Some(ToastButton::Undo | ToastButton::UndoAnd(_))), move || {
+                    note_btn(
+                        "undo",
+                        focus,
+                        undo,
+                        view()
+                            .flex_row()
+                            .gap_1p5()
+                            .child(ui("Undo").text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD))
+                            .child(ui(key_label("mod+z")).text_xs().text_color(theme().faint())),
+                    )
+                }))
+                .child(when(move || matches!(button(), Some(ToastButton::Act(_) | ToastButton::UndoAnd(_))), move || {
+                    note_btn(
+                        "toast-action",
+                        focus,
+                        move || w.toast_act(),
+                        ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
+                    )
+                }))
         }))
 })
 }

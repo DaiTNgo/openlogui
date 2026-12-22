@@ -381,7 +381,7 @@ fn bars_and_rows() -> Group {
             }),
             item(&["status_frame"], "The frame of every status bar: the docks, what shrinks, the note, what is kept.", "", || {
                 let left = view().child(ui("Shrinks"));
-                let width = BarWidth::new();
+                let width = BarWidth::new(computed(|| false));
                 let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
                 wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], width, Some(left), ui("Note"), Some(right)))
             }),

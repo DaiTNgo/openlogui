@@ -13,6 +13,9 @@ use nsh_icon_lucide::Lucide;
 /// which one shrinks: `left` is cut when the bar is narrow, `right` never is, and `note` shrinks by its own
 /// rule. A separator stands before `left` only.
 ///
+/// A note with a button outranks the state and the Filter chip (ADR-0050): the items read that from `width`
+/// ([`BarWidth::yields`]), and such a note keeps the width of its buttons, so `left` is what is cut.
+///
 /// `width` gets the bar's own measured width (ADR-0050), and the items of `left` and `right` read its tier.
 /// The bar's width comes from its parent, never from its items, so a tier cannot change the width it came from.
 pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(

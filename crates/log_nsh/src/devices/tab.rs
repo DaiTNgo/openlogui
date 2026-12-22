@@ -365,16 +365,18 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
 
 /// The Device tab's status bar: the dock icons, then ● state and address,
 /// (it gives way by the bar's own width, ADR-0050: under `Medium` the address
-/// is hidden, at `Tight` the latency too and the chip is an icon and a count)
+/// is hidden, at `Tight` the state is in short words (no latency) and the chip is an icon and a count;
+/// while the note has a button the state is its dot)
 /// the transfers chip, the gear of Device Settings, and (while the right
 /// dock is hidden) the button that shows it. Connect and Cancel are in the
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     let Ws { left, dev: devs, .. } = w;
-    let width = BarWidth::new();
+    let width = BarWidth::new(w.toast_has_button());
     // In the order they give way; what stays at every tier: the docks, the state and the gear.
     let no_addr = width.below(BarTier::Medium);
     let tight = width.below(BarTier::Narrow);
+    let noted = width.noted();
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
     let n = name.clone();
@@ -390,19 +392,37 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             (_, Conn::Connecting) => ("Connecting…".to_string(), theme().hint()),
             (_, Conn::Off) => ("Not connected".to_string(), theme().hint()),
         };
-        // Without the latency at `Tight`: screen readers and the tooltip still say all of it.
-        let short = tight.get() && conn == Conn::On && latency.is_some() && d.supported();
-        let mut said = view().flex_none().child(ui(if short { "Connected".to_string() } else { t.clone() }).text_xs().text_color(c).label(t.clone()).test_id("dev-state"));
-        if short {
-            said = said.tooltip(crate::kit::overlay::tip(t));
+        // At `Tight` in short words, and while the note has a button the dot alone: the label and the
+        // tooltip still say all of it.
+        let brief = match (d.supported(), conn) {
+            _ if !tight.get() => None,
+            (false, _) => Some("Not built yet"),
+            (_, Conn::On) => latency.map(|_| "Connected"),
+            (_, Conn::Lost) => Some("Connection lost"),
+            _ => None,
+        };
+        let mut v = view().flex_row().items_center().gap_2().min_w(px(0.0));
+        if noted.get() {
+            v = v.child(
+                view()
+                    .flex_none()
+                    .flex_row()
+                    .items_center()
+                    .justify_center()
+                    .w(px(size::BADGE_H))
+                    .h(px(size::BADGE_H))
+                    .child(dot(dot_color(conn), STATE_DOT))
+                    .label(t.clone())
+                    .tooltip(crate::kit::overlay::tip(t))
+                    .test_id("dev-state"),
+            );
+        } else {
+            let mut said = view().flex_none().child(ui(brief.map_or_else(|| t.clone(), str::to_string)).text_xs().text_color(c).label(t.clone()).test_id("dev-state"));
+            if brief.is_some() {
+                said = said.tooltip(crate::kit::overlay::tip(t));
+            }
+            v = v.child(dot(dot_color(conn), STATE_DOT)).child(said);
         }
-        let mut v = view()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .min_w(px(0.0))
-            .child(dot(dot_color(conn), STATE_DOT))
-            .child(said);
         // Cut with "…" while it shows.
         if !no_addr.get() {
             v = v.child(mono(address_with_phone(&d, conn)).text_xs().min_w(px(0.0)).flex_shrink(1.0).truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"));

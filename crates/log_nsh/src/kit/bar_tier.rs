@@ -34,14 +34,15 @@ impl BarTier {
 pub(crate) struct BarWidth {
     width: Signal<f32>,
     tier: Memo<BarTier>,
+    noted: Memo<bool>,
 }
 
 impl BarWidth {
-    /// Full until the bar is first laid out.
-    pub(crate) fn new() -> Self {
+    /// Full until the bar is first laid out. `noted`: whether the bar's note has a button (Undo, an action).
+    pub(crate) fn new(noted: Memo<bool>) -> Self {
         let width = signal(f32::INFINITY);
         let tier = computed(move || BarTier::of(width.get()));
-        Self { width, tier }
+        Self { width, tier, noted }
     }
 
     pub(super) fn set(self, width: f32) {
@@ -57,6 +58,17 @@ impl BarWidth {
     /// is made again only when this item's form changes.
     pub(crate) fn below(self, tier: BarTier) -> Memo<bool> {
         computed(move || self.tier() < tier)
+    }
+
+    /// Whether the note has a button: then the state and the Filter chip give way at every tier, so that the
+    /// button is never cut.
+    pub(crate) fn noted(self) -> Memo<bool> {
+        self.noted
+    }
+
+    /// [`BarWidth::below`] for the items a note with a button outranks (the state, the Filter chip).
+    pub(crate) fn yields(self, tier: BarTier) -> Memo<bool> {
+        computed(move || self.noted.get() || self.tier() < tier)
     }
 }
 
