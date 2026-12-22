@@ -24,6 +24,8 @@ pub struct Passing {
     pub space: u64,
     seq: u64,
     pub rows: FilterPass,
+    /// The index's `anchor_day` the Time Range was read against (`filter::grow`).
+    pub anchor: f64,
 }
 
 impl PartialEq for Passing {
@@ -41,7 +43,13 @@ impl Passing {
 
     /// The rows that pass in `space`, worked out by run `seq`.
     pub fn new(space: u64, seq: u64, rows: FilterPass) -> Self {
-        Passing { space, seq, rows }
+        Passing { space, seq, rows, anchor: 0.0 }
+    }
+
+    /// The day the Time Range was read against.
+    pub fn anchored(mut self, anchor: f64) -> Self {
+        self.anchor = anchor;
+        self
     }
 }
 

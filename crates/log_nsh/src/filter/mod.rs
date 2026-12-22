@@ -9,5 +9,6 @@ mod summary;
 pub use state::Filter;
 pub(crate) mod compute;
 pub(crate) mod worked;
+pub(crate) mod grow;
 pub(crate) mod panel;
 pub(crate) mod values;

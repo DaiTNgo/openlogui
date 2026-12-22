@@ -3,6 +3,7 @@
 //! Log Space ([`SharedSpace`]), which the filter folder sits below, so it is the View's (ticket 18).
 
 use crate::filter::compute::{self, ColInfo, Paints, Passing, Rule, paint};
+use crate::filter::grow::{Grow, Kept};
 use crate::filter::worked::{Build, PaintInputs, PassInputs};
 use crate::view::TabView;
 use crate::ws::Ws;
@@ -64,21 +65,30 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         runs.pass_seq.set(seq);
         let (id, space) = (sp.key(), sp.space);
         let build = Build { key: id, lineage: space.lineage() };
-        // What this run may build on (ticket 07 uses it; the run below still tests every row).
-        let _may = runs.pass_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
+        // What this run may build on: rows added to the same build are tested alone and join the rows kept.
+        let answer = runs.pass_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
+        let kept = passing.with_untracked(|p| p.as_ref().filter(|p| p.space == id).map(|p| Kept { rows: p.rows.clone(), anchor: p.anchor }));
+        let grow = Grow::new(answer, &typed_from, &typed_to, kept);
         spawn(async move {
             let stop = cancel.clone();
-            let Ok(Some((rows, covered))) = blocking(move || {
+            let Ok(Some((rows, covered, anchor))) = blocking(move || {
                 let n = space.len();
                 if !f.is_applied() {
-                    return Some((FilterPass::All { rows: n }, n));
+                    return Some((FilterPass::All { rows: n }, n, 0.0));
                 }
                 space.with_rows(|rows, idx| {
                     let covered = log_core::rows::Rows::len(rows);
                     let newest = idx.time_span().map(|(_, last)| last);
                     let range = (compute::resolve(&f.time_range.from, newest), compute::resolve(&f.time_range.to, newest));
                     f.set_time_range(&range.0, &range.1);
-                    f.evaluate_cancellable(idx, rows, &stop).map(|p| (FilterPass::from(p), covered))
+                    let anchor = idx.anchor_day();
+                    let start = grow.as_ref().map_or(0, |g| g.start(anchor));
+                    let tail = f.evaluate_since(idx, rows, start, &stop)?;
+                    let passed = match &grow {
+                        Some(g) => g.join(start, tail),
+                        None => FilterPass::from(tail),
+                    };
+                    Some((passed, covered, anchor))
                 })
             })
             .await
@@ -88,7 +98,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             // A run stopped since (a newer Filter, another Log Space) never writes, nor counts as work done.
             if compute::pass_commits(&cancel, runs.pass_seq.get_untracked(), seq) {
                 runs.pass_done.update(|m| m.done(build, covered, inputs));
-                passing.set(Some(Passing::new(id, seq, rows)));
+                passing.set(Some(Passing::new(id, seq, rows).anchored(anchor)));
             }
         });
     });
