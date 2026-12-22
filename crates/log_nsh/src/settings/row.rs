@@ -48,9 +48,6 @@ pub(crate) fn row(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .child(mono(place).text_xs().text_color(theme().ghost())),
         )
         .child(help);
-    if !d.live {
-        info = info.child(ui("Kept now; this build does not use it yet.").text_xs().text_color(theme().warn_text()).mt_0p5().pl(px(UNDER_NAME)));
-    }
     if key == prefs::MCP_DEVICES {
         info = info.child(devices_for_agents(w));
     }

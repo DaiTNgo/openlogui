@@ -299,6 +299,7 @@ fn an_old_archive_cache_setting_in_the_file_is_ignored_and_not_listed() {
     app.press("id:set-page-files").unwrap();
     settle(&mut app, 500);
     let all = texts(&app);
+    assert!(!all.iter().any(|x| x.contains("does not use it yet")), "no row that does nothing: {all:?}");
     assert!(all.iter().any(|x| x == "Warm Tab Budget") && all.iter().any(|x| x == "Index Cache Limit"), "the memory rows still show: {all:?}");
     assert_eq!(app.screen().input_text("id:set-indexCacheLimit-input").unwrap(), Some("2,048"), "the other key is read");
     assert!(!all.iter().any(|x| x == "Archive Cache Limit" || x.contains("archive cache")), "no Archive Cache Limit, no size line: {all:?}");
