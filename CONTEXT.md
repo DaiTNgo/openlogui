@@ -328,7 +328,7 @@ The most memory every Warm Tab may keep, one value for the whole app (512 MB by 
 _Avoid_: Tab cache size, memory limit.
 
 **Parsed View**:
-The one view of a log, the Unified Canvas: its lines split into the columns of the Log Format the Log Space reads with (Auto-detect's TIMESTAMP, LEVEL, MODULE, MESSAGE when there is none), with Search, Markers and Highlight Rules. It always shows every kept line (every line inside the Scope; ADR-0040), and the columns switched on in the Columns section, the same ones in the same order as the Bottom View below it: the format's columns in its order, Source right after TIMESTAMP, Detected Fields switched on, MESSAGE last (TIMESTAMP and MESSAGE always; Source only for a Log Space of two or more files, Stream only for a Log Space with a Remote Command; a column the format does not have never; ADR-0022), scrolling sideways when they do not fit; Filter narrows only the Bottom View below it (ADR-0021, ADR-0040). There is no other view of the lines (ADR-0018).
+The one view of a log, the Unified Canvas: its lines split into the columns of the Log Format the Log Space reads with (Auto-detect's TIMESTAMP, LEVEL, MODULE, MESSAGE when there is none), with Search, Markers and Highlight Rules. It always shows every kept line (every line inside the Scope; ADR-0040), and the columns switched on in the Columns section, the same ones in the same order as the Bottom View below it: the format's columns in its order, Source right after TIMESTAMP, Detected Fields switched on, MESSAGE last (TIMESTAMP and MESSAGE always, but `raw` has no TIMESTAMP; Source only for a Log Space of two or more files, Stream only for a Log Space with a Remote Command; a column the format does not have never; ADR-0022), scrolling sideways when they do not fit; Filter narrows only the Bottom View below it (ADR-0021, ADR-0040). There is no other view of the lines (ADR-0018).
 _Avoid_: Raw View, table view, grid view.
 
 ### Marking
@@ -642,7 +642,7 @@ A named pattern in a Log Format, such as `TIMESTAMP` or `IP`, written `%{TOKEN:f
 _Avoid_: Placeholder, macro.
 
 **Auto-detect**:
-How a line is read when no Log Format applies to it: JSON and the built-in layouts.
+How a line is read when no Log Format applies to it: JSON and the built-in layouts. The built-in Log Format `raw` (chosen by hand) reads nothing: each line shows as received, in MESSAGE alone, with no TIMESTAMP column.
 _Avoid_: Default parser.
 
 **Detected Field**:
@@ -654,7 +654,7 @@ One of the panels in the right dock of a tab, which runs the full height of the 
 _Avoid_: Context sidebar, section, tab, inspector panel.
 
 **Columns** (a Side Panel):
-The one place to show or hide columns, with one switch per column for the Main View and the Bottom View both (Source, Stream and the Log Name Column included; Detected Fields are off by default), kept by the Log Space across restarts. TIMESTAMP and MESSAGE are listed with no switch: they always show. Each column is a switch and nothing else: columns are not reordered (both views keep the order by source) and not renamed, and the Log Format is chosen and edited from the sidebar's "Log Format…". Hiding a column only stops drawing it: Filter, Highlight Rules, Search and Value Colors give the same results (ADR-0021).
+The one place to show or hide columns, with one switch per column for the Main View and the Bottom View both (Source, Stream and the Log Name Column included; Detected Fields are off by default), kept by the Log Space across restarts. TIMESTAMP and MESSAGE are listed with no switch: they always show (a format with no field, `raw`, has no TIMESTAMP). Each column is a switch and nothing else: columns are not reordered (both views keep the order by source) and not renamed, and the Log Format is chosen and edited from the sidebar's "Log Format…". Hiding a column only stops drawing it: Filter, Highlight Rules, Search and Value Colors give the same results (ADR-0021).
 _Avoid_: Column manager, view panel.
 
 ### Icons
