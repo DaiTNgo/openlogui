@@ -99,9 +99,14 @@ impl Palette {
         self.commands.update(|v| v.retain(|c| keep(c)));
     }
 
-    /// Where the Settings page opens next ([`SettingsJump`]).
-    pub fn jump_to(self, to: SettingsJump) {
-        self.jump.set(Some(to));
+    /// Where the Settings page was asked to go, once: the page calls it in an effect, so a jump asked for
+    /// while it shows is followed too.
+    pub fn take_jump(self) -> Option<SettingsJump> {
+        let to = self.jump.get();
+        if to.is_some() {
+            self.jump.set(None);
+        }
+        to
     }
 
     /// The Shortcuts the palette shows and binds, as the Settings page saved them.

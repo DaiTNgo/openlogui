@@ -928,14 +928,11 @@ fn set_menu(w: Ws, c: &TermCmd, now: Option<&CmdSet>, button: View, open: bool, 
 
 /// ⋯: Pinned above the prompt, Shortcut…, then Make a copy (a built-in) or Delete.
 fn more_menu(w: Ws, c: &TermCmd) {
-    let (a, b) = (c.clone(), c.clone());
+    let a = c.clone();
     let key = if c.key.is_empty() { "none".to_string() } else { crate::kit::key_label(&c.key) };
     let mut items = vec![
         MenuItem::new("Pinned above the prompt").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &a.name)),
-        MenuItem::new(format!("Shortcut…  {key}")).on_select(move || {
-            w.palette.jump_to(crate::ws::SettingsJump::Search(format!("/{}", b.name)));
-            w.open_settings(log_core::prefs::SetPage::Keymap);
-        }),
+        MenuItem::new(format!("Shortcut…  {key}")).on_select(move || w.open_settings(log_core::prefs::SetPage::Keymap)),
         MenuItem::separator(),
     ];
     let d = c.clone();
