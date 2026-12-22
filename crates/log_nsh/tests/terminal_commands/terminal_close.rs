@@ -102,7 +102,11 @@ fn hide_keeps_the_shell_and_close_ends_it_and_keeps_the_lines() {
 
     // ---- Hide keeps the shell and what it runs.
     let pid_file = root.join("prog.pid");
-    run_line(&mut app, &format!("sh -c 'echo $$ > {}; echo marker-kept; exec sleep 120'", pid_file.display()));
+    // A short line: the Log Space is named after the command, and a long name
+    // leaves the Command Palette's field no width.
+    std::fs::write(root.join("p.sh"), format!("echo $$ > {}\necho marker-kept\nexec sleep 120\n", pid_file.display())).unwrap();
+    run_line(&mut app, &format!("cd {}", root.display()));
+    run_line(&mut app, "sh p.sh");
     until(&mut app, "it runs", |a| has(a, "marker-kept") && std::fs::read_to_string(&pid_file).is_ok_and(|t| t.trim().parse::<u32>().is_ok()));
     let pid: u32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
     app.press_key("ctrl+`").unwrap();
@@ -137,7 +141,8 @@ fn hide_keeps_the_shell_and_close_ends_it_and_keeps_the_lines() {
 
     // ---- An idle shell is closed without a question.
     let shell_file = root.join("shell.pid");
-    run_line(&mut app, &format!("echo $$ > {}", shell_file.display()));
+    run_line(&mut app, &format!("cd {}", root.display()));
+    run_line(&mut app, "echo $$ > shell.pid");
     until(&mut app, "the shell's pid", |a| !mentions(a, " · running · ") && std::fs::read_to_string(&shell_file).is_ok_and(|t| t.trim().parse::<u32>().is_ok()));
     let shell: u32 = std::fs::read_to_string(&shell_file).unwrap().trim().parse().unwrap();
     close(&mut app);

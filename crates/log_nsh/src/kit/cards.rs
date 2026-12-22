@@ -13,6 +13,12 @@ pub(super) fn surface(edge: AdaptiveColor) -> View {
     view().rounded_lg().border_1().border_color(edge).bg(theme().background)
 }
 
+/// A panel that floats over the window where its owner puts it (the Log Terminal): `width` by `height`, its
+/// parts one under another.
+pub(crate) fn floating_card(width: impl Fn() -> f32 + 'static, height: impl Fn() -> f32 + 'static) -> View {
+    surface(theme().border).relative().w(move || Length::from(px(width()))).h(move || Length::from(px(height()))).flex_col().p_1p5().gap_1()
+}
+
 /// A card in a page.
 pub(crate) fn card() -> View {
     surface(theme().border).p_3().gap_2()

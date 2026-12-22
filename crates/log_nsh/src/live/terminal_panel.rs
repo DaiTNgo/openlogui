@@ -294,17 +294,7 @@ fn panel(w: Ws, rect: Memo<Rect>) -> View {
     let t = w.live.terminal;
     let shown_id = computed(move || logic::shown(w).map(|(id, _)| id));
     let max = computed(move || t.place.with(|p| p.max));
-    view()
-        .relative()
-        .w(move || Length::from(px(rect.get().w)))
-        .h(move || Length::from(px(rect.get().h)))
-        .flex_col()
-        .p_1p5()
-        .gap_1()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
+    floating_card(move || rect.get().w, move || rect.get().h)
         .test_id("log-terminal")
         .child(title_bar(w, max))
         .child(dynamic(move || match shown_id.get() {
