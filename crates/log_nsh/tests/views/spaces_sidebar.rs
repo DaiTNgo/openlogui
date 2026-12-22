@@ -248,12 +248,14 @@ fn start_page_then_spaces_sidebar() {
     assert!(!menu(&app).iter().any(|x| x == "Add files…"), "{:?}", menu(&app));
     app.close_menu().unwrap();
 
-    // The status bar's line info keeps its box as a line is chosen (ticket 14, row 4).
-    let info = bounds(&app, "id:info-slot");
+    // A Static Log Space has no Follow slot, and the line info growing as a line
+    // is chosen moves nothing after it (ticket 14, row 4).
+    assert!(!on(&app, "id:follow-slot"), "no Follow slot on a Static tab");
+    let format = bounds(&app, "id:log-format");
     app.press("id:row-1").unwrap();
     settle(&mut app, 200);
     assert!(texts(&app).iter().any(|x| x.starts_with("2 of ")), "a line chosen: {:?}", texts(&app));
-    assert_eq!(bounds(&app, "id:info-slot"), info, "the line info keeps its box");
+    assert_eq!(bounds(&app, "id:log-format"), format, "what is after the line info does not move");
 
     let _ = std::fs::remove_dir_all(&root);
 }
