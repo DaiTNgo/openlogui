@@ -88,14 +88,22 @@ impl Paints {
 /// The rows are painted in parts across the cores; `None` once `cancel` is
 /// set (the rules changed again).
 pub(crate) fn paint<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, cancel: &AtomicBool) -> Option<Vec<u8>> {
+    paint_from(rules, rows, Some(idx), 0, cancel)
+}
+
+/// [`paint`] for the rows from `from` on only: the bytes of rows `from..`, to go after the
+/// bytes of the rows before (`highlight::grow`). A row's byte reads that row and its Parent Line
+/// (above it), never a row below, so the bytes of the rows before do not change when rows are added.
+pub(crate) fn paint_from<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: Option<&ViewIndexRead>, from: usize, cancel: &AtomicBool) -> Option<Vec<u8>> {
     crate::diagnostics::probe::paint_started();
-    let out = paint_run(rules, rows, idx, cancel);
+    let out = paint_run(rules, rows, idx, from, cancel);
     crate::diagnostics::probe::paint_ended(out.is_some());
     out
 }
 
-fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, cancel: &AtomicBool) -> Option<Vec<u8>> {
+fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: Option<&ViewIndexRead>, from: usize, cancel: &AtomicBool) -> Option<Vec<u8>> {
     let n = rows.len();
+    let from = from.min(n);
     // Column rules go through log_core's paint (by value ids where the index keeps them).
     let col: Vec<(usize, HighlightRule)> = rules
         .iter()
@@ -106,7 +114,7 @@ fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, ca
         })
         .collect();
     let col_rules: Vec<HighlightRule> = col.iter().map(|(_, h)| h.clone()).collect();
-    let by_col = paint_rows_cancellable(&col_rules, rows, Some(idx), 0, cancel)?;
+    let by_col = paint_rows_cancellable(&col_rules, rows, idx, from, cancel)?;
     let exprs: Vec<(usize, Matcher)> = rules
         .iter()
         .enumerate()
@@ -116,7 +124,7 @@ fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, ca
         })
         .collect();
     let byte = |row: usize| {
-        let c = by_col.get(row).map(|p| col[p.rule].0);
+        let c = by_col.get(row - from).map(|p| col[p.rule].0);
         let first_expr = c.unwrap_or(usize::MAX);
         let e = if exprs.iter().any(|(i, _)| *i < first_expr) {
             rows.get(row).and_then(|entry| exprs.iter().take_while(|(i, _)| *i < first_expr).find(|(_, m)| m.is_match(&entry.raw_line)).map(|(i, _)| *i))
@@ -125,6 +133,6 @@ fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, ca
         };
         e.or(c).map_or(0, |i| (i + 1).min(255) as u8)
     };
-    let parts = log_core::par::map_parts(0..n, cancel, |part| part.map(byte).collect::<Vec<u8>>())?;
+    let parts = log_core::par::map_parts(from..n, cancel, |part| part.map(byte).collect::<Vec<u8>>())?;
     Some(parts.concat())
 }

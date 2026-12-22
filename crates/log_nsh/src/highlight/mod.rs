@@ -12,5 +12,6 @@ mod rules;
 pub use state::Highlights;
 pub(crate) mod panel;
 pub(crate) mod paint;
+pub(crate) mod grow;
 pub(crate) mod of_view;
 pub(crate) mod format_templates;
