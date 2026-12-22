@@ -4,7 +4,8 @@
 
 use crate::filter::compute::{self, ColInfo, Paints, Passing, Rule, paint};
 use crate::filter::grow::{Grow, Kept};
-use crate::filter::worked::{Build, PaintInputs, PassInputs};
+use crate::filter::worked::{Answer, Build, PaintInputs, PassInputs};
+use crate::highlight::grow;
 use crate::view::TabView;
 use crate::ws::Ws;
 use log_core::filter::FilterPass;
@@ -119,8 +120,8 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let (id, space) = (sp.key(), sp.space);
         let build = Build { key: id, lineage: space.lineage() };
         let inputs = PaintInputs { rules: rules.clone() };
-        // What this run may build on (ticket 08 uses it; the run below still paints every row).
-        let _may = runs.paint_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
+        // Grown from N: the paints of rows `..N` of last time stand, only the new rows are painted.
+        let may = runs.paint_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
         if rules.is_empty() {
             untracked(|| runs.paint_done.update(|m| m.forget()));
             paints.set(Some(Paints { space: id, seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
@@ -130,11 +131,28 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             let colors: Vec<u32> = rules.iter().map(|r| r.color).collect();
             let ids: Vec<u64> = rules.iter().map(|r| r.id).collect();
             let stop = cancel.clone();
-            let Ok(Some((rows, covered))) = blocking(move || space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop).map(|p| (p, log_core::rows::Rows::len(rows))))).await else { return };
+            let before = match may {
+                Answer::Grown { from } => paints.with_untracked(|p| grow::kept(p.as_ref(), id, from, &colors, &ids)),
+                Answer::Again { .. } => None,
+            };
+            let Ok(Some((rows, covered))) = blocking(move || {
+                space.with_rows(|rows, idx| {
+                    let covered = log_core::rows::Rows::len(rows);
+                    match before {
+                        Some(kept) => grow::paint_grown(&rules, rows, Some(idx), kept, &stop),
+                        None => paint(&rules, rows, idx, &stop).map(Arc::new),
+                    }
+                    .map(|p| (p, covered))
+                })
+            })
+            .await
+            else {
+                return;
+            };
             // A run stopped since (rules changed, another Log Space) never writes, nor counts as work done.
             if paints.with_untracked(|p| compute::paint_commits(&cancel, p.as_ref(), seq)) {
                 runs.paint_done.update(|m| m.done(build, covered, inputs));
-                paints.set(Some(Paints { space: id, seq, rows: Arc::new(rows), colors, ids }));
+                paints.set(Some(Paints { space: id, seq, rows, colors, ids }));
             }
         });
     });
