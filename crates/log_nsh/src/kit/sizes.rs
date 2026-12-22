@@ -69,6 +69,8 @@ pub(crate) mod size {
     pub const SWITCH_THUMB: f32 = 10.0;
     /// Compact pill badge and status chip height.
     pub const BADGE_H: f32 = 18.0;
+    /// The count over the corner of a button (`count_badge`).
+    pub const COUNT_BADGE_H: f32 = 14.0;
     /// Compact inline icon or toggle slot.
     pub const BTN_XS: f32 = 20.0;
     /// A button inside a field, and the slot of a field's leading icon.

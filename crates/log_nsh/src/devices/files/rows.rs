@@ -23,6 +23,7 @@ use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use std::path::PathBuf;
 use super::META_COL_W;
+use super::progress;
 use super::ROW_MENU_W;
 use super::path_of_uri;
 use super::super::Rt;
@@ -101,7 +102,7 @@ pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: bool, fv: files_view::FilesView, cur: &ElementRef) -> View {
+pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: bool, fv: files_view::FilesView, cur: &ElementRef, marks: Memo<progress::Marks>) -> View {
     let devs = w.dev;
     let full = format!("{}{}", rt.dir, e.name);
     let key = if e.is_dir { format!("{full}/") } else { full.clone() };
@@ -118,19 +119,25 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
     let k1 = key.clone();
     let f2 = full.clone();
     let more = format!("More for {}", e.name);
-    let dots = more_btn(more, format!("dev-more-{}", e.name))
-        .in_row()
-        .popup(move || menu_open)
-        .on_press({
-            let k = key.clone();
-            move || {
-                if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(f2.as_str())) {
-                    devs.update(&n2, |rt| rt.menu = None);
-                } else {
-                    crate::devices::row_context(w, &n2, &k, &f2, None);
-                }
-            }
-        });
+    // A menu's ⋯, or × while this file is being copied.
+    let dots = {
+        let (k, more, id) = (key.clone(), more.clone(), format!("dev-more-{}", e.name));
+        move || {
+            let (n2, f2, k) = (n2.clone(), f2.clone(), k.clone());
+            more_btn(more.clone(), id.clone())
+                .in_row()
+                .popup(move || menu_open)
+                .on_press(move || {
+                    if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(f2.as_str())) {
+                        devs.update(&n2, |rt| rt.menu = None);
+                    } else {
+                        crate::devices::row_context(w, &n2, &k, &f2, None);
+                    }
+                })
+        }
+    };
+    let en = e.name.clone();
+    let mark = computed(move || marks.with(|m| m.rows.get(&en).cloned()));
     let label = match (&e.link, e.broken) {
         (Some(t), true) => format!("Broken link → {t}"),
         (Some(t), false) => format!("→ {t}"),
@@ -150,7 +157,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         .child(
             view()
                 .relative()
-                .child(icon(if e.is_dir { Lucide::Folder } else { Lucide::File }, size::ICON).text_color(if e.is_dir { theme().muted_foreground } else { theme().fg_2() }))
+                .child(progress::row_icon(mark, e.is_dir, e.name.clone()))
                 .child(if e.link.is_some() {
                     icon(Lucide::Link, size::ICON_SM).absolute().right(px(-LINK_NUDGE)).bottom(px(-LINK_NUDGE)).text_color(theme().primary).test_id(&format!("dev-link-{}", e.name))
                 } else {
@@ -165,7 +172,8 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
                 .items_center()
                 .gap_1p5()
                 // A long name is cut with …, never into the Size column.
-                .child(mono(if e.is_dir { format!("{}/", e.name) } else { e.name.clone() }).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(theme().foreground)),
+                .child(mono(if e.is_dir { format!("{}/", e.name) } else { e.name.clone() }).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(theme().foreground))
+                .child(progress::files_note(mark, e.name.clone())),
         );
     if fv.perm {
         let p = e.perm.map(|m| files_view::perm_text(m, e.is_dir, e.link.is_some())).unwrap_or_default();
@@ -179,10 +187,19 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         };
         row = row.child(mono(o).w(px(OWNER_COL_W)).flex_none().truncate().text_xs().text_color(theme().faint()));
     }
+    let idle = move || {
+        view()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .child(mono(size.clone()).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()))
+            .child(ui(modified.clone()).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::kit::overlay::tip(modified_full.clone())))
+    };
     row = row
-        .child(mono(size).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()))
-        .child(ui(modified).w(px(META_COL_W)).flex_none().text_right().text_xs().text_color(theme().faint()).tooltip(crate::kit::overlay::tip(modified_full)))
-        .child(dots);
+        .relative()
+        .child(progress::meta(w, name, mark, e.name.clone(), e.size, idle))
+        .child(progress::row_end(w, name, mark, e.name.clone(), dots))
+        .child(progress::row_bar(mark, e.name.clone(), e.name.clone()));
     if cursor {
         row = row.element_ref(cur);
     }
