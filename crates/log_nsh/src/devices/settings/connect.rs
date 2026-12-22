@@ -1,4 +1,4 @@
-//! Device Settings: Connect with, Address and the Browser section.
+//! Device Settings: Connect with, Address and the browser program.
 
 use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
@@ -16,7 +16,7 @@ use super::form::port_of;
 use super::super::browser::Note;
 use super::super::browser;
 
-/// The SSH and Telnet Port field: room for a port's five digits.
+/// The SSH, Telnet and Browser Port field: room for a port's five digits.
 const PORT_W: f32 = 80.0; // token-ok: a port number's own width
 
 /// Connect with: SSH, ADB, Serial, Telnet, Browser. A type not built is greyed, not
@@ -38,7 +38,7 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     v.child(row).child(note(d.kind.help(), NoteTone::Hint).mt_1())
 }
 
-/// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
+/// Address (or the serial port); an ADB Device's is in `adb_section`, under the devices adb sees.
 pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {
         Kind::Ssh | Kind::Telnet => {
@@ -64,19 +64,37 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
             .child(section("Port"))
             .child(view().flex_row().child(draft_field(w, n, "Port", "set-serial-port", true, |d| d.serial_port.clone(), |d, s| d.serial_port = s.to_string())))
             .child(view().flex_row().gap_2p5().pt_2().child(draft_field(w, n, "Baud rate", "set-baud", true, |d| d.baud.to_string(), |d, s| d.baud = s.trim().parse().unwrap_or(0))).child(view().flex_1())),
-        // Its program, "Open a browser" and Test follow in `browser_section`.
-        Kind::Browser => v
-            .child(section("Remote debugging port"))
-            .child(
-                view()
-                    .flex_row()
-                    .gap_2p5()
-                    .child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string()))
-                    .child(draft_field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
-            )
-            .child(slot(w, n, &["set-host", "set-port"], || None))
-            .child(open_port_warning(w, n)),
+        // Its program follows in `browser_section`; Test is the foot's button.
+        Kind::Browser => open_browser(
+            v.child(section("Address"))
+                .child(
+                    view()
+                        .flex_row()
+                        .gap_2p5()
+                        .child(view().flex_row().flex_1().min_w(px(0.0)).child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string())))
+                        .child(view().flex_row().flex_none().w(px(PORT_W)).child(draft_field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
+                )
+                .child(slot(w, n, &["set-host", "set-port"], || None))
+                .child(open_port_warning(w, n)),
+            w,
+            n,
+        ),
     }
+}
+
+/// "Open a browser" right under a Browser's address, and a note on the app's own profile. It uses
+/// what the form holds now (the draft), saved or not, and runs off the UI thread.
+fn open_browser(v: View, w: Ws, n: &str) -> View {
+    let opened = signal(Note::None);
+    let name = n.to_string();
+    let open = btn("Open a browser", "set-browser-open").on_press(move || {
+        let Some(d) = draft(w, &name) else { return };
+        if d.port == 0 {
+            return opened.set(Note::Failed("Set the port first".to_string()));
+        }
+        browser::open_a_browser(w, &name, d.browser_path, d.port, opened);
+    });
+    v.child(beside(view().flex_row().child(open), opened, "set-browser-open-result").pt_1p5()).child(profile_about())
 }
 
 /// The warning under a Browser's host while it is not this computer: it
@@ -107,35 +125,11 @@ pub(super) fn beside(buttons: View, result: Signal<Note>, id: &str) -> View {
     view().flex_row().items_center().gap_2p5().child(view().flex_none().child(buttons)).child(slot)
 }
 
-/// Browser: the program "Open a browser" starts, the button, a note on the
-/// app's own profile, and Test. Open a browser and Test use what the form
-/// holds now (the draft), saved or not, and run off the UI thread.
+/// Browser: the program "Open a browser" starts.
 pub(super) fn browser_section(v: View, w: Ws, n: &str) -> View {
-    let opened = signal(Note::None);
-    let tested = signal(Note::None);
-    let (a, b) = (n.to_string(), n.to_string());
-    let open = btn("Open a browser", "set-browser-open").on_press(move || {
-        let Some(d) = draft(w, &a) else { return };
-        if d.port == 0 {
-            return opened.set(Note::Failed("Set the port first".to_string()));
-        }
-        browser::open_a_browser(w, &a, d.browser_path, d.port, opened);
-    });
-    let test = btn("Test", "set-browser-test").on_press(move || {
-        let Some(d) = draft(w, &b) else { return };
-        if d.port == 0 {
-            return tested.set(Note::Failed("Set the port first".to_string()));
-        }
-        browser::test_browser(w, browser::endpoint_of(&d), tested);
-    });
     let found = log_core::device::browser_launch::found().map(|p| p.display().to_string()).unwrap_or_else(|| "Chrome or Edge not found".to_string());
     v.child(section("Browser program"))
         .child(field_hint(w, n, "Path", "set-browser-path", true, &found, |d| d.browser_path.clone(), |d, s| d.browser_path = s.to_string()))
-        .child(section("Open a browser"))
-        .child(beside(view().flex_row().child(open), opened, "set-browser-open-result"))
-        .child(profile_about())
-        .child(section("Test"))
-        .child(beside(view().flex_row().child(test), tested, "set-browser-test-result"))
 }
 
 /// "About the profile" under Open a browser: shut until asked for, it says what the browser Open a

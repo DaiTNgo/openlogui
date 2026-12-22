@@ -239,7 +239,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
             .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
     }
 
-    // A Browser: its program, Open a browser and Test.
+    // A Browser: its program (Open a browser is under the address).
     if d.kind == Kind::Browser {
         v = browser_section(v, w, &n);
     }

@@ -3,7 +3,7 @@
 //! (Address, Sign in), Network (Route through a Jump Server or proxy, Keepalive, Port forwards) and
 //! Device (Tags (no Device Group), Agents (may an agent use it over MCP)); then where it came from and
 //! Remove. The form edits a draft; Save writes it. A Browser has, instead of Sign in and Network, its
-//! port, the browser program, "Open a browser" and Test (`browser`). Default Logs and Device
+//! address with "Open a browser" under it and the browser program (`browser`). Default Logs and Device
 //! Variables are kept on the Device but are not on the form.
 
 mod adb_server;

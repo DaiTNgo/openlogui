@@ -1,4 +1,4 @@
-//! Test for SSH and ADB (openspec add-device-dialog; headless, `nsh-testing`)
+//! Test for SSH, ADB and Browser (openspec add-device-dialog; headless, `nsh-testing`)
 //! over a `FakeRemote`: the foot's Test tries the draft (saved or not),
 //! says on one line what it found or which step failed (the whole of it under
 //! Details), asks a host key and a password in a small dialog, and never saves;
@@ -152,6 +152,27 @@ fn test_in_the_foot_for_ssh_and_adb() {
     until(&mut app, "ready", |a| has_part(a, "Pixel 7 · device"));
     assert!(none_saved(), "no Test saves");
     let tested = probed();
+
+    // ---- Browser: Test is in the foot too; the form has no section of its own for it, and the index
+    // lists the address, then the browser program.
+    app.press("id:set-kind-browser").unwrap();
+    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-open") && shows(a, "id:set-test"));
+    assert!(!texts(&app).iter().any(|t| t == "Remote debugging port"), "{:?}", texts(&app));
+    assert_eq!(app.screen().count("text:Open a browser").unwrap(), 1, "the button only, no heading");
+    assert_eq!(app.screen().count("text:Test").unwrap(), 1, "the foot's button only, no heading");
+    let top = |app: &Headless, sel: &str| app.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("{sel} is not shown")).bounds.origin.y.0;
+    assert!(top(&app, "id:add-dialog-index-address") < top(&app, "id:add-dialog-index-browser"));
+    assert!(top(&app, "id:set-port") < top(&app, "id:set-browser-open") && top(&app, "id:set-browser-open") < top(&app, "id:set-browser-path"));
+    app.clear("id:set-host").unwrap();
+    retype(&mut app, "id:set-port", "70000");
+    app.press("id:set-test").unwrap();
+    until(&mut app, "the port is refused", |a| has_part(a, "Port is a number from 1 to 65535"));
+    // Nothing listens on port 1: the result says so.
+    retype(&mut app, "id:set-port", "1");
+    app.press("id:set-test").unwrap();
+    until(&mut app, "no browser there", |a| has_part(a, "Cannot connect to 127.0.0.1:1"));
+    assert!(none_saved() && probed() == tested, "a Browser Test saves nothing and asks no Remote");
+    retype(&mut app, "id:set-port", "9222"); // the usual port, so SSH gets its own back
 
     // ---- Add does not run Test first.
     app.press("id:set-kind-ssh").unwrap();

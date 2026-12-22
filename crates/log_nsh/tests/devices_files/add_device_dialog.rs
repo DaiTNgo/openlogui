@@ -259,7 +259,7 @@ fn add_device_dialog() {
     assert!(saved("bench-host 2").is_some());
     open_dialog(&mut app);
     app.press("id:set-kind-browser").unwrap();
-    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-test"));
+    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-open"));
     assert!(shows(&app, "text:127.0.0.1"), "an empty Browser Host is this computer: {:?}", texts(&app));
     add_as(&mut app, None);
     until(&mut app, "the Browser added", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-browser-9222"));
@@ -317,7 +317,7 @@ fn add_device_dialog() {
     assert_eq!(text_of(&app, "id:set-port"), "22a", "the field keeps what was typed");
     assert_eq!(Store::load().devices().len(), before);
     app.press("id:set-kind-browser").unwrap();
-    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-test"));
+    until(&mut app, "the Browser form", |a| shows(a, "id:set-browser-open"));
     app.clear("id:set-port").unwrap();
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "a Browser with no port is refused", |a| has_part(a, port_line));

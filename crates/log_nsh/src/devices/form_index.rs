@@ -46,7 +46,7 @@ pub fn entries(kind: Kind) -> &'static [Group] {
         Kind::Ssh => &[("Connection", &[("Address", "Address"), ("Sign in", "Sign in")]), ("Network", &[("Route", "Route"), ("Keepalive", "Keepalive"), ("Port forwards", "Port forwards")]), DEVICE_GROUP],
         Kind::Telnet => &[("Connection", &[("Address", "Address"), ("Log command", "Log command")]), DEVICE_GROUP],
         Kind::Serial => &[("Connection", &[("Port", "Port")]), DEVICE_GROUP],
-        Kind::Browser => &[("Connection", &[("Debugging port", "Remote debugging port"), ("Browser", "Browser program")]), DEVICE_GROUP],
+        Kind::Browser => &[("Connection", &[("Address", "Address"), ("Browser", "Browser program")]), DEVICE_GROUP],
         Kind::Adb => &[("Connection", &[("adb device", ADB_DEVICE), ("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
     }
 }
@@ -257,7 +257,7 @@ fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefi
 /// The fields of the section `title` that a refusal can name.
 fn section_fields(title: &str) -> &'static [&'static str] {
     match title {
-        "Address" | "Remote debugging port" => &["set-host", "set-user", "set-port"],
+        "Address" => &["set-host", "set-user", "set-port"],
         "Sign in" => &["set-agent-socket", "set-key"],
         "Route" => &["set-route-menu", "set-proxy-host", "set-proxy-port", "set-proxy-command"],
         "Keepalive" => &["set-keepalive", "set-keepalive-missed"],
