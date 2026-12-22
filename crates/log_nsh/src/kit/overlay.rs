@@ -68,6 +68,10 @@ pub(crate) fn menu_popup_style(w: f32) -> impl Fn(StyleRefinement) -> StyleRefin
     move |s| s.w(px(w)).rounded_lg().border_1().border_color(theme().border).bg(theme().background)
 }
 
+/// The width of a left dock ▾ menu (and of Quick Connect's card): room for the
+/// longest item ("Import from ~/.ssh/config…") and its hint.
+pub(crate) const MENU_CARD_W: f32 = 234.0;
+
 /// The column the items of a menu stand in: the card's padding, and the id tests look for.
 pub(crate) fn menu_list(id: &str) -> View {
     view().py_1().test_id(id)

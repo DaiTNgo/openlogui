@@ -29,6 +29,11 @@ pub(crate) fn vsep() -> View {
     view().w(px(1.0)).h(px(size::SEP_H)).mx_1p5().bg(theme().sep())
 }
 
+/// A thin line across a list, between two groups of its rows.
+pub(crate) fn hsep() -> View {
+    view().h(px(1.0)).w_full().flex_none().bg(theme().cell_line())
+}
+
 pub(crate) fn spacer() -> View {
     view().flex_1()
 }
@@ -91,20 +96,25 @@ pub(crate) fn key_hint(keys: impl IntoReactive<SharedString>) -> View {
 /// `inset` is the search field's look (a little off both sides, rounded track), otherwise the tab bar's (edge to edge).
 /// `id` is the track's test id. nsh's `Progress` has no test id for the indicator, so the old `loading-bar-fill` id is gone.
 pub(crate) fn loading_bar(id: &str, pct: u8, min: u8, inset: bool, label: impl Into<SharedString>) -> View {
+    live_loading_bar(id, move || pct, min, inset, label.into())
+}
+
+/// [`loading_bar`] whose value and label change in place: the bar is not made again as the work goes on.
+pub(crate) fn live_loading_bar(id: &str, pct: impl Fn() -> u8 + 'static, min: u8, inset: bool, label: impl IntoReactive<SharedString>) -> View {
     use nsh_core::element::StyleRefinement;
     let track = StyleRefinement::default().size_full().bg(theme().line_soft());
     let track = if inset { track.rounded_xs() } else { track };
     let indicator = StyleRefinement::default().h_full().rounded_xs().bg(theme().primary);
     let bar = ComponentBuilder::accessibility_label(
         base_progress()
-            .value(f32::from(pct.clamp(min, 100)))
+            .value(move || f32::from(pct().clamp(min, 100)))
             .absolute()
             .bottom(px(0.0))
             .h_0p5()
             .pointer_events(PointerEvents::None)
             .track_style(move |_| track)
             .indicator_style(move |_| indicator),
-        label.into(),
+        label,
     )
     .test_id(id);
     let bar = if inset { bar.left_1().right_1() } else { bar.left(px(0.0)).right(px(0.0)) };

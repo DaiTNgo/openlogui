@@ -263,6 +263,7 @@ fn chips() -> Group {
         about: "A short word on a ground: a state, a tag. A pill that is on or off is a Circular btn.",
         items: vec![
             item(&["chip"], "A state or a tag; takes no press.", "", || line().child(chip("Live", theme().ok_text(), theme().muted)).child(chip("3 errors", theme().destructive, theme().muted))),
+            item(&["count_badge"], "How many run, over a button's corner; nothing at 0.", "", || line().child(ibtn(Lucide::ArrowDownUp, "Transfers, 2 running", "c2").on_press(|| {}).relative().child(count_badge(|| 2, "c2-n")))),
             item(&["removable_chip"], "A tag with a × after it.", "", || line().child(removable_chip(ui("staging"), "Remove staging", "c1", || {}))),
         ],
     }
@@ -498,11 +499,12 @@ fn marks() -> Group {
             item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),
             item(&["drag_card"], "What follows the pointer while dragging.", "", || line().child(drag_card(icon(Lucide::Pin, size::ICON)).child(ui("app.log")))),
             item(&["vsep", "spacer"], "A line between buttons; what pushes the rest to the end.", "", || wide().flex_row().items_center().child(ui("Left")).child(vsep()).child(ui("Next")).child(spacer()).child(ui("End"))),
+            item(&["hsep"], "A thin line under a group of rows.", "", || wide().child(ui("Above")).child(hsep()).child(ui("Below"))),
             item(&["swatch_row"], "Colors to pick.", "", || {
                 let at = signal(Some(0x3B82F6_u32)); // token-ok: a sample color
                 view().child(swatch_row(&[0x3B82F6, 0xF59E0B, 0x10B981], &["Blue", "Amber", "Green"], size::ICON_LG, move || at.get(), "swatch", move |c| at.set(Some(c)))) // token-ok: sample colors
             }),
-            item(&["loading_bar"], "On the bottom edge of its parent: edge to edge, or inset in a field.", "", || {
+            item(&["loading_bar", "live_loading_bar"], "On the bottom edge of its parent: edge to edge, or inset in a field.", "", || {
                 wide()
                     .gap_2()
                     .child(view().h(px(size::TAB_BAR_H)).relative().bg(theme().muted).child(loading_bar("bar-1", 40, 2, false, "Reading")))

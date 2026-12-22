@@ -1,6 +1,6 @@
 # 01: Path bar history
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 See `../PRD.md` › Path history. Code: `crates/log_nsh/src/devices/files/path.rs` (`suggestions`, `path_row`, `edit_path`); the history is stored with the Device (not in Project data).
 

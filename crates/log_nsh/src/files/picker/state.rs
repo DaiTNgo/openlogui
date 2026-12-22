@@ -36,15 +36,11 @@ impl Since {
     }
 }
 
-/// What the start list shows: everything, or one of its sections.
+/// What the start list shows: everything, or the one section the Open menu asked for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Section {
     All,
     Recent,
-    /// Open or Follow, and Browse.
-    Files,
-    /// Terminal and Follow a browser.
-    Shell,
     /// Devices and Quick Connect.
     Servers,
     Android,
@@ -67,7 +63,7 @@ pub struct Picker {
     pub(in crate::files) recent: Signal<Vec<crate::files::paths::Recent>>,
     /// The Open menu of the Log Spaces head shows.
     pub(in crate::files) open_menu: Signal<bool>,
-    /// The start list's section, kept for the next opening (not across restarts).
+    /// The start list's section.
     pub(in crate::files) section: Signal<Section>,
 }
 

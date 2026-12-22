@@ -316,7 +316,7 @@ fn saved_of_any<'a>(devices: &'a [Device], serial: &str) -> Option<&'a Device> {
 }
 
 /// A hint in the list, where the devices would be.
-fn list_hint(t: String, id: &str) -> View {
+pub(crate) fn list_hint(t: String, id: &str) -> View {
     view().px_3p5().py_1().test_id(id).child(note(t, NoteTone::Hint))
 }
 

@@ -5,6 +5,7 @@ use crate::devices::files::edit_row;
 use crate::devices::files::file_row;
 use crate::devices::files::is_adb;
 use crate::devices::files::logcat_row;
+use crate::devices::files::progress;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -72,6 +73,11 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
     let cur = element_ref();
     let last_cursor: std::rc::Rc<std::cell::RefCell<Option<String>>> = Default::default();
     let devs = w.dev;
+    // What is being copied into or out of the folder shown. Apart from `files`, so a transfer's
+    // progress changes the text and the bar of its rows only, and the list is not made again.
+    let nm = name.to_string();
+    let marks = computed(move || devs.rt_with(&nm, progress::marks_of));
+    let temps = computed(move || marks.with(|m| m.temps.iter().map(|t| t.head.clone()).collect::<Vec<_>>()));
     // An ADB Device: the Logcat row's App field. Its text and the apps found for it are made
     // here, not in the region: the list is made again on a tick, the typing stays.
     let adb = is_adb(devs, name);
@@ -143,7 +149,7 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()));
+                    v = v.child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new())));
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
                     v = v.child(empty_state("Only hidden files here. Press the eye in the toolbar to show them.", NoteTone::Hint, "dev-files-only-hidden", Vec::new()));
@@ -155,11 +161,13 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 if let Some(ed) = rt.edit.as_ref().filter(|e| !matches!(e.kind, crate::devices::EditKind::Rename(_))) {
                     v = v.child(edit_row(w, &n, ed, matches!(ed.kind, crate::devices::EditKind::NewFolder)));
                 }
+                // Uploads not listed yet: a row each at once, above what the folder holds.
+                v = v.child(progress::temp_rows(w, &n, marks, temps, fv));
                 for e in rows {
                     let full = format!("{}{}", rt.dir, e.name);
                     match rt.edit.as_ref() {
                         Some(ed) if matches!(&ed.kind, crate::devices::EditKind::Rename(p) if *p == full) => v = v.child(edit_row(w, &n, ed, e.is_dir)),
-                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur)),
+                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur, marks)),
                     }
                 }
             }

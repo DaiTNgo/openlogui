@@ -315,7 +315,6 @@ pub(crate) struct Checkbox {
     indicator: Rc<dyn Fn() -> (Icon, AdaptiveColor)>,
     held: Option<Held>,
     row: Option<RowSize>,
-    indent: Option<f32>,
     tinted: bool,
     grows: bool,
 }
@@ -332,7 +331,6 @@ pub(crate) fn checkbox(name: impl IntoReactive<SharedString>, id: impl AsRef<str
         indicator: Rc::new(|| (Lucide::Check, theme().primary)),
         held: None,
         row: None,
-        indent: None,
         tinted: false,
         grows: false,
     }
@@ -373,12 +371,6 @@ impl Checkbox {
         self
     }
 
-    /// With `row`: its content starts this far in, under the names of the rows above.
-    pub(crate) fn indent(mut self, indent: f32) -> Self {
-        self.indent = Some(indent);
-        self
-    }
-
     /// With a label: a whole row of that height, with a list row's padding, corner and hover.
     pub(crate) fn row(mut self, size: RowSize) -> Self {
         self.row = Some(size);
@@ -411,7 +403,7 @@ impl Checkbox {
         match self.label {
             Some(label) => {
                 let control = checkbox_component(look, size::ICON, self.disabled.clone(), self.name, None, true, self.held, run_of(&press));
-                let v = indented(labelled_control(&self.id, control, label, self.position, self.disabled, row, &press), self.indent);
+                let v = labelled_control(&self.id, control, label, self.position, self.disabled, row, &press);
                 if grows { v.h(auto()).min_h(px(min)).py_1p5() } else { v }
             }
             None => checkbox_component(look, size::ICON, self.disabled, self.name, Some(&self.id), false, self.held, run_of(&press)),
