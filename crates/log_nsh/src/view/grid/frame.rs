@@ -51,7 +51,13 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                 .element_ref(&hscroll)
                 .flex_1()
                 .min_h(px(0.0))
-                .on_layout(move |b: &Bounds<Points>| hscroll_w.set(b.size.width.0))
+                .on_layout(move |b: &Bounds<Points>| {
+                    // A window drag lays this out every frame: under half a pixel decides nothing (`hbar_room`, `settled`).
+                    let v = b.size.width.0;
+                    if (hscroll_w.get_untracked() - v).abs() > 0.5 {
+                        hscroll_w.set(v);
+                    }
+                })
                 .on_scroll(move |e: &ScrollEvent| crate::view::columns::scrolled(ids.pane, e.offset.x.0))
                 .test_id(ids.hscroll)
                 .child(
@@ -180,6 +186,9 @@ const HBAR_H: f32 = size::SCROLL_TRACK;
 /// last row lies above the bar, not under it, as Zed's editor leaves room
 /// under its last line. None while nothing scrolls sideways.
 pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
-    let wide = computed(move || content_width(w) > view_w.get() + 0.5);
+    // The width as a memo over its inputs (columns, widths, the widest line): a drag frame that moves
+    // `view_w` only compares.
+    let content = computed(move || content_width(w));
+    let wide = computed(move || content.get() > view_w.get() + 0.5);
     view().flex_none().h(move || Length::from(px(if wide.get() { HBAR_H } else { 0.0 }))).test_id("hbar-room")
 }

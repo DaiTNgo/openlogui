@@ -141,16 +141,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     // What the field shows: the path; while it is not edited and too long for the field, its end.
     let box_w = signal(0.0f32);
     let display = signal(String::new());
+    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake the
+    // effect only when a character more or less fits.
+    let cap = computed(move || {
+        let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
+        if room > 0.0 { (room / font::MONO_CHAR_W).floor() as usize } else { 0 }
+    });
     effect(move || {
         let full = path_sig.get();
-        let shown = if editing.get() {
-            full
-        } else {
-            let char_w = font::MONO_CHAR_W;
-            let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
-            let cap = if room > 0.0 { (room / char_w).floor() as usize } else { 0 };
-            files_view::tail_fit(&full, cap.saturating_sub(1))
-        };
+        let shown = if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) };
         if display.get_untracked() != shown {
             display.set(shown);
         }
