@@ -175,16 +175,19 @@ fn add_device_dialog() {
     // ---- Add with nothing typed: the dialog stays, the reason is on its foot (an empty Name is not it).
     app.press("id:add-dialog-add").unwrap();
     until(&mut app, "the reason", |a| shows(a, "id:add-dialog-error"));
-    assert!(has_part(&app, "Enter an address") && !shows(&app, "id:name-dialog"), "no name is asked yet: {:?}", texts(&app));
+    assert!(has_part(&app, "Enter a host") && !shows(&app, "id:name-dialog"), "no name is asked yet: {:?}", texts(&app));
+    // Each wrong field says so under itself, the foot counts them, their index entry is marked.
+    assert!(shows(&app, "id:set-host-error") && shows(&app, "id:set-user-error") && has_part(&app, "2 fields need attention"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:add-dialog-index-address-error"), "{:?}", texts(&app));
     assert!(none_saved());
 
-    // ---- A user, no address: "Enter an address"; an edit clears the line.
+    // ---- A user, no host: "Enter a host"; an edit clears the line.
     app.type_text("id:set-user", "pi").unwrap();
     app.press("id:add-dialog-add").unwrap();
-    until(&mut app, "the address is asked", |a| has_part(a, "Enter an address"));
+    until(&mut app, "the host is asked", |a| has_part(a, "Enter a host"));
     assert!(shows(&app, "id:add-dialog-add") && none_saved());
     app.type_text("id:set-host", "10.0.0.5").unwrap();
-    until(&mut app, "the line goes with the edit", |a| !has_part(a, "Enter an address"));
+    until(&mut app, "the line goes with the edit", |a| !has_part(a, "Enter a host"));
 
     // ---- Enter in a one-line field is Add: the name is asked (the host by default); saved, closed,
     // the row accented, no tab, not connected.
@@ -519,7 +522,7 @@ fn add_device_dialog() {
     until(&mut app, "Settings", |a| shows(a, "id:dev-settings") && shows(a, "id:set-host"));
     app.clear("id:set-host").unwrap();
     app.press("id:set-save").unwrap();
-    until(&mut app, "the line in the foot bar", |a| shows(a, "id:set-error") && has_part(a, "Enter an address"));
+    until(&mut app, "the line in the foot bar", |a| shows(a, "id:set-error") && has_part(a, "Enter a host"));
     assert_eq!(saved("lab-1").map(|d| d.host), Some("10.0.0.5".to_string()), "the Device is as it was");
     // Rename…: an emptied name is refused there, a typed one renames the Device.
     app.type_text("id:set-host", "10.0.0.5").unwrap();

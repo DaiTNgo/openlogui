@@ -4,6 +4,7 @@ use crate::devices::settings::field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;
 use crate::devices::settings::segments_of;
+use crate::devices::settings::slot;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -46,7 +47,7 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
             let host = view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
             let v = match d.kind {
                 Kind::Ssh => crate::devices::ssh_fill::host_with_suggestions(v, w, n, host),
-                _ => v.child(host),
+                _ => v.child(host).child(slot(w, n, &["set-host"], || None)),
             };
             v.child(
                 view()
@@ -57,6 +58,7 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     // Narrow, and not marked: it always has a value (the form still refuses 0).
                     .child(view().flex_row().flex_none().w(px(PORT_W)).child(field(w, n, "Port", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
             )
+            .child(slot(w, n, &["set-user", "set-port"], || None))
         }
         Kind::Adb => v,
         Kind::Serial => v
@@ -73,6 +75,7 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string()))
                     .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
             )
+            .child(slot(w, n, &["set-host", "set-port"], || None))
             .child(open_port_warning(w, n)),
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::devices::settings::check_reach;
 use crate::devices::settings::error_line;
+use crate::devices::settings::split_host;
 use crate::files::picker::DIALOG_TOP;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
@@ -71,6 +72,7 @@ fn press(w: Ws, key: &str) {
     if untracked(|| working(w, key)) {
         return reset(w);
     }
+    split_host(w, key);
     let Some(d) = draft(w, key) else { return };
     reset(w);
     // What Add would refuse about where to reach it is said the same way, and nothing is tried.
@@ -160,6 +162,33 @@ fn next_step(words: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// The fields (or "sign-in", "route") a failed SSH Test is about.
+fn points_at(words: &str) -> &'static [&'static str] {
+    if words.starts_with("Jump Server ") || words.starts_with("Proxy") {
+        &["route"]
+    } else if words.ends_with("refused the connection") {
+        &["set-port"]
+    } else if words.starts_with("Can't connect to") && ["resolve", "lookup", "not known", "No such host"].iter().any(|w| words.contains(w)) {
+        &["set-host"]
+    } else if words.starts_with("No answer from") || words.starts_with("Can't connect to") {
+        &["set-host", "set-port"]
+    } else if words.starts_with("Sign-in") {
+        &["sign-in"]
+    } else {
+        &[]
+    }
+}
+
+/// Whether the last Test of the form of `key` failed at `part`, and the form still says what it
+/// tried.
+pub(super) fn pointed(w: Ws, key: &str, part: &str) -> bool {
+    let tried = w.dev.test.with(|t| match t.as_ref() {
+        Some(Tested { key: k, status: Note::Failed(words), tried, .. }) if k == key && points_at(split(words).0).contains(&part) => Some(tried.clone()),
+        _ => None,
+    });
+    tried.is_some_and(|tried| draft(w, key).as_ref() == Some(&tried))
 }
 
 /// "Details" and the popover it opens over the form.
@@ -288,7 +317,7 @@ fn test_device(w: Ws, key: &str, d: Device) {
         r.get()
     });
     let at = if d.kind == Kind::Adb && !d.adb_serial.trim().is_empty() { d.adb_serial.trim().to_string() } else { format!("{}:{}", d.host.trim(), d.port) };
-    w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Testing {at}…")) }));
+    w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Testing {at}…")), tried: d.clone() }));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
     // The name the draft itself asks under: another is a Jump Server's.
     let own = if d.name.trim().is_empty() { d.host.trim().to_string() } else { d.name.clone() };

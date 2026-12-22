@@ -84,7 +84,7 @@ fn add_new_jump_server_from_route() {
 
     // ---- Nothing typed: it says what is missing, at the field, and saves nothing.
     app.press("id:set-newjump-add").unwrap();
-    until(&mut app, "the address is asked", |a| has_part(a, "Enter an address"));
+    until(&mut app, "the host is asked", |a| has_part(a, "Enter a host"));
     assert!(Store::load().devices().iter().all(|d| d.name != "gate.lab"));
 
     // ---- Esc closes the panel first, then the dialog; what was typed in it is gone on a reopen.

@@ -1,6 +1,6 @@
 # 01: Order the SSH sections in three groups
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## What happens
 

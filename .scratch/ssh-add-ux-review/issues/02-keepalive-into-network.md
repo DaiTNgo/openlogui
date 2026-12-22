@@ -1,6 +1,6 @@
 # 02: Keepalive is a section of two numbers
 
-**Status:** needs-triage
+**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
 
 ## What to build
 

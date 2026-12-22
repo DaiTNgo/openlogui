@@ -927,7 +927,7 @@ mod tests {
         assert_eq!((chain[1].host.as_str(), chain[1].port), ("10.0.0.5", 22));
         d.jump = Some("gone".into());
         assert_eq!(probe_chain(&d, &store).unwrap_err(), "Jump Server gone is gone");
-        assert_eq!(probe_chain(&draft(" "), &store).unwrap_err(), "Enter an address");
+        assert_eq!(probe_chain(&draft(" "), &store).unwrap_err(), "Enter a host");
         let mut no_port = draft("10.0.0.5");
         no_port.port = 0;
         assert_eq!(probe_chain(&no_port, &store).unwrap_err(), PORT_MESSAGE);

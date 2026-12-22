@@ -33,6 +33,7 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
     crate::files::picker::actions::close_picker(w);
     w.dev.form_error.set(None);
     settings::reset_test(w);
+    settings::focus_host_once();
     w.dev.drafts.update(|m| {
         m.insert(ADDING.to_string(), seed.clone());
     });
@@ -110,6 +111,8 @@ pub fn add(w: Ws) {
     if w.dev.naming.with_untracked(|n| n.is_some()) {
         return super::name_dialog::confirm(w);
     }
+    // ⌘/Ctrl+Enter can come while Host still holds `user@host:port`.
+    settings::split_host(w, ADDING);
     let Some(d) = settings::draft(w, ADDING) else { return };
     if !settings::check_reach(w, ADDING, &d) {
         return;

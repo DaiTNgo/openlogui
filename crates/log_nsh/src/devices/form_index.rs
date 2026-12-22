@@ -24,6 +24,8 @@ pub const INDEX_W: f32 = 140.0; // token-ok: the index column's own width
 const SLACK: f32 = 24.0; // token-ok: a section's top margin, with room over
 /// How long a click's choice holds against the scroll events its own scrolling raises.
 const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
+/// The red mark of an entry with a wrong field.
+const DOT: f32 = 6.0; // token-ok: the mark's own diameter
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
 /// the sections the body made, and the group's heading when this entry starts a group that shows one.
@@ -192,6 +194,7 @@ impl Nav {
     pub fn index(&self, w: Ws, name: &str) -> View {
         let prefix = if name == super::settings::ADDING { "add-dialog-index" } else { "set-index" };
         let (nav, n) = (self.clone(), name.to_string());
+        let form = name.to_string();
         let kind = computed(move || super::settings::draft(w, &n).map(|d| d.kind));
         view()
             .flex_none()
@@ -210,7 +213,7 @@ impl Nav {
                     if let Some(heading) = listed[pos].3 {
                         col = col.child(view().px_2().pt_2().test_id(&format!("{prefix}-group-{}", heading.to_lowercase())).child(ui(heading).text_xs().text_color(theme().faint())));
                     }
-                    col = col.child(item(&nav, &listed, pos, prefix));
+                    col = col.child(item(w, &form, &nav, &listed, pos, prefix));
                 }
                 col
             }))
@@ -218,7 +221,7 @@ impl Nav {
 }
 
 /// The entry `pos` of `listed`: its label, marked while it holds the section in view.
-fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
+fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
     let (label, title, ..) = listed[pos];
     let on: Rc<dyn Fn() -> bool> = {
         let (nav, listed) = (nav.clone(), listed.clone());
@@ -234,4 +237,27 @@ fn item(nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
         .test_id(&format!("{prefix}-{}", label.to_lowercase().replace(' ', "-")))
         .on_press(move || go.go(title))
         .child(ui(label).text_xs().text_color(move || if on_text() { theme().primary } else { theme().muted_foreground }))
+        .child(view().flex_1())
+        .child(red_mark(w, form, title, format!("{prefix}-{}-error", label.to_lowercase().replace(' ', "-"))))
+}
+
+/// The fields of the section `title` that a refusal can name.
+fn section_fields(title: &str) -> &'static [&'static str] {
+    match title {
+        "Address" | "Remote debugging port" => &["set-host", "set-user", "set-port"],
+        "Sign in" => &["set-agent-socket", "set-key"],
+        "Route" => &["set-route-menu", "set-proxy-host", "set-proxy-port", "set-proxy-command"],
+        "Keepalive" => &["set-keepalive", "set-keepalive-missed"],
+        "Port forwards" => &["set-forwards"],
+        _ => &[],
+    }
+}
+
+/// The red dot at an entry's end while a field of its section is wrong.
+fn red_mark(w: Ws, form: &str, title: &'static str, id: String) -> impl IntoElement {
+    let form = form.to_string();
+    dynamic(move || {
+        let wrong = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == form && section_fields(title).iter().any(|f| e.of(f).is_some())));
+        if wrong { view().size(px(DOT)).rounded_full().bg(theme().destructive).test_id(&id) } else { view() }
+    })
 }

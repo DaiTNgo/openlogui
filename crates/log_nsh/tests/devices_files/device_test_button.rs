@@ -82,12 +82,12 @@ fn test_in_the_foot_for_ssh_and_adb() {
     // ---- A host that does not answer: the step that failed, from a draft with no name; nothing saved.
     // A Test asks what Add asks about where to reach the Device (not its name): nothing is tried until it is said.
     app.press("id:set-test").unwrap();
-    until(&mut app, "the address is asked", |a| has_part(a, "Enter an address"));
+    until(&mut app, "the host is asked", |a| has_part(a, "Enter a host"));
     app.type_text("id:set-host", "down.lab").unwrap();
     app.type_text("id:set-user", "pi").unwrap();
     app.type_text("id:set-port", "x").unwrap();
     app.press("id:set-test").unwrap();
-    until(&mut app, "the port is asked", |a| has_part(a, "Port is a number from 1 to 65535") && !has_part(a, "Enter an address"));
+    until(&mut app, "the port is asked", |a| has_part(a, "Port is a number from 1 to 65535") && !has_part(a, "Enter a host"));
     assert!(none_saved() && probed() == 0, "nothing was tried");
     retype(&mut app, "id:set-port", "22");
     app.press("id:set-test").unwrap();

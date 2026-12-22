@@ -20,6 +20,7 @@ use nsh_icon_lucide::Lucide;
 use super::form::Mode;
 use super::form::check;
 use super::form::edit;
+use super::form::split_host;
 use super::super::FormError;
 
 /// A chip: `base` (a plain view, or a pressable one) as the pill the form's chips share (Tags,
@@ -149,6 +150,7 @@ pub(super) fn refresh(w: Ws, name: &str) {
 }
 
 pub(super) fn save(w: Ws, name: &str) {
+    split_host(w, name);
     let Some(d) = w.dev.drafts.with(|m| m.get(name).cloned()) else { return };
     if !check(w, name, &d) {
         return;
@@ -156,7 +158,7 @@ pub(super) fn save(w: Ws, name: &str) {
     // Logcat defaults with an option refused, or apps with a layout that has no pid: not saved, and why.
     if d.kind == Kind::Adb {
         if let Some(why) = crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &d.apps()) {
-            return w.dev.form_error.set(Some(FormError { key: name.to_string(), text: why, field: None }));
+            return w.dev.form_error.set(Some(FormError::line(name, why)));
         }
     }
     // The same save as "Devices: Edit Device" (renamed: its tab follows the new name).
@@ -167,6 +169,6 @@ pub(super) fn save(w: Ws, name: &str) {
             });
             w.say(format!("Saved {}", d.name));
         }
-        Err(e) => w.dev.form_error.set(Some(FormError { key: name.to_string(), text: e, field: None })),
+        Err(e) => w.dev.form_error.set(Some(FormError::line(name, e))),
     }
 }

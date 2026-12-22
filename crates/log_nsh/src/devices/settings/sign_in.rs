@@ -1,6 +1,7 @@
 //! Device Settings: Sign in and Agents.
 
-use crate::devices::settings::HINT_LINE_H;
+use crate::devices::settings::outlined;
+use crate::devices::settings::slot;
 use crate::devices::settings::field;
 use crate::devices::settings::field_hint;
 use crate::devices::settings::section;
@@ -16,7 +17,10 @@ use nsh_base::theme;
 use super::fields::segments;
 use super::form::edit;
 
-/// Sign in (SSH): the way, its note, and whether the device asks more.
+/// The height of the pane under the ways: ssh-agent's, the tallest of the three.
+const PANE_H: f32 = 156.0; // token-ok: the tallest Sign in variant's own height
+
+/// Sign in (SSH): the way, its pane, and whether the device asks more.
 pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
     let ways = [SignIn::Agent, SignIn::Key, SignIn::Password]
         .iter()
@@ -25,14 +29,15 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             (s.label().to_string(), d.sign_in == s, format!("set-signin-{}", s.label().to_lowercase().replace(' ', "-")), Box::new(move || edit(w, &n, |d| d.sign_in = s)) as Box<dyn Fn()>)
         })
         .collect();
-    let mut v = v.child(section("Sign in")).child(segments(ways));
-    v = v.child(view().min_h(px(sp::SM + HINT_LINE_H)).test_id("set-signin-note").child(match d.sign_in {
+    let mut part = view().gap_1().child(segments(ways));
+    // One pane, as tall as the tallest way's: choosing another moves nothing below it.
+    part = part.child(view().min_h(px(PANE_H)).test_id("set-signin-note").child(match d.sign_in {
         SignIn::Agent => agent_part(w, n, d),
         SignIn::Key => view()
             .pt_2()
             .gap_1()
             .child(crate::devices::ssh_fill::key_row(w, n, field(w, n, "Key file", "set-key", true, |d| d.key_path.clone(), |d, s| d.key_path = s.to_string())))
-            .child(text("If the key has a passphrase, the app asks for it when connecting.").font_family(sans()).text_xs().text_color(theme().hint())),
+            .child(slot(w, n, &["set-key"], || Some(("If the key has a passphrase, the app asks for it when connecting.".to_string(), theme().hint(), None)))),
         SignIn::Password => view().pt_1p5().child(text("Asked when connecting; kept in the Keychain only if you say so there.").font_family(sans()).text_xs().text_color(theme().hint())),
     }));
     let n2 = n.to_string();
@@ -43,7 +48,7 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
         ("Such as a one-time code. Answers are never stored.", theme().hint())
     };
     let flip = press_of(move || edit(w, &n2, |d| d.asks = !d.asks));
-    v.child(
+    part = part.child(
         view()
             .flex_row()
             .items_center()
@@ -54,7 +59,8 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
             .on_press(run_of(&flip))
             .child(switch_in_row(d.asks, "Device asks more questions after sign-in", &flip))
             .child(view().flex_1().min_w(px(0.0)).child(ui("Device asks more questions after sign-in").text_color(theme().foreground)).child(view().test_id("set-asks-line").child(text(line).font_family(sans()).text_xs().text_color(color)))),
-    )
+    );
+    v.child(section("Sign in")).child(outlined(w, n, "sign-in", part))
 }
 
 /// Sign in › ssh-agent: which agent (the choices of this OS, "Other socket…" with its path) and
@@ -88,7 +94,8 @@ pub(super) fn agent_part(w: Ws, n: &str, d: &Device) -> View {
                 _ => String::new(),
             },
             |d, s| d.agent = AgentSocket::Path(s.to_string()),
-        ));
+        ))
+        .child(slot(w, n, &["set-agent-socket"], || None));
     }
     v.child(crate::devices::ssh_fill::preferred_key_row(
         w,

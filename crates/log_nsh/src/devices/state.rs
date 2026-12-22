@@ -53,9 +53,21 @@ pub enum DPanel {
 pub struct FormError {
     /// The form it is said for: a saved Device's name, or `settings::ADDING`.
     pub key: String,
-    pub text: String,
-    /// The id of the field it is about, which is outlined in the error color.
-    pub field: Option<&'static str>,
+    /// What is wrong, one entry per field (its id), in the order the form shows the fields; an
+    /// entry with no field is about the whole form. Never empty.
+    pub problems: Vec<log_core::device::Invalid>,
+}
+
+impl FormError {
+    /// A refusal about no field in particular.
+    pub fn line(key: &str, text: String) -> Self {
+        FormError { key: key.to_string(), problems: vec![log_core::device::Invalid { field: None, message: text }] }
+    }
+
+    /// What is wrong with the field `id`.
+    pub fn of(&self, id: &str) -> Option<&str> {
+        self.problems.iter().find(|p| p.field == Some(id)).map(|p| p.message.as_str())
+    }
 }
 
 /// An upload or a download: one file, or a folder's files together.
@@ -128,6 +140,8 @@ pub(crate) struct Tested {
     /// Which run it is: what an older one still says is dropped.
     pub run: u64,
     pub status: super::browser::Note,
+    /// The draft it tried: what a failure points at is outlined while the form still says this.
+    pub tried: log_core::device::Device,
 }
 
 /// What a running Test asks, in a small dialog over the form.

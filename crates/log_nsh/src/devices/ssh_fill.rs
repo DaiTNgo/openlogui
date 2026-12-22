@@ -19,8 +19,6 @@ use std::rc::Rc;
 
 /// How many `Host` entries of the config the popup under Host shows before "more".
 const SUGGESTED: usize = 8;
-/// The one line kept under Host, so what it says never moves the fields below.
-const SLOT_H: f32 = 17.0; // token-ok: one line of hint text with its leading
 
 /// The Host field of the SSH Device `name` was pasted into, left, or submitted with `text`: when
 /// it is `user@host[:port]` or an `ssh` command, the draft takes its user, host and port apart and
@@ -98,16 +96,17 @@ fn step(at: Option<usize>, len: usize, down: bool) -> Option<usize> {
 /// The Host row of the form, added to `v`. In the Add Device dialog with `Host`s in
 /// `~/.ssh/config`, they are offered in a popup over the form under it: typing opens it, as do a
 /// press on the field and Down; Up and Down move, Enter or a press picks (the form is filled),
-/// Esc, leaving the field or a press outside closes it. Below the row, a slot of one line says how
-/// to open it or, once one is picked, where the fields came from. Nothing here moves a field.
+/// Esc, leaving the field or a press outside closes it. Below the row, the Host's slot says what is
+/// wrong with it, how to open the popup or, once one is picked, where the fields came from. Nothing
+/// here moves a field.
 pub(super) fn host_with_suggestions(v: View, w: Ws, name: &str, host_row: View) -> View {
     if name != ADDING {
-        return v.child(host_row);
+        return v.child(host_row).child(settings::slot(w, name, &["set-host"], || None));
     }
     let jumps: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == log_core::device::Kind::Ssh).map(|o| o.name.clone()).collect());
     let fills = Rc::new(ssh_config::config_host_fills(&jumps));
     if fills.is_empty() {
-        return v.child(host_row);
+        return v.child(host_row).child(settings::slot(w, name, &["set-host"], || None));
     }
     let open = w.dev.host_menu;
     open.set(false);
@@ -217,13 +216,13 @@ pub(super) fn host_with_suggestions(v: View, w: Ws, name: &str, host_row: View) 
     });
 
     let n = name.to_string();
-    let source = dynamic(move || match settings::draft(w, &n).and_then(|d| d.imported) {
-        Some(alias) => view().child(text(format!("Filled from Host {alias} of ~/.ssh/config")).font_family(sans()).text_xs().text_color(theme().hint()).test_id("set-host-source")),
-        None => view().child(text("Type or press Down for the Hosts of ~/.ssh/config").font_family(sans()).text_xs().text_color(theme().hint())),
+    let source = settings::slot(w, name, &["set-host"], move || match settings::draft(w, &n).and_then(|d| d.imported) {
+        Some(alias) => Some((format!("Filled from Host {alias} of ~/.ssh/config"), theme().hint(), Some("set-host-source"))),
+        None => Some(("Type or press Down for the Hosts of ~/.ssh/config".to_string(), theme().hint(), None)),
     });
     // The popup and the keys are out of the flow: they take no room and no gap.
     v.child(host_row)
-        .child(view().min_h(px(SLOT_H)).child(source))
+        .child(source)
         .child(view().absolute().child(arrows).child(escape).child(enter).child(list))
 }
 

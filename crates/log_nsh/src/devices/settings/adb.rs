@@ -190,7 +190,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
     let summary = {
         let name = n.to_string();
         dynamic(move || {
-            let asked = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == name && e.field == Some("set-adb-serial")));
+            let asked = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == name && e.of("set-adb-serial").is_some()));
             let (words, color) = match draft(w, &name).as_ref().and_then(adb_points_at) {
                 Some(at) => (format!("This Device connects to: {at}"), theme().fg_2()),
                 None => ("Nothing picked yet. Pick a device above, or enter it by hand.".to_string(), if asked { theme().destructive } else { theme().hint() }),
