@@ -40,7 +40,7 @@ pub(super) fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     let list = menu_list("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
         .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner));
-    let trigger = box_btn(size::BTN_SM, size::BTN_XS)
+    let trigger = btn_face(size::BTN_SM, size::BTN_XS)
         .rounded_md()
         .label("Columns")
         .test_id("dev-cols")

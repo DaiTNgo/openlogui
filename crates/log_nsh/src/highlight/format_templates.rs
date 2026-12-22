@@ -239,7 +239,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
                 if is_default {
                     line = line.child(chip("★ default", theme().ok_text(), theme().ok_soft()).test_id(&format!("tpl-star-chip-{id}")));
                 }
-                line.on_press(toggle).into_element()
+                disclosure_trigger(line, is_open).on_press(toggle).into_element()
             }
         })
     };

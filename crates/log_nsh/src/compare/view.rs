@@ -20,7 +20,7 @@ const DT_W: f32 = 64.0; // token-ok: "+12.4 s" in the mono font
 /// How wide the LEVEL column of a side is.
 const LEVEL_W: f32 = 52.0; // token-ok: "VERBOSE" at the small size
 /// The gap between the two sides.
-const SIDE_GAP: f32 = 2.0; // token-ok: the thin line between the two sides
+const SIDE_GAP: f32 = sp::XXS;
 
 pub(super) fn level_name(l: LogLevel) -> &'static str {
     match l {

@@ -142,6 +142,11 @@ fn the_page_list_has_two_sections_and_every_page_once() {
     let tops: Vec<f32> = order.iter().map(|id| top(&app, id)).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "in this order: {tops:?}");
     assert!(has(&app, "Preferences") && has(&app, "Libraries"), "{:?}", texts(&app));
+    // Screen readers hear which page shows (nsh-base-components/12).
+    app.press("id:set-page-files").unwrap();
+    settle(&mut app, 300);
+    let selected: Vec<&str> = order.into_iter().filter(|id| app.screen().accessibility_state(&format!("id:{id}")).is_ok_and(|s| s.selected)).collect();
+    assert_eq!(selected, ["set-page-files"]);
 }
 
 #[test]

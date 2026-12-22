@@ -24,9 +24,9 @@ use std::sync::Arc;
 /// The picker's width.
 const FONT_W: f32 = 440.0; // token-ok: the font list's own width
 /// Settings › Appearance: the control's width, whatever the name.
-const CONTROL_W: f32 = 220.0; // token-ok: the Data Font control's width, whatever the name
+const CONTROL_W: f32 = size::NAME_W;
 /// A group's heading is about this tall (the list scrolls the row under the cursor to the middle).
-const HEADING_H: f32 = 28.0; // token-ok: estimate of a group heading's height
+const HEADING_H: f32 = size::LINE_LG;
 /// The line the foot shows in the font under the cursor.
 const SAMPLE: &str = "2026-12-18 10:05:13.002 ERROR timeout after 5000ms 0Oo 1lI";
 

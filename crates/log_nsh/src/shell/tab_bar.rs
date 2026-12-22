@@ -403,8 +403,8 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
                     v = v.child(
                         view()
                             .absolute()
-                            .top(px(-6.0)) // token-ok: negative offset
-                            .right(px(-6.0)) // token-ok: negative offset
+                            .top(px(-sp::SM))
+                            .right(px(-sp::SM))
                             .min_w(px(size::ICON_SM))
                             .h(px(size::ICON_SM))
                             .px_0p5()

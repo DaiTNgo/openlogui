@@ -50,6 +50,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
         .items_center()
         .rounded_sm()
         .label(format!("Sort by {label}"))
+        .says_selected(move || on)
         .test_id(id)
         .on_press(move || {
             let nv = fv.get_untracked().pressed(key);

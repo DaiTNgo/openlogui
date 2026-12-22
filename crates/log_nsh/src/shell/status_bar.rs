@@ -135,6 +135,7 @@ fn log_status_bar(w: Ws) -> nsh_base::ToolbarElement {
                 .py_0p5()
                 .rounded_md()
                 .label("The Log Format this Log Space reads with")
+                .says_popup()
                 .test_id("log-format")
                 .on_press(move || crate::live::format_apply::choose_shown_format(w))
                 .child(ui(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string()))).text_xs().text_color(theme().fg_2())),

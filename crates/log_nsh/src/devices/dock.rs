@@ -206,6 +206,7 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
             .border_l_1()
             .border_color(if on { theme().primary } else { theme().sidebar })
             .hover_row(on, theme().primary_row())
+            .says_selected(move || on)
             .label(format!("{tip}\nClick: Settings · Double-click: connect"))
             .child(
                 view()

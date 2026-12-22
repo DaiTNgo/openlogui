@@ -115,8 +115,8 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     }
     let mut bar_v = view()
         .absolute()
-        .top(px(6.0))  // token-ok: the inset of the span bar
-        .bottom(px(6.0))  // token-ok: the inset of the span bar
+        .top(px(sp::SM))
+        .bottom(px(sp::SM))
         .left(relative(b.left))
         .w(relative(b.width))
         .rounded_xs()
@@ -135,7 +135,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         lane = lane.child(
             view()
                 .absolute()
-                .top(px(4.0))  // token-ok: the offset of the marker
+                .top(px(sp::XS))
                 .left(relative(x))
                 .w(px(3.0))  // token-ok: the width of the marker
                 .h(px(size::ROW_H - 8.0))

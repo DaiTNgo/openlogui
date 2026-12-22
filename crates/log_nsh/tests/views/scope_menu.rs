@@ -109,6 +109,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(has(&app, "11 lines"), "Space again: Hide: {:?}", texts(&app));
 
     // Saved Scopes: save these conditions as "Quiet", clear them, apply "Quiet" and the line goes again.
+    assert!(app.screen().accessibility_state("id:scope-saved").unwrap().has_popup, "it says that it opens a menu");
     app.press("id:scope-saved").unwrap();
     settle(&mut app, 150);
     assert_eq!(menu(&app), vec!["Save current Scope…"]);

@@ -164,8 +164,8 @@ pub(crate) const MENU_W: f32 = 300.0; // token-ok: wide enough for a choice and 
 /// The label column of Options' rows ("Read", "Into", "File names").
 pub(crate) const LABEL_W: f32 = 96.0; // token-ok: the widest Options label
 /// The Name fields: the new Log Space's, and each file's.
-pub(crate) const SPACE_NAME_W: f32 = 220.0; // token-ok: a Log Space name field
-pub(crate) const FILE_NAME_W: f32 = 170.0; // token-ok: a file name field
+pub(crate) const SPACE_NAME_W: f32 = size::NAME_W;
+pub(crate) const FILE_NAME_W: f32 = size::NAME_SM_W;
 /// The note after a file's Name field ("taken", "a.log is taken"): a fixed
 /// slot, so the path after it stays put as the note changes (ticket 20).
 pub(crate) const NAME_NOTE_W: f32 = 120.0; // token-ok: room for the file name notes
