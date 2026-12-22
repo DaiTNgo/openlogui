@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 #[cfg(any(test, feature = "testing"))]
 pub use counts::{Counts, take, take_exports};
 #[cfg(any(test, feature = "testing"))]
-pub(crate) use counts::{focus_row, main_row, parsed, raw, row_syntax, ruler_marks, ruler_matches};
+pub(crate) use counts::{focus_row, main_row, ruler_marks, ruler_matches};
 
 static ON: AtomicBool = AtomicBool::new(false);
 static ROW_NS: AtomicU64 = AtomicU64::new(0);
@@ -140,18 +140,18 @@ mod counts {
     pub fn take() -> Counts {
         let id = std::thread::current().id();
         let mut v = THREADS.lock().unwrap_or_else(|e| e.into_inner());
-        let mut all = Counts::default();
+        // What was read is counted by `log_core`, for the same threads.
+        let draws: Vec<ThreadId> = v.iter().filter(|t| t.draws).map(|t| t.id).collect();
+        let reads = log_core::space::probe::take(|t| t == id || draws.contains(&t));
+        let mut all = Counts { parsed: reads.parsed, raw: reads.raw, row_syntax: reads.row_syntax, ..Counts::default() };
         for t in v.iter_mut().filter(|t| t.draws || t.id == id) {
             let c = std::mem::take(&mut t.counts);
             all.main_rows.extend(c.main_rows);
             all.focus_rows.extend(c.focus_rows);
-            all.parsed += c.parsed;
-            all.raw += c.raw;
             all.ruler_marks += c.ruler_marks;
             all.ruler_matches += c.ruler_matches;
             all.ruler_mark_builds += c.ruler_mark_builds;
             all.ruler_match_builds += c.ruler_match_builds;
-            all.row_syntax += c.row_syntax;
         }
         all
     }
@@ -170,15 +170,6 @@ mod counts {
         });
     }
 
-    pub(crate) fn parsed() {
-        here(|t| t.counts.parsed += 1);
-    }
-
-    /// Calls of `Space::raw` (a line read) on the threads that draw rows.
-    pub(crate) fn raw() {
-        here(|t| t.counts.raw += 1);
-    }
-
     /// The ruler's Error / Warn marks made again: `n` of them.
     pub(crate) fn ruler_marks(n: usize) {
         here(|t| {
@@ -195,11 +186,6 @@ mod counts {
             t.counts.ruler_match_builds += 1;
             t.counts.ruler_matches += n;
         });
-    }
-
-    /// A row's text tokenized for Syntax Color.
-    pub(crate) fn row_syntax() {
-        here(|t| t.counts.row_syntax += 1);
     }
 
     /// The exports written since the last call: for each, whether it was

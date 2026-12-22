@@ -163,7 +163,7 @@ pub(super) static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::At
 /// narrowing; they stay until "Drop them now"), by [`LiveFile::uid`]: the
 /// places among every line the file held (`Space::row_key`'s second half),
 /// sorted. Lines that come later are read under the Scope, so they are never
-/// in it. Shared, so the Main View asks it per row (`Space::outside_scope`)
+/// in it. Shared, so the Main View asks it per row (`OutsideScope::outside_scope`)
 /// with no build of the rows when the Scope changes.
 pub(super) static OUTSIDE: std::sync::RwLock<BTreeMap<u64, Vec<i64>>> = std::sync::RwLock::new(BTreeMap::new());
 /// Whether `OUTSIDE` holds anything: the common case answers without the lock.
@@ -193,11 +193,16 @@ pub(super) fn is_outside(uid: u64, seq: i64) -> bool {
     map.get(&uid).is_some_and(|seqs| seqs.binary_search(&seq).is_ok())
 }
 
-impl Space {
+/// Which rows of a Space are lines held outside the Scope.
+pub trait OutsideScope {
     /// Whether row `n` is a line held outside the Scope now in force (a
     /// narrowing keeps what is held until "Drop them now"): the Main View
     /// draws it muted. O(log) and false for any row of a Static Log Space.
-    pub fn outside_scope(&self, n: usize) -> bool {
+    fn outside_scope(&self, n: usize) -> bool;
+}
+
+impl OutsideScope for Space {
+    fn outside_scope(&self, n: usize) -> bool {
         self.row_key(n).is_some_and(|(uid, seq)| is_outside(uid, seq))
     }
 }
@@ -618,7 +623,7 @@ impl LiveFile {
         }
     }
 
-    /// Tells [`Space::outside_scope`] which of the lines held the Scope now
+    /// Tells [`OutsideScope::outside_scope`] which of the lines held the Scope now
     /// in force does not keep (worked out once per Scope change).
     pub(super) fn publish_held_outside(&self) {
         let seqs = match self.held_under_scope() {

@@ -53,6 +53,7 @@ pub use watch::{Reason, WATCH_FULL, WATCH_MAX, can_watch, has_command, is_watche
 pub use new_lines::has_new_lines;
 
 pub use held::{BROWSER_KEY, TERMINAL_KEY, key_of_path};
+pub(crate) use held::OutsideScope;
 use nsh_core::prelude::*;
 use std::time::Duration;
 

@@ -181,6 +181,7 @@ fn empty_notice(w: Ws) -> View {
 #[cfg(test)]
 mod tests {
     use super::super::grid::{Cache, KEPT, block_of, with_row_near};
+    use crate::files::reading::ParsedRowColors;
     use crate::spaces::SharedSpace;
     use std::sync::Mutex;
 

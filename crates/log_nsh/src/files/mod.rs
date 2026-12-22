@@ -7,5 +7,5 @@ pub(crate) mod picker;
 pub(crate) mod paths;
 pub use paths::{Platform, Recent, Verb, remember, tilde};
 pub(crate) mod reading;
-pub use reading::{LogFile, clock_ms, spans_of};
+pub use reading::{LogFile, ParsedRowColors, clock_ms, spans_of};
 pub(crate) mod index_cache;

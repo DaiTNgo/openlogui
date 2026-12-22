@@ -1,9 +1,9 @@
 //! Appending the lines a file grew by.
 
-use crate::files::reading::Stats;
-use crate::spaces::timeline::Skew;
-use crate::spaces::timeline::own_time_of;
-use log_core::row_order::RowOrder;
+use crate::space::reading::Stats;
+use crate::space::Skew;
+use crate::space::own_time_of;
+use crate::row_order::RowOrder;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use super::levels::Levels;
@@ -30,8 +30,8 @@ impl Space {
     /// - File: a file's new lines follow its block, so only the last file with
     ///   lines can grow; `None` otherwise.
     pub fn appended_in(&self, had: &[usize], order: RowOrder) -> Option<Self> {
-        use log_core::filter_index::ViewIndex;
-        use log_core::index::meta::{NO_TIME, flags::HAS_TIME};
+        use crate::filter_index::ViewIndex;
+        use crate::index::meta::{NO_TIME, flags::HAS_TIME};
         let many = self.files.len() > 1;
         if many && order != self.order {
             return None;
@@ -103,7 +103,7 @@ impl Space {
             return None;
         }
         let mut view = self.view.clone();
-        view.rows.extend(new.iter().map(|&(f, line)| log_core::index::view_rows::pack(f, line)).collect());
+        view.rows.extend(new.iter().map(|&(f, line)| crate::index::view_rows::pack(f, line)).collect());
         let index = match &self.index {
             // Only the columns the new lines changed are added up again;
             // the others are shared with this build's.

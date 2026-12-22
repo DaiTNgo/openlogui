@@ -1,31 +1,6 @@
-//! Scanning every row of a Log Space for Matches (the scan's machinery, shared with Focus Find, is `focus/scan.rs`).
+//! Scanning every row of a Log Space for Matches is `log_core::search_scan` (the scan's machinery, shared with Focus Find, is `focus/scan.rs`).
 
-use crate::spaces::timeline::Space;
-use log_core::row_set::RowSet;
-use std::sync::atomic::AtomicBool;
-use super::{Compiled, SCAN_BLOCK};
-
-/// Every row of `space` the Search matches, or `None` once `cancel` says
-/// to stop (asked between blocks of rows). The user's Search cancels when a
-/// newer Search was typed; other callers (MCP `search_rows`) pass their own.
-/// Runs off the UI thread.
-pub fn scan(space: &Space, c: &Compiled, cancel: &dyn Fn() -> bool) -> Option<RowSet> {
-    let n = space.len();
-    let mut out = RowSet::new();
-    let mut from = 0;
-    let never = AtomicBool::new(false);
-    while from < n {
-        if cancel() {
-            return None;
-        }
-        let to = (from + SCAN_BLOCK).min(n);
-        let part = space.scan_rows(from..to, &never, &|_, _| {}, &|line| c.is_match(line))?;
-        out.union_with(&part);
-        from = to;
-    }
-    out.optimize();
-    Some(out)
-}
+pub(crate) use log_core::search_scan::scan;
 
 #[cfg(test)]
 mod tests {
@@ -33,7 +8,9 @@ mod tests {
     use log_core::palette::Tone;
     use std::ops::Range;
     use super::super::{actions::position_label, field_segments, paint::pieces_of};
+    use super::super::Compiled;
     use super::*;
+    use log_core::row_set::RowSet;
     use crate::focus::scan::SEARCHING;
 
     #[test]

@@ -1,8 +1,8 @@
 //! Time of a row: card spans, skew and the rows around a time.
 
-use crate::files::reading::GoTo;
-use crate::spaces::timeline::own_time_of;
-use log_core::row_order::RowOrder;
+use crate::space::reading::GoTo;
+use crate::space::own_time_of;
+use crate::row_order::RowOrder;
 use super::space::Space;
 
 impl Space {
@@ -10,7 +10,7 @@ impl Space {
     /// timestamp of `rows`, when two lines of them or more have one (a
     /// Continuation Line goes by its Parent Line's, so a Parent Line and its
     /// Continuation Lines count once). None otherwise.
-    pub fn card_span(&self, rows: &[usize]) -> Option<log_core::duration_fmt::Span> {
+    pub fn card_span(&self, rows: &[usize]) -> Option<crate::duration_fmt::Span> {
         let mut timed: Vec<(usize, i64)> = rows.iter().filter_map(|&r| self.timed_row(r).and_then(|t| Some((t, self.own_time(t)?)))).collect();
         timed.sort_unstable();
         timed.dedup_by_key(|(t, _)| *t);
@@ -19,7 +19,7 @@ impl Space {
         }
         let lo = timed.iter().map(|(_, t)| *t).min()?;
         let hi = timed.iter().map(|(_, t)| *t).max()?;
-        Some(log_core::duration_fmt::Span::between(lo, hi))
+        Some(crate::duration_fmt::Span::between(lo, hi))
     }
 
     /// Row `n`'s own timestamp (µs) from the Line Index, when the line has
@@ -29,7 +29,7 @@ impl Space {
     pub fn own_time(&self, n: usize) -> Option<i64> {
         let (f, line) = self.at(n)?;
         let m = self.files[f].parsed.indexed.as_ref()?.meta(line)?;
-        (m.flags & log_core::index::meta::flags::OWN_TS != 0).then_some(m.ts_us.saturating_add(self.offset_of(f)))
+        (m.flags & crate::index::meta::flags::OWN_TS != 0).then_some(m.ts_us.saturating_add(self.offset_of(f)))
     }
 
     /// File `file`'s Clock Offset in µs (0 for a file that has none, or no

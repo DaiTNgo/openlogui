@@ -1,14 +1,14 @@
 use super::*;
 use super::levels::Levels;
-use crate::files::reading::{GoTo, clock_ms};
-use log_core::log_format::{FormatChoice, LogFormat};
-use log_core::row_order::{RotationNumbering, RowOrder};
-use log_core::space_view::ParsedFile;
-use log_core::text_metrics::text_cells;
+use crate::space::reading::{GoTo, clock_ms};
+use crate::log_format::{FormatChoice, LogFormat};
+use crate::row_order::{RotationNumbering, RowOrder};
+use crate::space_view::ParsedFile;
+use crate::text_metrics::text_cells;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use log_core::index::view_rows::ViewRows;
+use crate::index::view_rows::ViewRows;
 use std::io::Write;
 
 struct Dir(PathBuf);
@@ -109,7 +109,7 @@ fn goes_to_time_from_the_index_as_reading_does() {
 /// What the status bar and the ruler count, the slow way: every row read.
 fn counted_by_reading(s: &Space) -> (usize, usize, Option<u64>, Option<u64>) {
     let rows = s.parsed(0, s.len());
-    let errors = rows.iter().filter(|r| r.marker == Some(crate::files::reading::ERROR_MARK)).count();
+    let errors = rows.iter().filter(|r| r.marker == Some(crate::space::reading::ERROR_MARK)).count();
     let warns = rows.iter().filter(|r| r.marker.is_some()).count() - errors;
     let clocks: Vec<u64> = rows.iter().filter_map(|r| clock_ms(r.time())).collect();
     (errors, warns, clocks.first().copied(), clocks.last().copied())
@@ -149,19 +149,19 @@ fn a_static_space_scrolls_as_wide_as_its_widest_message_read() {
 
 /// Bytes that grow, as a Live file does, and say how many bytes were read.
 struct Counted {
-    bytes: log_core::index::BytesSource,
+    bytes: crate::index::BytesSource,
     read: std::sync::atomic::AtomicUsize,
 }
 impl Counted {
     fn new(text: &str) -> Arc<Self> {
-        Arc::new(Self { bytes: log_core::index::BytesSource::new(text.as_bytes().to_vec()), read: Default::default() })
+        Arc::new(Self { bytes: crate::index::BytesSource::new(text.as_bytes().to_vec()), read: Default::default() })
     }
     /// The bytes read since the last call.
     fn taken(&self) -> usize {
         self.read.swap(0, std::sync::atomic::Ordering::Relaxed)
     }
 }
-impl log_core::index::ByteSource for Counted {
+impl crate::index::ByteSource for Counted {
     fn len(&self) -> std::io::Result<u64> {
         self.bytes.len()
     }
@@ -174,7 +174,7 @@ impl log_core::index::ByteSource for Counted {
 
 /// A Live Log Space of one file read from `src`, and that file.
 fn live_of(src: &Arc<Counted>) -> (Space, ParsedFile) {
-    let file = ParsedFile::from_indexed(log_core::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
+    let file = ParsedFile::from_indexed(crate::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
     let s = Space::of_read("live".into(), vec![SpaceFile::read("app.log".into(), "h:/a".into(), file.clone())], Reading::default(), 4, 2);
     (s, file)
 }
@@ -186,17 +186,17 @@ fn rows_of_a_scoped_file_keep_their_numbers_in_the_file() {
     let text: String = (0..8)
         .map(|i| format!("2026-12-08 10:00:0{i}.000 [INFO] [{}] m{i}\n", if i == 0 || i == 3 || i == 4 || i == 5 { "net" } else { "chatty" }))
         .collect();
-    let read = |scope: &log_core::scope::Scope| {
-        let options = log_core::index::indexing::IndexOptions { scope: Arc::new(scope.compile()), ..Default::default() };
-        let file = ParsedFile::from_indexed(log_core::index::file::IndexedFile::index_now(Counted::new(&text), options).unwrap());
+    let read = |scope: &crate::scope::Scope| {
+        let options = crate::index::indexing::IndexOptions { scope: Arc::new(scope.compile()), ..Default::default() };
+        let file = ParsedFile::from_indexed(crate::index::file::IndexedFile::index_now(Counted::new(&text), options).unwrap());
         Space::of_read("s".into(), vec![SpaceFile::read("app.log".into(), "h:/a".into(), file)], Reading::default(), 4, 2)
     };
-    let mut scope = log_core::scope::Scope::default();
+    let mut scope = crate::scope::Scope::default();
     let all = read(&scope);
     assert!(!all.file_numbered());
     assert_eq!(all.numbering(3), Some((4, 0)));
 
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     let kept = read(&scope);
     assert_eq!(kept.len(), 4);
     assert!(kept.file_numbered());
@@ -237,7 +237,7 @@ fn rows_appended_to_a_live_space_are_counted_without_the_rows_before() {
 /// Each column of `s`: its key, Coverage and each value's count (by its
 /// display), in key order.
 fn column_counts(s: &Space) -> Vec<(String, usize, Vec<(String, usize)>)> {
-    use log_core::filter_index::ViewIndex;
+    use crate::filter_index::ViewIndex;
     let ViewIndex::Space(sp) = &s.index else { panic!("a Log Space's index") };
     let mut out: Vec<_> = sp
         .meta
@@ -255,10 +255,10 @@ fn column_counts(s: &Space) -> Vec<(String, usize, Vec<(String, usize)>)> {
 
 #[test]
 fn a_live_append_adds_up_again_only_the_columns_whose_file_column_changed() {
-    use log_core::filter_index::ViewIndex;
+    use crate::filter_index::ViewIndex;
     let a = Counted::new("2026-12-08 10:00:01.000 INFO api one\n2026-12-08 10:00:03.000 ERROR api two\n");
     let b = Counted::new("2026-12-08 10:00:02.000 WARN gw three\n2026-12-08 10:00:04.000 DEBUG gw four\n");
-    let index = |src: &Arc<Counted>| ParsedFile::from_indexed(log_core::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
+    let index = |src: &Arc<Counted>| ParsedFile::from_indexed(crate::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
     let (fa, fb) = (index(&a), index(&b));
     let files = || vec![SpaceFile::read("a.log".into(), "h:/a".into(), fa.clone()), SpaceFile::read("b.log".into(), "h:/b".into(), fb.clone())];
     let s = Space::of_read("live".into(), files(), Reading::default(), 4, 2);
@@ -355,7 +355,7 @@ fn probe_open_of_a_large_file() {
     let by_index = t.elapsed();
     let t = Instant::now();
     let slow = s.first_at_or_after_by_reading(target);
-    println!("go to {} near the end: from the index {by_index:.2?}, by reading {:.2?} (row {:?})", crate::files::reading::fmt_clock(target), t.elapsed(), fast.as_ref().map(|f| f.0));
+    println!("go to {} near the end: from the index {by_index:.2?}, by reading {:.2?} (row {:?})", crate::space::reading::fmt_clock(target), t.elapsed(), fast.as_ref().map(|f| f.0));
     assert_eq!(fast, slow);
     let t = Instant::now();
     let slow = counted_by_reading(&s);
@@ -384,8 +384,8 @@ fn numbers_a_name_that_is_taken() {
 
 #[test]
 fn new_lines_are_added_at_the_end_without_a_rebuild() {
-    use log_core::index::BytesSource;
-    use log_core::index::file::IndexedFile;
+    use crate::index::BytesSource;
+    use crate::index::file::IndexedFile;
     let grow = |text: &str| {
         let src = Arc::new(BytesSource::new(text.as_bytes().to_vec()));
         let file = IndexedFile::index_now(src.clone(), Default::default()).unwrap();
@@ -502,9 +502,9 @@ fn shows_one_file_alone() {
 
 /// A Live Log Space of `files` files of `lines` lines each, read from
 /// bytes that grow, and the bytes.
-fn live(files: usize, lines: usize) -> (Space, Vec<(Arc<log_core::index::BytesSource>, ParsedFile)>) {
-    use log_core::index::BytesSource;
-    use log_core::index::file::IndexedFile;
+fn live(files: usize, lines: usize) -> (Space, Vec<(Arc<crate::index::BytesSource>, ParsedFile)>) {
+    use crate::index::BytesSource;
+    use crate::index::file::IndexedFile;
     let mut held = Vec::new();
     let mut read = Vec::new();
     for f in 0..files {
@@ -560,7 +560,7 @@ fn the_ruler_counts_its_stretches_as_every_row_counted() {
             levels.push(level(r));
         }
         for buckets in [1, 4, 72] {
-            let mut want = vec![crate::files::reading::Bucket::default(); buckets];
+            let mut want = vec![crate::space::reading::Bucket::default(); buckets];
             for r in 0..n {
                 let b = &mut want[r * buckets / n];
                 match level(r) {
@@ -605,14 +605,14 @@ fn probe_a_live_batch() {
 }
 
 /// A file read from bytes that grow, and the bytes.
-fn growing(text: &str) -> (Arc<log_core::index::BytesSource>, ParsedFile) {
-    let src = Arc::new(log_core::index::BytesSource::new(text.as_bytes().to_vec()));
-    let file = ParsedFile::from_indexed(log_core::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
+fn growing(text: &str) -> (Arc<crate::index::BytesSource>, ParsedFile) {
+    let src = Arc::new(crate::index::BytesSource::new(text.as_bytes().to_vec()));
+    let file = ParsedFile::from_indexed(crate::index::file::IndexedFile::index_now(src.clone(), Default::default()).unwrap());
     (src, file)
 }
 
 /// Adds `text` to a file made by `growing`, and takes it up.
-fn grow(src: &log_core::index::BytesSource, file: &ParsedFile, text: &str) {
+fn grow(src: &crate::index::BytesSource, file: &ParsedFile, text: &str) {
     src.append(text.as_bytes());
     file.indexed.as_ref().unwrap().extend().unwrap();
 }
@@ -620,7 +620,7 @@ fn grow(src: &log_core::index::BytesSource, file: &ParsedFile, text: &str) {
 /// A Live Log Space in Received from the files' first tick.
 fn received_of(files: Vec<SpaceFile>) -> Space {
     let first = Space::sort_tick(&files, &vec![0; files.len()]);
-    let rows = ViewRows::Merged(first.iter().map(|&(f, l)| log_core::index::view_rows::pack(f, l)).collect::<Vec<_>>().into());
+    let rows = ViewRows::Merged(first.iter().map(|&(f, l)| crate::index::view_rows::pack(f, l)).collect::<Vec<_>>().into());
     let n = files.len();
     Space::of_arrival_with("r".into(), files, rows, Reading::default(), vec![None; n], 4, 2)
 }
@@ -691,7 +691,7 @@ fn the_span_is_the_earliest_and_the_latest_time_not_the_first_and_last_row() {
     let a = "2026-12-08 10:00:05.000 INFO api a one\n2026-12-08 10:00:04.000 INFO api a two\n";
     let b = "2026-12-08 10:00:01.000 INFO gw b one\n";
     let files = vec![SpaceFile::read("a.log".into(), "h:/a".into(), ParsedFile::from_text(a)), SpaceFile::read("b.log".into(), "h:/b".into(), ParsedFile::from_text(b))];
-    let rows = ViewRows::Merged(vec![log_core::index::view_rows::pack(0, 0), log_core::index::view_rows::pack(1, 0), log_core::index::view_rows::pack(0, 1)].into());
+    let rows = ViewRows::Merged(vec![crate::index::view_rows::pack(0, 0), crate::index::view_rows::pack(1, 0), crate::index::view_rows::pack(0, 1)].into());
     let s = Space::of_arrival_with("r".into(), files, rows, Reading::default(), vec![None, None], 4, 2);
     assert_eq!((s.stats.first_ms, s.stats.last_ms), (clock_ms("10:00:01"), clock_ms("10:00:05")));
     assert_eq!((s.late(1), s.late(2)), (Some(4.0), Some(1.0)));
