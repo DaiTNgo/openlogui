@@ -19,6 +19,7 @@ pub(crate) mod cmds;
 
 mod actions;
 mod formats_page;
+mod inline;
 mod keymap_page;
 mod page;
 mod row;
@@ -27,6 +28,7 @@ mod state;
 
 pub use actions::*;
 pub use formats_page::*;
+pub(crate) use inline::*;
 pub use keymap_page::*;
 pub use page::*;
 pub use row::*;

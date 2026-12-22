@@ -734,3 +734,35 @@ fn the_performance_monitor_has_no_row_and_its_command_keeps_nothing() {
     let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
     assert!(!kept.contains("perfMonitor"), "for this run only: {kept}");
 }
+
+#[test]
+fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    let kept = || std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap_or_default();
+    let painted = |app: &Headless| app.screen().accessibility_state("id:fp-search-highlight").unwrap().selected;
+    if app.screen().count("id:fp-search-highlight").unwrap_or(0) == 0 {
+        app.press_key("mod+j").unwrap();
+        settle(&mut app, 300);
+    }
+    assert!(painted(&app), "on by default");
+    assert!(has(&app, "All Log Spaces") && has(&app, "Change in Settings"), "{:?}", texts(&app));
+
+    // Off in the Find bar: kept, and off on the row the link opens.
+    app.press("id:fp-search-highlight").unwrap();
+    settle(&mut app, 200);
+    assert!(!painted(&app));
+    assert!(kept().contains("searchHighlight\tfalse"), "{}", kept());
+    app.press("id:fp-search-highlight-settings").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(checked(&app, "id:set-searchHighlight"), Some(Checked::False));
+
+    // On in Settings: on in the Find bar, and no longer kept.
+    app.press("id:set-searchHighlight").unwrap();
+    settle(&mut app, 200);
+    assert!(!kept().contains("searchHighlight"), "{}", kept());
+    app.press("id:close-tab-page-settings").unwrap();
+    settle(&mut app, 300);
+    assert!(painted(&app));
+}

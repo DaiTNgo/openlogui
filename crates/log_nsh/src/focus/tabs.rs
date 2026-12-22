@@ -451,8 +451,8 @@ fn commands(w: Ws) {
         // ⌘F: the Find field while the keyboard is in the Bottom View, else Search.
         Command { asks: true, args: SEARCH_ARGS, ..v("search.find", "Search", "Find in Log", Some(K::ToggleSearch), set_search) },
         // A setting: whatever the View.
-        Command { keymap: Some(K::ToggleSearchHighlight), log_only: true, on: Some(search_highlight), ..Command::shared("focus_pane.toggle_search_highlight", "Bottom View", "Search Highlight", |w| {
-            crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())
+        Command { keymap: Some(K::ToggleSearchHighlight), log_only: true, on: Some(search_highlight), ..Command::shared("focus_pane.toggle_search_highlight", "Bottom View", search_highlight_def().label, |w| {
+            crate::settings::flip(w, search_highlight_def())
         }) },
         c("focus_pane.copy_lines", "Copy All Lines", "", Some(K::CopyFocusLines), None, copy_lines),
         // The lines the pane shows (worked out for the View shown only): on the window.
@@ -537,7 +537,11 @@ fn toggle_find_filter(cx: &Ctx) -> Result<Value, String> {
 
 /// The Setting Search Highlight: Search's Matches are painted in the Bottom View.
 pub fn search_highlight(w: Ws) -> bool {
-    w.set.prefs.with(|p| p.switch("searchHighlight"))
+    crate::settings::is_on(w, search_highlight_def())
+}
+
+fn search_highlight_def() -> &'static crate::settings::prefs::Def {
+    crate::settings::prefs::def_of(crate::settings::prefs::SEARCH_HIGHLIGHT).expect("Search Highlight is a setting")
 }
 
 /// Selects the whole text `text` of input `f` (an input's own selection:
@@ -1096,7 +1100,7 @@ fn find_bar(w: Ws) -> View {
         .child(find_field(w))
         .child(icon_btn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter", move || fp.find_filter.get(), move || fp.find_filter.set(!fp.find_filter.get())).flex_shrink_0())
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
-        .child(icon_btn(Lucide::Highlighter, "Paint what Search finds in this tab (Search Highlight)", "fp-search-highlight", move || search_highlight(w), move || crate::settings::set_value(w, "searchHighlight", (!search_highlight(w)).to_string())).flex_shrink_0())
+        .child(crate::settings::setting_control(w, search_highlight_def(), Lucide::Highlighter, "fp-search-highlight"))
         .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 

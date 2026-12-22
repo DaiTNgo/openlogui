@@ -114,6 +114,16 @@ pub enum Kind {
     Command { default: &'static str },
 }
 
+/// A place outside the Settings page that edits a setting. It reads and writes
+/// the same [`Prefs`] value: a setting is one value for the whole app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Surface {
+    /// A control in the Focus Find bar, built by `settings::setting_control`.
+    FocusFindBar,
+    /// A command of the Command Palette and the Keymap.
+    Command,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Def {
     pub page: SetPage,
@@ -125,10 +135,12 @@ pub struct Def {
     pub kind: Kind,
     /// A heading over this row (the first of a group).
     pub group: &'static str,
+    /// Where else it is edited.
+    pub also_at: &'static [Surface],
 }
 
 const fn def(page: SetPage, key: &'static str, label: &'static str, place: &'static str, help: &'static str, kind: Kind) -> Def {
-    Def { page, key, label, place, help, kind, group: "" }
+    Def { page, key, label, place, help, kind, group: "", also_at: &[] }
 }
 
 pub const APPEARANCE_OPTS: &[(&str, &str)] = &[("system", "System"), ("light", "Light"), ("dark", "Dark")];
@@ -137,16 +149,16 @@ pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortabl
 
 /// Every setting, page by page.
 pub const DEFS: [Def; 22] = [
-    def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme),
-    def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }),
+    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme) },
+    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }) },
     def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer.", Kind::Text { default: "IBM Plex Mono" }),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }),
     Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
-    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)),
+    Def { also_at: &[Surface::FocusFindBar, Surface::Command], ..def(SetPage::LogView, SEARCH_HIGHLIGHT, "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)) },
     Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
-    Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
+    Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "each file", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
     def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }),
     Def { group: "Live Globs", ..def(SetPage::Files, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", Kind::Number { def: 50, unit: "files" }) },
     Def { group: "Memory and disk", ..def(SetPage::Files, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }) },
@@ -160,6 +172,9 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Agents, MCP_CONTROL, "Allow control", "", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
     def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control.", Kind::Switch(false)),
 ];
+
+/// The Bottom View paints what Search finds (Settings › Log view).
+pub const SEARCH_HIGHLIGHT: &str = "searchHighlight";
 
 /// Pretty of the Inspector (its header's switch), kept like a setting but
 /// with no row in Settings.
@@ -439,6 +454,37 @@ mod tests {
     fn log_view_reads_as_colors_and_rows() {
         let rows: Vec<(&str, &str)> = DEFS.iter().filter(|d| d.page == SetPage::LogView).map(|d| (d.group, d.key)).collect();
         assert_eq!(rows, [("Colors", "syntaxColor"), ("", "valueColors"), ("", "searchHighlight"), ("Rows", "density"), ("", "timeGap")]);
+    }
+
+    #[test]
+    fn every_setting_and_where_else_it_is_edited() {
+        use Surface::{Command, FocusFindBar};
+        let all: Vec<(&str, &[Surface])> = DEFS.iter().map(|d| (d.key, d.also_at)).collect();
+        let want: [(&str, &[Surface]); 22] = [
+            ("theme", &[Command]),
+            (APPEARANCE, &[Command]),
+            (DATA_FONT, &[]),
+            (DATA_FONT_SIZE, &[]),
+            ("syntaxColor", &[]),
+            ("valueColors", &[]),
+            (SEARCH_HIGHLIGHT, &[FocusFindBar, Command]),
+            ("density", &[]),
+            ("timeGap", &[]),
+            ("liveWindow", &[]),
+            ("fullRead", &[]),
+            ("globFiles", &[]),
+            ("warmBudget", &[]),
+            ("indexCacheLimit", &[]),
+            (DOWNLOAD_DIR, &[]),
+            (EDITOR, &[]),
+            (ADB_PROGRAM, &[]),
+            (ADB_PORT, &[]),
+            (MCP_SERVER, &[]),
+            (MCP_PORT, &[]),
+            (MCP_CONTROL, &[]),
+            (MCP_DEVICES, &[]),
+        ];
+        assert_eq!(all, want);
     }
 
     #[test]
