@@ -1,6 +1,29 @@
-//! Device Files: the path field and its suggestions.
+//! Device Files: the path field, its suggestions and its Path History.
 
-use super::*;
+use crate::devices::files::filter_field;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device;
+use nsh_base::theme;
+use nsh_core::element::overlay;
+use nsh_core::keymap::When;
+use nsh_core::overlay::Align;
+use nsh_core::overlay::Placement;
+use nsh_icon_lucide::Lucide;
+use super::PATH_BLUR_WAIT_MS;
+use super::PATH_FOCUS_WAIT_MS;
+use super::PATH_PAD;
+use super::PICK_ABORT_MS;
+use super::SUGGEST_MAX;
+use super::SUGGEST_ROWS;
+use super::SUGGEST_W;
+use super::SUGGEST_WAIT_MS;
+use super::super::files_view;
+use super::super::nav::open_typed;
+use super::super::xfer;
+use super::tool;
 
 /// The last part of a path (`app.log`, `old/`).
 pub(super) fn short(p: &str) -> String {
@@ -20,14 +43,34 @@ pub(super) fn edit_path(name: &str) {
     }
 }
 
-/// The folders a path being typed can go on with: those of its folder whose
-/// name starts with what follows the last `/`, any case. A hidden folder is
-/// suggested when hidden files show, or once a dot is typed.
-pub(super) fn suggestions(typed: &str, folders: &[String], show_hidden: bool) -> Vec<String> {
+/// One line under the path field.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) enum Suggestion {
+    /// A whole path of the Path History.
+    Recent(String),
+    /// A folder the typed path can go on with.
+    Folder(String),
+}
+
+/// What the path field offers, one list for the pointer and the keys.
+///
+/// An empty field, or one just focused (`fresh`), lists the Path History, and the
+/// folders only when there is none. A path being typed lists the history paths
+/// that start with it, then the folders of its folder whose name starts with what
+/// follows the last `/`. Both ignore case. A hidden folder is suggested when
+/// hidden files show, or once a dot is typed.
+pub(super) fn suggestions(typed: &str, fresh: bool, history: &[String], folders: &[String], show_hidden: bool) -> Vec<Suggestion> {
+    let all = fresh || typed.is_empty();
+    if all && !history.is_empty() {
+        return history.iter().cloned().map(Suggestion::Recent).collect();
+    }
+    let lower = typed.to_lowercase();
+    let recent = history.iter().filter(|p| p.as_str() != typed && p.to_lowercase().starts_with(&lower)).cloned().map(Suggestion::Recent);
     let dir = device::dir_of(typed);
     let part = typed[dir.len().min(typed.len())..].to_lowercase();
     let hidden_ok = show_hidden || part.starts_with('.');
-    folders.iter().filter(|f| (hidden_ok || !files_view::is_hidden(f)) && f.to_lowercase().starts_with(&part) && f.to_lowercase() != part).take(SUGGEST_MAX).cloned().collect()
+    let folders = folders.iter().filter(|f| (hidden_ok || !files_view::is_hidden(f)) && f.to_lowercase().starts_with(&part) && f.to_lowercase() != part).take(SUGGEST_MAX).cloned().map(Suggestion::Folder);
+    recent.chain(folders).collect()
 }
 
 /// The path: a field where a folder goes there on Enter, a file selects it,
@@ -53,12 +96,19 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     let seq = signal(0u64);
     // A suggestion is being pressed: the focus left the field for it, and the field stays until the press is done.
     let picking = signal(false);
+    // The Device's Path History, read as an edit begins.
+    let recent: Signal<Vec<String>> = signal(Vec::new());
+    // The suggestion ↑↓ picked, and the one under the pointer (both show a history path's ×).
+    let at: Signal<Option<usize>> = signal(None);
+    let hover: Signal<Option<usize>> = signal(None);
+    let scroller = element_ref();
     let (n3, n5) = (n.clone(), n.clone());
     let nav = computed(move || devs.rt_with(&n5, |rt| (rt.dir.clone(), !rt.back.is_empty(), !rt.fwd.is_empty())));
     let nh = n.clone();
     let typed = {
         let n = n.clone();
         move |s: &str| {
+            at.set(None);
             path_sig.set(s.to_string());
             let cur = devs.rt_with(&n, |rt| rt.dir.clone());
             let dir = device::dir_of(s);
@@ -91,16 +141,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     // What the field shows: the path; while it is not edited and too long for the field, its end.
     let box_w = signal(0.0f32);
     let display = signal(String::new());
+    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake the
+    // effect only when a character more or less fits.
+    let cap = computed(move || {
+        let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
+        if room > 0.0 { (room / font::MONO_CHAR_W).floor() as usize } else { 0 }
+    });
     effect(move || {
         let full = path_sig.get();
-        let shown = if editing.get() {
-            full
-        } else {
-            let char_w = font::MONO_CHAR_W;
-            let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
-            let cap = if room > 0.0 { (room / char_w).floor() as usize } else { 0 };
-            files_view::tail_fit(&full, cap.saturating_sub(1))
-        };
+        let shown = if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) };
         if display.get_untracked() != shown {
             display.set(shown);
         }
@@ -125,16 +174,14 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                     other.with(|o| o.as_ref().filter(|o| o.0 == dir).map(|o| o.1.clone()).unwrap_or_default())
                 }
             });
-            suggestions(&s, &folders, devs.fview.get().hidden)
+            let fresh = s == before.get();
+            recent.with(|h| suggestions(&s, fresh, h, &folders, devs.fview.get().hidden))
         }
     });
-    let complete = {
-        let typed = typed.clone();
+    // A press on a suggestion took the focus: the field has it back, the caret at the end, to go on typing.
+    let refocus = {
         let anchor = anchor.clone();
-        move |pick: &str| {
-            let s = path_sig.get_untracked();
-            typed(&format!("{}{pick}/", device::dir_of(&s)));
-            // A press on a suggestion took the focus: the field has it back, the caret at the end, to go on typing.
+        move || {
             picking.set(false);
             anchor.focus();
             // Once the new text is in the field: a caret set before it would stay where the old text ended, and the
@@ -148,6 +195,44 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             });
         }
     };
+    let complete = {
+        let typed = typed.clone();
+        let refocus = refocus.clone();
+        move |pick: &str| {
+            let s = path_sig.get_untracked();
+            typed(&format!("{}{pick}/", device::dir_of(&s)));
+            refocus();
+        }
+    };
+    // A history path taken: it is a whole path, so it is opened at once.
+    let go = {
+        let (n, anchor) = (n.clone(), anchor.clone());
+        move |path: &str| {
+            picking.set(false);
+            path_sig.set(path.to_string());
+            editing.set(false);
+            anchor.blur();
+            open_typed(w, &n, path);
+        }
+    };
+    let forget = {
+        let (n, refocus) = (n.clone(), refocus.clone());
+        move |path: &str| {
+            // A failure is in the log; the path stays in the list.
+            let _ = device::Store::load().forget_path(&n, path);
+            recent.set(device::Store::load().path_history(&n));
+            let left = shown.get_untracked().len();
+            at.set(at.get_untracked().filter(|_| left > 0).map(|i| i.min(left - 1)));
+            hover.set(None);
+            refocus();
+        }
+    };
+    effect(move || {
+        if !editing.get() {
+            at.set(None);
+            hover.set(None);
+        }
+    });
     // An edit begins (a click, ⌘L, Tab onto the field): the path is remembered, the field focused, the whole path selected.
     effect({
         let n = n.clone();
@@ -157,6 +242,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 // Untracked: the path typed after this must not be taken for the one before.
                 before.set(untracked(|| devs.rt_with(&n, |rt| rt.path.clone())));
                 picking.set(false);
+                recent.set(device::Store::load().path_history(&n));
                 let anchor = anchor.clone();
                 set_timeout(std::time::Duration::from_millis(PATH_FOCUS_WAIT_MS), move || {
                     anchor.focus();
@@ -169,17 +255,9 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
         let (na, nb, nc, nd, ne) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
         let typed2 = typed.clone();
         let (anchor2, anchor3) = (anchor.clone(), anchor.clone());
-        input()
+        field()
             .element_ref(&anchor)
             .w_full()
-            .h(px(size::ROW_H))
-            .px(px(PATH_PAD))
-            .rounded_md()
-            .border_1()
-            .border_color(theme().primary_border())
-            .bg(theme().background)
-            .font_family(crate::kit::mono_family())
-            .text_xs()
             .placeholder("/var/log/…")
             .label("Type a folder and press Enter to go there, a file to select it, or a glob such as /var/log/api/*.log. Tab completes a folder, Esc goes back.")
             .value(display)
@@ -219,10 +297,20 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                     anchor2.blur();
                 }
             })
-            .on_submit(move |s: &str| {
-                editing.set(false);
-                anchor3.blur();
-                crate::devices::list(w, &ne, s);
+            .on_submit({
+                let (complete, go) = (complete.clone(), go.clone());
+                move |s: &str| {
+                    // Enter takes the suggestion ↑↓ picked, else what is typed.
+                    match at.get_untracked().and_then(|i| shown.get_untracked().get(i).cloned()) {
+                        Some(Suggestion::Folder(f)) => complete(&f),
+                        Some(Suggestion::Recent(p)) => go(&p),
+                        None => {
+                            editing.set(false);
+                            anchor3.blur();
+                            open_typed(w, &ne, s);
+                        }
+                    }
+                }
             })
             .test_id("dev-path")
     };
@@ -233,14 +321,57 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
         .h(px(size::ROW_H))
         .relative()
         .on_layout(move |b: &Bounds<Points>| box_w.set(b.size.width.0))
-        // Tab takes the first folder suggested, while the path is edited.
+        // Tab puts the picked suggestion (else the first) in the field, while the path is edited.
         .child(when(move || editing.get(), {
-            let complete = complete.clone();
+            let (typed, complete, refocus) = (typed.clone(), complete.clone(), refocus.clone());
+            let scroller = scroller.clone();
             move || {
-                let complete = complete.clone();
+                let (typed, complete, refocus) = (typed.clone(), complete.clone(), refocus.clone());
                 on_key_with("tab", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| {
-                    if let Some(first) = shown.get_untracked().first() {
-                        complete(first);
+                    match shown.get_untracked().get(at.get_untracked().unwrap_or(0)).cloned() {
+                        Some(Suggestion::Folder(f)) => complete(&f),
+                        Some(Suggestion::Recent(p)) => {
+                            typed(&p);
+                            refocus();
+                        }
+                        None => {}
+                    }
+                });
+                let scroller = scroller.clone();
+                // ↑↓ move through the list, taking the keys from the field while there is one.
+                view().child(when(move || !shown.get().is_empty(), move || {
+                    let keys = KeyOptions { when: When::Always, over_focused: nsh_core::keymap::OverFocused::Always, repeat: true, ..KeyOptions::default() };
+                    for (key, down) in [("down", true), ("up", false)] {
+                        let scroller = scroller.clone();
+                        on_key_with(key, keys, move |_| {
+                            let len = shown.get_untracked().len();
+                            if len == 0 {
+                                return;
+                            }
+                            let i = match at.get_untracked() {
+                                Some(i) if down => (i + 1) % len,
+                                Some(i) => (i + len - 1) % len,
+                                None if down => 0,
+                                None => len - 1,
+                            };
+                            at.set(Some(i));
+                            let above = (i + 1).saturating_sub(SUGGEST_ROWS) as f32 * size::ROW_H;
+                            scroller.scroll_to(nsh_core::geometry::point(Points(0.0), Points(above)), false);
+                        });
+                    }
+                    view()
+                }))
+            }
+        }))
+        // Shift+Delete takes the picked history path out.
+        .child(when(move || editing.get() && at.get().is_some_and(|i| matches!(shown.get().get(i), Some(Suggestion::Recent(_)))), {
+            let forget = forget.clone();
+            move || {
+                let forget = forget.clone();
+                let keys = KeyOptions { when: When::Always, over_focused: nsh_core::keymap::OverFocused::Always, ..KeyOptions::default() };
+                on_key_with("shift+delete", keys, move |_| {
+                    if let Some(Suggestion::Recent(p)) = at.get_untracked().and_then(|i| shown.get_untracked().get(i).cloned()) {
+                        forget(&p);
                     }
                 });
                 view()
@@ -252,48 +383,83 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             if v.is_empty() {
                 return view();
             }
-            let complete = complete.clone();
+            let (complete, go, forget) = (complete.clone(), go.clone(), forget.clone());
             let np = np.clone();
-            view().child(
-                overlay().anchor(&anchor).placement(Placement::Bottom).align(Align::Start).offset(Points(sp::XXS)).child(
-                    view()
-                        .min_w(px(SUGGEST_W))
-                        .py_1()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(theme().border)
-                        .bg(theme().background)
-                        .test_id("dev-path-suggest")
-                        .children(v.into_iter().enumerate().map(move |(i, f)| {
-                            let complete = complete.clone();
-                            let f2 = f.clone();
-                            let np = np.clone();
-                            row_btn()
-                                .h(px(size::ROW_H))
-                                .gap_1p5()
-                                .px_2p5()
-                                .focusable(false)
-                                .test_id(&format!("dev-suggest-{f}"))
-                                .on_press_down(move || {
-                                    picking.set(true);
-                                    // A press let go elsewhere picks nothing: the field is then left.
-                                    let np = np.clone();
-                                    set_timeout(std::time::Duration::from_millis(PICK_ABORT_MS), move || {
-                                        if picking.get_untracked() && !crate::devices::path_focus(&np) {
-                                            picking.set(false);
-                                            editing.set(false);
-                                        }
-                                    });
-                                })
-                                .on_press(move || complete(&f2))
-                                .child(icon(Lucide::Folder, size::ICON_SM).text_color(theme().muted_foreground))
-                                .child(mono(format!("{f}/")).flex_1().text_xs().text_color(theme().foreground))
-                                .child(mono(if i == 0 { "Tab" } else { "" }).text_xs().text_color(theme().faint()))
-                        })),
-                ),
-            )
+            let width = box_w.get_untracked().max(SUGGEST_W);
+            // The letters of a history path that fit beside its icon, × and Tab hint: its end tells paths apart.
+            let letters = ((width - size::ICON_SM - size::BTN_XS - size::ROW_H - 5.0 * sp::MD) / font::MONO_CHAR_W).max(1.0) as usize;
+            // A press on a suggestion takes the focus: the field stays until the press is done.
+            let hold = move || {
+                picking.set(true);
+                // A press let go elsewhere picks nothing: the field is then left.
+                let np = np.clone();
+                set_timeout(std::time::Duration::from_millis(PICK_ABORT_MS), move || {
+                    if picking.get_untracked() && !crate::devices::path_focus(&np) {
+                        picking.set(false);
+                        editing.set(false);
+                    }
+                });
+            };
+            let long = v.len() > SUGGEST_ROWS;
+            let rows = v.into_iter().enumerate().map(move |(i, s)| {
+                let (hold, hold_x) = (hold.clone(), hold.clone());
+                let picked = move || at.get() == Some(i);
+                let row = |id: String| {
+                    list_row(id)
+                        .selected(picked)
+                        .face()
+                        .focusable(false)
+                        .on_press_down(move || hold())
+                        .on_mouse_enter(move |_: &MouseEvent| hover.set(Some(i)))
+                        .on_mouse_leave(move |_: &MouseEvent| {
+                            if hover.get_untracked() == Some(i) {
+                                hover.set(None);
+                            }
+                        })
+                };
+                let name = |text: String| mono(text).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground);
+                let hint = mono(move || SharedString::from(if at.get().unwrap_or(0) == i { "Tab" } else { "" })).text_xs().text_color(theme().faint());
+                match s {
+                    Suggestion::Folder(f) => {
+                        let complete = complete.clone();
+                        let f2 = f.clone();
+                        row(format!("dev-suggest-{f}"))
+                            .on_press(move || complete(&f2))
+                            .child(icon(Lucide::Folder, size::ICON_SM).text_color(theme().muted_foreground))
+                            .child(name(format!("{f}/")))
+                            .child(hint)
+                    }
+                    Suggestion::Recent(p) => {
+                        let (go, forget) = (go.clone(), forget.clone());
+                        let (p2, p3) = (p.clone(), p.clone());
+                        row(format!("dev-recent-{}", i + 1))
+                            .label(format!("Recent path, {p}"))
+                            .on_press(move || go(&p2))
+                            .child(icon(Lucide::RotateCcwClock, size::ICON_SM).text_color(theme().muted_foreground))
+                            .child(name(files_view::tail_fit(&p, letters)))
+                            .child(hint)
+                            .child(dynamic(move || {
+                                if hover.get() != Some(i) && at.get() != Some(i) {
+                                    return view().w(px(size::BTN_XS)).h(px(size::BTN_XS));
+                                }
+                                let (forget, p, hold) = (forget.clone(), p3.clone(), hold_x.clone());
+                                remove_btn("Remove from history", format!("dev-recent-remove-{}", i + 1))
+                                    .icon_color(theme().muted_foreground)
+                                    .in_row()
+                                    .no_focus()
+                                    .on_press(move || forget(&p))
+                                    .on_press_down(move || hold())
+                            }))
+                    }
+                }
+            });
+            let list = if long {
+                view().child(scroll().h(px(SUGGEST_ROWS as f32 * size::ROW_H)).element_ref(&scroller).child(view().children(rows)))
+            } else {
+                view().children(rows)
+            };
+            view().child(overlay().anchor(&anchor).placement(Placement::Bottom).align(Align::Start).offset(Points(sp::XXS)).child(popover_card(width).test_id("dev-path-suggest").child(list)))
         }));
-    let (nb, nf) = (n.clone(), n.clone());
     view()
         .flex_none()
         .px_2()
@@ -305,21 +471,11 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1()
-                .child(dynamic(move || {
-                    let (_, back, fwd) = nav.get();
-                    let (nb, nf) = (nb.clone(), nf.clone());
-                    let (kb, kf) = if apple_keys() { ("mod+[", "mod+]") } else { ("alt+left", "alt+right") };
-                    view()
-                        .flex_row()
-                        .gap_0p5()
-                        .child(tool(Lucide::ArrowLeft, format!("Back  {}", crate::palette::key_label(kb)), "dev-back", back, false, move || crate::devices::go_back(w, &nb)))
-                        .child(tool(Lucide::ArrowRight, format!("Forward  {}", crate::palette::key_label(kf)), "dev-forward", fwd, false, move || crate::devices::go_forward(w, &nf)))
-                }))
                 // Kept at `/`, disabled: the path field does not move (ticket 23, row 8).
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(Lucide::ArrowUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
+                    tool(Lucide::CornerLeftUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
                 }))
                 .child(tool(Lucide::House, "Home folder".to_string(), "dev-home", true, false, move || crate::devices::go_home(w, &nh)))
                 .child(path_box)
@@ -334,7 +490,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         if filtering.get() {
                             return untracked(|| filter_field(w, &n));
                         }
-                        tool(Lucide::Search, format!("Filter names  {}", crate::palette::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
+                        tool(Lucide::Search, format!("Filter names  {}", crate::kit::key_label("mod+f")), "dev-files-filter-toggle", true, false, move || {
                             devs.update(&n, |rt| rt.filter = Some(String::new()))
                         })
                     }
@@ -348,8 +504,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let nd = n.clone();
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
-            view().flex_none().h(px(HINT_H)).flex_row().items_center().child(dynamic(move || {
-                let line = |s: String| ui(s).flex_1().min_w(px(0.0)).truncate().text_xs();
+            view().flex_none().h(px(size::NOTE_LINE_H)).flex_row().items_center().child(dynamic(move || {
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();
@@ -359,8 +514,8 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .items_center()
                         .gap_1p5()
                         .test_id("dev-deleting")
-                        .child(line(format!("Deleting… {done}/{of}")).text_color(theme().destructive))
-                        .child(text_btn("Stop", "dev-delete-stop", move || xfer::stop_delete(&n)));
+                        .child(note_line(format!("Deleting… {done}/{of}"), NoteTone::Error).flex_1().min_w(px(0.0)))
+                        .child(link_btn("Stop", "dev-delete-stop").on_press(move || xfer::stop_delete(&n)));
                 }
                 if let Some(dir) = waiting.first().cloned() {
                     let n = nn.clone();
@@ -372,17 +527,57 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                         .gap_1p5()
                         .test_id("dev-waiting-logs")
                         .label(format!("Follows them once a .log file is in {dir}"))
-                        .child(line(format!("Waiting for *.log in {dir}…{more}")).text_color(theme().fg_2()))
-                        .child(text_btn("Cancel", "dev-waiting-cancel", move || crate::devices::stop_waiting_logs(w, &n, &dir)));
+                        .child(note_line(format!("Waiting for *.log in {dir}…{more}"), NoteTone::Muted).flex_1().min_w(px(0.0)))
+                        .child(link_btn("Cancel", "dev-waiting-cancel").on_press(move || crate::devices::stop_waiting_logs(w, &n, &dir)));
                 }
-                let hint = |s: &str, id: &str| view().flex_1().min_w(px(0.0)).test_id(id).child(line(s.to_string()).text_color(theme().hint()));
-                if device::is_glob(&path_sig.get()) {
-                    hint("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
+                let (said, id) = if device::is_glob(&path_sig.get()) {
+                    ("A glob: every file of the folder it matches is picked.", "dev-glob-hint")
                 } else if editing.get() {
-                    hint("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
+                    ("Enter goes there; Tab completes a folder; Esc goes back.", "dev-path-hint")
                 } else {
-                    hint("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
-                }
+                    ("A folder lists it, a file selects it, a glob picks what it matches.", "dev-path-hint")
+                };
+                view().flex_1().min_w(px(0.0)).test_id(id).child(note_line(said, NoteTone::Hint))
             }))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn recent(p: &str) -> Suggestion {
+        Suggestion::Recent(p.to_string())
+    }
+
+    fn folder(f: &str) -> Suggestion {
+        Suggestion::Folder(f.to_string())
+    }
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn an_empty_or_just_focused_field_lists_the_history() {
+        let history = strings(&["/srv/api/", "/var/log/api/"]);
+        let folders = strings(&["old"]);
+        let all = [recent("/srv/api/"), recent("/var/log/api/")];
+        assert_eq!(suggestions("", false, &history, &folders, false), all);
+        assert_eq!(suggestions("/var/log/api/", true, &history, &folders, false), all);
+        // With no history yet, the folders as before.
+        assert_eq!(suggestions("/var/log/api/", true, &[], &folders, false), [folder("old")]);
+    }
+
+    #[test]
+    fn typing_lists_matching_history_before_folders() {
+        let history = strings(&["/srv/api/", "/var/log/Api/old/", "/var/log/a", "/var/log/audit.log"]);
+        let folders = strings(&["apache", "api", "nginx", ".a"]);
+        assert_eq!(
+            suggestions("/var/log/a", false, &history, &folders, false),
+            [recent("/var/log/Api/old/"), recent("/var/log/audit.log"), folder("apache"), folder("api")],
+            "history first, any case, without the path as typed"
+        );
+        assert!(suggestions("/opt/x", false, &history, &folders, false).is_empty());
+    }
 }

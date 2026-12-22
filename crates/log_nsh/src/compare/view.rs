@@ -6,6 +6,7 @@
 use nsh_icon_lucide::Lucide;
 use super::{Outcome, Pane, Phase, Tab};
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::compare::{RowKind, Shown, differing_values, layout, place_of};
@@ -20,9 +21,9 @@ const DT_W: f32 = 64.0; // token-ok: "+12.4 s" in the mono font
 /// How wide the LEVEL column of a side is.
 const LEVEL_W: f32 = 52.0; // token-ok: "VERBOSE" at the small size
 /// The gap between the two sides.
-const SIDE_GAP: f32 = 2.0; // token-ok: the thin line between the two sides
+const SIDE_GAP: f32 = sp::XXS;
 
-fn level_name(l: LogLevel) -> &'static str {
+pub(super) fn level_name(l: LogLevel) -> &'static str {
     match l {
         LogLevel::Verbose => "VERBOSE",
         LogLevel::Debug => "DEBUG",
@@ -51,19 +52,10 @@ pub fn page(w: Ws, id: u64) -> View {
         let (phase, outcome) = shell.get();
         match (phase, outcome) {
             (_, Some(o)) => body(w, id, o).into_element(),
-            (Phase::Failed(why), None) => centered(why, true, "compare-failed").into_element(),
-            (_, None) => centered("Reading the two Log Spaces…".to_string(), false, "compare-reading").into_element(),
+            (Phase::Failed(why), None) => empty_state(why, NoteTone::Error, "compare-failed", Vec::new()).into_element(),
+            (_, None) => empty_state("Reading the two Log Spaces…", NoteTone::Hint, "compare-reading", Vec::new()).into_element(),
         }
     }))
-}
-
-fn centered(text: String, bad: bool, test_id: &str) -> View {
-    view()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .p_3()
-        .child(ui(text).text_xs().whitespace_normal().text_color(if bad { theme().destructive } else { theme().faint() }).test_id(test_id))
 }
 
 /// The tab once the two sides are worked out.
@@ -149,10 +141,16 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .border_color(theme().border)
         .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(theme().foreground).test_id("compare-summary")))
         .child(mono(move || counter.get()).text_xs().text_color(theme().muted_foreground).test_id("compare-counter"))
-        .child(action_btn_state("Previous Difference", "compare-prev", false, n > 0, move || super::step(w, id, false)))
-        .child(action_btn_state("Next Difference", "compare-next", false, n > 0, move || super::step(w, id, true)))
-        .child(soft_toggle("Only differences", "compare-only", only, move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)))
-        .child(action_btn_state("Swap sides", "compare-swap", false, true, move || swap(w, id)))
+        .child(btn("Previous Difference", "compare-prev").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, false)))
+        .child(btn("Next Difference", "compare-next").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, true)))
+        .child(
+            btn("Only differences", "compare-only")
+                .appearance(Appearance::Subtle)
+                .size(BtnSize::Medium)
+                .checked(only)
+                .on_press(move || w.cmp.update(id, |t: &mut Tab| t.only_differences = !t.only_differences)),
+        )
+        .child(btn("Swap sides", "compare-swap").size(BtnSize::Medium).on_press(move || swap(w, id)))
 }
 
 /// Swap sides: the two sides change places and the comparison is made again.
@@ -193,12 +191,12 @@ fn header(w: Ws, id: u64, o: Arc<Outcome>, pane: Pane) -> View {
         .test_id(&format!("compare-head-{tag}"))
         .child(ui(parts.join(" · ")).truncate().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()));
     if b.side.truncated {
-        head = head.child(ui("Cut at 10,000 lines — narrow the Filter").text_xs().text_color(theme().warn_text()).test_id(&format!("compare-cut-{tag}")));
+        head = head.child(note_line("Cut at 10,000 lines — narrow the Filter", NoteTone::Warn).test_id(&format!("compare-cut-{tag}")));
     }
     let o2 = o.clone();
     head.child(dynamic(move || {
         if super::has_new_lines(w, &o2, pane) {
-            text_btn("New lines · Update", format!("compare-update-{tag}"), move || super::compute(w, id, true)).into_element()
+            link_btn("New lines · Update", format!("compare-update-{tag}")).on_press(move || super::compute(w, id, true)).into_element()
         } else {
             view().into_element()
         }
@@ -268,7 +266,7 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     // The chosen cell offers Open Line.
     cell.child(dynamic(move || {
         if selected() {
-            text_btn("Open Line", format!("compare-open-{tag}-{r}"), move || super::open_line(w, id)).into_element()
+            link_btn("Open Line", format!("compare-open-{tag}-{r}")).on_press(move || super::open_line(w, id)).into_element()
         } else {
             view().into_element()
         }
@@ -302,19 +300,15 @@ fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
 /// Equal rows folded into one line: a press opens them.
 fn fold_view(w: Ws, id: u64, range: std::ops::Range<usize>) -> View {
     let start = range.start;
-    row_btn()
-        .h(px(size::ROW_H))
-        .px_3()
-        .gap_1p5()
-        .bg(theme().muted)
-        .test_id(&format!("compare-fold-{start}"))
+    let row = list_row(format!("compare-fold-{start}"))
         .on_press(move || {
             w.cmp.update(id, |t| {
                 t.open.insert(start);
             })
         })
         .child(icon(Lucide::ChevronRight, size::ICON_XS).text_color(theme().muted_foreground))
-        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground))
+        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground));
+    view().bg(theme().muted).child(row)
 }
 
 /// What the colors mean, and the keys.

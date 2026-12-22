@@ -29,6 +29,10 @@ fn settle(app: &mut Headless, ms: u64) {
     app.wait(Duration::from_millis(ms)).unwrap();
 }
 
+/// From the "Hide lines containing…" field: Saved Scopes, the headers of Log Name and LEVEL, LEVEL's "Find or add value"
+/// field and its two values (info, error: the order they had when the card opened).
+const TABS_TO_ERROR: usize = 6;
+
 fn menu(app: &Headless) -> Vec<String> {
     app.menu().unwrap_or_default().into_iter().map(|e| e.label.to_string()).collect()
 }
@@ -63,6 +67,11 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "the chip: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("Not kept from now: level “error”")), "the note: {:?}", texts(&app));
 
+    // Lines appended that the Scope drops, or nothing at all: the chip says the same, so its builder does not run again.
+    let builds = log_nsh::scope_chip_builds();
+    settle(&mut app, 600);
+    assert_eq!(log_nsh::scope_chip_builds(), builds, "an unchanged chip is not built again");
+
     // The Scope section lists the condition.
     app.press("id:scope-chip").unwrap();
     settle(&mut app, 200);
@@ -87,7 +96,26 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(has(&app, "11 lines"), "Hide: every other line: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "{:?}", texts(&app));
 
+    // From the keyboard (ui-behaviors/06): off (a hidden value stays listed though no kept line has it), then Space on the value twice. The first reads the file again;
+    // the box keeps the focus through it, so the second goes on from Show to Hide.
+    app.press("id:sval-level-error").unwrap();
+    settle(&mut app, 1500);
+    assert!(has(&app, "12 lines"), "Off: {:?}", texts(&app));
+    app.type_text("id:scope-add-text", " ").unwrap();
+    let error_box = |a: &Headless| a.screen().accessibility_state("label:error").unwrap().checked == Some(nsh_core::Checked::True);
+    for _ in 0..TABS_TO_ERROR {
+        app.press_key("tab").unwrap();
+    }
+    app.press_key("space").unwrap();
+    settle(&mut app, 1500);
+    assert!(error_box(&app), "Space ticks error: {:?}", texts(&app));
+    assert!(has(&app, "1 lines"), "Space: Show: {:?}", texts(&app));
+    app.press_key("space").unwrap();
+    settle(&mut app, 1500);
+    assert!(has(&app, "11 lines"), "Space again: Hide: {:?}", texts(&app));
+
     // Saved Scopes: save these conditions as "Quiet", clear them, apply "Quiet" and the line goes again.
+    assert!(app.screen().accessibility_state("id:scope-saved").unwrap().has_popup, "it says that it opens a menu");
     app.press("id:scope-saved").unwrap();
     settle(&mut app, 150);
     assert_eq!(menu(&app), vec!["Save current Scope…"]);

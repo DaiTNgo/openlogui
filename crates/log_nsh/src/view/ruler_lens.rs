@@ -10,6 +10,7 @@
 //! wires it to the ruler's column.
 
 use nsh_base::theme;
+use crate::kit::{dot, size as sizes, sp};
 use crate::kit::tokens::Palette;
 use crate::view::ruler::{self as rl, LENS_STRETCHES};
 use crate::ws::Ws;
@@ -167,7 +168,7 @@ impl Lens {
     fn shot(self, w: Ws) -> Option<Shot> {
         let y = self.y.get()?;
         let h = self.height.get();
-        let rows = w.line_count();
+        let rows = crate::view::actions::line_count(w);
         if rows == 0 || h <= 0.0 {
             return None;
         }
@@ -209,17 +210,17 @@ impl Lens {
         let at = (center - window.start) as f32 / window.len().max(1) as f32;
         let space_key = w.file.with(|f| f.as_ref().map(|f| f.key()))?;
         // The rows that hold a Marker, with the color of the first.
-        let mut markers: Vec<(usize, u32)> = w.marks.kept.with(|k| {
+        let mut markers: Vec<(usize, u32)> = w.marks.kept().with(|k| {
             k.markers.iter().filter(|m| m.space == space_key).filter_map(|m| Some((m.row, crate::marks::paint_rgb(&m.marks.first()?.color)))).collect()
         });
         markers.sort_unstable_by_key(|m| m.0);
-        let picture = w.fh.paints.with(|p| {
+        let picture = w.filter.paints().with(|p| {
             let paint: &[u8] = p.as_ref().map_or(&[], |p| p.bytes());
             let matches_before = |r: usize| search_before(w, r);
             let keep = passing.as_ref().map(|rows| move |r: usize| rows.binary_search(&r).is_ok());
             match rl::mode(window.len()) {
                 rl::LensMode::Wide => {
-                    let pinned: Vec<u64> = w.fh.rules.with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
+                    let pinned: Vec<u64> = w.hl.rules().with(|v| v.iter().filter(|r| r.on && r.pinned).map(|r| r.id).collect());
                     let places = p.as_ref().map(|p| p.places_of(&pinned)).unwrap_or_default();
                     let rows_with: Vec<usize> = markers.iter().map(|m| m.0).collect();
                     Picture::Wide(wide(&window, &Sources { level_before: &level_before, match_before: &matches_before, paint, pinned: &places, markers: &rows_with, keep: keep.as_ref().map(|k| k as &dyn Fn(usize) -> bool) }))
@@ -263,7 +264,7 @@ impl Lens {
             if dy == 0.0 {
                 return;
             }
-            let rows = w.line_count();
+            let rows = crate::view::actions::line_count(w);
             let now = size.get_untracked().unwrap_or_else(|| rl::window_default(rows));
             // Up is closer (a smaller window), down is farther.
             size.set(Some(rl::zoom(now, if dy < 0.0 { -1 } else { 1 }, rows)));
@@ -287,14 +288,14 @@ fn on_ruler(e: &MouseEvent) -> Option<f32> {
 
 /// Matches before row `r`, for the window `w` shows.
 fn search_before(w: Ws, r: usize) -> usize {
-    w.search.found.with(|m| m.rows.partition_point(r))
+    w.search.found().with(|m| m.rows.partition_point(r))
 }
 
 /// The band over the ruler for the rows the picture draws.
 fn view_band(w: Ws, shot: Memo<Option<Shot>>) -> View {
     view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(dynamic(move || {
         let Some(s) = shot.get() else { return Vec::<View>::new() };
-        let rows = w.line_count().max(1) as f32;
+        let rows = crate::view::actions::line_count(w).max(1) as f32;
         let top = s.window.start as f32 / rows;
         let len = s.window.len() as f32 / rows;
         let accent = Palette::now().accent();
@@ -339,7 +340,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
             }
             v = lane(&wd.matches, pal.ruler_match(), 44.0, 10.0, v);
             for (i, _) in wd.marker.iter().enumerate().filter(|(_, m)| **m) {
-                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(2.0)));  // token-ok: the least height of a stripe
+                v = v.child(stripe(56.0, 10.0, i, n, pal.fg()).min_h(px(sp::XXS)));  // token-ok: the least height of a stripe
             }
             v.test_id("ruler-lens-wide")
         }
@@ -356,7 +357,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                     _ => {}
                 }
                 if let Some(c) = r.marker {
-                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(2.0)));  // token-ok: the least height of a stripe
+                    v = v.child(stripe(BOX_W - 8.0, 6.0, i, n, c).min_h(px(sp::XXS)));  // token-ok: the least height of a stripe
                 }
                 if r.found {
                     v = v.child(stripe(BOX_W - 14.0, 4.0, i, n, pal.ruler_match()).min_h(px(1.0)));
@@ -368,7 +369,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
     let top = box_top(y, height);
     view()
         .absolute()
-        .right(px(crate::kit::size::RULER_W + GAP))
+        .right(px(sizes::RULER_W + GAP))
         .top(px(top))
         .w(px(BOX_W))
         .h(px(BOX_H))
@@ -397,7 +398,7 @@ fn picture(s: &Shot, y: f32, height: f32) -> View {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme().destructive).test_id("ruler-lens-error-dot"))  // token-ok: the error dot: 6 pt wide and round
+                        .child(dot(theme().destructive, sizes::DOT_SM).test_id("ruler-lens-error-dot"))
                         .child(crate::kit::ui(t.clone()).text_xs().text_color(theme().foreground))
                         .test_id("ruler-lens-error"),
                     None => view(),

@@ -7,7 +7,7 @@
 //! included). Its own test binary (the open path is one per process).
 //!
 
-use log_nsh::view::testing::{self as vt, Seen};
+use log_nsh::mcp::view_testing::{self as vt, Seen};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -249,6 +249,23 @@ fn view_commands_run_on_the_view_they_are_given() {
     assert_eq!((out["moved"].as_u64(), out["to"].as_u64()), (Some(1), Some(1)), "{out}");
     assert_eq!(off_ui(&mut app, vt::bookmark_lists()).0, vec![1]);
     assert!(off_ui(&mut app, vt::bookmarks()).iter().all(|b| b.list == 1));
+
+    // Remove, edit, move and target a Bookmark (mcp-parity 03).
+    let out = ok(&mut app, agent, "bookmark.create", json!({ "rows": [0, 2, 5], "note": "first" }));
+    let ids: Vec<u64> = out["bookmarks"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    assert_eq!(ids.len(), 3, "{out}");
+    ok(&mut app, agent, "bookmark.set_note", json!({ "bookmark": ids[0], "note": "changed" }));
+    assert_eq!(off_ui(&mut app, vt::bookmarks()).iter().find(|b| b.id == ids[0]).unwrap().note, "changed");
+    ok(&mut app, agent, "bookmark.move", json!({ "bookmark": ids[2], "index": 0 }));
+    assert_eq!(off_ui(&mut app, vt::bookmarks()).first().map(|b| b.id), Some(ids[2]));
+    ok(&mut app, agent, "bookmark.set_target", json!({ "bookmark": ids[1] }));
+    ok(&mut app, agent, "bookmark.set_target", Value::Null);
+    assert!(err(&mut app, agent, "bookmark.remove_line", json!({ "bookmark": ids[1], "row": 4 })).contains("not in Bookmark"));
+    let out = ok(&mut app, agent, "bookmark.remove_line", json!({ "bookmark": ids[1], "row": 2 }));
+    assert_eq!(out["removed_bookmark"], true, "{out}");
+    let out = ok(&mut app, agent, "bookmark.remove", json!({ "bookmark": ids[0] }));
+    assert_eq!(out["removed"], ids[0], "{out}");
+    assert!(err(&mut app, agent, "bookmark.remove", json!({ "bookmark": ids[0] })).contains("no Bookmark"));
 
     // ----- 5.6 Markers, Level Markers, Highlight Rules ------------------------
     let out = ok(&mut app, agent, "marker.paint", json!({ "row": 3, "text": "refused", "color": "Green" }));

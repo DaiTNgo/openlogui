@@ -31,7 +31,7 @@ pub fn project_name(first_file: Option<&std::path::Path>, cwd: Option<&std::path
 const CRUMB_MAX_W: f32 = 240.0;
 
 pub fn title(w: Ws) -> TitleBarElement {
-    let space_name = move || w.space_name();
+    let space_name = move || crate::spaces::show::space_name(w);
     let project = computed(move || {
         // The build, not the file: the first file is the same while a Live batch adds rows
         // (`project_name` asks the disk).
@@ -79,16 +79,19 @@ pub fn title(w: Ws) -> TitleBarElement {
             )))
             .child(spacer())
             .child(
-                pressable()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .label("Command Palette")
-                    .test_id("palette-button")
-                    .on_press(move || crate::palette::open(w))
-                    .child(mono(crate::palette::key_label("mod+k")).text_color(theme().muted_foreground)),
+                btn(crate::kit::key_label("mod+k"), "palette-button")
+                    .appearance(crate::kit::Appearance::Subtle)
+                    .size(BtnSize::Medium)
+                    .name("Command Palette")
+                    .on_press(move || crate::palette::open(w)),
             )
-            .child(icon_btn(Lucide::Settings, "Settings", "settings", move || w.page.with(|p| p == &Some(Page::Settings)), move || w.show_page(Page::Settings)))
+            .child(
+                ibtn(Lucide::Settings, "Settings", "settings")
+                    .size(BtnSize::Medium)
+                    .checked(move || w.page.with(|p| p == &Some(Page::Settings)))
+                    .no_tip()
+                    .on_press(move || crate::ws::show_page(w, Page::Settings)),
+            )
         )
 }
 

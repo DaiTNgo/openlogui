@@ -85,7 +85,7 @@ impl SshRemote {
                     continue;
                 };
                 let (reply, answer) = oneshot::channel();
-                let _ = tx.send(ConnEvent::HostKey { fingerprint: req.fingerprint.clone(), reply });
+                let _ = tx.send(ConnEvent::HostKey { server: req.server_name.clone(), fingerprint: req.fingerprint.clone(), reply });
                 let ok = answer.blocking_recv().unwrap_or(false);
                 if ok {
                     let file = config_dir().join("known_hosts.json");
@@ -106,7 +106,13 @@ impl SshRemote {
                     let _ = req.reply.send(None);
                     continue;
                 };
-                let title = if req.instructions.is_empty() { req.name.clone() } else { req.instructions.clone() };
+                let said = if req.instructions.is_empty() { req.name.clone() } else { req.instructions.clone() };
+                // Which hop asks: the Device itself or one of its Jump Servers.
+                let title = match said.as_str() {
+                    "" => format!("{} asks a question", req.server_name),
+                    s if s.contains(&req.server_name) => said.clone(),
+                    s => format!("{}: {s}", req.server_name),
+                };
                 let (reply, answer) = oneshot::channel();
                 let _ = tx.send(ConnEvent::Ask { title, prompts: req.prompts.clone(), reply });
                 let _ = req.reply.send(answer.blocking_recv().unwrap_or(None));
@@ -250,7 +256,14 @@ fn probe_words(chain: &[Server], failed: Option<&TestStep>, e: &ConnectError) ->
             // A Proxy or a Proxy command says its own words (its reply, its exit code and stderr).
             if why.starts_with("Proxy") {
                 why.to_string()
-            } else if why.contains("refused") { format!("{} refused the connection", at.address()) } else { format!("No answer from {}", at.address()) }
+            } else if why.contains("refused") {
+                format!("{} refused the connection", at.address())
+            } else if why.is_empty() || why.contains("timed out") || why.contains("timeout") {
+                format!("No answer from {}", at.address())
+            } else {
+                // Not told apart (a name not found, no route): the OS says why.
+                format!("Can't connect to {}: {why}", at.address())
+            }
         }
         ConnectError::AuthFailed { .. } => format!("Sign-in refused for {}", at.user),
         ConnectError::Network(m) | ConnectError::Other(m) | ConnectError::Stopped(m) => m.clone(),
@@ -382,14 +395,24 @@ impl Remote for SshRemote {
                 // A password or passphrase not in the Keychain: ask for it, then try again.
                 Err(ConnectError::NeedsSecret { server_id, .. }) | Err(ConnectError::AuthFailed { server_name: server_id, .. }) if tries < 3 && d.sign_in != SignIn::Agent => {
                     tries += 1;
-                    let Some(secret) = ask_secret(&events, &chain[target].name, d.sign_in) else { break Err("Cancelled".to_string()) };
-                    let server = chain.iter().find(|s| s.id == server_id || s.name == server_id).unwrap_or(&chain[target]);
+                    let at = chain.iter().position(|s| s.id == server_id || s.name == server_id).unwrap_or(target);
+                    let server = &chain[at];
+                    // A Jump Server is named as such, and asked for what it signs in with.
+                    let (asker, way) = if at < target {
+                        (format!("Jump Server {}", server.name), if matches!(server.auth, crate::remote::server::AuthMethod::Key { .. }) { SignIn::Key } else { SignIn::Password })
+                    } else {
+                        (server.name.clone(), d.sign_in)
+                    };
+                    let Some(secret) = ask_secret(&events, &asker, way) else { break Err("Cancelled".to_string()) };
                     self.hub.provide_secret(server, &secret);
                     typed.push(server.id.clone());
                 }
                 Err(e) => {
                     let failed = steps.lock().unwrap().iter().rev().find(|s| s.result.is_err()).cloned();
-                    break Err(probe_words(&chain, failed.as_ref(), &e));
+                    // The words, then on a line of its own the error as it came (Details).
+                    let words = probe_words(&chain, failed.as_ref(), &e);
+                    let raw = e.message();
+                    break Err(if words.ends_with(&raw) { words } else { format!("{words}\n{raw}") });
                 }
             }
         };
@@ -904,7 +927,7 @@ mod tests {
         assert_eq!((chain[1].host.as_str(), chain[1].port), ("10.0.0.5", 22));
         d.jump = Some("gone".into());
         assert_eq!(probe_chain(&d, &store).unwrap_err(), "Jump Server gone is gone");
-        assert_eq!(probe_chain(&draft(" "), &store).unwrap_err(), "Enter an address");
+        assert_eq!(probe_chain(&draft(" "), &store).unwrap_err(), "Enter a host");
         let mut no_port = draft("10.0.0.5");
         no_port.port = 0;
         assert_eq!(probe_chain(&no_port, &store).unwrap_err(), PORT_MESSAGE);

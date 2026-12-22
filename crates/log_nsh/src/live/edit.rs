@@ -23,23 +23,14 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
-use crate::files::picker::{Since, go_button, orow, seg};
+use crate::files::picker::{Since, go_button, orow};
 use crate::spaces::entry::SourceSpec;
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::rc::Rc;
 
-/// Width of the card.
-const CARD_W: f32 = 520.0; // token-ok: one-of-a-kind card width, room for a long path
-/// The card's padding.
-const CARD_PAD: f32 = 18.0; // token-ok: the card's own padding, as Rename…'s
-/// Gap between the window top and the card (one-of-a-kind).
-const BACKDROP_TOP: f32 = 120.0; // token-ok: card sits in the upper third
-/// The path or folder field, and the glob or time field.
 const FIELD_W: f32 = 340.0; // token-ok: a path on a Device
-const FIELD_SM_W: f32 = 170.0; // token-ok: a glob or a time
+const FIELD_SM_W: f32 = size::NAME_SM_W;
 
 /// A Live Glob as its Log Space keeps it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -217,7 +208,7 @@ pub(crate) fn keep_glob_files(w: Ws, id: u64, device: &str, pat: &str) {
     if !stale {
         return;
     }
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             for s in e.sources.iter_mut() {
                 if s.is_glob(device, &dir, pattern)
@@ -326,7 +317,7 @@ fn cancel(w: Ws) {
     if !tried.is_empty() {
         let rt = w.dev.rt_of(&tried);
         if rt.conn == Conn::Connecting && (rt.ask.is_some() || rt.host_key.is_some()) {
-            crate::devices::release_quiet(w, &tried);
+            crate::live::release_device_quiet(w, &tried);
         }
         e.tried.set(String::new());
     }
@@ -344,12 +335,13 @@ pub fn install(w: Ws) {
             Editing::Glob { .. } => folder(&typed),
         };
         let Some(d) = w.dev.get(&name).filter(|d| d.kind.has_files()) else { return };
-        let conn = w.dev.rt.with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
+        let conn = w.dev.rt().with(|m| m.get(&d.name).map(|r| r.conn)).unwrap_or_default();
         if d.supported() && conn != Conn::On {
             untracked(|| {
                 if conn == Conn::Off && e.tried.get() != d.name {
-                    e.tried.set(d.name.clone());
-                    crate::devices::connect_quiet(w, &d.name);
+                    let n = d.name.clone();
+                    let still = move || e.editing.with_untracked(|x| x.is_some()) && e.device.with_untracked(|x| *x == n);
+                    super::picker::connect_settled(w, d.name.clone(), e.tried, still);
                 }
             });
             return;
@@ -444,7 +436,7 @@ fn check(w: Ws) -> Check {
             if same_file {
                 return Check::File { note: format!("Reads it again from {}", since.label(&at)), other: false };
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             // A Log Space follows files on several Devices: the file can move to another Device whatever else it follows.
             if super::followed_files_on(w, id, &device).contains(&path) {
                 return Check::Bad(format!("{path} is already in {space}"));
@@ -470,7 +462,7 @@ fn check(w: Ws) -> Check {
             if device == old.device && dir == old.dir && pattern == old.pattern {
                 return Check::Same;
             }
-            let space = w.name_of(id).unwrap_or_default();
+            let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
             let new = GlobSpec { device: device.clone(), dir: dir.clone(), pattern: pattern.clone(), stopped: old.stopped };
             if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
                 return Check::Bad(format!("{} is already a Live Glob of {space}", new.pat()));
@@ -483,7 +475,7 @@ fn check(w: Ws) -> Check {
                 Ok(v) => v,
                 Err(c) => return c,
             };
-            let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+            let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
             let plan = plan_glob_edit(same_device, &new.pat(), &own, &others, &entries, cap, old.stopped);
             let total = w.live.info.with(|m| m.get(&id).map_or(0, |i| i.files.len()));
             if total + plan.add.len() <= plan.remove.len() {
@@ -532,7 +524,7 @@ fn base_of(path: &str) -> String {
 /// file takes its place, its lines gone. The Log Space keeps the new values.
 pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &str, path: &str, start: Option<String>) -> Result<(), String> {
     let Some(d) = w.dev.get(device) else { return Err(format!("No Device called {device}")) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let old = Follow::File(from_path.to_string());
     let new = Follow::File(path.to_string());
     let found = super::read_space(id, |ls| {
@@ -563,7 +555,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
     };
     // The Log Space follows the new values when it opens again, in the same place among its sources.
     let spec = SourceSpec::RemoteFile { device: device.to_string(), path: path.to_string(), starting_time: start.clone() };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| super::is_source_of(s, from_device, &old)) {
                 Some(k) => e.sources[k] = spec.clone(),
@@ -571,17 +563,17 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
             }
         }
     });
-    crate::files::picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: device.to_string(), paths: vec![path.into()], device: Some(device.to_string()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // The title names the file shown: its new name, as Rename… does.
     if w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-        if let Some(name) = w.name_of(id) {
-            w.shown_name.set(name);
+        if let Some(name) = crate::spaces::show::name_of(w, id) {
+            crate::spaces::set_shown_name(w, name);
         }
     }
     if device != from_device {
         // The connection to a Device nothing reads any more ends.
-        crate::devices::release(w, from_device);
+        crate::live::release_device(w, from_device);
     }
     let since = since_of(start.as_deref());
     match was {
@@ -598,7 +590,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
 /// (not Gone), new matches are followed. A Stopped Live Glob stays stopped.
 pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan) -> Result<(), String> {
     let Some(d) = w.dev.get(&new.device) else { return Err(format!("No Device called {}", new.device)) };
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     let found = super::read_space(id, |ls| {
         let out: Vec<usize> = plan.remove.iter().filter_map(|p| ls.files.iter().position(|f| f.device == old.device && f.what == Follow::File(p.clone()))).collect();
         let left = ls.files.len() - out.len();
@@ -637,12 +629,12 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let gone = super::with_space(id, |ls| ls.regroup(files, out.clone())).unwrap_or_default();
     // The File Views of the files taken out close; those after them move up.
     for &i in out.iter().rev() {
-        w.file_removed(id, i);
+        crate::spaces::actions::file_removed(w, id, i);
     }
     // The glob keeps the files it brought: those kept and those that joined.
     let brought: Vec<String> = plan.keep.iter().chain(joined.iter()).cloned().collect();
     let now = SourceSpec::LiveGlob { device: new.device.clone(), dir: new.dir.clone(), pattern: new.pattern.clone(), stopped: new.stopped, files: Some(brought.clone()) };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             match e.sources.iter().position(|s| is_spec(s, old)) {
                 Some(k) => e.sources[k] = now.clone(),
@@ -656,15 +648,15 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
         super::picker::watch_glob(w, id, new.device.clone(), new.pat());
     }
     let paths: Vec<std::path::PathBuf> = brought.into_iter().map(Into::into).collect();
-    crate::files::picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
+    crate::live::open_picker::keep_recent(w, Recent { name: new.device.clone(), paths, device: Some(new.device.clone()), verb: Verb::Follow, glob: Some(new.pat()), at: crate::files::paths::now() });
     super::tick_space(w, id, true);
     // A file taken out was shown alone, or the files after it moved up: the whole space shows.
     if !gone.is_empty() && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.id == id && f.part.is_some())) {
-        let sp = w.loaded_space_untracked(id);
-        w.activate(sp);
+        let sp = crate::spaces::show::loaded_space_untracked(w, id);
+        crate::spaces::show::activate(w, sp);
     }
     if old.device != new.device {
-        crate::devices::release(w, &old.device);
+        crate::live::release_device(w, &old.device);
     }
     if !failed.is_empty() {
         log::warn!("live edit: follow glob files failed: {} (Device {}): {}", failed.len(), new.device, failed.join(", "));
@@ -677,6 +669,54 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     Ok(())
 }
 
+/// Edit glob… with the values given instead of the dialog: the Live Glob
+/// `old` of the Live Log Space `id` becomes `pat` (a path with a glob in the
+/// file name) on `device`, as Save does it. The folder is listed first, off
+/// the UI thread; the status bar says what was done or why not. The Device
+/// must be connected already.
+pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> Result<(), String> {
+    let dir = device::dir_of(pat);
+    let pattern = pat[dir.len()..].to_string();
+    if !dir.starts_with('/') {
+        return Err(format!("type a folder on {device}: /var/log/api/*.log"));
+    }
+    if pattern.is_empty() || pattern.contains('/') {
+        return Err("the glob is only in the file name: *.log".into());
+    }
+    let Some(d) = w.dev.get(device).filter(|d| d.kind.has_files()) else { return Err(format!("no Device called {device} that has files")) };
+    if d.supported() && w.dev.rt_of(device).conn != Conn::On {
+        return Err(format!("{device} is not connected: connect it first"));
+    }
+    let new = GlobSpec { device: device.to_string(), dir: dir.clone(), pattern, stopped: old.stopped };
+    if new == *old {
+        return Ok(());
+    }
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
+    if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
+        return Err(format!("{} is already a Live Glob of {space}", new.pat()));
+    }
+    let own = glob_files(w, id, old);
+    let others: Vec<String> = super::followed_files_on(w, id, device).into_iter().filter(|p| !own.contains(p)).collect();
+    let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
+    let same_device = device == old.device;
+    let old = old.clone();
+    w.root.run(|| {
+        spawn(async move {
+            let (d2, dir2) = (d.clone(), dir.clone());
+            let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+            let entries = match r {
+                Ok(v) => v,
+                Err(err) => return w.say(format!("Can't list {dir} on {}: {err}", new.device)),
+            };
+            let plan = plan_glob_edit(same_device, &new.pat(), &own, &others, &entries, cap, old.stopped);
+            if let Err(why) = apply_glob(w, id, &old, &new, plan) {
+                w.say(why);
+            }
+        })
+    });
+    Ok(())
+}
+
 /// Stop watching (`stopped`) or Resume watching the Live Glob `g` of the
 /// Log Space `id`. Stopped, its files keep reading live, but no new matching
 /// file is added; resumed, it looks at once (files that appeared meanwhile
@@ -684,7 +724,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
 /// Project opens again.
 pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
     let mut found = false;
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             // The files it brought stay kept with it.
             if let Some(SourceSpec::LiveGlob { stopped: s, .. }) = e.sources.iter_mut().find(|s| is_spec(s, g)) {
@@ -712,41 +752,9 @@ pub fn set_glob_stopped(w: Ws, id: u64, g: &GlobSpec, stopped: bool) {
 
 // ----- the dialog -------------------------------------------------------------
 
-/// A mono field of the dialog, `w_px` wide.
-fn field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
-    input().w(px(w_px)).h(px(size::BTN)).px_1p5().rounded_md().border_1().border_color(theme().border).font_family(crate::kit::mono_family()).text_xs().label(label).test_id(id)
-}
-
-/// A chip per Device whose files can be followed; the one typed is chosen.
-fn device_chips(w: Ws) -> impl IntoElement {
-    let e = w.live.edit;
-    dynamic(move || {
-        let cur = e.device.get();
-        let mut v = view().flex_row().flex_wrap().items_center().gap_1();
-        for d in super::picker::followable(w) {
-            let here = d.name == cur;
-            let n = d.name.clone();
-            v = v.child(
-                view()
-                    .h(px(size::BTN_SM))
-                    .px_2()
-                    .flex_row()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if here { theme().primary_border() } else { theme().border })
-                    .bg(if here { theme().selected() } else { theme().background })
-                    .cursor_pointer()
-                    .test_id(&format!("live-edit-device-{}", d.name))
-                    .on_press(move || {
-                        e.error.set(None);
-                        e.device.set(n.clone());
-                    })
-                    .child(ui(d.name.clone()).text_xs().text_color(if here { theme().primary } else { theme().muted_foreground })),
-            );
-        }
-        v
-    })
+/// A field of the dialog, `w_px` wide.
+fn dialog_field(w_px: f32, label: &'static str, id: &'static str) -> nsh_core::element::Input {
+    field().width(w_px).label(label).test_id(id)
 }
 
 /// Start from: the newest lines, the last hour or day, or a time typed.
@@ -758,20 +766,14 @@ fn start_row(w: Ws) -> impl IntoElement {
             return view();
         }
         let since = e.since.get();
-        let s = |label: &str, v: Since, id: &str| {
-            (
-                label.to_string(),
-                since == v,
-                id.to_string(),
-                Rc::new(move || {
-                    e.error.set(None);
-                    e.since.set(v);
-                }) as Rc<dyn Fn()>,
-            )
-        };
-        let mut row = view().flex_row().items_center().gap_2().child(seg(vec![s("Newest lines", Since::Newest, "live-edit-newest"), s("Last 1h", Since::Hour, "live-edit-1h"), s("Last 24h", Since::Day, "live-edit-24h"), s("A time…", Since::Time, "live-edit-time")]));
+        let ways = vec![segment(Since::Newest, "Newest lines", "live-edit-newest"), segment(Since::Hour, "Last 1h", "live-edit-1h"), segment(Since::Day, "Last 24h", "live-edit-24h"), segment(Since::Time, "A time…", "live-edit-time")];
+        let picked = segments("Start from", ways).size(SegSize::Small).value(since).on_change(move |v| {
+            e.error.set(None);
+            e.since.set(v);
+        });
+        let mut row = view().flex_row().items_center().gap_2().child(picked);
         if since == Since::Time {
-            row = row.child(field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
+            row = row.child(dialog_field(FIELD_SM_W, "Start from", "live-edit-at").placeholder("10:00 or 2026-12-12 09:30").value(e.at).on_change(move |t: &str| {
                 e.error.set(None);
                 e.at.set(t.to_string());
             }));
@@ -783,35 +785,34 @@ fn start_row(w: Ws) -> impl IntoElement {
 /// What Save would do, or why it cannot: under the fields.
 fn status(w: Ws) -> View {
     let e = w.live.edit;
-    let line = |t: String, color: AdaptiveColor, id: &str| view().child(ui(t).text_xs().text_color(color).test_id(id));
     if let Some(why) = e.error.get() {
-        return line(why, theme().destructive, "live-edit-error");
+        return view().child(note(why, NoteTone::Error).test_id("live-edit-error"));
     }
     let glob = e.editing.with(|x| matches!(x, Some(Editing::Glob { .. })));
     match check(w) {
-        Check::Same => line(if glob { "Change the glob, the folder or the Device to save".into() } else { "Change the path, the Device or the Starting Time to save".into() }, theme().faint(), "live-edit-same"),
+        Check::Same => view().child(note(if glob { "Change the glob, the folder or the Device to save" } else { "Change the path, the Device or the Starting Time to save" }, NoteTone::Hint).test_id("live-edit-same")),
         Check::Wait(t) => {
             let device = e.device.get();
-            let mut v = view().gap_2().child(line(t, theme().faint(), "live-edit-wait"));
+            let mut v = view().gap_2().child(note(t, NoteTone::Hint).test_id("live-edit-wait"));
             // The Device asks something (a password, a host key to trust) before it lists.
             if w.dev.rt_of(&device).conn == Conn::Connecting {
                 v = v.child(crate::devices::tab::sign_in(w, device));
             }
             v
         }
-        Check::Bad(t) => line(t, theme().destructive, "live-edit-error"),
-        Check::File { note, other } => {
-            let mut v = view().gap_1().child(line(note, theme().fg_2(), "live-edit-note"));
+        Check::Bad(t) => view().child(note(t, NoteTone::Error).test_id("live-edit-error")),
+        Check::File { note: said, other } => {
+            let mut v = view().gap_1().child(note(said, NoteTone::Muted).test_id("live-edit-note"));
             if other {
-                v = v.child(line("Another file: the lines read so far go, and leave their Bookmarks".into(), theme().warn_text(), "live-edit-warn"));
+                v = v.child(note("Another file: the lines read so far go, and leave their Bookmarks", NoteTone::Warn).test_id("live-edit-warn"));
             }
             v
         }
         Check::Glob(plan) => {
-            let mut v = view().gap_1().child(line(plan.summary(), theme().foreground, "live-edit-preview"));
+            let mut v = view().gap_1().child(note(plan.summary(), NoteTone::Muted).test_id("live-edit-preview"));
             let stopped = e.editing.with(|x| matches!(x, Some(Editing::Glob { glob, .. }) if glob.stopped));
             if stopped {
-                v = v.child(line("Stopped: matching files are added when you resume".into(), theme().muted_foreground, "live-edit-stopped"));
+                v = v.child(note("Stopped: matching files are added when you resume", NoteTone::Muted).test_id("live-edit-stopped"));
             }
             v
         }
@@ -827,26 +828,30 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             Editing::Glob { glob, .. } => ("Edit Live Glob", format!("{}:{}", glob.device, glob.pat()), true),
         };
         let edited = move || e.error.set(None);
-        let mut card = dialog_surface(CARD_W)
-            .p(px(CARD_PAD))
-            .gap_2p5()
+        let mut card = dialog_card(size::DIALOG_LG)
             .test_id("live-edit")
             .on_press(|| {})
-            .child(ui(title).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+            .child(dialog_title(title))
             .child(mono(was).truncate().text_xs().text_color(theme().faint()).test_id("live-edit-was"))
-            .child(orow("Device", device_chips(w)));
+            .child(orow(
+                "Device",
+                super::picker::device_chips(w, "live-edit-device", move || e.device.get(), move |name| {
+                    e.error.set(None);
+                    e.device.set(name);
+                }),
+            ));
         if glob {
             card = card
                 .child(orow(
                     "Folder",
-                    field(FIELD_W, "Folder", "live-edit-folder").value(e.path).on_change(move |s: &str| {
+                    dialog_field(FIELD_W, "Folder", "live-edit-folder").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
                     }).auto_focus(true).element_ref(&e.field),
                 ))
                 .child(orow(
                     "Files",
-                    field(FIELD_SM_W, "Glob", "live-edit-pattern").placeholder("*.log").value(e.pattern).on_change(move |s: &str| {
+                    dialog_field(FIELD_SM_W, "Glob", "live-edit-pattern").placeholder("*.log").value(e.pattern).on_change(move |s: &str| {
                         edited();
                         e.pattern.set(s.to_string());
                     }),
@@ -855,7 +860,7 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             card = card
                 .child(orow(
                     "Path",
-                    field(FIELD_W, "Path", "live-edit-path").value(e.path).on_change(move |s: &str| {
+                    dialog_field(FIELD_W, "Path", "live-edit-path").value(e.path).on_change(move |s: &str| {
                         edited();
                         e.path.set(s.to_string());
                     }).auto_focus(true).element_ref(&e.field),
@@ -863,18 +868,15 @@ pub fn overlay(w: Ws) -> impl IntoElement {
                 .child(start_row(w));
         }
         card = card.child(dynamic(move || status(w))).child(
-            view()
-                .flex_row()
-                .gap_2()
-                .pt_1()
-                .child(spacer())
-                .child(crate::devices::tab::button("Cancel", "live-edit-cancel", false, move || cancel(w)))
-                .child(dynamic(move || {
+            dialog_foot(vec![
+                btn("Cancel", "live-edit-cancel").on_press(move || cancel(w)),
+                view().child(dynamic(move || {
                     let can = matches!(check(w), Check::File { .. } | Check::Glob(_)) && e.error.with(Option::is_none);
                     go_button("Save", "live-edit-save", can, move || save(w))
                 })),
+            ]),
         );
-        dialog(BACKDROP_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("live-edit-backdrop"), move || cancel(w), card).into_element()
     })
 }
 

@@ -104,7 +104,11 @@ fn seed(root: &PathBuf) {
     p2.default_logs = "/var/log/api/".into();
     store.put("prod-2", &p2).unwrap();
     // A Live Window of 20 lines: app.log passes it with a few more.
-    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nloadMore\t10\nfullRead\t35\n").unwrap();
+    std::fs::write(root.join("cfg/settings.tsv"), "liveWindow\t20\nfullRead\t35\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "10");
+    }
 }
 
 #[test]
@@ -115,7 +119,7 @@ fn the_line_in_view_stays_while_rows_move_under_it() {
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
-        std::env::set_var(log_nsh::spaces::row_order::ENV_LIVE_ORDER, "time");
+        std::env::set_var(log_core::row_order::ENV_LIVE_ORDER, "time");
     }
     seed(&root);
     let fake = FakeRemote::new();

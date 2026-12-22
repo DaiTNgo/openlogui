@@ -11,9 +11,16 @@
 //! passing rows (`filter/compute.rs`, ticket 07) and the paints (ticket 08) each
 //! hold one `Memory`, and ask it at the start of a run.
 
-use crate::ws::Build;
 use log_core::filter::FilterState;
 use crate::highlight::paint::Rule;
+
+/// Which rows a run was on: the Log Space's `SharedSpace::key` and `Space::lineage`
+/// (the same as `spaces::Build`, kept here so `filter` does not import `spaces`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Build {
+    pub key: u64,
+    pub lineage: u64,
+}
 
 /// Why the work is done over all rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

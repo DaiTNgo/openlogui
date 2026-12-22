@@ -17,3 +17,4 @@ A Filter column had one Hide Mode (ADR-0005): every value of the column either s
 - With exact values, mixing is mostly redundant: showing `7` already hides every other value. Mixing pays with Custom Values, or to hide a few values while showing a contains.
 - The Hide state of a checkbox is found by pressing it again; there is no second control for it.
 - Highlight Rules are unchanged: a rule still paints the rows that meet its condition.
+- The order of the values in a column is ADR-0049.

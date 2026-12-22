@@ -11,8 +11,11 @@
 //! so the Main View keeps every line), or with the Focus switch the lines the
 //! Filter and Search pass.
 
-use nsh_icon_lucide::Lucide;
+use crate::spaces::{SharedSpace};
+pub(crate) mod cmds;
+
 use crate::kit::*;
+use crate::kit::Appearance;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::filter::FilterPass;
@@ -27,7 +30,6 @@ use log_core::pattern::values::{ValueTally, Values};
 use log_core::pattern::{MAX_PATTERNS, WILD};
 use log_core::row_set::RowSet;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
@@ -198,10 +200,10 @@ fn compute(space: &crate::spaces::timeline::Space, table: &RwLock<PatternTable>,
 /// The Focus's rows: Search ∩ Filter, as the Focus Tab lists them (no Find Filter).
 fn focus_rows(w: Ws, sp: &SharedSpace) -> Option<Arc<RowSet>> {
     let key = sp.key();
-    let m = w.search.found.get_untracked();
+    let m = w.search.found().get_untracked();
     let searching = m.compiled.is_some();
     let s_rows = if m.space == key { m.rows.clone() } else { Arc::new(RowSet::new()) };
-    let f_rows = match w.fh.passing.get_untracked() {
+    let f_rows = match w.filter.passing().get_untracked() {
         Some(p) if p.space == key => match p.rows {
             FilterPass::Rows(r) => Some(r),
             FilterPass::All { .. } => None,
@@ -294,6 +296,8 @@ fn level_text(level: Option<log_core::model::LogLevel>) -> &'static str {
 
 #[derive(Clone, Copy)]
 struct Tab {
+    /// The Filter of the View the window shows (`view::actions::shown_view`, passed in by the shell: the View sits above this feature).
+    shown: fn(Ws) -> crate::filter::compute::ViewFilter,
     model: Signal<Option<ByPtr<Model>>>,
     /// How far the Scan is, and a counter that moves when the table changed.
     progress: Signal<Progress>,
@@ -332,7 +336,7 @@ struct ValuesView {
 }
 
 /// The Patterns group's body.
-pub fn body(w: Ws) -> View {
+pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View {
     let since = signal(String::new());
     // What the field reads as; nothing when empty or unreadable (the field is red then). Not kept over a restart.
     let rev = signal(0u64);
@@ -345,6 +349,7 @@ pub fn body(w: Ws) -> View {
         w.file.with(|f| f.as_ref().and_then(|f| read_since(&typed, &f.space)))
     });
     let tab = Tab {
+        shown,
         since,
         since_at,
         only_new: signal(false),
@@ -392,7 +397,7 @@ pub fn body(w: Ws) -> View {
     effect({
         let pump = pump.clone();
         move || {
-            let _ = (tab.rev.get(), tab.over.get(), space_key.get(), w.search.found.get(), w.fh.passing.get());
+            let _ = (tab.rev.get(), tab.over.get(), space_key.get(), w.search.found().get(), w.filter.passing().get());
             let seen = crate::bottom::in_sight(w, crate::bottom::FpTab::Patterns);
             if seen && !crate::live::is_paused(w) && untracked(|| tab.model.get().is_some()) {
                 kick(pump.clone(), move || recount_now(w, tab));
@@ -468,7 +473,7 @@ fn ensure(w: Ws, tab: Tab) {
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
-    let scope = crate::filter::scope::scope_of(w, sp.id).compile().key().to_string();
+    let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
     let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
@@ -488,25 +493,11 @@ fn ensure(w: Ws, tab: Tab) {
                 m.dirty.set(true);
                 return;
             }
-            // Lines that left the head leave their patterns; the new ones are read from where the table stops.
-            {
-                let mut t = m.table.write();
-                for (file, &(dropped, _)) in plan.iter().enumerate() {
-                    if dropped > 0 {
-                        t.drop_head(file, dropped);
-                    }
-                }
-            }
-            m.lineage.set(lineage);
-            m.seen.replace(now);
-            let from: Vec<usize> = plan.iter().map(|&(_, kept)| kept).collect();
-            *m.scan.borrow_mut() = Some(PatternScan::start_from(m.table.clone(), sources, from));
+            go_on_scan(&m, lineage, sources, now, &plan);
             tab.rev.update(|r| *r += 1);
         }
         None => {
-            let table = Arc::new(RwLock::new(PatternTable::new()));
-            let scan = PatternScan::start(table.clone(), sources);
-            let m = Model { key: sp.key(), scope, lineage: Cell::new(lineage), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) };
+            let m = new_model(&sp, scope, sources, now);
             tab.chosen.set(None);
             tab.values.set(None);
             let m = ByPtr(Rc::new(m));
@@ -515,6 +506,29 @@ fn ensure(w: Ws, tab: Tab) {
         }
     }
     poll(w, tab);
+}
+
+/// A model of Log Space `sp` with its Scan started.
+fn new_model(sp: &SharedSpace, scope: String, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>) -> Model {
+    let table = Arc::new(RwLock::new(PatternTable::new()));
+    let scan = PatternScan::start(table.clone(), sources);
+    Model { key: sp.key(), scope, lineage: Cell::new(sp.space.lineage()), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) }
+}
+
+/// Lines that left the head leave their patterns; the new ones are read from where the table stops.
+fn go_on_scan(m: &Model, lineage: u64, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>, plan: &[(usize, usize)]) {
+    {
+        let mut t = m.table.write();
+        for (file, &(dropped, _)) in plan.iter().enumerate() {
+            if dropped > 0 {
+                t.drop_head(file, dropped);
+            }
+        }
+    }
+    m.lineage.set(lineage);
+    m.seen.replace(now);
+    let from: Vec<usize> = plan.iter().map(|&(_, kept)| kept).collect();
+    *m.scan.borrow_mut() = Some(PatternScan::start_from(m.table.clone(), sources, from));
 }
 
 thread_local! {
@@ -637,7 +651,7 @@ fn move_choice(tab: Tab, shown: Memo<Rc<Vec<usize>>>, by: isize) {
 fn choose(w: Ws, tab: Tab, id: PatternId) {
     tab.chosen.set(Some(id));
     if let Some(row) = item_of(tab, id).and_then(|i| i.counted.first) {
-        w.show_line(row);
+        crate::spaces::show::show_line(w, row);
     }
     tab.list_ref.focus();
 }
@@ -660,14 +674,14 @@ fn step(w: Ws, tab: Tab, forward: bool) {
     if s.wrapped {
         w.say(if forward { "Back at the first line of this pattern".to_string() } else { "Back at the last line of this pattern".to_string() });
     }
-    w.show_line(s.row);
+    crate::spaces::show::show_line(w, s.row);
 }
 
 fn go_to_end(w: Ws, tab: Tab, id: PatternId, last: bool) {
     let Some(walk) = walk_of(tab, id) else { return };
     if let Some(s) = if last { walk.last() } else { walk.first() } {
         tab.chosen.set(Some(id));
-        w.show_line(s.row);
+        crate::spaces::show::show_line(w, s.row);
     }
 }
 
@@ -696,10 +710,10 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
     if !id.is_other() {
         let template = tab.model.get_untracked().and_then(|m| m.table.read().template(id).cloned());
         if let Some(t) = template {
-            let on = w.shown_view().filter.with_untracked(|f| f.focuses_on(&t));
+            let on = (tab.shown)(w).filter.with_untracked(|f| f.focuses_on(&t));
             let label = if on { "Stop focusing" } else { "Focus on pattern" };
             let text = item.text.clone();
-            items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, &t, &text, !on)));
+            items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, tab, &t, &text, !on)));
         }
     }
     // Hide pattern: a condition of the Scope, so the lines are dropped when read. A line before the first one
@@ -728,9 +742,9 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
 /// are dropped at once and no longer kept as they are read; one Undo step, and a toast that names it.
 fn hide_pattern(w: Ws, template: &Template, text: &str) {
     let Some(id) = w.file.with_untracked(|f| f.as_ref().map(|f| f.id)) else { return };
-    let short = crate::filter::scope::short(text);
+    let short = crate::live::scope::short(text);
     let t = template.clone();
-    crate::filter::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
+    crate::live::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
 }
 
 /// Hidden by the Scope (n): the patterns Hide pattern put in the Scope, folded, each with Show again. They
@@ -739,39 +753,25 @@ fn hidden_section(w: Ws) -> View {
     let open = signal(false);
     view().flex_none().child(dynamic(move || {
         let Some(id) = w.file.with(|f| f.as_ref().map(|f| f.id)) else { return view() };
-        let patterns = crate::filter::scope::scope_tracked(w, id).patterns;
+        let patterns = crate::live::scope::scope_tracked(w, id).patterns;
         if patterns.is_empty() {
             return view();
         }
-        let head = pressable()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .px_1p5()
-            .py(px(1.0))
-            .rounded_md()
-            .test_id("patterns-hidden")
-            .on_press(move || open.update(|o| *o = !*o))
-            .child(dynamic(move || icon(if open.get() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().primary)))
-            .child(ui(format!("Hidden by the Scope ({})", patterns.len())).text_xs().text_color(theme().primary));
-        let head = disclosure_trigger(head, move || open.get());
+        let head = link_btn(format!("Hidden by the Scope ({})", patterns.len()), "patterns-hidden").folds(open).on_press(move || open.update(|o| *o = !*o));
         let mut list = view();
         {
             for (i, p) in patterns.into_iter().enumerate() {
                 let (text, again) = (p.text(), p.clone());
-                let said = crate::filter::scope::short(&text);
+                let said = crate::live::scope::short(&text);
                 list = list.child(
-                    view()
-                        .h(px(size::ROW_H))
-                        .flex_row()
-                        .items_center()
-                        .gap_1p5()
+                    list_row(format!("patterns-hidden-{i}"))
+                        .inert()
+                        .face()
                         .label(text.clone())
-                        .test_id(&format!("patterns-hidden-{i}"))
                         .child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()))
-                        .child(text_btn("Show again", format!("patterns-hidden-show-{i}"), move || {
+                        .child(link_btn("Show again", format!("patterns-hidden-show-{i}")).on_press(move || {
                             let (a, said) = (again.clone(), said.clone());
-                            crate::filter::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
+                            crate::live::scope::change(w, id, move |s| { s.show_pattern_again(&a); }, move |_| format!("Showing again: {said}"));
                         })),
                 );
             }
@@ -784,8 +784,8 @@ fn hidden_section(w: Ws) -> View {
 /// Focus on pattern / Stop focusing: a pattern condition of the Filter (its
 /// Focus lists only the lines that meet the template), with one Undo step.
 /// Opens the Focus Tab when none is in sight, as a first condition does.
-fn focus_on(w: Ws, template: &Template, text: &str, on: bool) {
-    let v = w.shown_view();
+fn focus_on(w: Ws, tab: Tab, template: &Template, text: &str, on: bool) {
+    let v = (tab.shown)(w);
     let before = crate::filter::compute::undo_point(w, v);
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
     if !changed {
@@ -832,22 +832,7 @@ fn open_values_at(w: Ws, tab: Tab, id: PatternId, slot: Option<usize>) {
     let space = sp.space.clone();
     let of = walk.len();
     spawn(async move {
-        let done = blocking(move || {
-            let mut t = ValueTally::new(template);
-            space.with_rows(|rows, _| {
-                use log_core::rows::Rows;
-                let mut pos = 0;
-                while !t.is_full() {
-                    let Some(row) = walk.row_at(pos) else { break };
-                    pos += 1;
-                    if let Some(e) = rows.get(row) {
-                        t.add(e.payload());
-                    }
-                }
-            });
-            t.finish(of)
-        })
-        .await;
+        let done = blocking(move || tally_values(&space, template, &walk, of)).await;
         let Ok(v) = done else { return };
         // Only if it is still the one asked for.
         if tab.values.with_untracked(|c| c.as_ref().is_some_and(|c| c.id == id)) {
@@ -860,25 +845,42 @@ fn open_values_at(w: Ws, tab: Tab, id: PatternId, slot: Option<usize>) {
     });
 }
 
+/// The values of `template`'s wildcards over the lines of `walk` (the pattern's counted lines), `of` of them.
+fn tally_values(space: &crate::spaces::timeline::Space, template: Template, walk: &Walk, of: usize) -> Values {
+    let mut t = ValueTally::new(template);
+    space.with_rows(|rows, _| {
+        use log_core::rows::Rows;
+        let mut pos = 0;
+        while !t.is_full() {
+            let Some(row) = walk.row_at(pos) else { break };
+            pos += 1;
+            if let Some(e) = rows.get(row) {
+                t.add(e.payload());
+            }
+        }
+    });
+    t.finish(of)
+}
+
 fn values_panel(w: Ws, tab: Tab) -> View {
     view().flex_none().child(dynamic(move || {
         let Some(v) = tab.values.get() else { return view() };
-        let close = text_btn("Close", "patterns-values-close", move || tab.values.set(None));
+        let close = link_btn("Close", "patterns-values-close").on_press(move || tab.values.set(None));
         let head = view()
             .flex_row()
             .items_center()
             .gap_1p5()
             .px_2()
             .h(px(size::ROW_H))
-            .child(ui("Values behind ∅").text_xs().text_color(theme().muted_foreground))
+            .child(note_line("Values behind ∅", NoteTone::Muted))
             .child(mono(v.text.clone()).flex_1().min_w(px(0.0)).text_xs().text_color(theme().faint()))
             .child(close);
         let mut body = view().flex_col().px_2().pb_1p5().gap_1();
         match &v.values {
-            None => body = body.child(ui("Reading the lines…").text_color(theme().faint()).test_id("patterns-values-reading")),
+            None => body = body.child(note_line("Reading the lines…", NoteTone::Hint).test_id("patterns-values-reading")),
             Some(vals) => {
                 if vals.slots.is_empty() {
-                    body = body.child(ui("This pattern has no ∅: every line says the same.").text_color(theme().faint()));
+                    body = body.child(note("This pattern has no ∅: every line says the same.", NoteTone::Hint));
                 }
                 for (n, slot) in vals.slots.iter().enumerate() {
                     let asked = v.slot == Some(n);
@@ -908,9 +910,9 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                                     let (fixed, copy, label) = (fixed.clone(), menu_text.clone(), shown_as.clone());
                                     let mut items = Vec::new();
                                     if let Some(t) = fixed {
-                                        let on = w.shown_view().filter.with_untracked(|f| f.focuses_on(&t));
+                                        let on = (tab.shown)(w).filter.with_untracked(|f| f.focuses_on(&t));
                                         let name = if on { "Stop focusing on this value" } else { "Focus on this value" };
-                                        items.push(MenuItem::new(name).on_select(move || focus_on(w, &t, &label, !on)));
+                                        items.push(MenuItem::new(name).on_select(move || focus_on(w, tab, &t, &label, !on)));
                                     }
                                     items.push(MenuItem::new("Copy value").on_select(move || {
                                         let _ = set_clipboard_text(copy.clone());
@@ -922,13 +924,13 @@ fn values_panel(w: Ws, tab: Tab) -> View {
                         );
                     }
                     if slot.more > 0 {
-                        col = col.child(ui(format!("+{} more values", grouped(slot.more))).text_xs().text_color(theme().faint()));
+                        col = col.child(note_line(format!("+{} more values", grouped(slot.more)), NoteTone::Hint));
                     }
                     body = body.child(col);
                 }
                 if vals.read < vals.of {
                     body = body.child(
-                        ui(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of))).text_xs().text_color(theme().faint()),
+                        note_line(format!("from the first {} of {} lines", grouped(vals.read), grouped(vals.of)), NoteTone::Hint),
                     );
                 }
             }
@@ -962,9 +964,8 @@ fn since_popup(w: Ws, tab: Tab, at: Point<Points>) {
 }
 
 fn head(w: Ws, tab: Tab) -> View {
-    let find = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let find = field()
+        .sized(FieldSize::Small)
         .placeholder("Find in patterns")
         .label("Find in patterns: narrows this list only")
         .value(move || tab.find.get())
@@ -991,51 +992,53 @@ fn head(w: Ws, tab: Tab) -> View {
     .text_xs()
     .text_color(theme().muted_foreground)
     .test_id("patterns-summary");
-    let main = soft_toggle("Main View", "patterns-over-main", move || tab.over.get() == Over::Main, move || set_over(w, tab, Over::Main));
-    let focus = soft_toggle("Focus", "patterns-over-focus", move || tab.over.get() == Over::Focus, move || set_over(w, tab, Over::Focus));
+    let over = segments("Count over", vec![segment(Over::Main, "Main View", "patterns-over-main"), segment(Over::Focus, "Focus", "patterns-over-focus")])
+        .value(move || tab.over.get())
+        .size(SegSize::Small)
+        .on_change(move |o| set_over(w, tab, o))
+        .flex_none();
     let notice = dynamic(move || {
         let s = tab.snap.get();
         let Some(s) = s else { return view() };
         let msg = if s.capped { Some(format!("Stopped at {} patterns: this log has too many distinct messages", grouped(MAX_PATTERNS))) } else { s.notice.map(str::to_string) };
         match msg {
-            Some(m) => view().px_2().pb_1().child(ui(m).text_xs().text_color(theme().faint()).test_id("patterns-notice")),
+            Some(m) => view().px_2().pb_1().child(note_line(m, NoteTone::Hint).test_id("patterns-notice")),
             None => view(),
         }
     });
-    let since = input()
-        .font_family(crate::kit::mono_family())
-        .text_xs()
+    let since = field()
+        .sized(FieldSize::Small)
+        .error_when(move || !crate::filter::compute::time_ok(&tab.since.get()))
         .placeholder("New since — 10:05, -15m or a date")
         .label("New since: patterns first seen at or after this time are New")
         .value(move || tab.since.get())
         .on_change(move |s: &str| tab.since.set(s.to_string()))
-        .border_1()
-        .rounded_md()
-        .border_color(move || if crate::filter::compute::time_ok(&tab.since.get()) { theme().border } else { theme().destructive })
         .test_id("patterns-since")
         .flex_1()
         .min_w(px(0.0));
-    let since_menu = pressable()
-        .label("Choose a time to count New from")
-        .test_id("patterns-since-menu")
-        .on_press(move |e: &PressEvent| since_popup(w, tab, e.page_position))
-        .child(ui("Since…").text_xs().text_color(theme().primary));
-    let only_new = soft_toggle("Only new", "patterns-only-new", move || tab.only_new.get(), move || tab.only_new.update(|o| *o = !*o));
+    let since_menu = link_btn("Since…", "patterns-since-menu")
+        .name("Choose a time to count New from")
+        .on_press_at(move |at| since_popup(w, tab, at))
+        .says_popup();
+    let only_new = btn("Only new", "patterns-only-new")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .checked(move || tab.only_new.get())
+        .on_press(move || tab.only_new.update(|o| *o = !*o));
     view()
         .flex_none()
         .flex_col()
-        .child(view().flex_none().h(px(size::ROW_H + 2.0)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
+        .child(view().flex_none().h(px(size::SMALL_BAR_H)).flex_row().items_center().gap_1p5().px_2().child(since).child(since_menu).child(only_new))
         .child(
             view()
                 .flex_none()
-                .h(px(size::ROW_H + 6.0))
+                .h(px(size::TAB_BAR_H))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
                 .px_2()
                 .child(find)
-                .child(main)
-                .child(focus),
+                .child(over),
         )
         .child(view().flex_none().flex_row().items_center().px_2().pb_1().child(summary))
         .child(notice)
@@ -1043,6 +1046,8 @@ fn head(w: Ws, tab: Tab) -> View {
 
 // ----- the list --------------------------------------------------------------------------
 
+/// The least width of the Pattern column.
+const PATTERN_MIN_W: f32 = 160.0;
 const COUNT_W: f32 = 104.0;
 const LEVEL_W: f32 = 64.0;
 const TIME_W: f32 = 72.0;
@@ -1066,12 +1071,12 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
     // As wide as the widest pattern: the text is never cut, the list scrolls sideways.
     let content_w = computed(move || {
         let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
-        COUNT_W + LEVEL_W + widest.max(160.0) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
+        COUNT_W + LEVEL_W + widest.max(PATTERN_MIN_W) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
     });
     let titles = titles_row()
         .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
         .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
-        .child(view().flex_1().min_w(px(160.0)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))  // token-ok: the least width of the Pattern column
+        .child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
         .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
         .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
         .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
@@ -1101,22 +1106,18 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
         } else {
             "No pattern in the counted lines."
         };
-        view().p_2p5().child(ui(text).text_color(theme().faint()).test_id("patterns-empty"))
+        empty_state(text, NoteTone::Hint, "patterns-empty", vec![])
     }))
     .flex_1()
     .min_h(px(0.0));
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     let chip = when(move || stale.get(), move || {
         view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
-            pressable()
-                .label("The list has changed under the pointer: sort it again")
-                .test_id("patterns-resort")
-                .px_2()
-                .h(px(size::BADGE_H))
-                .rounded_md()
-                .bg(theme().primary_soft())
-                .on_press(move || resort(tab, fresh))
-                .child(ui("Re-sort").text_xs().text_color(theme().primary)),
+            btn("Re-sort", "patterns-resort")
+                .size(BtnSize::Xs)
+                .tone(BtnTone::Accent)
+                .name("The list has changed under the pointer: sort it again")
+                .on_press(move || resort(tab, fresh)),
         )
     });
     view().flex_1().min_h(px(0.0)).min_w(px(0.0)).relative()
@@ -1178,7 +1179,7 @@ fn spark(bars: [f32; SPARK]) -> View {
     let full = size::ROW_H - 10.0;
     for b in bars {
         let h = if b <= 0.0 { 0.0 } else { (b * full).max(2.0) };
-        v = v.child(view().w(px(2.0)).h(px(h)).bg(theme().primary));  // token-ok: the width of one bar of the strip
+        v = v.child(view().w(px(sp::XXS)).h(px(h)).bg(theme().primary));
     }
     v
 }
@@ -1210,10 +1211,12 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
         None => view(),
     });
-    list_row_on(chosen)
+    list_row(format!("patterns-row-{i}"))
+        .selected(chosen)
+        .face()
+        .px_2().gap_1p5() // style-ok: the columns stand under `titles_row`, which has these insets
         .w_full()
         .label(tip)
-        .test_id(&format!("patterns-row-{i}"))
         .on_press(move || choose(w, tab, id))
         .on_context_menu(move |e: &ContextMenuEvent| row_menu(w, tab, &menu_item, e.page_position))
         .on_mouse_enter(move |_: &MouseEvent| {
@@ -1229,13 +1232,13 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         .child(
             view()
                 .flex_1()
-                .min_w(px(160.0))  // token-ok: the least width of the column
+                .min_w(px(PATTERN_MIN_W))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
                 .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
                 .child(when(move || new, move || {
-                    ui("New").flex_none().px_1p5().rounded_md().bg(theme().primary_soft()).text_xs().text_color(theme().primary).test_id(&format!("patterns-new-{i}"))
+                    chip("New", theme().primary, theme().primary_soft()).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
         )

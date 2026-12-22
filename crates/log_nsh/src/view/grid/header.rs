@@ -1,12 +1,13 @@
 //! The column headers above the rows.
 
+use log_core::view_cols::{ViewCol};
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::*;
+use crate::view::grid::COL_GUTTER;
 
 /// The Column Header of the Main View (`id` "columns") or of the Bottom
 /// View ("fp-columns"): the same columns, in the same order. A right click
@@ -39,10 +40,10 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             let mut items = Vec::new();
             if hideable {
                 let k = key.clone();
-                items.push(MenuItem::new("Hide column").on_select(move || w.hide_column(&k)));
+                items.push(MenuItem::new("Hide column").on_select(move || crate::view::actions::hide_column(w, &k)));
             }
             items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
-            items.push(MenuItem::new("Columns…").on_select(move || w.show_panel(Panel::Columns)));
+            items.push(MenuItem::new("Columns…").on_select(move || crate::spaces::show::show_panel(w, Panel::Columns)));
             let _ = popup_menu_at(items, e.page_position);
         })
     };
@@ -70,16 +71,10 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
     let mut message = head("MESSAGE".into(), "", None);
     if hidden > 0 {
         message = message.child(spacer()).child(
-            pressable()
-                .h(px(size::BADGE_H))
-                .px_1p5()
-                .rounded_md()
-                .items_center()
-                .justify_center()
-                .label("Columns switched off: show Columns")
-                .test_id(&format!("{id}-hidden"))
-                .on_press(move || w.show_panel(Panel::Columns))
-                .child(ui(format!("+{hidden} hidden")).text_xs().text_color(theme().primary)),
+            link_btn(format!("+{hidden} hidden"), format!("{id}-hidden"))
+                .size(BtnSize::Xs)
+                .name("Columns switched off: show Columns")
+                .on_press(move || crate::spaces::show::show_panel(w, Panel::Columns)),
         );
     }
     h.child(menu(message, "message".into(), false))

@@ -1,11 +1,12 @@
 //! The frame around the rows: scroll bars, column rules and the width of the content.
 
+use log_core::view_cols::{ViewCol};
 use crate::kit::*;
-use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use super::*;
+use crate::view::grid::COL_GUTTER;
+use crate::view::grid::column_header;
 
 /// The parts of a frame that tell the Main View's from a Focus Tab's: the
 /// test ids and the bar's label.
@@ -50,7 +51,13 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                 .element_ref(&hscroll)
                 .flex_1()
                 .min_h(px(0.0))
-                .on_layout(move |b: &Bounds<Points>| hscroll_w.set(b.size.width.0))
+                .on_layout(move |b: &Bounds<Points>| {
+                    // A window drag lays this out every frame: under half a pixel decides nothing (`hbar_room`, `settled`).
+                    let v = b.size.width.0;
+                    if (hscroll_w.get_untracked() - v).abs() > 0.5 {
+                        hscroll_w.set(v);
+                    }
+                })
                 .on_scroll(move |e: &ScrollEvent| crate::view::columns::scrolled(ids.pane, e.offset.x.0))
                 .test_id(ids.hscroll)
                 .child(
@@ -61,7 +68,7 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                         .relative()
                         .child({
                             // The layout as a memo: a Live batch (it reads `file`) leaves the header as it is.
-                            let head = computed(move || (w.view_cols(), w.cols_hidden()));
+                            let head = computed(move || (crate::view::actions::view_cols(w), crate::view::actions::cols_hidden(w)));
                             dynamic(move || {
                                 let (cols, hidden) = head.get();
                                 column_header(w, &cols, hidden, ids.columns)
@@ -101,7 +108,7 @@ pub(crate) fn vbar_over(target: ElementRef, id: &str, label: &'static str) -> Vi
 pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
     // Where TIMESTAMP's right edge is: past the Gutter and the columns before it.
     let time_x = computed(move || {
-        let cols = w.view_cols();
+        let cols = crate::view::actions::view_cols(w);
         let at = cols.iter().position(|c| *c == ViewCol::Time)?;
         Some(w.widths.with(|wd| COL_GUTTER + cols[..at].iter().map(|c| wd.of(c)).sum::<f32>() + wd.time - 1.0))
     });
@@ -132,7 +139,7 @@ pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
 /// Match in it seen). Never less than the view: MESSAGE then fills it.
 pub(crate) fn content_width(w: Ws) -> f32 {
     let wd = w.widths.get();
-    let fixed = COL_GUTTER + w.view_cols().iter().map(|c| wd.of(c)).sum::<f32>();
+    let fixed = COL_GUTTER + crate::view::actions::view_cols(w).iter().map(|c| wd.of(c)).sum::<f32>();
     let widest = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.widest_message())) as f32;
     // MESSAGE's padding (8 on each side), and a character to spare.
     fixed + 2.0 * sp::MD + (widest + 1.0) * crate::kit::data_font::char_w()
@@ -179,6 +186,9 @@ const HBAR_H: f32 = size::SCROLL_TRACK;
 /// last row lies above the bar, not under it, as Zed's editor leaves room
 /// under its last line. None while nothing scrolls sideways.
 pub(crate) fn hbar_room(w: Ws, view_w: Signal<f32>) -> View {
-    let wide = computed(move || content_width(w) > view_w.get() + 0.5);
+    // The width as a memo over its inputs (columns, widths, the widest line): a drag frame that moves
+    // `view_w` only compares.
+    let content = computed(move || content_width(w));
+    let wide = computed(move || content.get() > view_w.get() + 0.5);
     view().flex_none().h(move || Length::from(px(if wide.get() { HBAR_H } else { 0.0 }))).test_id("hbar-room")
 }

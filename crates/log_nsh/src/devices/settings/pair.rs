@@ -1,6 +1,14 @@
 //! Device Settings: ADB pairing (code and QR).
 
-use super::*;
+use crate::devices::settings::By;
+use crate::devices::settings::beside;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::AdbHost;
+use super::form::draft;
+use super::form::edit;
+use super::super::browser::Note;
 
 /// Where Switch to Wi-Fi says that pairing is the encrypted way (a phone with Android 11 or newer).
 pub const SWITCH_ENCRYPTED: &str = "This phone can pair instead (Pair with code or QR code above): that channel is encrypted.";
@@ -34,24 +42,23 @@ pub(super) fn paired_note(w: Ws, name: &str, by: Signal<By>, hand: Signal<bool>,
 pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal<bool>) -> View {
     // A server at an address: pairing is done on the machine that runs it.
     if matches!(draft(w, n).map(|d| d.adb_server), Some(AdbHost::Address { .. })) {
-        return v.child(section_help("Pair with code", "Wireless debugging's pairing code.")).child(
+        return v.child(
             view()
-                .pt_2()
+                .pt_2p5()
                 .child(
-                    view()
-                        .flex_row()
-                        .opacity(alpha::DISABLED)
-                        .label(format!("Pair with code…, {}", log_core::device::adb::PAIR_AT_ADDRESS))
-                        .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
-                        .test_id("set-adb-pair-open")
-                        .child(ui("Pair with code…")),
+                    view().flex_row().child(
+                        btn("Pair with code…", "set-adb-pair-open")
+                            .name(format!("Pair with code…, {}", log_core::device::adb::PAIR_AT_ADDRESS))
+                            .disabled(true)
+                            .on_press(|| {}),
+                    ),
                 )
-                .child(text(log_core::device::adb::PAIR_AT_ADDRESS.to_string()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1().test_id("set-adb-pair-address-note")),
+                .child(note(log_core::device::adb::PAIR_AT_ADDRESS, NoteTone::Hint).mt_1().test_id("set-adb-pair-address-note")),
         );
     }
     let open = signal(false);
     let (addr, code) = (signal(String::new()), signal(String::new()));
-    let note = signal(Note::None);
+    let pair_note = signal(Note::None);
     let ask: Signal<Option<String>> = signal(None);
     let go: std::rc::Rc<dyn Fn(bool)> = {
         let name = n.to_string();
@@ -59,9 +66,9 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
             use log_core::device::PairError;
             let (a, c) = (addr.get_untracked().trim().to_string(), code.get_untracked().trim().to_string());
             if a.is_empty() || c.is_empty() {
-                return note.set(Note::Failed("Type the address and port, and the code".into()));
+                return pair_note.set(Note::Failed("Type the address and port, and the code".into()));
             }
-            note.set(Note::Working(format!("Pairing with {a}…")));
+            pair_note.set(Note::Working(format!("Pairing with {a}…")));
             ask.set(None);
             let name = name.clone();
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
@@ -71,13 +78,13 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                     match r {
                         Ok(paired) => {
                             code.set(String::new());
-                            note.set(paired_note(w, &name, by, hand, paired));
+                            pair_note.set(paired_note(w, &name, by, hand, paired));
                         }
                         Err(PairError::Ask(q)) => {
-                            note.set(Note::None);
+                            pair_note.set(Note::None);
                             ask.set(Some(q));
                         }
-                        Err(PairError::Failed(e)) => note.set(Note::Failed(e)),
+                        Err(PairError::Failed(e)) => pair_note.set(Note::Failed(e)),
                     }
                 })
             });
@@ -147,18 +154,15 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                 Some(code) => {
                     p = p
                         .child(qr_view(&code.qr_text()).test_id("set-adb-qr-code"))
-                        .child(text(log_core::adb::pair::HOW_TO_SCAN.to_string()).font_family(sans()).text_xs().text_color(theme().fg_2()).test_id("set-adb-qr-how"));
+                        .child(note(log_core::adb::pair::HOW_TO_SCAN, NoteTone::Muted).test_id("set-adb-qr-how"));
                     if matches!(draft(w, &nq).map(|d| d.adb_server), Some(AdbHost::Ssh { .. })) {
-                        p = p.child(text(log_core::adb::pair::THROUGH_SSH.to_string()).font_family(sans()).text_xs().text_color(theme().hint()));
+                        p = p.child(note(log_core::adb::pair::THROUGH_SSH, NoteTone::Hint));
                     }
                 }
                 None if !failed && qr_ask.get().is_none() && note_now == Note::None => return view(),
                 None => {}
             }
-            let buttons = view().flex_row().gap_2().child(if failed { crate::devices::tab::button("Try again", "set-adb-qr-again", true, move || again(false)) } else { view() }).child(crate::devices::tab::button(
-                "Close",
-                "set-adb-qr-close",
-                false,
+            let buttons = view().flex_row().gap_2().child(if failed { btn("Try again", "set-adb-qr-again").primary(true).on_press(move || again(false)) } else { view() }).child(btn("Close", "set-adb-qr-close").on_press(
                 move || {
                     cancel_close.borrow().store(true, std::sync::atomic::Ordering::SeqCst);
                     qr.set(None);
@@ -172,8 +176,8 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                     view()
                         .gap_1p5()
                         .test_id("set-adb-qr-ask")
-                        .child(text(q).font_family(sans()).text_xs().text_color(theme().warn_text()))
-                        .child(view().flex_row().gap_2().child(crate::devices::tab::button("Pair anyway", "set-adb-qr-anyway", false, move || anyway(true))).child(crate::devices::tab::button("Cancel", "set-adb-qr-cancel", false, move || qr_ask.set(None)))),
+                        .child(note(q, NoteTone::Warn))
+                        .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-qr-anyway").on_press(move || anyway(true))).child(btn("Cancel", "set-adb-qr-cancel").on_press(move || qr_ask.set(None)))),
                 );
             }
             p
@@ -184,22 +188,14 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
         let start_qr = open_qr.clone();
         if !open.get() {
             return view().pt_2().child(beside(
-                view().flex_row().gap_2().child(crate::devices::tab::button("Pair with code…", "set-adb-pair-open", false, move || open.set(true))).child(crate::devices::tab::button("Pair with QR code…", "set-adb-pair-qr-open", false, move || start_qr(false))),
-                note,
+                view().flex_row().gap_2().child(btn("Pair with code…", "set-adb-pair-open").on_press(move || open.set(true))).child(btn("Pair with QR code…", "set-adb-pair-qr-open").on_press(move || start_qr(false))),
+                pair_note,
                 "set-adb-pair-note",
             ));
         }
         let input_of = |sig: Signal<String>, label: &str, place: &str, id: &str| {
-            input()
+            field()
                 .flex_1()
-                .h(px(size::SMALL_BAR_H))
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .bg(theme().background)
-                .font_family(crate::kit::mono_family())
-                .text_xs()
                 .label(label.to_string())
                 .placeholder(place.to_string())
                 .value(sig)
@@ -213,8 +209,8 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
             .test_id("set-adb-pair")
             .child(view().flex_row().gap_2p5().child(input_of(addr, "Address and port", "192.168.1.23:37000", "set-adb-pair-addr")).child(input_of(code, "Pairing code", "123456", "set-adb-pair-code")))
             .child(beside(
-                view().flex_row().gap_2().child(crate::devices::tab::button("Pair", "set-adb-pair-go", true, move || pair(false))).child(crate::devices::tab::button("Close", "set-adb-pair-close", false, move || open.set(false))),
-                note,
+                view().flex_row().gap_2().child(btn("Pair", "set-adb-pair-go").primary(true).on_press(move || pair(false))).child(btn("Close", "set-adb-pair-close").on_press(move || open.set(false))),
+                pair_note,
                 "set-adb-pair-note",
             ));
         if let Some(q) = ask.get() {
@@ -222,13 +218,14 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
                 view()
                     .gap_1p5()
                     .test_id("set-adb-pair-ask")
-                    .child(text(q).font_family(sans()).text_xs().text_color(theme().warn_text()))
-                    .child(view().flex_row().gap_2().child(crate::devices::tab::button("Pair anyway", "set-adb-pair-anyway", false, move || anyway(true))).child(crate::devices::tab::button("Cancel", "set-adb-pair-cancel", false, move || ask.set(None)))),
+                    .child(note(q, NoteTone::Warn))
+                    .child(view().flex_row().gap_2().child(btn("Pair anyway", "set-adb-pair-anyway").on_press(move || anyway(true))).child(btn("Cancel", "set-adb-pair-cancel").on_press(move || ask.set(None)))),
             );
         }
         p
     });
-    v.child(section_help("Pair with code", "For Wireless debugging (Android 11 and newer): on the phone, Wireless debugging › Pair device with pairing code, or scan a QR code with Pair device with QR code. Once paired, its Address and Port are filled in.")).child(body).child(qr_body)
+    let help = "For Wireless debugging (Android 11 and newer): on the phone, Wireless debugging › Pair device with pairing code, or scan a QR code with Pair device with QR code. Once paired, its Address and Port are filled in.";
+    v.child(view().pt_2p5().child(note(help, NoteTone::Hint))).child(body).child(qr_body)
 }
 
 /// A QR code drawn as squares: black on a white card with a quiet zone, so any scanner reads it

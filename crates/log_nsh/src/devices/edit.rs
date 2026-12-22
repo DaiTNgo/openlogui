@@ -23,7 +23,23 @@
 //!   tab) or kept (a disconnect).
 
 use super::files_view::keep_both_name;
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use nsh_core::prelude::*;
+use crate::ws::Page;
+use crate::ws::Ws;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
+use super::xfer;
+
 use crate::files::paths::now_ms;
 use log_core::device::FileStat;
 use std::collections::HashSet;
@@ -354,11 +370,11 @@ async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
 /// Opens the copy `file` with the Editor setting, or the app of this
 /// computer; says so when it could not.
 fn open_local(w: Ws, file: PathBuf) {
-    let editor = w.set.prefs.with_untracked(|p| p.choice(crate::settings::prefs::EDITOR));
+    let editor = w.set.prefs().with_untracked(|p| p.choice(log_core::prefs::EDITOR));
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = open_with(editor.trim(), &file).await {
-                w.say(format!("Could not open {}: {e}. Set an Editor in Settings › Live & remote › Devices.", base(&file.display().to_string())));
+                w.say(format!("Could not open {}: {e}. Set an Editor in Settings › Devices.", base(&file.display().to_string())));
             }
         })
     });
@@ -591,7 +607,7 @@ fn uploaded(w: Ws, key: Key, tid: u64, sig: Option<Sig>, step: Step) {
             });
             // The tab must show it to be answered.
             if CLOSING.with(|c| c.borrow().contains(&name)) {
-                w.show_page(Page::Device(name.clone()));
+                crate::ws::show_page(w, Page::Device(name.clone()));
             }
         }
         Step::Failed(e) => {
@@ -619,7 +635,7 @@ fn after_change(w: Ws, name: &str) {
     let waiting = SESSIONS.with(|m| m.borrow().iter().any(|(k, s)| k.0 == name && (s.unsaved() || s.busy)));
     if !waiting {
         CLOSING.with(|c| c.borrow_mut().remove(name));
-        w.close_page(&Page::Device(name.to_string()));
+        super::conn::close_tab(w, name);
     }
 }
 
@@ -658,6 +674,16 @@ fn ask_unsaved(w: Ws, key: &Key) {
     });
 }
 
+/// The user (or an agent for them) closes the tab of `p`: a Log Format with changes not saved
+/// asks first, and so does a Device with changes not uploaded. True: the tab stays for now.
+/// `formats` sits below `devices`, so the two checks meet here; `shell` and `mcp` both call it.
+pub fn ask_before_close_page(w: Ws, p: &Page) -> bool {
+    if crate::formats::editor::ask_before_close(w, p) {
+        return true;
+    }
+    matches!(p, Page::Device(n) if ask_before_close(w, n))
+}
+
 /// The Device's tab is closing: with changes not uploaded it asks (Upload or
 /// Discard) and the tab stays until they are answered. True: it asked, or
 /// waits for an upload; the tab does not close now.
@@ -672,7 +698,7 @@ pub fn ask_before_close(w: Ws, name: &str) -> bool {
             ask_unsaved(w, key);
         }
     }
-    w.show_page(Page::Device(name.to_string()));
+    crate::ws::show_page(w, Page::Device(name.to_string()));
     true
 }
 

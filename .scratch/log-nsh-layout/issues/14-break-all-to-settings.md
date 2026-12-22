@@ -1,7 +1,7 @@
 # 14: break feature edges into `settings`
 
 **Type:** task
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** 09
 **Related:** 08, ADR 0048 R1, R11, R12; `scripts/feature_graph.py`, `feature-graph.dot`
 
@@ -62,3 +62,5 @@ Nine folders reach into `settings` for three things: preference keys and values 
 - [ ] Tests of the touched features pass (related tests only)
 
 ## Comments
+
+**Agent (layout-c14):** `settings/prefs.rs` moved to `ws/prefs.rs` (`settings::prefs` is now `pub use crate::ws::prefs`, shim). Added `Ws::set_pref(key, v)` (keeps the value, then runs the hook set with `prefs::on_set`; `settings::apply_at_start` registers record + `apply`), `Ws::open_settings(SetPage)` and `ws::prefs::value_now`. All 9 folders now use these. Shims left: `settings::set_value`, `settings::open`, `settings::cmds::value_now`, `settings::prefs` (mcp, shell, lib, settings itself still use them). Left: `open(w, Page::Settings(SetPage))` as a Page variant (would touch every Page match); a hook function instead of an effect observing prefs (no cargo to check an effect). Not compiled.

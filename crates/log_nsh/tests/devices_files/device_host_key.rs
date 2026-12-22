@@ -1,8 +1,8 @@
 //! A host key never seen (headless, `nsh-testing`, over a `FakeRemote`
 //! whose hosts with `newkey` in them show one): the Device tab asks in its
 //! Shell, as `ssh` does; `no` ends connecting with why, Enter tries again,
-//! `yes` connects. The Open picker asks with Trust / Don't trust: Don't
-//! trust ends connecting with why and Try again; Trust connects and lists.
+//! `yes` connects. The Open picker asks with Trust / Refuse: Refuse
+//! ends connecting with why and Try again; Trust connects and lists.
 //! Its own test binary: the config folder and the fake are per process.
 //! Needs the `[patch]` of `.cargo/config.toml`: run `bench/make-qjs-patch.sh` first.
 
@@ -92,7 +92,7 @@ fn a_new_host_key_is_asked() {
     assert!(shell_has(&app, "The key of keybox has not been seen before:") && shell_has(&app, "SHA256:fake-newkey.example"), "{:?}", texts(&app));
     assert!(!has(&app, "Connected · 38 ms"), "not connected while it asks");
 
-    // Don't trust: connecting ends, and the Shell says why.
+    // Refuse: connecting ends, and the Shell says why.
     app.type_text("id:dev-shell", "no\n").unwrap();
     until(&mut app, "not trusted", |a| shell_has(a, "Could not connect: Host key not trusted"));
     assert!(shell_has(&app, "Not trusted.") && shell_has(&app, "Press Enter to try again."), "{:?}", texts(&app));
@@ -110,7 +110,7 @@ fn a_new_host_key_is_asked() {
     assert!(shell_has(&app, "Connected."), "{:?}", texts(&app));
     until(&mut app, "files listed", |a| shows(a, "id:dev-file-app.log"));
 
-    // ---- The Open picker: the key in place of the folder, with Trust and Don't trust.
+    // ---- The Open picker: the key in place of the folder, with Trust and Refuse.
     app.press_key("mod+o").unwrap();
     settle(&mut app, 150);
     app.clear("id:pk-input").unwrap();
@@ -120,7 +120,7 @@ fn a_new_host_key_is_asked() {
     assert!(shows(&app, "id:dev-trust") && shows(&app, "id:dev-distrust"));
     assert!(!shows(&app, "id:pk-rfile-app.log"), "nothing listed before the key is trusted");
 
-    // Don't trust: connecting ends with why, and Try again.
+    // Refuse: connecting ends with why, and Try again.
     app.press("id:dev-distrust").unwrap();
     until(&mut app, "not trusted in the picker", |a| has(a, "Could not connect: Host key not trusted"));
     assert!(shows(&app, "id:pk-connect-error") && shows(&app, "id:pk-connect-again") && !shows(&app, "id:dev-host-key"), "{:?}", texts(&app));

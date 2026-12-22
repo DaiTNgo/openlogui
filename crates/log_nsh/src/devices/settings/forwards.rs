@@ -1,48 +1,63 @@
 //! Device Settings: keepalive and port forward rules.
 
-use super::*;
+use crate::devices::settings::draft_field;
+use crate::devices::settings::number_of;
+use crate::devices::settings::problems_of;
+use crate::devices::settings::section_help;
+use crate::devices::settings::section_with;
+use crate::devices::settings::slot;
+use crate::devices::settings::target;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::remote::server::Forward;
+use log_core::remote::server::ForwardKind;
+use nsh_base::theme;
+use super::form::ADDING;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
 
 /// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
 pub(super) fn keepalive(v: View, w: Ws, n: &str) -> View {
     let nl = n.to_string();
-    v.child(section("Keepalive"))
+    v.child(section_help("Keepalive", "ServerAliveInterval and ServerAliveCountMax in ~/.ssh/config."))
         .child(
             view()
                 .flex_row()
                 .gap_2p5()
-                .child(field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
-                .child(field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
+                .child(draft_field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
+                .child(draft_field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
         )
-        .child(view().test_id("set-keepalive-line").child(dynamic(move || {
-            let line = draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default();
-            text(line).font_family(sans()).text_xs().text_color(theme().hint())
+        .child(view().test_id("set-keepalive-line").child(slot(w, n, &["set-keepalive", "set-keepalive-missed"], move || {
+            Some((draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default(), theme().hint(), None))
         })))
 }
 
-/// The warning under a rule that listens beyond this computer.
-pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can use this tunnel";
+/// Said under a rule that listens beyond this computer.
+pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can use this";
 
 /// Port forwards (SSH): the rules of this Device, one row each (type, listening address and port,
-/// destination, a label), "Add rule", and a warning under a rule that listens beyond this
-/// computer. Whether a rule is on is not here: the Device tab switches them (they are all off at
+/// destination, a label), "Add rule" at the end of the heading's line, and under each rule's
+/// Listen on who can use it. Whether a rule is on is not here: the Device tab switches them (they are all off at
 /// app start).
 pub(super) fn port_forwards(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let mut v = v.child(section_help("Port forwards", "Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected."));
+    let k = n.to_string();
+    let add = btn("Add rule", "set-fwd-add").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
+    let help = note("Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected.", NoteTone::Hint);
+    let mut v = v.child(section_with("Port forwards", Some(add)).child(help));
     for (i, f) in d.forwards.iter().enumerate() {
         v = v.child(forward_row(w, n, i, f.kind, &f.id));
     }
-    let k = n.to_string();
-    v.child(view().pt_2().child(crate::devices::tab::button("Add rule", "set-fwd-add", false, move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))))))
+    v
 }
 
 pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str) -> View {
-    let kinds = ForwardKind::ALL
-        .iter()
-        .map(|&k| {
-            let name = n.to_string();
-            (k.label().to_string(), kind == k, format!("set-fwd-{i}-{}", k.label().to_lowercase()), Box::new(move || edit(w, &name, |d| change_kind(d, i, k))) as Box<dyn Fn()>)
-        })
-        .collect();
+    let kinds = ForwardKind::ALL.iter().map(|&k| segment(k, k.label(), format!("set-fwd-{i}-{}", k.label().to_lowercase()))).collect();
+    let name = n.to_string();
+    let types = segments("Forward type", kinds).value(kind).on_change(move |k| edit(w, &name, |d| change_kind(d, i, k)));
     let del = n.to_string();
     let nw = n.to_string();
     let mut fields = view().flex_row().gap_2p5().child(rule_field(w, n, i, if kind == ForwardKind::Remote { "Listen on (server)" } else { "Listen on" }, "bind-addr", if kind == ForwardKind::Remote { "server default" } else { "127.0.0.1" }, |f| f.bind_addr.clone(), |f, s| f.bind_addr = s.trim().to_string()));
@@ -53,28 +68,45 @@ pub(super) fn forward_row(w: Ws, n: &str, i: usize, kind: ForwardKind, id: &str)
             .child(rule_field(w, n, i, if kind == ForwardKind::Remote { "To (here)" } else { "To (from the server)" }, "dest-host", "db.internal", |f| f.dest_host.clone(), |f, s| f.dest_host = s.trim().to_string()))
             .child(rule_field(w, n, i, "Port", "dest-port", "", |f| if f.dest_port == 0 { String::new() } else { f.dest_port.to_string() }, |f, s| f.dest_port = port_of(s)));
     } else {
-        second = second.child(text("A SOCKS5 proxy: each program names where it goes.").font_family(sans()).text_xs().text_color(theme().hint()));
+        second = second.child(note("A SOCKS5 proxy: each program names where it goes.", NoteTone::Hint));
     }
     second = second.child(rule_field(w, n, i, "Label", "label", "optional", |f| f.label.clone(), |f, s| f.label = s.to_string()));
     // A rule saved has a switch here too (it uses the saved rule: Save first to switch an edited one).
-    let mut head = view().flex_row().items_center().gap_2p5().child(segments(kinds));
+    let mut head = view().flex_row().items_center().gap_2p5().child(types.self_start());
     if !id.is_empty() && n != ADDING {
         head = head.child(crate::devices::forwards::switch_cell(w, n, id));
     }
     view()
         .gap_1()
         .pb_2p5()
-        .child(head.child(crate::devices::tab::button("Delete", &format!("set-fwd-{i}-delete"), false, move || edit(w, &del, |d| {
+        .child(head.child(btn("Delete", format!("set-fwd-{i}-delete")).on_press(move || edit(w, &del, |d| {
             if i < d.forwards.len() {
                 d.forwards.remove(i);
             }
         }))))
         .child(fields)
+        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(listen_slot(w, &nw, i)))
         .child(second)
-        .child(view().test_id(&format!("set-fwd-{i}-warn")).child(dynamic(move || {
-            let exposed = draft(w, &nw).and_then(|d| d.forwards.get(i).map(Forward::is_exposed)).unwrap_or(false);
-            if exposed { view().child(text(EXPOSED_WARNING).font_family(sans()).text_xs().text_color(theme().warn_text())) } else { view() }
-        })))
+}
+
+/// Under rule `i`'s Listen on: why the rules are refused, when this is the rule refused; else
+/// who can use it.
+fn listen_slot(w: Ws, name: &str, i: usize) -> View {
+    let (ne, nh) = (name.to_string(), name.to_string());
+    let error = move || {
+        let said = problems_of(w, &ne, &["set-forwards"])?;
+        draft(w, &ne).filter(|d| d.forwards.iter().position(|f| f.problem().is_some()) == Some(i)).map(|_| said)
+    };
+    message_slot(&format!("set-fwd-{i}"), error, move || {
+        let (exposed, remote) = draft(w, &nh).and_then(|d| d.forwards.get(i).map(|f| (f.is_exposed(), f.kind == ForwardKind::Remote))).unwrap_or_default();
+        Some(if exposed {
+            (EXPOSED_WARNING.to_string(), theme().warn_text(), None)
+        } else if remote {
+            ("Listens on the server".to_string(), theme().hint(), None)
+        } else {
+            ("This computer only".to_string(), theme().hint(), None)
+        })
+    })
 }
 
 /// A rule becomes another kind: the address it listens on goes back to that kind's default (a
@@ -110,15 +142,8 @@ pub(super) fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, p
             value.set(cur);
         }
     });
-    let mut input = input()
-        .h(px(size::SMALL_BAR_H))
-        .px_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .font_family(mono_family())
-        .text_xs()
+    let mut input = field()
+        .element_ref(&target(name, &format!("set-fwd-{i}-{part}")))
         .label(label.to_string())
         .value(value)
         .on_change(move |s: &str| {
@@ -134,5 +159,5 @@ pub(super) fn rule_field(w: Ws, name: &str, i: usize, label: &str, part: &str, p
     if !placeholder.is_empty() {
         input = input.placeholder(placeholder.to_string());
     }
-    view().flex_1().gap_1().child(ui(label.to_string()).text_xs().text_color(theme().muted_foreground)).child(input)
+    labelled(label.to_string(), input)
 }

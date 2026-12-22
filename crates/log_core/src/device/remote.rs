@@ -39,8 +39,9 @@ pub enum ConnEvent {
     Step(String),
     /// The Device asks questions (a one-time code, a password); `None` cancels.
     Ask { title: String, prompts: Vec<(String, bool)>, reply: oneshot::Sender<Option<Vec<String>>> },
-    /// A host key never seen before: trust it?
-    HostKey { fingerprint: String, reply: oneshot::Sender<bool> },
+    /// A host key never seen before, of the Server `server` (the Device, or one of its Jump
+    /// Servers): trust it?
+    HostKey { server: String, fingerprint: String, reply: oneshot::Sender<bool> },
     /// Connected, with the round trip in ms when measured.
     Ready(Option<u64>),
     Failed(String),
@@ -300,15 +301,6 @@ pub trait Remote: Send + Sync {
 
     /// The apps installed on an ADB Device, third-party first.
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        Err(format!("{} has no apps to list", d.name))
-    }
-
-    /// The apps installed on an ADB Device as the form holds it (saved or not,
-    /// connected or not), third-party first: reads the device adb finds by its
-    /// serial or address, once, waiting for nothing, and leaves nothing open
-    /// or saved. Err: why the list could not be had ("adb sees no device").
-    /// Blocks: call it from `blocking`.
-    fn draft_packages(&self, d: &Device) -> Result<Vec<String>, String> {
         Err(format!("{} has no apps to list", d.name))
     }
 
@@ -754,9 +746,6 @@ impl Remote for Router {
     }
     fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
         self.of(d).packages(d)
-    }
-    fn draft_packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        self.of(d).draft_packages(d)
     }
     fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
         self.of(d).lost_signal(d)

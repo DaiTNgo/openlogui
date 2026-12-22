@@ -80,11 +80,13 @@ fn the_adb_server_of_a_device_and_its_restart() {
     // This Computer is the default: no SSH Device, no address, no restart here.
     assert!(has_part(&app, "Devices adb sees") && !has_part(&app, "Devices adb sees on"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:set-adb-server-restart") && !shows(&app, "id:set-adb-host"));
+    assert!(app.screen().accessibility_state("id:set-index-adb-device").unwrap().selected, "the device is in view and marked");
 
     // ---- Through lab-box: the list names it, and its restart is offered with its name.
     app.press("id:set-adb-server-ssh").unwrap();
     until(&mut app, "the list names lab-box", |a| has_part(a, "Devices adb sees on lab-box"));
     assert!(has_part(&app, "Restart adb server on lab-box…"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:set-index-adb-device"), "the entry stays whatever the section is titled");
     assert!(fake.discovered.lock().unwrap().contains(&AdbHost::Ssh { device: "lab-box".into() }), "the list asks lab-box's server");
     // Cancel runs nothing.
     app.press("id:set-adb-server-restart").unwrap();
@@ -115,10 +117,10 @@ fn the_adb_server_of_a_device_and_its_restart() {
     until(&mut app, "no address fields", |a| !shows(a, "id:set-adb-host"));
     assert!(!has_part(&app, "Devices adb sees at") && !has_part(&app, "Devices adb sees on"));
 
-    // ---- Settings › Live & remote › ADB: the status line, the port, Restart.
+    // ---- Settings › Devices › ADB: the status line, the port, Restart.
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    app.press("id:set-page-live").unwrap();
+    app.press("id:set-page-devices").unwrap();
     until(&mut app, "the ADB rows", |a| shows(a, "id:set-adbPort-input") || shows(a, "id:set-adbPort-env"));
     until(&mut app, "the status line", |a| has_part(a, "server 1.0.41 running on port 5037 · mDNS on (openscreen)"));
     app.press("id:set-adb-restart").unwrap();

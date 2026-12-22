@@ -1,6 +1,25 @@
 //! Device Files: the sorted header and the listing.
 
-use super::*;
+use crate::devices::files::cols_menu;
+use crate::devices::files::edit_row;
+use crate::devices::files::file_row;
+use crate::devices::files::is_adb;
+use crate::devices::files::logcat_row;
+use crate::devices::files::progress;
+use crate::kit::tokens::AppTheme;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::FileEntry;
+use log_core::device;
+use nsh_base::theme;
+use super::META_COL_W;
+use super::NAME_INSET;
+use super::REVEAL_WAIT_MS;
+use super::super::Rt;
+use super::super::files_view::SortKey;
+use super::super::files_view;
+use super::super::picked;
 
 /// The name-taken dialog: the width of a line's label (There, New).
 pub(super) const PERM_WHO_W: f32 = 52.0;
@@ -8,10 +27,6 @@ pub(super) const PERM_WHO_W: f32 = 52.0;
 pub(super) const COLS_MENU_W: f32 = 180.0;
 /// The Filter field in the path row.
 pub(super) const FILTER_W: f32 = 160.0;
-/// The line under the path: as high whatever it says (a hint, Deleting…, a folder waited on).
-pub(super) const HINT_H: f32 = 18.0;
-/// The left edge that marks the row cursor.
-pub(super) const CURSOR_EDGE: f32 = 2.0;
 /// How far the link mark sits out of a symlink's icon.
 pub(super) const LINK_NUDGE: f32 = 3.0;
 
@@ -32,6 +47,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
         .items_center()
         .rounded_sm()
         .label(format!("Sort by {label}"))
+        .says_selected(move || on)
         .test_id(id)
         .on_press(move || {
             let nv = fv.get_untracked().pressed(key);
@@ -39,7 +55,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
             nv.save();
         })
         .child({
-            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() });
+            let t = cap(format!("{label}{arrow}")).flex_1().text_color(if on { theme().fg_2() } else { theme().faint() }); // style-ok: the column that sorts is darker
             if width.is_some() { t.text_right() } else { t }
         });
     h = match width {
@@ -57,6 +73,11 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
     let cur = element_ref();
     let last_cursor: std::rc::Rc<std::cell::RefCell<Option<String>>> = Default::default();
     let devs = w.dev;
+    // What is being copied into or out of the folder shown. Apart from `files`, so a transfer's
+    // progress changes the text and the bar of its rows only, and the list is not made again.
+    let nm = name.to_string();
+    let marks = computed(move || devs.rt_with(&nm, progress::marks_of));
+    let temps = computed(move || marks.with(|m| m.temps.iter().map(|t| t.head.clone()).collect::<Vec<_>>()));
     // An ADB Device: the Logcat row's App field. Its text and the apps found for it are made
     // here, not in the region: the list is made again on a tick, the typing stays.
     let adb = is_adb(devs, name);
@@ -105,10 +126,10 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .pr_1p5()
             .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
         if fv.perm {
-            head = head.child(cap("Permissions").w(px(PERM_COL_W)).flex_none());
+            head = head.child(view().w(px(PERM_COL_W)).flex_none().child(cap("Permissions")));
         }
         if fv.owner {
-            head = head.child(cap("Owner").w(px(OWNER_COL_W)).flex_none());
+            head = head.child(view().w(px(OWNER_COL_W)).flex_none().child(cap("Owner")));
         }
         // The Columns button stands where a row's ⋯ does: the columns line up.
         head = head
@@ -122,29 +143,31 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         }
         match &rt.entries {
             None if rt.edit.is_some() => {}
-            None => v = v.child(text("Listing…").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5()),
-            Some(Err(e)) => v = v.child(text(format!("Could not list {}: {e}", rt.dir)).font_family(sans()).text_xs().text_color(theme().destructive).px_3().py_1p5().test_id("dev-list-error")),
+            None => v = v.child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
+            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
             Some(Ok(entries)) => {
                 let filter = rt.filter.clone().unwrap_or_default();
                 let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
                 if entries.is_empty() {
-                    v = v.child(text("This folder is empty.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5());
+                    v = v.child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new())));
                 } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
                     // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(text("Only hidden files here. Press the eye in the toolbar to show them.").font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-only-hidden"));
+                    v = v.child(empty_state("Only hidden files here. Press the eye in the toolbar to show them.", NoteTone::Hint, "dev-files-only-hidden", Vec::new()));
                 } else if rows.is_empty() {
-                    v = v.child(text(format!("No names contain “{}”", filter.trim())).font_family(sans()).text_xs().text_color(theme().faint()).px_3().py_1p5().test_id("dev-files-filter-none"));
+                    v = v.child(empty_state(format!("No names contain “{}”", filter.trim()), NoteTone::Hint, "dev-files-filter-none", Vec::new()));
                 }
                 let picks = picked(&rt);
                 let glob = device::is_glob(&rt.path);
                 if let Some(ed) = rt.edit.as_ref().filter(|e| !matches!(e.kind, crate::devices::EditKind::Rename(_))) {
                     v = v.child(edit_row(w, &n, ed, matches!(ed.kind, crate::devices::EditKind::NewFolder)));
                 }
+                // Uploads not listed yet: a row each at once, above what the folder holds.
+                v = v.child(progress::temp_rows(w, &n, marks, temps, fv));
                 for e in rows {
                     let full = format!("{}{}", rt.dir, e.name);
                     match rt.edit.as_ref() {
                         Some(ed) if matches!(&ed.kind, crate::devices::EditKind::Rename(p) if *p == full) => v = v.child(edit_row(w, &n, ed, e.is_dir)),
-                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur)),
+                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur, marks)),
                     }
                 }
             }

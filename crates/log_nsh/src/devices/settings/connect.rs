@@ -1,6 +1,23 @@
 //! Device Settings: Connect with, Address and the Browser section.
 
-use super::*;
+use crate::devices::settings::draft_field;
+use crate::devices::settings::field_hint;
+use crate::devices::settings::section;
+use crate::devices::settings::slot;
+use crate::kit::*;
+use crate::ws::*;
+use nsh_core::prelude::*;
+use log_core::device::Device;
+use log_core::device::Kind;
+use nsh_base::theme;
+use super::form::draft;
+use super::form::edit;
+use super::form::port_of;
+use super::super::browser::Note;
+use super::super::browser;
+
+/// The SSH and Telnet Port field: room for a port's five digits.
+const PORT_W: f32 = 80.0; // token-ok: a port number's own width
 
 /// Connect with: SSH, ADB, Serial, Telnet, Browser. A type not built is greyed, not
 /// pickable (Add Device makes an SSH one), unless it is the saved Device's
@@ -10,47 +27,43 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kinds = Kind::ALL
         .iter()
         .map(|&k| {
-            let n = n.to_string();
-            let go = (k.built() || saved == Some(k)).then(|| Box::new(move || edit(w, &n, |d| d.set_kind(k))) as Box<dyn Fn()>);
-            (k.label().to_string(), d.kind == k, format!("set-kind-{}", k.word()), go)
+            let choice = segment(k, k.label(), format!("set-kind-{}", k.word()));
+            if k.built() || saved == Some(k) { choice } else { choice.disabled_because("Not built yet") }
         })
         .collect();
-    v.child(section("Connect with")).child(segments_of(kinds)).child(text(d.kind.help()).font_family(sans()).text_xs().text_color(theme().hint()).pt_1())
-}
-
-/// Name: the Device's label, on its own row under Connect with. Empty, Add names it after its address.
-pub(super) fn name_row(v: View, w: Ws, n: &str) -> View {
-    v.child(view().flex_row().pt_2p5().child(field(w, n, "Name", "set-name", false, |d| d.name.clone(), |d, s| d.name = s.to_string())))
+    let name = n.to_string();
+    let types = segments("Connect with", kinds).value(d.kind).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
+    // One slim row, not a section: it has no heading and no index entry.
+    let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(types.self_start()));
+    v.child(row).child(note(d.kind.help(), NoteTone::Hint).mt_1())
 }
 
 /// Address (or the serial port, or the Browser's port); an ADB Device's is in `adb_section`, under the devices adb sees.
 pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {
         Kind::Ssh | Kind::Telnet => {
-            let v = v
-                .child(section("Address"))
-                .child(view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string())));
+            let v = v.child(section("Address"));
+            let host = view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
             let v = match d.kind {
-                Kind::Ssh => match crate::devices::ssh_fill::host_suggestions(w, n) {
-                    Some(suggestions) => v.child(suggestions),
-                    None => v,
-                },
-                _ => v,
+                Kind::Ssh => crate::devices::ssh_fill::host_with_suggestions(v, w, n, host),
+                _ => v.child(host).child(slot(w, n, &["set-host"], || None)),
             };
             v.child(
                 view()
                     .flex_row()
                     .gap_2p5()
                     .pt_2()
-                    .child(field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
-                    .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
+                    .child(draft_field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
+                    // Narrow, and not marked: it always has a value (the form still refuses 0).
+                    .child(view().flex_row().flex_none().w(px(PORT_W)).child(draft_field(w, n, "Port", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
             )
+            .child(slot(w, n, &["set-user", "set-port"], || None))
         }
         Kind::Adb => v,
         Kind::Serial => v
             .child(section("Port"))
-            .child(view().flex_row().child(field(w, n, "Port", "set-serial-port", true, |d| d.serial_port.clone(), |d, s| d.serial_port = s.to_string())))
-            .child(view().flex_row().gap_2p5().pt_2().child(field(w, n, "Baud rate", "set-baud", true, |d| d.baud.to_string(), |d, s| d.baud = s.trim().parse().unwrap_or(0))).child(view().flex_1())),
+            .child(view().flex_row().child(draft_field(w, n, "Port", "set-serial-port", true, |d| d.serial_port.clone(), |d, s| d.serial_port = s.to_string())))
+            .child(view().flex_row().gap_2p5().pt_2().child(draft_field(w, n, "Baud rate", "set-baud", true, |d| d.baud.to_string(), |d, s| d.baud = s.trim().parse().unwrap_or(0))).child(view().flex_1())),
         // Its program, "Open a browser" and Test follow in `browser_section`.
         Kind::Browser => v
             .child(section("Remote debugging port"))
@@ -59,8 +72,9 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .flex_row()
                     .gap_2p5()
                     .child(field_hint(w, n, "Host", "set-host", true, "127.0.0.1", |d| d.host.clone(), |d, s| d.host = s.to_string()))
-                    .child(field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
+                    .child(draft_field(w, n, "Port *", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s))),
             )
+            .child(slot(w, n, &["set-host", "set-port"], || None))
             .child(open_port_warning(w, n)),
     }
 }
@@ -77,10 +91,7 @@ pub(super) fn open_port_warning(w: Ws, n: &str) -> View {
         }
         let shown = host.trim().to_string();
         view().pt_1p5().test_id("set-browser-warning").child(
-            text(format!("{shown} is not this computer. An open debugging port gives full control of the browser: every page, and every site it is signed in to. The app only reads the console, but anything that can reach the port can do more. Use it only on a network and a machine you trust."))
-                .font_family(sans())
-                .text_xs()
-                .text_color(theme().warn_text()),
+            note(format!("{shown} is not this computer. An open debugging port gives full control of the browser: every page, and every site it is signed in to. The app only reads the console, but anything that can reach the port can do more. Use it only on a network and a machine you trust."), NoteTone::Warn),
         )
     }))
 }
@@ -88,10 +99,10 @@ pub(super) fn open_port_warning(w: Ws, n: &str) -> View {
 /// A button of Settings (or a few) with what it did on the same row, right of it: nothing yet,
 /// under way, done, or why not. The note takes the rest of the row, so while it says nothing no
 /// room is held for it.
-pub(super) fn beside(buttons: View, note: Signal<Note>, id: &str) -> View {
+pub(super) fn beside(buttons: View, result: Signal<Note>, id: &str) -> View {
     let slot = view().flex_1().min_w(px(0.0)).test_id(id).child(dynamic(move || {
-        let n = note.get();
-        view().child(text(n.text().to_string()).font_family(sans()).text_xs().text_color(n.color()))
+        let n = result.get();
+        view().child(note(n.text().to_string(), n.tone()))
     }));
     view().flex_row().items_center().gap_2p5().child(view().flex_none().child(buttons)).child(slot)
 }
@@ -103,14 +114,14 @@ pub(super) fn browser_section(v: View, w: Ws, n: &str) -> View {
     let opened = signal(Note::None);
     let tested = signal(Note::None);
     let (a, b) = (n.to_string(), n.to_string());
-    let open = crate::devices::tab::button("Open a browser", "set-browser-open", false, move || {
+    let open = btn("Open a browser", "set-browser-open").on_press(move || {
         let Some(d) = draft(w, &a) else { return };
         if d.port == 0 {
             return opened.set(Note::Failed("Set the port first".to_string()));
         }
         browser::open_a_browser(w, &a, d.browser_path, d.port, opened);
     });
-    let test = crate::devices::tab::button("Test", "set-browser-test", false, move || {
+    let test = btn("Test", "set-browser-test").on_press(move || {
         let Some(d) = draft(w, &b) else { return };
         if d.port == 0 {
             return tested.set(Note::Failed("Set the port first".to_string()));
@@ -134,15 +145,12 @@ pub(super) fn profile_about() -> impl IntoElement {
     let open = signal(false);
     dynamic(move || {
         let shown = open.get();
-        let toggle = view().flex_row().pt_1p5().child(text_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle", move || open.set(!open.get_untracked())));
+        let toggle = view().flex_row().pt_1p5().child(link_btn(if shown { "Hide" } else { "About the profile" }, "set-browser-profile-toggle").on_press(move || open.set(!open.get_untracked())));
         let mut v = view().child(toggle);
         if shown {
             v = v.child(
-                text("The browser has a profile of this app’s own, kept between runs: sign in to a site once and it stays signed in. It listens on 127.0.0.1 only and runs apart from this app, so quitting the app leaves it open; one already answering on the port is used as it is. Chrome 136 and later ignore the debugging port on your default profile, so a browser you start yourself needs its own --user-data-dir.")
-                    .font_family(sans())
-                    .text_xs()
-                    .text_color(theme().hint())
-                    .pt_1p5()
+                note("The browser has a profile of this app’s own, kept between runs: sign in to a site once and it stays signed in. It listens on 127.0.0.1 only and runs apart from this app, so quitting the app leaves it open; one already answering on the port is used as it is. Chrome 136 and later ignore the debugging port on your default profile, so a browser you start yourself needs its own --user-data-dir.", NoteTone::Hint)
+                    .mt_1p5()
                     .test_id("set-browser-profile-note"),
             );
         }

@@ -4,7 +4,7 @@
 //! the `Palette` given (no global: the same rows colored by two Palettes).
 
 use log_core::zed_theme::{LOG_NSH_LIGHT, bundled};
-use log_nsh::files::reading::{LogFile, spans_of};
+use log_nsh::files::{LogFile, spans_of};
 use log_nsh::kit::tokens::Palette;
 use std::ops::Range;
 

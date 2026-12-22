@@ -795,11 +795,6 @@ impl Remote for AdbRemote {
         let s = self.session(d)?;
         self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
     }
-
-    fn draft_packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        let place = self.place(d);
-        self.rt.block_on(adb::live::installed_apps(&self.server(d), &place))
-    }
 }
 
 /// The Replace that tells a followed Logcat of `d` to read `spec` (its apps)
@@ -901,7 +896,7 @@ pub fn port_setting() -> Option<u16> {
     SETTINGS.get().and_then(|(port, _)| port())
 }
 
-/// The ADB program setting (Settings › Live & remote › ADB); None: found on its own.
+/// The ADB program setting (Settings › Devices › ADB); None: found on its own.
 pub fn program_setting() -> Option<PathBuf> {
     SETTINGS.get().and_then(|(_, program)| program())
 }

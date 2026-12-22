@@ -17,7 +17,6 @@
 //!
 //! Entry point for others: [`follower_counts`].
 
-use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
 use crate::formats;
 use log_core::hl_template::{FormatKey, Template, TemplateId};
@@ -25,7 +24,7 @@ use log_core::hl_template_store as store;
 use crate::kit::*;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
-use nsh_core::element::{ElementRef, input};
+use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -97,7 +96,7 @@ pub fn follower_counts(w: Ws) -> BTreeMap<TemplateId, usize> {
 // ─── Changing a Template from the page ───────────────────────────────────────
 
 fn begin_rename(w: Ws, t: &Template) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     s.name.set(t.name.clone());
     s.err.set(String::new());
     s.renaming.set(Some(t.id));
@@ -106,14 +105,14 @@ fn begin_rename(w: Ws, t: &Template) {
 }
 
 fn cancel_rename(w: Ws) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     s.renaming.set(None);
     s.err.set(String::new());
 }
 
 /// Enter or Save: the typed name is kept; a blank one or one another Template of the format has is refused, with why, and the field stays.
 fn commit_rename(w: Ws) {
-    let s = w.set.tpl;
+    let s = w.tpl;
     let Some(id) = s.renaming.get_untracked() else { return };
     let typed = s.name.get_untracked();
     let same = store::with(|st| st.get(id).is_some_and(|t| t.name == typed.trim()));
@@ -138,20 +137,16 @@ fn set_default(w: Ws, key: &FormatKey, t: &Template, on: bool, format_name: &str
         store::update(|st| st.clear_default(key));
         w.say(format!("{format_name} has no default Highlight Template now: a Log Space opened next starts with an empty list"));
     }
-    w.set.tpl.refresh();
+    w.tpl.refresh();
 }
 
 // ─── The page ────────────────────────────────────────────────────────────────
 
-fn small_btn(label: &'static str, id: String, color: AdaptiveColor, press: impl Fn() + 'static) -> View {
-    text_btn_in(label, id, color, press)
-}
-
 /// One entry of the Log Formats page: `head` (its name, tag, text and Edit…) with its Highlight Templates under it.
-pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
+pub(crate) fn entry(w: Ws, put: crate::highlight::of_view::Put, key: FormatKey, name: String, head: View) -> View {
     let focused = {
         let key = key.clone();
-        move || w.set.tpl.focus.with(|f| f.as_ref() == Some(&key))
+        move || w.tpl.focus.with(|f| f.as_ref() == Some(&key))
     };
     view()
         .py_3()
@@ -162,14 +157,14 @@ pub(crate) fn entry(w: Ws, key: FormatKey, name: String, head: View) -> View {
         .bg(move || soft_ground(focused()))
         .test_id(&format!("format-entry-{}", key.as_str()))
         .child(head)
-        .child(section(w, key, name))
+        .child(section(w, put, key, name))
 }
 
 /// Kept: not a heading builder but the whole section block (heading via `kit::cap`, list, buttons).
 /// The "Highlight Templates" section of the entry `key` (called `format_name` in sentences).
-fn section(w: Ws, key: FormatKey, format_name: String) -> View {
+fn section(w: Ws, put: crate::highlight::of_view::Put, key: FormatKey, format_name: String) -> View {
     let counts = computed(move || follower_counts(w));
-    let s = w.set.tpl;
+    let s = w.tpl;
     view().mt_3().test_id(&format!("templates-{}", key.as_str())).child(dynamic(move || {
         s.tick.get();
         // Every change to the library (here, from a Log Space's Highlights, an Undo) goes up this one.
@@ -187,29 +182,23 @@ fn section(w: Ws, key: FormatKey, format_name: String) -> View {
         );
         if list.is_empty() {
             return col.child(
-                ui("No Highlight Templates yet. To make one, open a Log Space that reads with this format, change its Highlights and choose “Save as new template…” in the Highlights section.")
-                    .whitespace_normal()
-                    .text_xs()
-                    .text_color(theme().hint())
+                note("No Highlight Templates yet. To make one, open a Log Space that reads with this format, change its Highlights and choose “Save as new template…” in the Highlights section.", NoteTone::Hint)
                     .test_id(&format!("templates-none-{}", key.as_str())),
             );
         }
         for t in &list {
-            col = col.child(template_row(w, &key, &format_name, t, default == Some(t.id), counts.get(&t.id).copied().unwrap_or(0)));
+            col = col.child(template_row(w, put, &key, &format_name, t, default == Some(t.id), counts.get(&t.id).copied().unwrap_or(0)));
         }
         col.child(
-            ui("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”. A rule cannot be added, edited, recolored, reordered or removed here.")
-                .whitespace_normal()
+            note("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”. A rule cannot be added, edited, recolored, reordered or removed here.", NoteTone::Hint)
                 .mt_2()
-                .text_xs()
-                .text_color(theme().faint())
                 .test_id(&format!("templates-note-{}", key.as_str())),
         )
     }))
 }
 
-fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_default: bool, followers: usize) -> View {
-    let s = w.set.tpl;
+fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, format_name: &str, t: &Template, is_default: bool, followers: usize) -> View {
+    let s = w.tpl;
     let id = t.id;
     let is_open = move || s.open.with(|v| v.contains(&id));
     let toggle = move || {
@@ -234,16 +223,10 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
         let name = name.clone();
         dynamic(move || {
             if s.renaming.get() == Some(id) {
-                input()
+                field()
+                    .words()
                     .flex_1()
                     .min_w(px(0.0))
-                    .h(px(size::ROW_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().primary_border())
-                    .font_family(sans())
-                    .text_xs()
                     .label("Highlight Template name")
                     .value(s.name)
                     .on_change(move |t: &str| s.name.set(t.to_string()))
@@ -256,7 +239,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                 if is_default {
                     line = line.child(chip("★ default", theme().ok_text(), theme().ok_soft()).test_id(&format!("tpl-star-chip-{id}")));
                 }
-                line.on_press(toggle).into_element()
+                disclosure_trigger(line, is_open).on_press(toggle).into_element()
             }
         })
     };
@@ -266,17 +249,17 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             let mut row = view().flex_row().items_center().gap_1();
             if s.renaming.get() == Some(id) {
                 row = row
-                    .child(small_btn("Save", format!("tpl-rename-save-{id}"), theme().primary, move || commit_rename(w)))
-                    .child(small_btn("Cancel", format!("tpl-rename-cancel-{id}"), theme().muted_foreground, move || cancel_rename(w)));
+                    .child(link_btn("Save", format!("tpl-rename-save-{id}")).on_press(move || commit_rename(w)))
+                    .child(link_btn("Cancel", format!("tpl-rename-cancel-{id}")).tone(BtnTone::Neutral).on_press(move || cancel_rename(w)));
             } else {
                 let (t1, t2, k, f) = (t.clone(), t.clone(), key.clone(), format_name.clone());
                 row = row
-                    .child(small_btn("Rename", format!("tpl-rename-{id}"), theme().primary, move || begin_rename(w, &t1)))
-                    .child(small_btn(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}"), theme().primary, move || set_default(w, &k, &t2, !is_default, &f)))
-                    .child(small_btn("Delete", format!("tpl-delete-{id}"), theme().destructive, move || {
+                    .child(link_btn("Rename", format!("tpl-rename-{id}")).on_press(move || begin_rename(w, &t1)))
+                    .child(link_btn(if is_default { "Remove ★" } else { "Make ★ default" }, format!("tpl-star-{id}")).on_press(move || set_default(w, &k, &t2, !is_default, &f)))
+                    .child(link_btn("Delete", format!("tpl-delete-{id}")).tone(BtnTone::Danger).on_press(move || {
                         // The Log Spaces that follow it keep its rules as their own; the status bar offers Undo.
-                        crate::highlight::panel::delete_template(w, id);
-                        w.set.tpl.refresh();
+                        crate::highlight::panel::delete_template(w, put, id);
+                        w.tpl.refresh();
                     }));
             }
             row
@@ -291,7 +274,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
             }
             let mut list = view().pl(px(RULES_INDENT)).pt_1().pb_1p5().gap_0p5().test_id(&format!("tpl-rules-{id}"));
             if rules.is_empty() {
-                return list.child(ui("No rules.").text_xs().text_color(theme().faint()));
+                return list.child(note_line("No rules.", NoteTone::Hint));
             }
             for r in &rules {
                 list = list.child(
@@ -299,7 +282,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(dot({ let k = r.color.to_rgb(colors::tone()); AdaptiveColor::rgb(k, k) }, size::DOT))
+                        .child(color_mark({ let k = r.color.to_rgb(colors::tone()); AdaptiveColor::rgb(k, k) }))
                         .child(mono(r.text.clone()).truncate().min_w(px(0.0)).text_xs()),
                 );
             }
@@ -309,7 +292,7 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
     let err = dynamic(move || {
         let why = s.err.get();
         if s.renaming.get() == Some(id) && !why.is_empty() {
-            view().pl(px(RULES_INDENT)).child(ui(why).whitespace_normal().text_xs().text_color(theme().destructive).test_id("tpl-error"))
+            view().pl(px(RULES_INDENT)).child(note(why, NoteTone::Error).test_id("tpl-error"))
         } else {
             view()
         }
@@ -320,17 +303,10 @@ fn template_row(w: Ws, key: &FormatKey, format_name: &str, t: &Template, is_defa
         .gap_2()
         .min_h(px(size::ROW_H))
         .child(
-            disclosure_trigger(
-                box_btn(size::ICON, size::ROW_H).rounded_sm()
-                    .label("Show the rules")
-                    .test_id(&format!("tpl-open-{id}"))
-                    .on_press(toggle)
-                    .child(dynamic(move || icon(if is_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_SM).text_color(theme().muted_foreground))),
-                is_open,
-            ),
+            chevron_btn(is_open, "Show the rules", format!("tpl-open-{id}")).on_press(toggle),
         )
         .child(view().flex_row().items_center().flex_1().min_w(px(0.0)).child(name_part))
-        .child(ui(summary).text_xs().text_color(theme().hint()).test_id(&format!("tpl-summary-{id}")))
+        .child(note_line(summary, NoteTone::Hint).test_id(&format!("tpl-summary-{id}")))
         .child(buttons);
     view().py_0p5().test_id(&format!("tpl-{id}")).child(collapsible().open(is_open).content(rules).child(head).child(err))
 }
@@ -350,7 +326,7 @@ pub(crate) fn orphan_keys() -> Vec<FormatKey> {
 pub(crate) fn escape_cancels(w: Ws) {
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| {
-        if w.set.tpl.renaming.get_untracked().is_some() {
+        if w.tpl.renaming.get_untracked().is_some() {
             cancel_rename(w);
         }
     });

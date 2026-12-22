@@ -1,12 +1,14 @@
 //! The View an Agent Tab owns (TabView): its signals, mirrored into the window while it shows.
 
+use crate::spaces::{SharedSpace};
+use log_core::view_cols::{Cols, ViewCol};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use crate::kit::*;
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
 use crate::filter::worked::{Memory, PaintInputs, PassInputs};
-use crate::focus::tabs::{FTab, Listed};
-use crate::search::{Bad, Matches};
+use crate::focus::tabs::Listed;
+use log_core::focus_tab::FTab;
+use log_core::search::{Bad, Matches};
 use crate::spaces::entry::ViewState;
 use crate::spaces::timeline::Space;
 use log_core::filter::FilterState;
@@ -14,21 +16,19 @@ use nsh_core::element::reactive::create_root;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// What one tab sees of a Log Space (design `agent-group-mcp`, decision 1):
 /// its Search, Filter, Time Range, columns, selected line and Focus Tabs,
 /// and what they give (Matches, passing rows, paints, the Focus Tabs'
 /// lines), each a signal of its own. Effects under the View's own owner
-/// work out what they give (`search::start`, `filter_hl::start_view`,
+/// work out what they give (`search::start`, `filter_run::start_view`,
 /// `focus_pane::list_lines`), so an Agent Tab works while it is not on
 /// screen. The lines are the Log Space's, shared (`SpaceEntry::loaded`): a
 /// View reads no file again.
 ///
-/// [`Ws::user_view`] is the window's own signals seen as a View (the user's
+/// [`crate::view::actions::user_view`] is the window's own signals seen as a View (the user's
 /// tabs, id 0). An Agent Tab's View ([`TabView::new`]) is mirrored into them,
-/// both ways, while it shows ([`Ws::show_view`]): the UI draws it and what
+/// both ways, while it shows ([`crate::view::actions::show_view`]): the UI draws it and what
 /// the user does there is the View's; the window's effects wait meanwhile
 /// ([`TabView::mirrored`]). Nothing of the window's place on screen (its list's
 /// scroll, the docks, the Bottom View) is a View's.
@@ -154,9 +154,9 @@ impl TabView {
         });
         v.owner.run(|| {
             v.follow(w);
-            crate::search::start(v, w);
-            crate::filter::compute::start_view(v, w);
-            crate::focus::tabs::list_lines(v, w);
+            crate::search::start(v.into(), w);
+            crate::view::filter_run::start_view(v, w);
+            crate::focus::tabs::list_lines(v.into(), w);
         });
         v
     }
@@ -214,7 +214,7 @@ impl TabView {
 
     /// Keeps `file` on its tab's Log Space (or File View) as read: a Live
     /// batch, a read again, a file taken out before its own (the tab's
-    /// `part` follows, `Ws::file_removed`). Nothing while no tab has it.
+    /// `part` follows, `crate::spaces::actions::file_removed`). Nothing while no tab has it.
     fn follow(self, w: Ws) {
         let v = self;
         // What `file` was made from: the tab's Log Space and part, as read.
@@ -272,4 +272,33 @@ pub(super) fn one_way<T: Clone + PartialEq + 'static>(from: Signal<T>, to: Signa
         let x = from.get();
         untracked(|| to.set(x));
     });
+}
+
+impl crate::command::ctx::Ctx {
+    /// Its View now. `Err` when it is the user's while an Agent Tab shows,
+    /// or an Agent Tab closed since.
+    pub fn tab_view(&self) -> Result<TabView, String> {
+        if self.view.is_user() && !self.on_screen() {
+            return Err(crate::command::ctx::USER_HIDDEN.into());
+        }
+        crate::view::actions::view(self.w, self.view).ok_or_else(|| format!("there is no Agent Tab with view {} now (it was closed)", self.view.0))
+    }
+}
+
+impl From<TabView> for crate::search::SearchView {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, owner: v.owner, query: v.query, regex: v.regex, file: v.file, found: v.found, error: v.search_error, pending: v.pending, progress: v.search_progress, run: v.runs.search }
+    }
+}
+
+impl From<TabView> for crate::filter::compute::ViewFilter {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, filter: v.filter, time_from: v.time_from, time_to: v.time_to }
+    }
+}
+
+impl From<TabView> for crate::focus::tabs::FocusView {
+    fn from(v: TabView) -> Self {
+        Self { id: v.id, owner: v.owner, file: v.file, found: v.found, passing: v.passing, pending: v.pending, listed: v.listed, list_seq: v.runs.list_seq, focus_tabs: v.focus_tabs, focus_active: v.focus_active }
+    }
 }

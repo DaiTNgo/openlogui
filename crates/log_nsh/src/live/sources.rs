@@ -239,18 +239,28 @@ fn shown_panel(w: Ws) -> Option<Panel> {
 /// Whether the source `name` is unticked in the Log Space shown: its lines
 /// are not kept (the SOURCE condition of its Scope, openspec `main-view-scope`).
 pub fn is_hidden(w: Ws, name: &str) -> bool {
-    let Some((id, _)) = w.view_key_tracked() else { return false };
-    crate::filter::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+    let Some((id, _)) = crate::spaces::show::view_key_tracked(w) else { return false };
+    crate::live::scope::scope_tracked(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
 /// Ticks (`shown`) or unticks the source `name` in the Log Space shown: its
 /// lines are kept again (read again when the source can be), or not kept
 /// from now on. A step of ⌘Z.
 pub fn set_shown(w: Ws, name: &str, shown: bool) {
-    let Some((id, _)) = w.view_key() else { return };
+    let Some((id, _)) = crate::spaces::show::view_key(w) else { return };
+    set_shown_in(w, id, name, shown);
+}
+
+/// Whether the source `name` of the Log Space `id` is unticked (untracked).
+pub fn is_hidden_in(w: Ws, id: u64, name: &str) -> bool {
+    crate::live::scope::scope_of(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+}
+
+/// [`set_shown`] on the Log Space `id`, shown or not.
+pub fn set_shown_in(w: Ws, id: u64, name: &str, shown: bool) {
     let n = name.to_string();
     let said = if shown { format!("Keeping {name} again") } else { format!("Not kept from now: source “{name}”") };
-    crate::filter::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
+    crate::live::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
 /// The Sources button's count: "2 of 3" while a source is unticked, else None.
@@ -270,7 +280,7 @@ fn clock_of(id: u64) -> Option<(BTreeMap<String, i64>, bool)> {
 /// The Log Space keeps its offsets and the switch, to have them when it opens again.
 fn keep_clock(w: Ws, id: u64) {
     let Some((offsets, raw)) = clock_of(id) else { return };
-    w.spaces.update(|v| {
+    crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             e.clock_offsets = offsets;
             e.raw_time = raw;
@@ -297,7 +307,7 @@ pub fn set_offset(w: Ws, id: u64, device: &str, ms: i64, before: (BTreeMap<Strin
     // The rows are ordered again now, as a Log Format change does (rule 42).
     tick_space(w, id, true);
     let now = clock_of(id).map_or(0, |(o, _)| o.get(device).copied().unwrap_or(0));
-    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), w.name_of(id).unwrap_or_default(), log_core::live::sources::offset_text(now));
+    let text = format!("Clock Offset of {} in {}: {}", shown_device_here(device), crate::spaces::show::name_of(w, id).unwrap_or_default(), log_core::live::sources::offset_text(now));
     let again = LAST.with(|l| l.get()).is_some_and(|(i, at)| i == id && at.elapsed() < GROUP);
     LAST.with(|l| l.set(Some((id, Instant::now()))));
     let undo = crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 };
@@ -320,7 +330,7 @@ pub fn set_raw_time(w: Ws, id: u64, raw: bool) -> bool {
     tick_space(w, id, true);
     LAST.with(|l| l.set(None));
     w.did(
-        if raw { format!("{} shows the time in the files, as written", w.name_of(id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", w.name_of(id).unwrap_or_default()) },
+        if raw { format!("{} shows the time in the files, as written", crate::spaces::show::name_of(w, id).unwrap_or_default()) } else { format!("{} shows the time with each Device's Clock Offset", crate::spaces::show::name_of(w, id).unwrap_or_default()) },
         crate::live::Undo::Clock { id, offsets: before.0, raw: before.1 },
     );
     true
@@ -361,7 +371,7 @@ pub fn button(w: Ws) -> View {
         let terminal = super::terminal_panel::is_here(w);
         super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
     });
-    view().flex_none().relative().w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
@@ -371,27 +381,18 @@ pub fn button(w: Ws) -> View {
             Some(c) => format!("Sources — {c} shown: the rest is read but not shown"),
             None => "Sources — the files this Log Space follows, their Devices, Clock Offsets and ticks".to_string(),
         };
-        view()
-            .w(px(BUTTON_W))
-            .h(px(size::BTN))
-            .px_2()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(move || soft_ground(st.open.get()))
-            .hover_bg()
-            .label(label)
-            .test_id("live-sources")
-            .element_ref(&st.anchor)
-            .on_press(move || st.open.set(!st.open.get_untracked()))
-            .child(icon(Lucide::File, size::ICON).text_color(if hidden { theme().primary } else { theme().muted_foreground }))
-            .child(ui("Sources").text_xs().text_color(theme().fg_2()))
-            .child(match count {
-                Some(c) => ui(c).text_xs().text_color(theme().primary).test_id("live-sources-count"),
-                None => ui("").text_xs(),
-            })
+        // As wide as it says: the room around it is what is kept.
+        view().flex_row().child(
+            btn("Sources", "live-sources")
+                .appearance(crate::kit::Appearance::Subtle)
+                .size(BtnSize::Medium)
+                .icon(Lucide::File)
+                .icon_color(if hidden { theme().primary } else { theme().muted_foreground })
+                .badge(count.unwrap_or_default())
+                .name(label)
+                .popup(move || st.open.get())
+                .on_press(move || st.open.set(!st.open.get_untracked())),
+        )
     }))
     .child(panel_holder(w))
 }
@@ -404,13 +405,7 @@ fn panel_holder(w: Ws) -> View {
         on_key_with("escape", keys, move |_| st.open.set(false));
         let data = computed(move || shown_panel(w));
         crate::kit::overlay::popover_at(&st.anchor, Placement::Bottom, Align::End, 4.0, move || st.open.set(false),
-                view()
-                    .w(px(PANEL_W))
-                    .py_1()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(theme().border)
-                    .bg(theme().background)
+                popover_card(PANEL_W)
                     .test_id("live-sources-panel")
                     .child(dynamic(move || match data.get() {
                         Some(p) => body(w, p),
@@ -429,35 +424,26 @@ fn body(w: Ws, p: Panel) -> View {
     }
     let (raw, time) = (p.raw, p.time);
     let mut panel = view()
-        .child(view().px_2p5().pt_1p5().pb_1().child(ui("Sources").text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)))
+        .child(view().px_2p5().pt_1p5().pb_1().child(heading("Sources")))
         .child(scroll().max_h(px(LIST_MAX_H)).child(list))
         .child(view().h(px(1.0)).my_1().bg(theme().line_soft()));
     // "Giờ như trong file": the rows as written, the offsets kept. Only in Time, where the offsets apply.
     if time {
-        let flip = press_of(move || {
+        let flip = move || {
             set_raw_time(w, id, !raw);
-        });
+        };
         panel = panel.child(
-            row_btn()
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .gap_2()
-                .hover_soft()
-                .label("Giờ như trong file — show and order the rows by the time in the files; the Clock Offsets are kept")
-                .test_id("live-sources-raw")
-                .on_press(run_of(&flip))
-                .child(switch_in_row(raw, "Giờ như trong file", &flip))
-                .child(ui("Giờ như trong file").text_xs().text_color(theme().foreground)),
+            switch("Giờ như trong file", "live-sources-raw")
+                .checked(raw)
+                .label(ui("Giờ như trong file").text_xs().text_color(theme().foreground))
+                .row(RowSize::Medium)
+                .on_change(move |_| flip())
+                .label("Giờ như trong file — show and order the rows by the time in the files; the Clock Offsets are kept"),
         );
     }
     panel
         .child(
-            row_btn()
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .gap_2()
-                .hover_soft()
-                .test_id("live-sources-add")
+            list_row("live-sources-add")
                 .on_press(move || {
                     w.live.sources.open.set(false);
                     follow_other_in(w, id);
@@ -477,16 +463,10 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         _ => theme().ghost(),
     };
     let (down_key, up_key) = (key.clone(), key.clone());
-    let step = |label: &'static str, id_: String, tip: &'static str, up: bool, k: String, off: bool| {
-        box_btn(size::BTN_SM, size::BTN_SM).rounded_md()
-            .opacity(if off { alpha::DISABLED } else { 1.0 })
-            .hover_bg()
-            .label(tip)
-            .test_id(&id_)
-            .on_press(move || {
-                nudge(w, id, &k, up);
-            })
-            .child(ui(label).text_xs().text_color(theme().fg_2()))
+    let step = |id_: String, tip: &'static str, up: bool, k: String, off: bool| {
+        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).icon_color(theme().fg_2()).no_tip().disabled(off).on_press(move || {
+            nudge(w, id, &k, up);
+        })
     };
     let at_min = g.offset <= -log_core::live::sources::MAX_MS;
     let at_max = g.offset >= log_core::live::sources::MAX_MS;
@@ -506,7 +486,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     if time {
         head = head
             .child(ui("Clock").text_xs().text_color(theme().faint()))
-            .child(step("−", format!("live-sources-minus-{}", g.device), "Clock Offset − 100 ms: this Device's times show 100 ms earlier", false, down_key, at_min))
+            .child(step(format!("live-sources-minus-{}", g.device), "Clock Offset − 100 ms: this Device's times show 100 ms earlier", false, down_key, at_min))
             .child(
                 view()
                     .w(px(56.0)) // token-ok: room for "+3600.00s"
@@ -518,48 +498,49 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
                     .test_id(&format!("live-sources-offset-{}", g.device))
                     .child(mono(value).text_color(if g.offset != 0 { theme().primary_text() } else { theme().muted_foreground })),
             )
-            .child(step("+", format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
+            .child(step(format!("live-sources-plus-{}", g.device), "Clock Offset + 100 ms: this Device's times show 100 ms later", true, up_key, at_max));
     }
     let mut v = view().pb_1().test_id(&format!("live-sources-device-{}", g.device)).child(head);
-    for (k, note) in g.notes.iter().enumerate() {
-        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(text(note.clone()).font_family(sans()).text_xs().text_color(theme().hint())));
+    for (k, said) in g.notes.iter().enumerate() {
+        v = v.child(view().px_2p5().py_0p5().test_id(&format!("live-sources-note-{}-{k}", g.device)).child(note(said.clone(), NoteTone::Hint)));
     }
     for (name, label) in g.files {
         let (n_box, n_press) = (name.clone(), name.clone());
-        let flip = press_of(move || {
-            let ticked = !is_hidden(w, &n_press);
-            set_shown(w, &n_press, !ticked);
-        });
-        let flip_box = flip.clone();
         let running = g.processes.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let tip_text = g.tips.iter().find(|(f, _)| *f == name).map(|(_, t)| t.clone());
         let file_notes = g.file_notes.iter().find(|(f, _)| *f == name).map(|(_, n)| n.clone()).unwrap_or_default();
-        let mut row = row_btn()
-                .h(px(size::ROW_H))
-                .px_2p5()
-                .gap_2()
-                .hover_soft()
-                .label({
-                    let n = name.clone();
-                    let base = format!("{name} — {label}");
-                    move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
-                })
-                .test_id(&format!("live-source-{name}"))
-                .on_press(run_of(&flip))
-                .child(dynamic(move || checkbox_in_row(!is_hidden(w, &n_box), size::ICON, theme().primary, Lucide::Check, format!("Keep the lines of {n_box}"), &flip_box)))
-                .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
-                .child(mono(label).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
+        let content = view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .flex_1()
+            .min_w(px(0.0))
+            .child(mono(name.clone()).flex_none().text_xs().text_color(theme().foreground))
+            .child(mono(label.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()));
+        let mut row = checkbox(format!("Keep the lines of {name}"), format!("live-source-{name}"))
+            .checked(move || !is_hidden(w, &n_box))
+            .label(content)
+            .row(RowSize::Medium)
+            .on_change(move |_| {
+                let ticked = !is_hidden(w, &n_press);
+                set_shown(w, &n_press, !ticked);
+            })
+            .label({
+                let n = name.clone();
+                let base = format!("{name} — {label}");
+                move || if is_hidden(w, &n) { format!("{base}\nUnticked: its lines are not kept") } else { base.clone() }
+            });
         if let Some(t) = tip_text {
             row = row.tooltip(crate::kit::overlay::tip(t));
         }
         v = v.child(row);
         // The processes of a Logcat of apps, under it: they start and die while it is read.
         if let Some(procs) = running {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(text(procs).font_family(sans()).text_xs().text_color(theme().hint())));
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-processes-{name}")).child(note(procs, NoteTone::Hint)));
         }
         // What its lines lack or what the device left out of them.
-        for (k, note) in file_notes.into_iter().enumerate() {
-            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(text(note).font_family(sans()).text_xs().text_color(theme().hint())));
+        for (k, said) in file_notes.into_iter().enumerate() {
+            v = v.child(view().pr_2p5().pl(px(sp::LG + size::ICON + sp::MD)).py_0p5().test_id(&format!("live-source-note-{name}-{k}")).child(note(said, NoteTone::Hint)));
         }
     }
     v

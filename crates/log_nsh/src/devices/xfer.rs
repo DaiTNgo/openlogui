@@ -1,22 +1,38 @@
 //! What Files does with many files at once: the Transfer queue of each
-//! Device (at most "Files copied at once" files copy at a time, the others wait),
+//! Device (at most `XFER_AT_ONCE` files copy at a time, the others wait),
 //! a folder as one Transfer row, Cancel, names that clash asked about
 //! ([`Clash`]), and the walk of a recursive Delete.
 
-use super::*;
+use crate::devices::Transfer;
+use crate::devices::base;
+use crate::devices::set_list_focus;
+use nsh_core::prelude::*;
+use crate::ws::Ws;
+use log_core::device::FileEntry;
+use log_core::device::Kind;
+use log_core::device;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use super::nav::list;
+use tokio::sync::mpsc;
+
 use crate::files::paths::now_ms;
 use super::files_view::{free_local, keep_both_name, local_name};
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
 
-/// The most files "Files copied at once" may set.
-pub const MAX_AT_ONCE: u64 = 8;
+/// The most files one Device copies at once; the others wait their turn.
+pub const XFER_AT_ONCE: u64 = 4;
 
-/// The most files one Device copies at once (Settings › Live & remote ›
-/// Devices, 1 to 8, 4 by default); the others wait their turn.
-fn at_once(w: Ws) -> usize {
-    w.set.prefs.with_untracked(|p| p.number(crate::settings::prefs::XFER_AT_ONCE)).clamp(1, MAX_AT_ONCE) as usize
+/// [`XFER_AT_ONCE`] (`$LOG_NSH_XFER_AT_ONCE` in tests).
+fn at_once() -> usize {
+    log_core::live::tuned("LOG_NSH_XFER_AT_ONCE", XFER_AT_ONCE) as usize
 }
 
 /// One file to copy, as part of the Transfer row `tid`.
@@ -68,6 +84,9 @@ struct Failed {
 /// What an upload row adds when a file was written in place.
 pub const IN_PLACE: &str = "written in place";
 
+/// How long a Transfer Row in Files keeps its check after the copy ended well.
+const DONE_SHOW_MS: u64 = 2000;
+
 /// A folder's row shows its bytes at most this often.
 const SHOW_EVERY_MS: u64 = 100;
 
@@ -86,8 +105,9 @@ fn row<R>(tid: u64, f: impl FnOnce(&mut RowSide) -> R) -> R {
 }
 
 /// Adds a Transfer row (waiting until its first file starts): `files` is
-/// the count of a folder's files, None for one file.
-fn add_row(w: Ws, name: &str, up: bool, what: String, files: Option<usize>, total: u64, root: PathBuf, done: Done) -> u64 {
+/// the count of a folder's files, None for one file; `remote` is [`Transfer::remote`].
+#[allow(clippy::too_many_arguments)]
+fn add_row(w: Ws, name: &str, up: bool, what: String, remote: String, files: Option<usize>, total: u64, root: PathBuf, done: Done) -> u64 {
     let id = w.dev.next_transfer.get_untracked();
     w.dev.next_transfer.set(id + 1);
     row(id, |r| {
@@ -96,7 +116,7 @@ fn add_row(w: Ws, name: &str, up: bool, what: String, files: Option<usize>, tota
     });
     // Appended: the rows already there do not move (ticket 23, row 11).
     w.dev.update(name, |rt| {
-        rt.transfers.push(Transfer { id, up, what, total, files: files.map(|n| (0, n)), waiting: true, started_ms: now_ms(), ..Transfer::default() })
+        rt.transfers.push(Transfer { id, up, what, remote, total, files: files.map(|n| (0, n)), waiting: true, started_ms: now_ms(), ..Transfer::default() })
     });
     if files == Some(0) {
         end_row(w, name, id, Ok(()));
@@ -130,7 +150,7 @@ fn install_words(reason: &str) -> String {
 
 /// Starts waiting files while fewer than [`at_once`] run.
 fn pump(w: Ws, name: &str) {
-    let max = at_once(w);
+    let max = at_once();
     loop {
         let next = QUEUES.with(|q| {
             let mut q = q.borrow_mut();
@@ -308,8 +328,21 @@ fn end_row(w: Ws, name: &str, tid: u64, r: Result<(), String>) {
             t.cancelled = cancelled;
             t.error = r.as_ref().err().filter(|_| !cancelled).cloned();
             t.saved = (!up && r.is_ok()).then(|| side.root.clone());
+            t.fresh = r.is_ok();
         }
     });
+    if r.is_ok() {
+        let n = name.to_string();
+        w.root.run(|| {
+            set_timeout(Duration::from_millis(DONE_SHOW_MS), move || {
+                w.dev.update(&n, |rt| {
+                    if let Some(t) = rt.transfers.iter_mut().find(|t| t.id == tid) {
+                        t.fresh = false;
+                    }
+                });
+            })
+        });
+    }
     if let Some(done) = side.done {
         done(r.map(|()| side.root));
     }
@@ -372,6 +405,7 @@ pub fn retry(w: Ws, name: &str, tid: u64) {
             t.cancelled = false;
             t.error = None;
             t.saved = None;
+            t.fresh = false;
             t.failed = 0;
             t.started_ms = now_ms();
             match &mut t.files {
@@ -403,7 +437,9 @@ pub fn file(w: Ws, name: &str, up: bool, local: PathBuf, remote_path: String, th
 
 /// [`file`] with the words of its row given ("Bug report pixel-7").
 pub fn file_as(w: Ws, name: &str, up: bool, what: String, local: PathBuf, remote_path: String, then: impl FnOnce(Result<PathBuf, String>) + 'static) {
-    let tid = add_row(w, name, up, what, None, 0, local.clone(), Box::new(then));
+    // An upload's size is known before it starts: its Transfer Row says it while it waits.
+    let total = if up { std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0) } else { 0 };
+    let tid = add_row(w, name, up, what, remote_path.clone(), None, total, local.clone(), Box::new(then));
     queue(w, name, vec![job(tid, up, local, remote_path, 0)]);
 }
 
@@ -430,7 +466,7 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
             Err(e) => w.say(format!("Could not install {f} on {n}: {e}")),
         });
         let total = std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0);
-        let tid = add_row(w, name, true, format!("Install {file}"), None, total, local.clone(), done);
+        let tid = add_row(w, name, true, format!("Install {file}"), String::new(), None, total, local.clone(), done);
         w.dev.update(name, |rt| {
             if let Some(t) = rt.transfers.iter_mut().find(|t| t.id == tid) {
                 t.install = true;
@@ -443,9 +479,10 @@ pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
 }
 
 /// A folder's files, as one Transfer row: `files` are (local, remote, size).
-fn folder(w: Ws, name: &str, up: bool, what: String, root: PathBuf, files: Vec<(PathBuf, String, u64)>, then: Done) {
+#[allow(clippy::too_many_arguments)]
+fn folder(w: Ws, name: &str, up: bool, what: String, remote: String, root: PathBuf, files: Vec<(PathBuf, String, u64)>, then: Done) {
     let total: u64 = files.iter().map(|f| f.2).sum();
-    let tid = add_row(w, name, up, what, Some(files.len()), total, root, then);
+    let tid = add_row(w, name, up, what, remote, Some(files.len()), total, root, then);
     let jobs = files.into_iter().map(|(l, r, s)| job(tid, up, l, r, s)).collect();
     queue(w, name, jobs);
 }
@@ -636,6 +673,8 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
             })
             .await;
             let Ok((singles, folders, clashes)) = plan else { return };
+            // The Transfer rows made by the two loops below came with this upload.
+            let first = w.dev.next_transfer.get_untracked();
             for (local, remote) in singles {
                 let n2 = n.clone();
                 let dir = dir.clone();
@@ -647,7 +686,7 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
                 }
                 let what = format!("{}/ → {n}:{}", local_name(&local.display().to_string()), dir);
                 let (n2, dir2) = (n.clone(), dir.clone());
-                folder(w, &n, true, what, local, files, Box::new(move |r| {
+                folder(w, &n, true, what, top, local, files, Box::new(move |r| {
                     if r.as_ref().is_err_and(|e| e == device::CANCELLED) {
                         return ended_one(w, &n2, true, &dir2, r);
                     }
@@ -669,6 +708,8 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
                     });
                 }));
             }
+            let next = w.dev.next_transfer.get_untracked();
+            w.dev.update(&n, |rt| rt.transfers.iter_mut().filter(|t| (first..next).contains(&t.id)).for_each(|t| t.batch = first));
             if !clashes.is_empty() {
                 w.dev.update(&n, |rt| rt.clashes.extend(clashes));
                 set_list_focus(w.dev, &n, true);
@@ -769,7 +810,7 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
                 }
                 let what = format!("{n}:{top} → {}", crate::files::paths::tilde(&root));
                 let (n2, top2) = (n.clone(), top.clone());
-                folder(w, &n, false, what, root, go, Box::new(move |r| match r {
+                folder(w, &n, false, what, top, root, go, Box::new(move |r| match r {
                     Ok(saved) => {
                         for (p, t) in &times {
                             device::set_local_mtime(p, *t);

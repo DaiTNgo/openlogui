@@ -1,9 +1,7 @@
 //! Bookmarks as Markdown and PNG exports, off the UI thread.
 
+use crate::spaces::{SharedSpace};
 use crate::files::reading::clock;
-use crate::ws::SharedSpace;
-use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use super::{Bookmark};
 
 // ----- exports, off the UI thread ----------------------------------------------
@@ -42,7 +40,7 @@ pub fn lines_text_in(sp: &SharedSpace, rows: &[usize]) -> String {
     rows.iter().filter_map(|&r| sp.space.raw(r).map(|(t, _)| t)).collect::<Vec<_>>().join("\n")
 }
 
-/// A Bookmark's file and its first and last line numbers ([`Ws::range_of`]).
+/// A Bookmark's file and its first and last line numbers ([`crate::marks::actions::range_of`]).
 pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
     let line = |r: usize| sp.space.place(r).map_or(r + 1, |(_, l)| l + 1);
     let mut nums: Vec<usize> = b.gone.iter().map(|g| g.line).chain(b.rows.iter().map(|&r| line(r))).collect();
@@ -60,7 +58,7 @@ pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
 /// it reads the lines).
 pub fn card_time_in(sp: &SharedSpace, b: &Bookmark) -> String {
     let time = b.rows.first().and_then(|&r| sp.space.parsed(r, 1).first().map(|r| clock(r.time()))).unwrap_or_default();
-    match crate::view::delta::card_span(&sp.space, &b.rows) {
+    match sp.space.card_span(&b.rows) {
         Some(span) if time.is_empty() => span.text(),
         Some(span) => format!("{time} · {}", span.text()),
         None => time,
@@ -121,17 +119,3 @@ pub fn bookmarks_markdown_in(sp: &SharedSpace, list: &[Bookmark], title: &str, i
     out
 }
 
-/// Runs `write` (reading lines and writing a file) on a thread of the
-/// blocking pool, not the UI thread: an export of many lines does not
-/// freeze the window. A write that could not run says so as an error.
-pub async fn write_off_ui(write: impl FnOnce() -> std::io::Result<()> + Send + 'static) -> std::io::Result<()> {
-    #[cfg(any(test, feature = "testing"))]
-    let write = {
-        let ui = std::thread::current().id();
-        move || {
-            crate::diagnostics::probe::export_on(std::thread::current().id() != ui);
-            write()
-        }
-    };
-    blocking(write).await.unwrap_or_else(|e| Err(std::io::Error::other(e.to_string())))
-}

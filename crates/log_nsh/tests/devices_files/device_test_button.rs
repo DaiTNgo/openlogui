@@ -1,7 +1,8 @@
 //! Test for SSH and ADB (openspec add-device-dialog; headless, `nsh-testing`)
-//! over a `FakeRemote`: the form's Test row tries the draft (saved or not),
-//! says on one line what it found or which step failed, asks a host key and a
-//! password under the button, and never saves; Add does not run it first. Its
+//! over a `FakeRemote`: the foot's Test tries the draft (saved or not),
+//! says on one line what it found or which step failed (the whole of it under
+//! Details), asks a host key and a password in a small dialog, and never saves;
+//! Add does not run it first. Its
 //! own test binary: the config folder and the fake are per process.
 
 use log_core::adb::DeviceState;
@@ -42,7 +43,7 @@ fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
 }
 
 #[test]
-fn test_row_for_ssh_and_adb() {
+fn test_in_the_foot_for_ssh_and_adb() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_device_test_button_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -76,23 +77,27 @@ fn test_row_for_ssh_and_adb() {
     settle(&mut app, 200);
     app.press("id:open-files").unwrap();
     until(&mut app, "the dialog", |a| shows(a, "id:add-dialog-add"));
-    assert!(shows(&app, "id:set-test") && shows(&app, "id:set-test-result"), "SSH has a Test row: {:?}", texts(&app));
+    assert!(shows(&app, "id:set-test") && shows(&app, "id:set-test-result"), "SSH has Test in the foot: {:?}", texts(&app));
 
     // ---- A host that does not answer: the step that failed, from a draft with no name; nothing saved.
     // A Test asks what Add asks about where to reach the Device (not its name): nothing is tried until it is said.
     app.press("id:set-test").unwrap();
-    until(&mut app, "the address is asked", |a| has_part(a, "Enter an address"));
+    until(&mut app, "the host is asked", |a| has_part(a, "Enter a host"));
     app.type_text("id:set-host", "down.lab").unwrap();
     app.type_text("id:set-user", "pi").unwrap();
     app.type_text("id:set-port", "x").unwrap();
     app.press("id:set-test").unwrap();
-    until(&mut app, "the port is asked", |a| has_part(a, "Port is a number from 1 to 65535") && !has_part(a, "Enter an address"));
+    until(&mut app, "the port is asked", |a| has_part(a, "Port is a number from 1 to 65535") && !has_part(a, "Enter a host"));
     assert!(none_saved() && probed() == 0, "nothing was tried");
     retype(&mut app, "id:set-port", "22");
     app.press("id:set-test").unwrap();
     until(&mut app, "no answer", |a| has_part(a, "No answer from down.lab:22") && !has_part(a, "Port is a number"));
     assert!(none_saved() && probed() == 1, "Test saves nothing");
     assert_eq!(fake.probed.lock().unwrap()[0].host, "down.lab", "Test uses the draft");
+    app.press("id:set-test-details").unwrap();
+    until(&mut app, "the Details popover", |a| shows(a, "id:set-test-popover") && has_part(a, "Check the host and port"));
+    app.press("id:set-test-close").unwrap();
+    until(&mut app, "Details closed", |a| !shows(a, "id:set-test-popover"));
 
     // ---- Reached and signed in.
     retype(&mut app, "id:set-host", "10.0.0.5");
@@ -105,7 +110,7 @@ fn test_row_for_ssh_and_adb() {
     app.press("id:set-test").unwrap();
     until(&mut app, "the scripted words", |a| has_part(a, "Host key changed"));
 
-    // ---- A host key never seen: asked under the button; refused ends the Test, trusted goes on.
+    // ---- A host key never seen: asked in a dialog; refused ends the Test, trusted goes on.
     retype(&mut app, "id:set-host", "newkey.lab");
     app.press("id:set-test").unwrap();
     until(&mut app, "the host key question", |a| shows(a, "id:set-test-hostkey") && has_part(a, "SHA256:fake-newkey.lab"));
@@ -117,7 +122,7 @@ fn test_row_for_ssh_and_adb() {
     until(&mut app, "trusted and signed in", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-hostkey"));
     assert!(none_saved());
 
-    // ---- A password: asked under the button; Cancel ends the Test, an answer goes on.
+    // ---- A password: asked in a dialog; Cancel ends the Test, an answer goes on.
     retype(&mut app, "id:set-host", "pw.lab");
     app.press("id:set-test").unwrap();
     until(&mut app, "the password question", |a| shows(a, "id:set-test-ask") && shows(a, "id:set-test-secret"));
@@ -130,9 +135,9 @@ fn test_row_for_ssh_and_adb() {
     until(&mut app, "signed in with the password", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-ask"));
     assert!(none_saved());
 
-    // ---- ADB: its state in words; the Test row is there too.
+    // ---- ADB: its state in words; Test is in the foot too.
     app.press("id:set-kind-adb").unwrap();
-    // The SSH host typed is an address to ADB, so Enter by hand is open on Wi-Fi: USB drops it.
+    // The SSH host typed is an address to ADB, so Enter by hand is open on Wi-Fi: a serial typed replaces it.
     until(&mut app, "the ADB form", |a| shows(a, "id:set-adb-by-usb") && shows(a, "id:set-test"));
     app.press("id:set-adb-by-usb").unwrap();
     until(&mut app, "the serial by hand", |a| shows(a, "id:set-adb-serial"));
@@ -151,10 +156,12 @@ fn test_row_for_ssh_and_adb() {
     // ---- Add does not run Test first.
     app.press("id:set-kind-ssh").unwrap();
     until(&mut app, "the SSH form", |a| shows(a, "id:set-user"));
-    app.type_text("id:set-name", "lab-1").unwrap();
     retype(&mut app, "id:set-host", "10.0.0.5");
     retype(&mut app, "id:set-user", "pi");
     app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the name dialog", |a| shows(a, "id:name-dialog-save"));
+    retype(&mut app, "id:set-name", "lab-1");
+    app.press("id:name-dialog-save").unwrap();
     until(&mut app, "added", |a| !shows(a, "id:add-dialog-add") && shows(a, "id:dev-lab-1"));
     assert_eq!(probed(), tested, "Add tests nothing");
     assert_eq!(saved("lab-1").map(|d| (d.kind, d.host)), Some((Kind::Ssh, "10.0.0.5".to_string())));

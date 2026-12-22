@@ -48,11 +48,6 @@ pub(crate) fn fg_over(a: f32) -> AdaptiveColor {
     theme().foreground.opacity(a)
 }
 
-/// The softer one, for the rows of a dense list (`HoverSoft`).
-pub(crate) fn soft_hover_overlay(ground: AdaptiveColor) -> AdaptiveColor {
-    blend(ground, theme().foreground, alpha::SOFT_HOVER_OVERLAY)
-}
-
 /// The Highlight Palette's tone for the Theme in use (engine thread; off it, `Palette::tone`).
 pub(crate) fn tone() -> Tone {
     if nsh_core::element::dark() { Tone::Dark } else { Tone::Light }

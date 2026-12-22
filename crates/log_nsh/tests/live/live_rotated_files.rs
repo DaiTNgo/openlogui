@@ -75,7 +75,10 @@ fn rotated_files_are_offered_and_read_as_older_lines() {
     p2.default_logs = DIR.into();
     store.put("prod-2", &p2).unwrap();
     // A Load More Step of 2 lines: one Load more reads one Rotated File.
-    std::fs::write(root.join("cfg/settings.tsv"), "loadMore\t2\n").unwrap();
+    // SAFETY: set before the engine starts; tests take turns (`serial`).
+    unsafe {
+        std::env::set_var("LOG_NSH_LOAD_MORE_STEP", "2");
+    }
 
     let fake = FakeRemote::new();
     // The current file and two Generations before it, a day apart.

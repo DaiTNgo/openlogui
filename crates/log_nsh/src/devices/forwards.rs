@@ -6,24 +6,23 @@
 use super::{Conn, View as DView, blocking};
 use log_core::device::{self, Device, Kind};
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::remote::RuleState;
 use log_core::remote::server::Forward;
 
-/// What a rule shows next to its switch, and in what colour.
-pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, AdaptiveColor) {
+/// What a rule shows next to its switch, and in what tone.
+pub fn state_words(state: Option<&RuleState>, error: Option<&str>, connecting: bool) -> (String, NoteTone) {
     match state {
-        Some(RuleState::On) => ("On".to_string(), theme().ok_text()),
-        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), theme().warn_text()),
-        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), theme().warn_text()),
-        Some(RuleState::Failed(why)) => (format!("off: {why}"), theme().destructive),
-        None if connecting => ("connecting…".to_string(), theme().hint()),
+        Some(RuleState::On) => ("On".to_string(), NoteTone::Ok),
+        Some(RuleState::Reconnecting) => ("reconnecting".to_string(), NoteTone::Warn),
+        Some(RuleState::WaitingForSignIn) => ("waiting for sign-in".to_string(), NoteTone::Warn),
+        Some(RuleState::Failed(why)) => (format!("off: {why}"), NoteTone::Error),
+        None if connecting => ("connecting…".to_string(), NoteTone::Hint),
         None => match error {
-            Some(e) => (e.to_string(), theme().destructive),
-            None => ("Off".to_string(), theme().hint()),
+            Some(e) => (e.to_string(), NoteTone::Error),
+            None => ("Off".to_string(), NoteTone::Hint),
         },
     }
 }
@@ -188,7 +187,7 @@ pub fn strip(w: Ws, name: String) -> View {
         }
         let Some(d) = w.dev.get(&n) else { return view() };
         let mut v = view().gap_1().px_2p5().py_1p5().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).flex_none().test_id("dev-forwards");
-        v = v.child(ui("Port forwards").text_xs().text_color(theme().muted_foreground));
+        v = v.child(note_line("Port forwards", NoteTone::Muted));
         for f in d.forwards.iter() {
             v = v.child(rule_row(w, &n, f));
         }
@@ -199,24 +198,16 @@ pub fn strip(w: Ws, name: String) -> View {
 /// The switch of a rule with the words for what it is doing (On, reconnecting, off: port in use…).
 pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     let (n, id) = (name.to_string(), rule_id.to_string());
-    let (n2, id2) = (name.to_string(), rule_id.to_string());
     let on = computed(move || w.dev.rt_with(&n, |rt| rt.rules.iter().any(|(r, _)| r == &id) || rt.rules_pending.iter().any(|r| r == &id)));
+    let (name, rule_id) = (name.to_string(), rule_id.to_string());
+    let (n2, id2) = (name.clone(), rule_id.clone());
     let line = dynamic(move || {
         let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
-        let (words, color) = state_words(state.as_ref(), err.as_deref(), connecting);
-        text(words).font_family(sans()).text_xs().text_color(color)
+        let (words, tone) = state_words(state.as_ref(), err.as_deref(), connecting);
+        note(words, tone)
     });
-    let (nt, idt) = (name.to_string(), rule_id.to_string());
-    let flip = press_of(move || toggle(w, &nt, &idt));
-    view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .test_id(&format!("fwd-{rule_id}-switch"))
-        .on_press(run_of(&flip))
-        .child(dynamic(move || switch_in_row(on.get(), "Forward rule", &flip)))
-        .child(view().test_id(&format!("fwd-{rule_id}-state")).child(line))
+    let said = view().test_id(&format!("fwd-{rule_id}-state")).child(line);
+    view().child(switch("Forward rule", format!("fwd-{rule_id}-switch")).checked(move || on.get()).label(said).on_change(move |_| toggle(w, &name, &rule_id)))
 }
 
 /// One rule: its switch and state, and its summary.

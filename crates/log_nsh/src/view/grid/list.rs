@@ -1,16 +1,34 @@
 //! The list of rows: which list it is (Main View or a Focus Tab), its memos and the virtual list.
 
+use crate::spaces::{Build};
+use log_core::view_cols::{ViewCol};
 use crate::kit::colors;
-use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::kit::tokens::AppTheme;
 use std::sync::{Arc, Mutex};
-use super::*;
+use crate::view::grid::Cache;
+use crate::view::grid::GutterState;
+use crate::view::grid::Look;
+use crate::view::grid::PaneRow;
+use crate::view::grid::block_lines;
+use crate::view::grid::block_of;
+use crate::view::grid::hbar_room;
+use crate::view::grid::parsed_row;
+use crate::view::grid::with_row_near;
 
 /// A row of the Main View at Density Comfortable: the 12 pt mono line with
-/// room above and below (one of a kind; `prefs` picks it or `ROW_H_COMPACT`).
+/// room above and below (one of a kind; [`row_h`] picks it or `ROW_H_COMPACT`).
 pub const ROW_H: f32 = 22.0;
+
+/// A row of the Parsed View at Density Compact (Comfortable is [`ROW_H`]).
+pub const ROW_H_COMPACT: f32 = 18.0;
+
+/// The row height of the Parsed View at this Density, grown with the
+/// Data Font Size above its default so a larger font keeps its room.
+pub fn row_h(p: &log_core::prefs::Prefs) -> f32 {
+    let base = if p.choice("density") == "compact" { ROW_H_COMPACT } else { ROW_H };
+    (base * crate::kit::data_font::row_scale(p.data_font_size())).round()
+}
 
 /// The test ids of a row's parts (`row-N`, `gutter-N`, `cell-time-N`,
 /// `msg-N`, and the Focus Pane's `fp-row-N`, `fp-msg-N`, ...): only in
@@ -47,8 +65,8 @@ impl ListMemos {
     pub(crate) fn new(w: Ws, search_on: fn(Ws) -> bool) -> Self {
         let Ws { build, search, .. } = w;
         ListMemos {
-            layout: computed(move || w.view_cols()),
-            hl: computed(move || crate::search::SameSearch(if search_on(w) { search.found.with(|f| f.compiled.clone()) } else { None })),
+            layout: computed(move || crate::view::actions::view_cols(w)),
+            hl: computed(move || crate::search::SameSearch(if search_on(w) { search.found().with(|f| f.compiled.clone()) } else { None })),
             build,
         }
     }
@@ -75,11 +93,11 @@ pub(crate) struct RowMemos {
 impl RowMemos {
     /// `line`: the row's line (tracked through what it reads).
     pub(crate) fn new(w: Ws, line: impl Fn() -> Option<usize> + Copy + 'static, list: ListMemos) -> Self {
-        let Ws { build, selected, marks, fh, .. } = w;
+        let Ws { build, selected, marks, filter, .. } = w;
         RowMemos {
             current: computed(move || line().is_some_and(|n| selected.get() == Some(n))),
-            kept: computed(move || line().is_some_and(|n| marks.kept.with(|_| w.in_bookmark(n)))),
-            paint: computed(move || line().and_then(|n| fh.paints.with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
+            kept: computed(move || line().is_some_and(|n| marks.kept().with(|_| crate::marks::actions::in_bookmark(w, n)))),
+            paint: computed(move || line().and_then(|n| filter.paints().with(|p| p.as_ref().and_then(|p| build.with(|b| b.and_then(|b| p.color(b.key, n))))))),
             layout: list.layout,
             hl: list.hl,
             build: list.build,
@@ -120,8 +138,8 @@ impl ListKind {
     /// How many places the list has (tracked).
     pub(crate) fn count(self, w: Ws) -> usize {
         match self {
-            ListKind::Main => w.line_count(),
-            ListKind::Bottom => w.fp.shown.with(|v| v.len()),
+            ListKind::Main => crate::view::actions::line_count(w),
+            ListKind::Bottom => w.fp.shown().with(|v| v.len()),
         }
     }
 
@@ -130,7 +148,7 @@ impl ListKind {
     pub(crate) fn line(self, w: Ws, at: usize) -> Option<usize> {
         match self {
             ListKind::Main => Some(at),
-            ListKind::Bottom => w.fp.shown.with(|v| v.get(at).copied()),
+            ListKind::Bottom => w.fp.shown().with(|v| v.get(at).copied()),
         }
     }
 
@@ -147,7 +165,7 @@ impl ListKind {
     pub(crate) fn near(self, w: Ws, at: usize, n: usize, len: usize) -> Vec<usize> {
         match self {
             ListKind::Main => block_lines(n, len, Some),
-            ListKind::Bottom => w.fp.shown.with_untracked(|v| block_of(v, at)),
+            ListKind::Bottom => w.fp.shown().with_untracked(|v| block_of(v, at)),
         }
     }
 
@@ -158,22 +176,21 @@ impl ListKind {
     pub(crate) fn press(self, w: Ws, n: usize) {
         match self {
             ListKind::Main => {
-                w.fp.keys_here.set(false);
+                w.fp.set_keys_here(false);
                 w.selected.set(Some(n));
             }
             ListKind::Bottom => {
-                w.fp.from_pane.set(true);
-                w.fp.keys_here.set(true);
-                w.show_line(n);
+                w.fp.press_in_pane();
+                crate::spaces::show::show_line(w, n);
             }
         }
     }
 
     pub(crate) fn menu(self, w: Ws, n: usize, e: &ContextMenuEvent) {
-        if self == ListKind::Bottom && !w.marks.lines.with_untracked(|v| v.contains(&n)) {
-            w.fp.sel.set(vec![n]);
+        if self == ListKind::Bottom && !w.marks.lines().with_untracked(|v| v.contains(&n)) {
+            w.fp.select(vec![n]);
         }
-        w.lines_menu(n, e.page_position)
+        crate::marks::selection::lines_menu(w, n, e.page_position)
     }
 
     pub(crate) fn row_id(self, n: usize) -> String {
@@ -186,7 +203,7 @@ impl ListKind {
     fn element(self, w: Ws) -> ElementRef {
         match self {
             ListKind::Main => w.list,
-            ListKind::Bottom => w.fp.list,
+            ListKind::Bottom => w.fp.list(),
         }
     }
 
@@ -210,10 +227,10 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     let cache = Arc::new(Mutex::new(Cache::default()));
     // The memos every row reads (`ListMemos`, `RowMemos`), and the Time Gap's setting.
     let list_memos = ListMemos::new(w, kind.search_on());
-    let gap_s = computed(move || w.set.prefs.with(|p| p.number("timeGap")));
+    let gap_s = computed(move || w.set.prefs().with(|p| p.number("timeGap")));
     // What the Find paints (a Focus Tab's), as a memo of what it was compiled from: a Live
     // batch that compiles it again draws only the rows it changes.
-    let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits.with(|h| h.compiled.clone()) }));
+    let find = computed(move || crate::search::SameSearch(if main { None } else { fp.hits().with(|h| h.compiled.clone()) }));
     let look = Look::now(w);
     let row_h = look.row_h;
     let list = nsh_core::element::list(move || kind.count(w), move |at| {
@@ -222,7 +239,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
         // also reads: whether it is the find ↑↓ stands on.
         let line = computed(move || kind.line(w, at.index()));
         let memos = RowMemos::new(w, move || line.get(), list_memos);
-        let find_here = computed(move || !main && line.get().is_some_and(|n| fp.find_at.get() == Some(n)));
+        let find_here = computed(move || !main && line.get().is_some_and(|n| fp.find_at().get() == Some(n)));
         // A Break above the row explains the quiet before it: no Time Gap then.
         let brk = main.then(|| computed(move || crate::live::ui::row_break_text(w, at.index())));
         // A row under a Break (a rotated file, a connection back) is as tall as both.
@@ -257,7 +274,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     let place = at.index();
                     // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
                     if main {
-                        w.scope_epoch.get();
+                        w.live.scope_epoch().get();
                     }
                     let g = GutterState { current: memos.current.get(), kept: memos.kept.get() };
                     let layout = memos.layout.get();
@@ -273,7 +290,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                                 Some(gap_s) if brk.is_none() => crate::view::nav::row_gap(&sp, n, r.time(), gap_s),
                                 _ => None,
                             };
-                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::focus::tabs::pane_gutter(w, row_h), find: find.as_deref(), find_here });
+                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::view::focus_lines::pane_gutter(w, row_h), find: find.as_deref(), find_here });
                             (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, pane), gap)
                         }
                         None => (view().h(px(row_h)), None),
@@ -316,4 +333,21 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
         .header(crate::live::ui::top_break(w))
         .footer(view().flex_none().child(crate::live::ui::bottom_break(w)).child(hbar_room(w, hscroll_w)))
         .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| crate::live::viewed(w, e.viewable))
+}
+
+#[cfg(test)]
+mod row_h_tests {
+    use super::*;
+    use log_core::prefs::{DATA_FONT_SIZE, Prefs};
+
+    #[test]
+    fn a_larger_font_keeps_its_room_and_density_still_counts() {
+        let mut p = Prefs::default();
+        assert_eq!(row_h(&p), ROW_H);
+        p.set(DATA_FONT_SIZE, "24".into());
+        assert_eq!(row_h(&p), ROW_H * 2.0);
+        p.set("density", "compact".into());
+        assert_eq!(row_h(&p), ROW_H_COMPACT * 2.0);
+        assert_eq!(crate::kit::data_font::DEFAULT_SIZE, log_core::prefs::DATA_FONT_SIZE_DEFAULT);
+    }
 }

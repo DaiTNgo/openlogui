@@ -16,16 +16,11 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_base::{Terminal, TerminalEvent, TerminalProps};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// Width of the centred card (connect, unsupported); wider than any dock row, so it is its own length.
-const CARD_W: f32 = 420.0;
 /// Width of the Shell's right-click menu: fits "New Shell" with its padding, like no other menu.
 const MENU_W: f32 = 180.0;
-/// The centred card's padding: a little more than a dialog's `sp::XXL`, kept as it was.
-const CARD_PAD: f32 = 18.0;
 /// The status bar's connection dot, a notch bigger than `size::DOT` so its color reads at a glance.
 const STATE_DOT: f32 = 8.0;
 /// The connection state's slot in the status bar, wide enough for its longest
@@ -100,7 +95,7 @@ pub fn center(w: Ws, name: String) -> View {
     let n = name.clone();
     let strip = super::forwards::strip(w, n.clone());
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("device-tab").child(strip).child(view().flex_1().min_h(px(0.0)).child(dynamic(move || match mode.get() {
-        Mode::Missing => note_view(format!("{n} is not a saved Device any more.")),
+        Mode::Missing => view().flex_1().p_6().child(note(format!("{n} is not a saved Device any more."), NoteTone::Muted)),
         Mode::Settings => super::settings::form(w, n.clone()),
         Mode::Unsupported => unsupported(w, n.clone()),
         Mode::Off => off(w, n.clone()),
@@ -109,44 +104,21 @@ pub fn center(w: Ws, name: String) -> View {
     })))
 }
 
-fn note_view(t: String) -> View {
-    view().flex_1().p_6().child(text(t).font_family(sans()).text_sm().text_color(theme().muted_foreground))
-}
-
-pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
-    view()
-        .h(px(size::ROW_H))
-        .px_3()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .border_1()
-        .border_color(if primary { theme().primary } else { theme().border })
-        .bg(if primary { theme().primary } else { theme().background })
-        .cursor_pointer()
-        .hover(move |s| s.bg(if primary { theme().primary_hover() } else { theme().accent }))
-        .test_id(id)
-        .on_press(go)
-        .child(ui(label.into()).text_color(if primary { theme().background } else { theme().fg_2() }).font_weight(FontWeight::MEDIUM))
-}
-
-pub(super) fn card() -> View {
-    view().w(px(CARD_W)).max_w(percentage(0.9)).p(px(CARD_PAD)).gap_2p5().rounded_lg().border_1().border_color(theme().border).bg(theme().background)
-}
-
 pub(super) fn centered(c: View) -> View {
     view().flex_1().items_center().justify_center().bg(theme().sidebar).child(c)
 }
 
 fn off(w: Ws, name: String) -> View {
     let error = w.dev.rt_with(&name, |rt| rt.error.clone());
+    let kind = w.dev.get(&name).map(|d| d.kind).unwrap_or(Kind::Ssh);
     let n = name.clone();
-    let mut c = card().child(ui(format!("Not connected. Files show once {name} is connected.")).text_color(theme().fg_2()));
+    let mut c = dialog_card(size::DIALOG_MD)
+        .child(dialog_title(format!("{name} · {}", kind.label())))
+        .child(note(format!("Not connected. Files show once {name} is connected."), NoteTone::Muted));
     if !error.is_empty() {
-        c = c.child(text(format!("Last try: {error}")).font_family(sans()).text_xs().text_color(theme().destructive).test_id("dev-error"));
+        c = c.child(note(format!("Last try: {error}"), NoteTone::Error).test_id("dev-error"));
     }
-    centered(c.child(view().flex_row().child(button("Connect", "dev-connect", true, move || super::connect(w, &n)))))
+    centered(c.child(view().flex_row().child(btn("Connect", "dev-connect").primary(true).on_press(move || super::connect(w, &n)))))
 }
 
 /// The steps of connecting to `name`, then its Sign-in Prompt or a host key
@@ -169,7 +141,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(text(if last { "…" } else { "✓" }).font_family(sans()).text_xs().text_color(if last { theme().foreground } else { theme().ok_text() }))
+                    .child(if last { view().child(ui("…").text_color(theme().foreground)) } else { view().child(icon(Lucide::Check, size::ICON_SM).text_color(theme().ok_text())) })
                     .child(ui(s).text_xs().text_color(theme().foreground)),
             );
         }
@@ -188,7 +160,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                 .test_id("dev-host-key")
                 .child(ui(format!("First time on {n2}: is this its key?")).text_color(theme().foreground))
                 .child(mono(fp).text_xs().text_color(theme().muted_foreground))
-                .child(view().flex_row().gap_2().child(button("Trust", "dev-trust", true, move || super::trust(w, &a, true))).child(button("Don’t trust", "dev-distrust", false, move || super::trust(w, &b, false))));
+                .child(view().flex_row().gap_2().child(btn("Refuse", "dev-distrust").on_press(move || super::trust(w, &b, false))).child(btn("Trust", "dev-trust").primary(true).on_press(move || super::trust(w, &a, true))));
         }
         let Some(q) = ask else { return view() };
         let answer = devs.rt.with_untracked(|m| m.get(&n).map(|r| r.answer.clone()).unwrap_or_default());
@@ -203,39 +175,32 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
         };
         let go2 = go.clone();
         // Typed into at once, wherever it is asked.
-        let field = element_ref();
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
+        let answer_field = element_ref();
+        set_timeout(std::time::Duration::from_millis(30), move || answer_field.focus());
         view()
             .gap_1p5()
             .test_id("dev-ask")
             .child(ui(format!("{p0} (asked by {n2})")).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(ui(q.title).text_xs().text_color(theme().hint()))
+            .child(note_line(q.title, NoteTone::Hint))
             .child(
                 view()
                     .flex_row()
                     .gap_2()
                     .child(
-                        input()
+                        field()
                             .flex_1()
-                            .h(px(size::ROW_H))
-                            .px_2()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(theme().primary_border())
-                            .font_family(crate::kit::mono_family())
-                            .text_xs()
                             .masked(!shown)
                             .placeholder(if shown { "6 digits" } else { "" })
                             .label(p0.clone())
                             .value(answer)
                             .on_change(move |s: &str| answer.set(s.to_string()))
                             .on_submit(move |_: &str| go())
-                            .element_ref(&field)
+                            .element_ref(&answer_field)
                             .test_id("dev-answer"),
                     )
-                    .child(button("Continue", "dev-answer-go", true, go2)),
+                    .child(btn("Continue", "dev-answer-go").primary(true).on_press(go2)),
             )
-            .child(text("Answers are never stored.").font_family(sans()).text_xs().text_color(theme().faint()))
+            .child(note("Answers are never stored.", NoteTone::Hint))
     });
     view().gap_2p5().child(steps).child(ask)
 }
@@ -253,11 +218,11 @@ fn reads(w: Ws, name: String) -> View {
     }
     let n = name.clone();
     centered(
-        card()
+        dialog_card(size::DIALOG_MD)
             .test_id("dev-reads")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text("What to read is chosen here: the tab has no Shell and no Files.").font_family(sans()).text_xs().text_color(theme().fg_2()))
-            .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
+            .child(dialog_title(format!("{name} · {}", kind.label())))
+            .child(note("What to read is chosen here: the tab has no Shell and no Files.", NoteTone::Muted))
+            .child(view().flex_row().child(btn("Settings", "dev-open-settings").on_press(move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
 
@@ -272,11 +237,11 @@ fn unsupported(w: Ws, name: String) -> View {
     };
     let n = name.clone();
     centered(
-        card()
+        dialog_card(size::DIALOG_MD)
             .test_id("dev-unsupported")
-            .child(ui(format!("{name} · {}", kind.label())).font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-            .child(text(format!("{what} is not built yet. This Device is saved: its Settings can be edited.")).font_family(sans()).text_xs().text_color(theme().fg_2()))
-            .child(view().flex_row().child(button("Settings", "dev-open-settings", false, move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
+            .child(dialog_title(format!("{name} · {}", kind.label())))
+            .child(note(format!("{what} is not built yet. This Device is saved: its Settings can be edited."), NoteTone::Muted))
+            .child(view().flex_row().child(btn("Settings", "dev-open-settings").on_press(move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
 
@@ -303,22 +268,8 @@ fn shell(w: Ws, name: String) -> View {
                     }))
                 }
             };
-            view()
-                .flex_none()
-                .flex_row()
-                .items_center()
-                .gap_2p5()
-                .mx_3p5()
-                .my_2()
-                .px_3()
-                .py_2()
-                .rounded_md()
-                .bg(theme().warn_soft())
-                .border_1()
-                .border_color(theme().warn_edge())
-                .test_id("dev-lost")
-                .child(ui(what).flex_1().truncate().text_xs().text_color(theme().warn_text()))
-                .child(button("Retry now", "dev-retry", false, move || super::connect(w, &n2)))
+            let retry = btn("Retry now", "dev-retry").on_press(move || super::connect(w, &n2));
+            message_bar(MessageIntent::Warning, what, "dev-lost", vec![retry]).mx_3p5().my_2()
         }
     });
     let tref = component_ref::<Terminal>();
@@ -344,14 +295,7 @@ fn shell(w: Ws, name: String) -> View {
         let n = name.clone();
         move || {
             let (x, y) = menu_at.get();
-            let item = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| {
-                row_btn()
-                    .h(px(size::SMALL_BAR_H))
-                    .px_3()
-                    .test_id(id)
-                    .on_press(move || go())
-                    .child(ui(label).text_color(theme().foreground))
-            };
+            let item = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| list_row(id).on_press(move || go()).child(ui(label).text_color(theme().foreground));
             let (a, b, c) = (n.clone(), n.clone(), n.clone());
             view()
                 .absolute()
@@ -361,16 +305,10 @@ fn shell(w: Ws, name: String) -> View {
                 .bottom(px(0.0))
                 .on_press(move || devs.update(&c, |rt| rt.shell_menu = false))
                 .child(
-                    view()
+                    popover_card(MENU_W)
                         .absolute()
                         .left(px(x))
                         .top(px(y))
-                        .w(px(MENU_W))
-                        .py_1()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(theme().border)
-                        .bg(theme().background)
                         .test_id("dev-shell-menu")
                         .child(item("Copy all", "dev-shell-copy", Box::new(move || {
                             let _ = set_clipboard_text(super::shell_text(&a));
@@ -434,10 +372,10 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
 /// the transfers chip, the gear of Device Settings, and (while the right
 /// dock is hidden) the button that shows it. Connect and Cancel are in the
 /// middle of the tab; closing the tab disconnects.
-pub fn status_bar(w: Ws, name: String) -> View {
-    let Ws { left, toast, dev: devs, .. } = w;
+pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
+    let Ws { left, dev: devs, .. } = w;
     let dock = |p: LeftPanel, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        bar_btn(path, label, id, move || left.get() == Some(p), move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
+        dock_btn(path, label, id, move || left.get() == Some(p)).on_press(move || left.set(if left.get() == Some(p) { None } else { Some(p) }))
     };
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
@@ -479,64 +417,50 @@ pub fn status_bar(w: Ws, name: String) -> View {
         if running > 0 && !transfers_shown {
             let n2 = n.clone();
             v = v.child(
-                row_btn()
-                    .gap_1p5()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_md()
-                    .label("Show Transfers")
-                    .test_id("dev-xchip")
+                btn(format!("↑↓ {}", plural(running, "transfer")), "dev-xchip")
+                    .tone(BtnTone::Accent)
+                    .size(BtnSize::Xs)
+                    .name("Show Transfers")
                     .on_press(move || {
                         devs.update(&n2, |rt| {
                             rt.dock = true;
                             rt.panel = DPanel::Transfers;
                             rt.view = DView::Shell;
                         })
-                    })
-                    .child(ui(format!("↑↓ {}", plural(running, "transfer"))).text_xs().text_color(theme().primary)),
+                    }),
             );
         }
         let n3 = n.clone();
-        v = v.child(bar_btn(
-            Lucide::Settings,
-            if !settings {
-                "Settings of this Device"
-            } else if d.kind.has_shell() {
-                "Back to the Shell and Files"
-            } else {
-                "Back to what is read"
-            },
-            "dev-gear",
-            move || settings,
-            move || devs.update(&n3, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings }),
-        ));
+        let gear = if !settings {
+            "Settings of this Device"
+        } else if d.kind.has_shell() {
+            "Back to the Shell and Files"
+        } else {
+            "Back to what is read"
+        };
+        v = v.child(
+            dock_btn(Lucide::Settings, gear, "dev-gear", settings).on_press(move || devs.update(&n3, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings })),
+        );
         // In the corner where the dock's own hide button sits while it shows.
         // The slot is always kept, empty when there is nothing to show, so the
         // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(bar_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::palette::key_label("mod+alt+b")), "dev-show-dock", || false, move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || devs.update(&n4, |rt| rt.dock = true)));
         } else {
             v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }
         v
     });
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .bg(theme().muted)
-        .border_t(px(1.0))
-        .border_color(theme().border)
+    let bar = small_toolbar(true)
+        .accessibility_label("Status Bar")
         .test_id("statusbar-device")
         .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
         .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
         .child(dock(LeftPanel::Commands, Lucide::ListVideo, "Commands", "dock-commands"))
         .child(vsep())
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
-        .child(when(move || toast.with(|t| t.is_some()), move || ui(move || SharedString::from(toast.with(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default()))).text_xs().text_color(theme().fg_2()).mr_2p5().test_id("toast")))
-        .child(right)
+        .child(toast)
+        .child(right);
+    view().flex_none().child(bar)
 }

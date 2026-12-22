@@ -30,3 +30,24 @@ pub fn file_names(paths: &[PathBuf], taken: &[String]) -> Vec<String> {
         })
         .collect()
 }
+
+/// What a Log Space of `paths` is called: the file's name for one file, else
+/// the folder they share (`payments`), else the first file's stem.
+pub fn space_name(paths: &[std::path::PathBuf]) -> String {
+    use std::path::Path;
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let whole = |p: &Path| p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    match paths {
+        [] => String::new(),
+        [one] => whole(one),
+        [first, rest @ ..] => {
+            let dir = first.parent();
+            if rest.iter().all(|p| p.parent() == dir) {
+                if let Some(name) = dir.and_then(|d| d.file_name()) {
+                    return name.to_string_lossy().into_owned();
+                }
+            }
+            stem(first)
+        }
+    }
+}

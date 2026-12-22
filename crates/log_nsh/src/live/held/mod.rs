@@ -8,23 +8,6 @@
 //! keeps the order the lines came in, which Row Order Received shows. No nsh
 //! in here.
 
-use log_core::device::Follow;
-use crate::spaces::timeline::{Space, SpaceFile};
-use log_core::index::{BytesSource, ChainSource, DiskSource, HandleBudget};
-use log_core::remote::cache::{Checkpoint, RemoteCache};
-use log_core::index::file::{Extended, IndexedFile};
-use log_core::index::indexing::IndexOptions;
-use log_core::index::source::ByteSource as Bytes;
-use log_core::index::view_rows::{ViewRows, pack};
-use log_core::live::source::EarlierFile;
-use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
-use log_core::row_order::RowOrder;
-use log_core::scope::{LineKeeper, ScopeTest, SourceKind};
-use log_core::space_view::ParsedFile;
-use std::collections::{BTreeMap, VecDeque};
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 mod limits;
 mod text;
@@ -33,14 +16,12 @@ mod space;
 #[cfg(test)]
 mod tests;
 
-pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, now, grouped, Limits, Top, Lost, backoff};
-use text::{Text, Change};
+pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, grouped, Limits, Top};
 #[cfg(test)]
 use text::{refs, lens_of};
-pub use file::{LiveFile, BrowserLink, ClearedText};
-use file::{joined, Note, memchr_nl};
+pub use file::{LiveFile, ClearedText};
 #[cfg(test)]
 use file::whole_runs;
-pub use space::{LiveSpace, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, Prepared, Plan, LINES_PER_PUMP};
+pub use space::{LiveSpace, Prepared};
 #[cfg(test)]
 use space::arrival_rows;

@@ -1,6 +1,18 @@
 //! Held: the tests of the Live Log Space.
 
 use super::*;
+use super::limits::backoff;
+use super::space::{CLOCK_OFFSET_MAX_MS, Plan};
+use crate::spaces::timeline::Space;
+use log_core::device::Follow;
+use log_core::index::indexing::IndexOptions;
+use log_core::live::source::EarlierFile;
+use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use log_core::row_order::RowOrder;
+use log_core::scope::SourceKind;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
 use log_core::live::source::EarlierStart;
 
 fn fake(window: usize) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
@@ -952,6 +964,72 @@ fn two_pumps_before_a_build_keep_each_ticks_own_order() {
     s.set_row_order(RowOrder::Time);
     s.set_row_order(RowOrder::Received);
     assert_eq!(msgs(&s.build(8, 2).unwrap()), vec!["app 5", "app 7", "wrk 6"]);
+}
+
+/// The rows of `sp` as (message, key of the line), to compare two builds.
+fn rows_of(sp: &Space) -> Vec<(String, Option<(u64, i64)>)> {
+    msgs(sp).into_iter().enumerate().map(|(n, m)| (m, sp.row_key(n))).collect()
+}
+
+/// A build made from scratch of what `s` holds now (not taken in).
+fn from_scratch(s: &mut LiveSpace) -> Arc<Space> {
+    let was = s.rebuild;
+    s.rebuild = true;
+    let p = s.prepare(8, 2).unwrap();
+    s.rebuild = was;
+    p.space
+}
+
+#[test]
+fn several_pumps_before_a_build_in_received_add_to_the_last_build_and_equal_a_full_one() {
+    let (mut s, tx_app, tx_wrk, _a, _w) = received(1000);
+    tail(&tx_app, vec![at(1, 0, "app 1")]);
+    s.pump();
+    let first = s.build(8, 2).unwrap();
+    // Three pumps, one build.
+    append(&tx_app, vec![at(7, 0, "app 7")]);
+    s.pump();
+    append(&tx_wrk, vec![at(6, 0, "wrk 6"), at(6, 500, "wrk 6.5")]);
+    s.pump();
+    append(&tx_app, vec![at(2, 0, "app 2")]);
+    s.pump();
+    assert!(s.ticks > 1);
+    let full = from_scratch(&mut s);
+    let next = s.build(8, 2).unwrap();
+    assert_eq!(next.lineage(), first.lineage(), "added to the last build, not built again");
+    assert_eq!(msgs(&next), vec!["app 1", "app 7", "wrk 6", "wrk 6.5", "app 2"]);
+    assert_eq!(rows_of(&next), rows_of(&full));
+    assert_eq!(next.len(), full.len());
+}
+
+#[test]
+fn file_order_adds_the_last_files_new_lines_and_equals_a_full_build() {
+    let (mut s, tx_app, tx_wrk, _a, _w) = received(1000);
+    assert!(s.set_row_order(RowOrder::File));
+    tail(&tx_app, vec![at(1, 0, "app 1")]);
+    s.pump();
+    let first = s.build(8, 2).unwrap();
+    // worker.log is listed last and had no line: its new lines go after the rows.
+    append(&tx_wrk, vec![at(2, 0, "wrk 2")]);
+    s.pump();
+    let second = s.build(8, 2).unwrap();
+    assert_eq!(second.lineage(), first.lineage());
+    assert_eq!(msgs(&second), vec!["app 1", "wrk 2"]);
+    // More in the last file: still added.
+    append(&tx_wrk, vec![at(3, 0, "wrk 3"), at(3, 100, "wrk 3.1")]);
+    s.pump();
+    let full = from_scratch(&mut s);
+    let third = s.build(8, 2).unwrap();
+    assert_eq!(third.lineage(), first.lineage());
+    assert_eq!(rows_of(&third), rows_of(&full));
+    // A line in a file before the last one with lines goes in the middle: built again.
+    append(&tx_app, vec![at(4, 0, "app 4")]);
+    s.pump();
+    let full = from_scratch(&mut s);
+    let fourth = s.build(8, 2).unwrap();
+    assert_ne!(fourth.lineage(), first.lineage());
+    assert_eq!(msgs(&fourth), vec!["app 1", "app 4", "wrk 2", "wrk 3", "wrk 3.1"]);
+    assert_eq!(rows_of(&fourth), rows_of(&full));
 }
 
 #[test]

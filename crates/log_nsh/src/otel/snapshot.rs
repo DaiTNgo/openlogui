@@ -6,8 +6,6 @@ use log_core::telemetry::model::Lines;
 use log_core::telemetry::{SpanKey, Src, TraceId, TraceSummary, TraceTree};
 use std::cmp::Ordering as CmpOrdering;
 use std::sync::Arc;
-use std::time::Duration;
-use super::{src};
 
 // ----- the Assembler thread and its snapshot ----------------------------------------
 
