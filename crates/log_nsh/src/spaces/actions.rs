@@ -244,7 +244,7 @@ mod tests {
 
 /// Puts the Log Space `id` at place `to` of the sidebar (kept in `spaces.json`).
 pub(crate) fn move_space(w: Ws, id: u64, to: usize) {
-    w.spaces.update(|v| {
+    super::list::update_entries(w, |v| {
         if let Some(from) = v.iter().position(|e| e.id == id) {
             let e = v.remove(from);
             v.insert(to.min(v.len()), e);

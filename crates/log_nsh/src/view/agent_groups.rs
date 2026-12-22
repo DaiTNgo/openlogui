@@ -252,10 +252,10 @@ pub fn edit_rule(cx: &Ctx, id: u64, typed: Option<&str>, color: Option<u32>, on:
 /// switch: the list never leaves its Template for it and it has no Undo. A
 /// fourth pin is refused.
 pub fn pin_rule(cx: &Ctx, id: u64, pin: bool) -> Result<(), String> {
-    let mut h = cx.w.highlights_of(cx.view).ok_or_else(no_user_log)?;
+    let mut h = highlights_of(cx.w, cx.view).ok_or_else(no_user_log)?;
     match h.set_pinned(id, pin) {
         Ok(false) => Ok(()),
-        Ok(true) => cx.w.set_highlights_of(cx.view, h),
+        Ok(true) => set_highlights_of(cx.w, crate::spaces::highlights::put, cx.view, h),
         Err(full) => Err(full.message()),
     }
 }

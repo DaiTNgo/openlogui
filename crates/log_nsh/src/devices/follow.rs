@@ -105,8 +105,9 @@ pub fn copy_missing(w: Ws, name: &str, files: Vec<String>, locals: Vec<PathBuf>,
 /// own folder path, as [`open_files`] does; one a Static Log Space reads
 /// already is not read again) and calls `then` with the copies' paths, in
 /// the order of `files`, or with why one could not be copied. Nothing opens:
-/// the caller does (an Agent Tab's `open_tab` with a `device`).
-pub fn copy_then(w: Ws, name: &str, files: Vec<String>, then: impl FnOnce(Result<Vec<PathBuf>, String>) + 'static) {
+/// the caller does (an Agent Tab's `open_tab` with a `device`). `held[i]`: the
+/// copy `i` is read by a Log Space already (`spaces::remote_copies::copies_held`).
+pub fn copy_then(w: Ws, name: &str, files: Vec<String>, held: Vec<bool>, then: impl FnOnce(Result<Vec<PathBuf>, String>) + 'static) {
     if files.is_empty() {
         return then(Err("no files to copy".into()));
     }
@@ -115,7 +116,6 @@ pub fn copy_then(w: Ws, name: &str, files: Vec<String>, then: impl FnOnce(Result
     if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
         return then(Err(format!("Still copying files of {name}: try again in a moment")));
     }
-    let (_, held) = copies_held(w, &locals);
     let left = std::rc::Rc::new(std::cell::Cell::new(held.iter().filter(|h| !**h).count()));
     let failed: std::rc::Rc<RefCell<Option<String>>> = std::rc::Rc::new(RefCell::new(None));
     let boxed: Box<dyn FnOnce(Result<Vec<PathBuf>, String>)> = Box::new(then);

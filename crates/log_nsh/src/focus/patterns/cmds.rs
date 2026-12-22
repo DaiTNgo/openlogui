@@ -125,7 +125,7 @@ fn counting(sp: &SharedSpace, m: &Model) -> Value {
 fn model_of(w: Ws, sp: &SharedSpace) -> ByPtr<Model> {
     let sources = sources_of(&sp.space);
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
-    let scope = crate::filter::scope::scope_of(w, sp.id).compile().key().to_string();
+    let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
     let lineage = sp.space.lineage();
     let key = sp.key();
     let kept = KEPT.with(|k| k.borrow().clone());
@@ -272,7 +272,7 @@ fn list(cx: &Ctx) -> Result<Value, String> {
         .collect();
     let first = snap.items.iter().filter_map(|i| i.first_time).fold(None, |a: Option<f64>, t| Some(a.map_or(t, |a| a.min(t))));
     let last = snap.items.iter().filter_map(|i| i.last_time).fold(None, |a: Option<f64>, t| Some(a.map_or(t, |a| a.max(t))));
-    let hidden: Vec<String> = crate::filter::scope::scope_of(cx.w, r.sp.id).patterns.iter().map(|p| p.text()).collect();
+    let hidden: Vec<String> = crate::live::scope::scope_of(cx.w, r.sp.id).patterns.iter().map(|p| p.text()).collect();
     Ok(json!({
         "ready": true,
         "over": if over == Over::Focus { "focus" } else { "main" },
@@ -396,7 +396,7 @@ fn focus(cx: &Ctx) -> Result<Value, String> {
     let id = id_of(cx)?;
     let (template, text) = condition_of(cx, &r, id)?;
     let (w, v) = (cx.w, r.v);
-    let before = undo_point(w, v);
+    let before = undo_point(w, v.into());
     if !v.filter.with_untracked(|f| !f.focuses_on(&template)) {
         return Ok(json!({ "changed": false, "message": "the Focus is on it already", "focus": focus_state(&v)["focused_on"] }));
     }
@@ -428,7 +428,7 @@ fn unfocus(cx: &Ctx) -> Result<Value, String> {
     if !v.filter.with_untracked(|f| f.focuses_on(&template)) {
         return Err("the Focus is not on that pattern".into());
     }
-    stop_focusing(cx.w, v, &template);
+    stop_focusing(cx.w, v.into(), &template);
     Ok(json!({ "changed": true, "focus": focus_state(&v)["focused_on"] }))
 }
 
@@ -446,16 +446,16 @@ fn hide(cx: &Ctx) -> Result<Value, String> {
         return Err("this pattern cannot be hidden: its lines all come before the first time, and those are always kept".into());
     }
     let text = template.text();
-    let short = crate::filter::scope::short(&text);
-    let changed = crate::filter::scope::change(cx.w, r.sp.id, move |s| { s.hide_pattern(template); }, move |_| format!("Dropped from the Main View: {short}"));
-    Ok(json!({ "changed": changed, "hidden": crate::filter::scope::scope_of(cx.w, r.sp.id).patterns.iter().map(|p| p.text()).collect::<Vec<_>>() }))
+    let short = crate::live::scope::short(&text);
+    let changed = crate::live::scope::change(cx.w, r.sp.id, move |s| { s.hide_pattern(template); }, move |_| format!("Dropped from the Main View: {short}"));
+    Ok(json!({ "changed": changed, "hidden": crate::live::scope::scope_of(cx.w, r.sp.id).patterns.iter().map(|p| p.text()).collect::<Vec<_>>() }))
 }
 
 /// Patterns: Show Pattern Again: a pattern of the Scope's "Hidden by the Scope" list kept again from now on (lines already dropped stay dropped).
 fn show_again(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let sp = v.file.get_untracked().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
-    let hidden = crate::filter::scope::scope_of(cx.w, sp.id).patterns;
+    let hidden = crate::live::scope::scope_of(cx.w, sp.id).patterns;
     let template = if let Some(text) = cx.text("text") {
         hidden.iter().find(|p| p.text() == text).cloned().ok_or_else(|| format!("\"{text}\" is not hidden by the Scope (patterns.list gives `hidden`)"))?
     } else {
@@ -469,9 +469,9 @@ fn show_again(cx: &Ctx) -> Result<Value, String> {
         }
         t
     };
-    let short = crate::filter::scope::short(&template.text());
-    crate::filter::scope::change(cx.w, sp.id, move |s| { s.show_pattern_again(&template); }, move |_| format!("Showing again: {short}"));
-    Ok(json!({ "changed": true, "hidden": crate::filter::scope::scope_of(cx.w, sp.id).patterns.iter().map(|p| p.text()).collect::<Vec<_>>() }))
+    let short = crate::live::scope::short(&template.text());
+    crate::live::scope::change(cx.w, sp.id, move |s| { s.show_pattern_again(&template); }, move |_| format!("Showing again: {short}"));
+    Ok(json!({ "changed": true, "hidden": crate::live::scope::scope_of(cx.w, sp.id).patterns.iter().map(|p| p.text()).collect::<Vec<_>>() }))
 }
 
 #[cfg(test)]

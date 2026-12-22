@@ -2,9 +2,30 @@
 //! Device's. The Device reads them (`devices::reread_copies`); the Log Space then reads its files
 //! again.
 
-use super::entry::{SourceSpec, SpaceKind};
+use super::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::ws::*;
 use std::path::PathBuf;
+
+/// The file a Static Log Space reads the source `s` from, when the app may
+/// have it under the Device copies folder: a Remote Copy's, or a plain path.
+pub fn copy_path(s: &SourceSpec) -> Option<&PathBuf> {
+    match s {
+        SourceSpec::RemoteCopy { data_path, .. } => Some(data_path),
+        SourceSpec::Local(p) => Some(p),
+        _ => None,
+    }
+}
+
+/// The Static Log Spaces of the sidebar, and which of the Remote Copies
+/// `locals` a Log Space reads: one of those, or one removed whose Undo is
+/// still there (Undo shows it again, read from that copy). Such a copy is
+/// not written: the Log Space reads it through its Line Index.
+pub fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<SpaceEntry>, Vec<bool>) {
+    let spaces: Vec<SpaceEntry> = w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == SpaceKind::Static).cloned().collect());
+    let undoable = crate::spaces::cleanup::undoable();
+    let held = locals.iter().map(|p| p.is_file() && spaces.iter().chain(&undoable).any(|e| e.sources.iter().any(|s| copy_path(s) == Some(p)))).collect();
+    (spaces, held)
+}
 
 /// What file `i` of the Static Log Space `id` is a Remote Copy of: its
 /// Device, its path there, and the copy it is read from. None: it is not a

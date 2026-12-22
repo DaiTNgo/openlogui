@@ -23,7 +23,7 @@ pub use crate::command::Level;
 use log_core::agent_gate::{check_control, check_devices};
 pub use log_core::agent_gate::{command_allowed, command_steps_refusal};
 #[cfg(test)]
-use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_allowed, command_refusal, command_steps_refusal, device_change_allowed, runs_command};
+use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_refusal, device_change_allowed, runs_command};
 
 /// Whether a call at `level` may run, `device` being the Device it acts on
 /// (its name) and `devices` the saved ones. `Err` says which switch or box

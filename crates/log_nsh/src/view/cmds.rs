@@ -650,13 +650,13 @@ pub const EXPORT: &[Arg] = &[
 /// Argument `bookmark` as a Bookmark there is.
 fn bookmark_arg(cx: &Ctx) -> Result<u64, String> {
     let id = int(cx, "bookmark").and_then(|n| u64::try_from(n).ok()).ok_or("missing `bookmark`")?;
-    cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().any(|b| b.id == id)).then_some(id).ok_or_else(|| format!("there is no Bookmark {id}"))
+    cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().any(|b| b.id == id)).then_some(id).ok_or_else(|| format!("there is no Bookmark {id}"))
 }
 
 /// Bookmark: Remove: Bookmark `bookmark` goes (its ×), with an Undo.
 pub fn remove_bookmark(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    cx.w.remove_bookmark(id);
+    crate::marks::actions::remove_bookmark(cx.w, id);
     Ok(json!({ "removed": id }))
 }
 
@@ -664,28 +664,28 @@ pub fn remove_bookmark(cx: &Ctx) -> Result<Value, String> {
 /// leaves a Bookmark (it goes with no line left), with an Undo.
 pub fn remove_line(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    let b = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).cloned()).ok_or_else(|| format!("there is no Bookmark {id}"))?;
+    let b = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).cloned()).ok_or_else(|| format!("there is no Bookmark {id}"))?;
     if let Some(row) = int(cx, "row") {
         let row = usize::try_from(row).ok().filter(|r| b.rows.binary_search(r).is_ok()).ok_or_else(|| format!("row {row} is not in Bookmark {id}"))?;
         let rest: Vec<usize> = b.rows.iter().copied().filter(|&r| r != row).collect();
-        cx.w.set_bookmark_rows(id, rest);
+        crate::marks::actions::set_bookmark_rows(cx.w, id, rest);
     } else if let (Some(file), Some(seq)) = (int(cx, "file"), int(cx, "seq")) {
         let file = usize::try_from(file).map_err(|_| "`file` is not a file place")?;
         if !b.gone.iter().any(|g| g.file == file && g.seq == seq) {
             return Err(format!("Bookmark {id} has no line no longer held with file {file} and seq {seq}"));
         }
-        cx.w.remove_gone_line(id, file, seq);
+        crate::marks::actions::remove_gone_line(cx.w, id, file, seq);
     } else {
         return Err("give `row`, or `file` and `seq` of a line no longer held".into());
     }
-    let left = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.len()));
+    let left = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.len()));
     Ok(json!({ "bookmark": id, "lines": left.unwrap_or(0), "removed_bookmark": left.is_none() }))
 }
 
 /// Bookmark: Set Note: a Bookmark's note, as typed on its card, with an Undo.
 pub fn set_note(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    cx.w.set_note_undoable(id, cx.text("note").unwrap_or_default().to_string());
+    crate::marks::actions::set_note_undoable(cx.w, id, cx.text("note").unwrap_or_default().to_string());
     Ok(json!({ "bookmark": id }))
 }
 
@@ -693,7 +693,7 @@ pub fn set_note(cx: &Ctx) -> Result<Value, String> {
 /// in it (⋮⋮), with an Undo.
 pub fn move_bookmark(cx: &Ctx) -> Result<Value, String> {
     let id = bookmark_arg(cx)?;
-    let own = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(1, |b| b.list));
+    let own = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map_or(1, |b| b.list));
     let list = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { own };
     let index = match int(cx, "index") {
         Some(n) => Some(usize::try_from(n).map_err(|_| "`index` counts from 0")?),
@@ -702,14 +702,14 @@ pub fn move_bookmark(cx: &Ctx) -> Result<Value, String> {
     if list == own && index.is_none() {
         return Err("give another `list`, or an `index` to reorder".into());
     }
-    cx.w.place_bookmark(id, list, index);
+    crate::marks::actions::place_bookmark(cx.w, id, list, index);
     Ok(json!({ "bookmark": id, "list": list }))
 }
 
 /// Bookmark: Set Target: "+ Add lines" on (or off) for a Bookmark.
 pub fn set_target(cx: &Ctx) -> Result<Value, String> {
     let id = if cx.arg("bookmark").is_some() { Some(bookmark_arg(cx)?) } else { None };
-    cx.w.set_target(id);
+    crate::marks::actions::set_target(cx.w, id);
     Ok(json!({ "target": id }))
 }
 
@@ -730,13 +730,13 @@ pub fn export_list(cx: &Ctx) -> Result<Value, String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: give the file's path", path.display()));
     }
-    let bookmarks: Vec<crate::marks::Bookmark> = cx.w.marks.kept.with_untracked(|k| k.bookmarks.iter().filter(|b| b.space == sp.key() && b.list == list).cloned().collect());
+    let bookmarks: Vec<crate::marks::Bookmark> = cx.w.marks.kept().with_untracked(|k| k.bookmarks.iter().filter(|b| b.space == sp.key() && b.list == list).cloned().collect());
     if bookmarks.is_empty() {
         return Err(format!("no Bookmark of this tab's Log Space is in list {list}"));
     }
-    let title = cx.w.name_of(sp.key()).unwrap_or_default();
+    let title = crate::spaces::show::name_of(cx.w, sp.key()).unwrap_or_default();
     let names = crate::marks::export_names(&path);
-    cx.w.export_bookmarks_in_background(sp, bookmarks, title, path, !png, png);
+    crate::marks::actions::export_bookmarks_in_background(cx.w, sp, bookmarks, title, path, !png, png);
     let written = if png { names.image(1) } else { names.markdown };
     Ok(json!({ "list": list, "format": if png { "png" } else { "markdown" }, "writing": written.to_string_lossy() }))
 }
@@ -996,11 +996,11 @@ pub fn duplicate_focus_tab(cx: &Ctx) -> Result<Value, String> {
     let make = move |number| FTab { number, ..src };
     let number = if cx.on_screen() {
         let w = cx.w;
-        let number = w.fp.tabs.with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
+        let number = w.fp.tabs().with_untracked(|v| crate::focus::tabs::next_number(&v.iter().map(|t| t.number).collect::<Vec<_>>()));
         crate::focus::tabs::add_tab(w, make);
         number
     } else {
-        crate::focus::tabs::add_view_tab(cx.tab_view()?, make)
+        crate::focus::tabs::add_view_tab(cx.tab_view()?.into(), make)
     };
     let mut out = tabs_json(cx);
     out["tab"] = json!(number);

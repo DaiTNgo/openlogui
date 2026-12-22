@@ -6,6 +6,8 @@
 //! straight to the Device; Delete is the Files panel's own
 //! (`xfer::delete`: a folder with all it holds, progress in the tab).
 
+use crate::ws::Ws;
+use log_core::device::{Device, Kind};
 use super::cmds::{allowed, connected, device_of};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -63,7 +65,7 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
         spawn(async move {
             let name = d.name.clone();
             let r = blocking(move || {
-                let r = device::remote();
+                let r = log_core::device::remote();
                 match &op {
                     Op::Rename(from, to) => r.rename(&d, from, to),
                     Op::Folder(p) => r.mkdir(&d, p),
@@ -251,7 +253,7 @@ fn dir_or_shown(cx: &Ctx, d: &Device, name: &str) -> String {
     let shown = cx.w.dev.rt_of(&d.name).dir;
     let dir = text_arg(cx, name).unwrap_or(shown);
     let home = d.home();
-    device::dir_of(if dir.is_empty() { &home } else { &dir })
+    log_core::device::dir_of(if dir.is_empty() { &home } else { &dir })
 }
 
 fn paths_arg(cx: &Ctx, name: &str) -> Result<Vec<String>, String> {

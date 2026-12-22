@@ -410,21 +410,21 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
     if !d.kind.has_files() {
         return Err(format!("{device} connects with {}: it has no files to open", d.kind.label()));
     }
-    if crate::devices::rt_of(w, &device).conn != crate::devices::Conn::On {
+    if w.dev.rt_of(&device).conn != crate::devices::Conn::On {
         return Err(format!("{device} is not connected: run_command devices.connect first"));
     }
-    if crate::view::agent_groups::group_tabs(w, g).len() >= TABS_MAX {
+    if crate::spaces::agent_groups::group_tabs(w, g).len() >= TABS_MAX {
         return Err(format!("The Agent Group \"{actor}\" already has {TABS_MAX} Agent Tabs, the most a group can have: close one (close_tab) before opening another."));
     }
     let files = remote_paths(a.paths.as_deref().unwrap_or_default())?;
     if live {
         let what = files.iter().map(|f| (log_core::device::Follow::File(f.clone()), None)).collect();
         let name = a.name.clone();
-        let toast = w.toast().with_untracked(|t| t.as_ref().map(|t| t.seq));
+        let toast = w.toast.with_untracked(|t| t.as_ref().map(|t| t.seq));
         // Followed there as they grow; nothing shows.
         let id = acting(Some(actor), || crate::spaces::quietly(|| crate::live::follow_with(w, &device, what, None, name, true)));
         let Some(id) = id.filter(|id| untracked(|| crate::live::is_live(w, *id))) else {
-            let why = w.toast().with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
+            let why = w.toast.with_untracked(|t| t.as_ref().filter(|t| Some(t.seq) != toast).map(|t| t.text.clone()));
             return Err(why.unwrap_or_else(|| format!("Could not follow those files on {device}")));
         };
         crate::spaces::actions::set_made_by(w, id, Some(actor.to_string()));
@@ -437,7 +437,8 @@ fn start_open_remote(w: Ws, g: GroupId, actor: &str, a: OpenTab, device: String,
     // Copied first (a Transfer on the Device, in its list), then read as files of this computer.
     let (name, then) = (a.name.clone(), after_read(g, actor.to_string(), calls, opened));
     acting(Some(actor), || {
-        crate::devices::copy_then(w, &device, files, move |r| match r {
+        let held = crate::spaces::remote_copies::copies_held(w, &crate::devices::copy_targets(&device, &files).0).1;
+        crate::devices::copy_then(w, &device, files, held, move |r| match r {
             Ok(paths) => crate::spaces::open::read_quietly(w, None, paths, name, then),
             Err(e) => then(w, Err(e)),
         })

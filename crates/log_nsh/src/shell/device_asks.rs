@@ -56,27 +56,6 @@ fn follow_browser(w: Ws, device: String, tabs: Vec<log_core::cdp::TabInfo>, tick
     crate::devices::browser::followed(w, &device, said);
 }
 
-/// The file a Static Log Space reads the source `s` from, when the app may
-/// have it under the Device copies folder: a Remote Copy's, or a plain path.
-fn copy_path(s: &SourceSpec) -> Option<&PathBuf> {
-    match s {
-        SourceSpec::RemoteCopy { data_path, .. } => Some(data_path),
-        SourceSpec::Local(p) => Some(p),
-        _ => None,
-    }
-}
-
-/// The Static Log Spaces of the sidebar, and which of the Remote Copies
-/// `locals` a Log Space reads: one of those, or one removed whose Undo is
-/// still there (Undo shows it again, read from that copy). Such a copy is
-/// not written: the Log Space reads it through its Line Index.
-fn copies_held(w: Ws, locals: &[PathBuf]) -> (Vec<SpaceEntry>, Vec<bool>) {
-    let spaces: Vec<SpaceEntry> = w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == SpaceKind::Static).cloned().collect());
-    let undoable = crate::spaces::cleanup::undoable();
-    let held = locals.iter().map(|p| p.is_file() && spaces.iter().chain(&undoable).any(|e| e.sources.iter().any(|s| copy_path(s) == Some(p)))).collect();
-    (spaces, held)
-}
-
 /// Open a copy of `files` of the Device `name`: copied to this computer (the Device's), then open
 /// as one Static Log Space. Files whose Remote Copies a Static Log Space reads already are not
 /// read from the Device again: the app goes to the Log Space of exactly these files and says so;
@@ -90,12 +69,12 @@ fn open_copy(w: Ws, name: String, files: Vec<String>) {
     }
     let what = names.join(", ");
     // A Remote Copy a Log Space reads is never written over: not read again.
-    let (spaces, held) = copies_held(w, &locals);
+    let (spaces, held) = crate::spaces::remote_copies::copies_held(w, &locals);
     if held.iter().all(|h| *h) {
         // The Static Log Space of exactly these files, in any order: the app goes to it.
         let mine: BTreeSet<&PathBuf> = locals.iter().collect();
         let same = spaces.iter().find(|e| {
-            let theirs: Vec<Option<&PathBuf>> = e.sources.iter().map(copy_path).collect();
+            let theirs: Vec<Option<&PathBuf>> = e.sources.iter().map(crate::spaces::remote_copies::copy_path).collect();
             theirs.iter().all(|p| p.is_some()) && theirs.into_iter().flatten().collect::<BTreeSet<_>>() == mine
         });
         if let Some(e) = same {

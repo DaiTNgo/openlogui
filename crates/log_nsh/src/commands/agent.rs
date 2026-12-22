@@ -11,13 +11,14 @@ use crate::command::Command;
 use crate::ws::Ws;
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use serde_json::{Value, json};
-use super::*;
+use super::actions::{find, pinned, sets, toggle_pin, try_copy, try_delete, try_move_into, try_use_here};
+use super::model;
 
 /// The most lines of a run's output `get_state` gives per Command.
 const RUN_LINES: usize = 100;
 
 fn command_json(w: Ws, set: &CmdSet, c: &TermCmd) -> Value {
-    let hidden_by = w.term.loaded().with_untracked(|l| l.hidden_by(c));
+    let hidden_by = w.cmds.loaded().with_untracked(|l| l.hidden_by(c));
     json!({
         "name": c.name,
         "args": c.args,
@@ -51,7 +52,7 @@ fn last_run(w: Ws, name: &str) -> Value {
 /// runs on and each Command's steps, Set, Devices (its `types`), `ask`, pin
 /// and last run from the Commands tab; the built-in names; why a file could not be read.
 pub fn state(w: Ws) -> Value {
-    let loaded = w.term.loaded().get_untracked();
+    let loaded = w.cmds.loaded().get_untracked();
     let sets: Vec<Value> = loaded
         .sets
         .iter()
@@ -109,7 +110,7 @@ fn move_to(cx: &Ctx) -> Result<Value, String> {
     let c = command_named(w, cx)?;
     let to = set_named(w, cx.text("to_set").unwrap_or_default())?;
     if !to.here {
-        return Err(format!("{} is not used in {}: Use here first", to.label(), terminal::project_name(w)));
+        return Err(format!("{} is not used in {}: Use here first", to.label(), crate::commands::project_name(w)));
     }
     try_move_into(w, &c, &to.file)?;
     Ok(json!({ "name": c.name, "set": to.label() }))

@@ -122,7 +122,7 @@ pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app
         return Ok(());
     }
     let pid = new.advanced.pid.map(|p| p.to_string()).unwrap_or_default();
-    if let Some(why) = super::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
+    if let Some(why) = crate::devices::logcat_advanced::blocked_by(&new.advanced, &pid, &new.packages) {
         return Err(why);
     }
     let Some(d) = w.dev.get(&device) else { return Err(format!("No Device called {device}")) };

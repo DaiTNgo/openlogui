@@ -253,7 +253,7 @@ pub fn set_shown(w: Ws, name: &str, shown: bool) {
 
 /// Whether the source `name` of the Log Space `id` is unticked (untracked).
 pub fn is_hidden_in(w: Ws, id: u64, name: &str) -> bool {
-    crate::filter::scope::scope_of(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
+    crate::live::scope::scope_of(w, id).value_state(log_core::scope::SOURCE_COLUMN, name) == ValueState::Hide
 }
 
 /// [`set_shown`] on the Log Space `id`, shown or not.

@@ -3,7 +3,6 @@
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
-use crate::command::args::{Arg, ArgKind};
 use crate::command::Command;
 use crate::live::space_group::{files_of, int_arg, names_arg};
 use crate::spaces::entry::SpaceKind;
@@ -95,7 +94,7 @@ fn open_recent(cx: &Ctx) -> Result<Value, String> {
             }
         }
     }
-    crate::files::picker::reopen(w, r.clone());
+    crate::live::open_picker::reopen(w, r.clone());
     Ok(json!({ "index": i, "name": r.name, "verb": r.verb.label().to_ascii_lowercase(), "device": r.device }))
 }
 

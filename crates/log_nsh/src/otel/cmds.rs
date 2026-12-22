@@ -305,7 +305,7 @@ fn diagnostics(cx: &Ctx) -> Result<Value, String> {
         .iter()
         .enumerate()
         .map(|(i, g)| {
-            let plugin = crate::formats::plugins_page::file_plugin(&ss.space, g.first.file as usize).map(|n| crate::formats::plugins_page::plugin_label(&n));
+            let plugin = crate::otel::reader::file_plugin(&ss.space, g.first.file as usize).map(|n| crate::formats::plugins_page::plugin_label(&n));
             json!({
                 "index": i,
                 "level": if g.level == Level::Error { "error" } else { "warning" },

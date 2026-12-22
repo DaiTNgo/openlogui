@@ -31,6 +31,7 @@ pub use run::run_in_tab;
 
 mod actions;
 mod agent;
+pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 

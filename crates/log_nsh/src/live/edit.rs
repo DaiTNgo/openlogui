@@ -699,13 +699,13 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
     if new == *old {
         return Ok(());
     }
-    let space = w.name_of(id).unwrap_or_default();
+    let space = crate::spaces::show::name_of(w, id).unwrap_or_default();
     if globs(w, id).iter().any(|g| g.device == new.device && g.dir == new.dir && g.pattern == new.pattern) {
         return Err(format!("{} is already a Live Glob of {space}", new.pat()));
     }
     let own = glob_files(w, id, old);
     let others: Vec<String> = super::followed_files_on(w, id, device).into_iter().filter(|p| !own.contains(p)).collect();
-    let cap = w.set.prefs.with_untracked(|p| p.number("globFiles")).max(1) as usize;
+    let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
     let same_device = device == old.device;
     let old = old.clone();
     w.root.run(|| {

@@ -92,7 +92,7 @@ pub fn jump_marker(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let id = v.file.with_untracked(|f| f.as_ref().map(|f| f.key())).ok_or(NO_LOG)?;
     let from = v.selected.get_untracked();
-    let found = cx.w.marks.kept.with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
+    let found = cx.w.marks.kept().with_untracked(|k| marker_stop(k.markers.iter().filter(|m| m.space == id).map(|m| m.row), from, forward));
     Ok(match found {
         Some(n) => {
             cx.show_line(n);

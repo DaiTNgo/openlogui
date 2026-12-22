@@ -281,14 +281,14 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
     for i in include {
         match i.as_str() {
             "inspector" => {
-                out["inspector"] = match (on.user && page.is_some(), w.view(on.view)) {
+                out["inspector"] = match (on.user && page.is_some(), crate::view::actions::view(w, on.view)) {
                     (false, Some(v)) => crate::mcp::view_read::inspector(w, &v, a.row)?,
                     _ => Value::Null,
                 }
             }
             "history" => out["history"] = crate::mcp::view_read::history(w),
             "search_hits" => {
-                out["search_hits"] = match (on.user && page.is_some(), w.view(on.view)) {
+                out["search_hits"] = match (on.user && page.is_some(), crate::view::actions::view(w, on.view)) {
                     (false, Some(v)) => crate::mcp::view_read::search_hits(&v, a.from_hit.unwrap_or(0)),
                     _ => Value::Null,
                 }
@@ -297,7 +297,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             "kept_bookmarks" => out["kept_bookmarks"] = kept_bookmarks(w),
             "highlight_rules" => out["highlight_rules"] = highlight_rules(w, on.view, on.user),
             "settings" => out["settings"] = settings(w),
-            "terminal_commands" => out["terminal_commands"] = crate::commands::agent::state(w),
+            "terminal_commands" => out["terminal_commands"] = crate::commands::terminal_commands_state(w),
             "themes" => out["themes"] = state_lists::themes(w),
             "fonts" => out["fonts"] = state_lists::fonts(w, slow.fonts.as_deref().map_or(&[][..], |v| v.as_slice())),
             "keymap" => out["keymap"] = state_lists::keymap(w),
@@ -613,8 +613,8 @@ fn highlight_rules(w: Ws, view: ViewId, user: bool) -> Value {
 /// The Text Highlights (the selected text painted everywhere): text, color and whether each is on.
 /// They are the window's, not a View's.
 fn text_highlights(w: Ws) -> Vec<Value> {
-    let off = w.marks.hl_off.get_untracked();
-    w.marks.kept.with_untracked(|k| {
+    let off = w.marks.hl_off().get_untracked();
+    w.marks.kept().with_untracked(|k| {
         k.highlights.iter().map(|h| json!({ "text": h.text, "color": crate::kit::css_hex(crate::marks::paint_rgb(&h.color)), "on": !off.contains(&h.key()) })).collect()
     })
 }
@@ -648,7 +648,6 @@ fn settings(w: Ws) -> Value {
 /// Every Log Format with the names of its Highlight Templates and which is
 /// the ★, then Auto-detect (which keeps Templates too). Read only.
 fn log_formats(w: Ws) -> Value {
-    let spaces = w.loaded();
     templates::with(|s| {
         let of = |key: &FormatKey| {
             let default = s.default_id(key);
@@ -666,7 +665,7 @@ fn log_formats(w: Ws) -> Value {
             .iter()
             .map(|f| {
                 let mut o = json!({ "id": f.id, "name": f.name, "template": f.template, "globs": f.globs, "highlight_templates": of(&FormatKey::Format(f.id.clone())) });
-                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &spaces)) {
+                if let (Value::Object(m), Value::Object(facts)) = (&mut o, crate::formats::editor::format_facts(f, &crate::formats::editor::users(w, &f.id))) {
                     m.extend(facts);
                 }
                 o

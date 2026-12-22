@@ -306,7 +306,7 @@ fn quick_connect(cx: &Ctx) -> Result<Value, String> {
 
 /// `Err` unless `d` is connected (a Device the app cannot connect has no
 /// connection to wait for).
-pub(super) fn connected(cx: &Ctx, d: &Device) -> Result<(), String> {
+pub(crate) fn connected(cx: &Ctx, d: &Device) -> Result<(), String> {
     if cx.w.dev.rt_of(&d.name).conn != Conn::On {
         return Err(format!("{} is not connected: run devices.connect first", d.name));
     }
@@ -324,7 +324,7 @@ fn list_dir_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     connected(cx, &d)?;
     let dir = log_core::device::dir_of(&text_of(cx, "path").filter(|p| !p.is_empty()).unwrap_or_else(|| d.home()));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let name = d.name.clone();
     let shown = dir.clone();
     super::list_dir(cx.w, &d, &dir, move |r| {
@@ -342,7 +342,7 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
     allowed(cx, &d)?;
     Store::validate_reach(&d).map_err(|e| e.message)?;
     cx.shared_note(format!("Testing {}", d.name));
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let (w, name) = (cx.w, d.name.clone());
     if d.kind == Kind::Browser {
         let ep = super::browser::endpoint_of(&d);

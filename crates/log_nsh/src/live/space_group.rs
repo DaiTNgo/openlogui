@@ -277,17 +277,17 @@ fn reload(cx: &Ctx) -> Result<Value, String> {
     if e.loaded.is_none() {
         return Err(format!("{} is not open: opening a tab on it reads it", e.name));
     }
-    let copies: Vec<usize> = if cx.flag("from_device").unwrap_or(true) { (0..e.sources.len()).filter(|&i| crate::devices::remote_copy_of(cx.w, e.id, i).is_some()).collect() } else { Vec::new() };
+    let copies: Vec<usize> = if cx.flag("from_device").unwrap_or(true) { (0..e.sources.len()).filter(|&i| crate::spaces::remote_copies::remote_copy_of(cx.w, e.id, i).is_some()).collect() } else { Vec::new() };
     if !copies.is_empty() {
         if cx.actor.is_some() {
             for i in &copies {
-                if let Some((device, ..)) = crate::devices::remote_copy_of(cx.w, e.id, *i) {
+                if let Some((device, ..)) = crate::spaces::remote_copies::remote_copy_of(cx.w, e.id, *i) {
                     crate::devices::cmds::agent_gate(cx.w, Some(device.as_str()))?;
                 }
             }
         }
         // Its end reads the Log Space again.
-        crate::devices::reload_copies(cx.w, e.id, copies.clone());
+        crate::spaces::remote_copies::reload_copies(cx.w, e.id, copies.clone());
         return Ok(cx.note(format!("Reloading {} Remote Copies of {} from their Device", copies.len(), e.name)));
     }
     crate::spaces::open::load_planned(cx.w, e.id, false, Rc::new(|e: &SpaceEntry| Some(e.clone())));
@@ -300,7 +300,7 @@ fn reload(cx: &Ctx) -> Result<Value, String> {
 fn move_space(cx: &Ctx) -> Result<Value, String> {
     let id = int_arg(cx, "space").ok_or("missing `space`")? as u64;
     let n = cx.w.spaces.with_untracked(|v| v.len());
-    if cx.w.name_of(id).is_none() {
+    if crate::spaces::show::name_of(cx.w, id).is_none() {
         return Err(format!("there is no Log Space {id}"));
     }
     let to = place_of(cx, n)?;
@@ -318,7 +318,7 @@ fn move_file(cx: &Ctx) -> Result<Value, String> {
     }
     let file = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
     let over = place_of(cx, n)?;
-    cx.w.move_file(e.id, file, over);
+    crate::live::space_ops::move_file(cx.w, e.id, file, over);
     Ok(json!({ "space": e.id, "file": file, "index": over }))
 }
 
@@ -340,7 +340,7 @@ fn set_row_order(cx: &Ctx) -> Result<Value, String> {
     if !order.allowed(e.kind == SpaceKind::Live) {
         return Err(format!("{} is {}: it cannot be ordered {word}", e.name, if e.kind == SpaceKind::Live { "Live (not auto)" } else { "Static (not as_received)" }));
     }
-    if !crate::spaces::row_order::set_row_order(cx.w, e.id, order) {
+    if !crate::live::space_ops::set_row_order(cx.w, e.id, order) {
         return Err("the rows could not be put in that order".into());
     }
     Ok(json!({ "space": e.id, "order": word }))
@@ -359,7 +359,7 @@ fn rotated_numbering(cx: &Ctx) -> Result<Value, String> {
         "newer" => RotationNumbering::HigherIsNewer,
         _ => return Err(format!("`higher_is` \"{word}\" is neither older nor newer")),
     };
-    if !crate::spaces::row_order::set_rotation_numbering(cx.w, e.id, n) {
+    if !crate::live::space_ops::set_rotation_numbering(cx.w, e.id, n) {
         return Err("the rotated files could not be numbered that way".into());
     }
     Ok(json!({ "space": e.id, "higher_is": word }))
@@ -378,7 +378,7 @@ fn sort_files(cx: &Ctx) -> Result<Value, String> {
         "name" => FileSort::Name,
         _ => return Err(format!("`by` \"{word}\" is neither added nor name")),
     };
-    cx.w.sort_files(e.id, by);
+    crate::live::space_ops::sort_files(cx.w, e.id, by);
     Ok(json!({ "space": e.id, "by": word }))
 }
 
@@ -387,7 +387,7 @@ fn sort_files(cx: &Ctx) -> Result<Value, String> {
 fn locate(cx: &Ctx) -> Result<Value, String> {
     let e = space_of(cx)?;
     let i = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
-    let sp = cx.w.loaded_space_untracked(e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
+    let sp = crate::spaces::show::loaded_space_untracked(cx.w, e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
     if !sp.space.files.get(i).is_some_and(|f| f.missing) {
         return Err(format!("file {i} of {} is not missing", e.name));
     }
@@ -395,7 +395,7 @@ fn locate(cx: &Ctx) -> Result<Value, String> {
     if !path.is_file() {
         return Err(format!("no file at {}", path.display()));
     }
-    cx.w.locate(e.id, i, path.clone());
+    crate::spaces::actions::locate(cx.w, e.id, i, path.clone());
     Ok(json!({ "space": e.id, "file": i, "path": path.display().to_string() }))
 }
 
@@ -407,10 +407,10 @@ fn open_file_alone(cx: &Ctx) -> Result<Value, String> {
     if e.sources.len() < 2 {
         return Err(format!("{} has one file already", e.name));
     }
-    let sp = cx.w.loaded_space_untracked(e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
+    let sp = crate::spaces::show::loaded_space_untracked(cx.w, e.id).ok_or_else(|| format!("{} is not open: open a tab on it first", e.name))?;
     let f = sp.space.files.get(i).filter(|f| !f.missing).ok_or_else(|| format!("file {i} of {} is missing: locate it first", e.name))?;
     let name = f.name.clone();
-    crate::formats::editor::open_file_in_new_space(cx.w, e.id, i, f.path.clone(), name.clone());
+    crate::live::format_apply::open_file_in_new_space(cx.w, e.id, i, f.path.clone(), name.clone());
     Ok(json!({ "space": e.id, "file": i, "name": name }))
 }
 
@@ -426,8 +426,8 @@ fn show(cx: &Ctx) -> Result<Value, String> {
         Some(i) => Some(file_of(&e, i)?),
         None => None,
     };
-    cx.w.follow_off();
-    cx.w.open_entry(id, part);
+    crate::spaces::agent_groups::follow_off(cx.w);
+    crate::live::open_entry::open_entry(cx.w, id, part);
     Ok(json!({ "space": id, "name": e.name, "file": part }))
 }
 
@@ -445,11 +445,11 @@ fn switch_tab(cx: &Ctx) -> Result<Value, String> {
         return Err("that is an Agent Tab: only the user's tabs switch here".into());
     }
     // As a click on the tab: from a page back to the tab it covered.
-    if w.shown_tab() == Some(i) {
+    if crate::spaces::show::shown_tab(w) == Some(i) {
         w.page.set(None);
     } else {
-        w.follow_off();
-        w.activate_tab(i);
+        crate::spaces::agent_groups::follow_off(w);
+        crate::view::tabs::activate_tab(w, i);
     }
     Ok(json!({ "index": i, "space": tabs[i].space, "file": tabs[i].part }))
 }

@@ -4,6 +4,8 @@
 //! version ask (an agent is told, and the user answers in the app). Pairing and Switch to Wi-Fi
 //! save the address they found on the Device, as Settings does once Save is pressed.
 
+use crate::ws::Ws;
+use log_core::device::{Device, Kind};
 use super::cmds::{allowed, connected, device_of, save_device};
 use super::*;
 use crate::command::Level;

@@ -272,30 +272,6 @@ pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, 
     painted
 }
 
-/// M on `range` (bytes of the stored text) of row `row` of `space` (a
-/// `SharedSpace::key`): a Marker in swatch `swatch_at`, or the color used
-/// last (on a Marker already there, the next color), made by `by`. With
-/// an Undo. The swatch it painted with.
-pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, swatch_at: Option<usize>, by: Option<&str>) -> usize {
-    let mut painted = 0;
-    crate::marks::actions::change_kept(w, "Marked", |k| {
-        let i = k.markers.iter().position(|m| m.space == space && m.row == row);
-        let same = i.and_then(|i| k.markers[i].marks.iter().position(|m| m.range == range));
-        let color = match (swatch_at, same) {
-            (Some(c), _) => c,
-            (None, Some(j)) => {
-                let now = &k.markers[i.unwrap()].marks[j].color;
-                (0..SWATCHES.len()).find(|&c| &swatch(c) == now).map_or(k.color, |c| c + 1) % SWATCHES.len()
-            }
-            (None, None) => k.color,
-        };
-        k.color = color;
-        painted = color;
-        k.mark(space, row, range.clone(), swatch(color), by.map(str::to_string));
-    });
-    painted
-}
-
 /// H: the selected text painted everywhere (a Text Highlight); H again changes its color.
 pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
     let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press H".into()) };

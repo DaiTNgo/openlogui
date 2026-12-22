@@ -6,7 +6,8 @@
 
 use crate::search::history::Which;
 use crate::spaces::timeline::Space;
-use crate::view::{Cols, TabView};
+use crate::view::TabView;
+use log_core::view_cols::Cols;
 use crate::ws::{ViewId, Ws};
 use log_core::filter::FilterPass;
 use serde_json::{Value, json};
@@ -52,7 +53,7 @@ pub fn search_position(v: &TabView) -> Option<String> {
     v.found.with_untracked(|m| {
         m.compiled.as_ref()?;
         let at = v.selected.get_untracked().and_then(|s| m.rows.binary_search(&s).ok());
-        Some(crate::search::position_text(at, m.rows.len(), "match", "matches"))
+        Some(crate::focus::scan::position_text(at, m.rows.len(), "match", "matches"))
     })
 }
 
@@ -60,7 +61,7 @@ pub fn search_position(v: &TabView) -> Option<String> {
 /// (up to 500), and the span between its earliest and latest timestamps (Δt) as the status bar says it.
 pub fn selection(w: Ws, v: &TabView) -> Option<Value> {
     let sp = v.file.get_untracked()?;
-    let rows = w.marks.lines.get_untracked();
+    let rows = w.marks.lines().get_untracked();
     if rows.is_empty() {
         return None;
     }
@@ -244,6 +245,7 @@ pub fn undo(w: Ws) -> Value {
         v.last().map(|u| match u {
             U::Marks(_) => "marks".to_string(),
             U::Commands(_) => "commands".into(),
+            U::Compare(_) => "compare".into(),
             U::Spaces(_) => "log_spaces".into(),
             U::View(_) => "view".into(),
             U::Filter(_) => "filter".into(),
@@ -268,7 +270,7 @@ pub fn decor(w: Ws, space: u64, sp: &Space, view: Option<ViewId>, rows: &[usize]
     let wanted: HashSet<usize> = rows.iter().copied().collect();
     let mut out: std::collections::HashMap<usize, serde_json::Map<String, Value>> = Default::default();
     let hex = |c: &log_core::palette::HighlightColor| crate::kit::css_hex(crate::marks::paint_rgb(c));
-    let kept = w.marks.kept.get_untracked();
+    let kept = w.marks.kept().get_untracked();
     for m in kept.markers.iter().filter(|m| m.space == space && wanted.contains(&m.row)) {
         let list: Vec<Value> = m.marks.iter().map(|t| json!({ "start": t.range.start, "end": t.range.end, "color": hex(&t.color), "by": t.by })).collect();
         out.entry(m.row).or_default().insert("markers".into(), Value::Array(list));
@@ -281,7 +283,7 @@ pub fn decor(w: Ws, space: u64, sp: &Space, view: Option<ViewId>, rows: &[usize]
             }
         }
     }
-    let off = w.marks.hl_off.get_untracked();
+    let off = w.marks.hl_off().get_untracked();
     let on: Vec<_> = kept.highlights.iter().filter(|h| !off.contains(&h.key())).cloned().collect();
     if !on.is_empty() {
         let matcher = log_core::text_highlight::HighlightMatcher::new(&on);
@@ -293,7 +295,7 @@ pub fn decor(w: Ws, space: u64, sp: &Space, view: Option<ViewId>, rows: &[usize]
             }
         }
     }
-    if let Some(tv) = view.and_then(|id| w.view(id)) {
+    if let Some(tv) = view.and_then(|id| crate::view::actions::view(w, id)) {
         tv.paints.with_untracked(|p| {
             let Some(p) = p.as_ref().filter(|p| p.space == space) else { return };
             for &r in rows {

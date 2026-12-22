@@ -134,7 +134,7 @@ fn take(cx: &Ctx) -> Result<Value, String> {
 }
 
 fn go_back(cx: &Ctx, toast: &str) -> Result<Value, String> {
-    cx.crate::highlight::panel::close_diff(w);
+    crate::highlight::panel::close_diff(cx.w);
     let mut changed = false;
     change_highlights(cx, toast, |s, h| {
         changed = h.revert(s);

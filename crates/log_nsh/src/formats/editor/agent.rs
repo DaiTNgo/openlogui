@@ -163,7 +163,7 @@ pub(crate) fn set_reader_cmd(cx: &Ctx, reread: fn(Ws, u64)) -> Result<Value, Str
                     _ => Default::default(),
                 },
             };
-            Some(ReaderRef::Plugin(PluginRef { name: name.to_string(), settings }))
+            Some(ReaderRef::Plugin(log_core::log_format::PluginRef { name: name.to_string(), settings }))
         }
         other => return Err(format!("`reader` is none, otlp or plugin, not \"{other}\"")),
     };
@@ -212,12 +212,12 @@ fn reader_json(r: Option<&ReaderRef>) -> Value {
 
 /// What `get_state` adds to a Log Format of `log_formats`: whether it is built in, its fields (or
 /// why the template does not compile), what reads it as telemetry, and the open Log Spaces using it.
-pub(crate) fn format_facts(f: &LogFormat, spaces: &[SharedSpace]) -> Value {
+pub(crate) fn format_facts(f: &LogFormat, users: &[(String, usize)]) -> Value {
     let (fields, error) = match compile_template(&f.template) {
         Ok(c) => (c.fields, Value::Null),
         Err(e) => (Vec::new(), json!(e.message)),
     };
-    let used_by: Vec<Value> = users(spaces, &f.id).into_iter().map(|(space, files)| json!({ "space": space, "files": files })).collect();
+    let used_by: Vec<Value> = users.iter().map(|(space, files)| json!({ "space": space, "files": files })).collect();
     json!({ "builtin": formats::is_built_in(&f.id), "fields": fields, "template_error": error, "reader": reader_json(f.reader.as_ref()), "used_by": used_by })
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn file_formats_json(w: Ws) -> Value {
     let lib = formats::library();
     let name_of = |f: &LogFormat| json!({ "id": f.id, "name": f.name });
     Value::Array(
-        w.loaded()
+        crate::spaces::show::loaded(w)
             .iter()
             .map(|s| {
                 let files: Vec<Value> = s
@@ -255,7 +255,7 @@ pub(crate) fn file_formats_json(w: Ws) -> Value {
 /// them. Read only: installing, reloading or removing one is the user's.
 pub(crate) fn plugins_json(w: Ws) -> Value {
     let lib = formats::library();
-    let last = w.set.plugins.last.get_untracked();
+    let last = w.plugins.last.get_untracked();
     Value::Array(
         formats::plugins::store()
             .list()

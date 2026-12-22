@@ -24,6 +24,11 @@ use super::watch::tab_name;
 use super::watch::watch_full;
 use crate::files::picker::{Pick};
 use crate::ws::*;
+use super::files::{back_to_window_space, download, retry_space, save_output_to};
+use super::state::{FileInfo, can_reconnect};
+use super::{android, edit, logcat_edit, sources};
+use crate::devices::cmds::{DEVICE, allowed, connected, device_of, text_of};
+use log_core::device::{Device, Kind};
 
 use crate::command::args::{Arg, ArgKind};
 
@@ -80,7 +85,7 @@ pub(super) fn reconnect_cmd(cx: &Ctx) -> Result<Value, String> {
     }
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::devices::cmds::agent_gate(cx.w, Some(d.as_str()))?;
         }
     }
     retry_space(cx.w, id);
@@ -162,7 +167,7 @@ pub(super) fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
     let name = match page {
         Some(Page::Device(n)) => Some(n),
         Some(_) => None,
-        None => super::shown(w).and_then(|(id, _, _)| super::devices_of(w, id).into_iter().find(|n| super::bugreport::offered(w, n))),
+        None => super::shown(w).and_then(|(id, _, _)| super::devices_of(w, id).into_iter().find(|n| crate::devices::bugreport::offered(w, n))),
     };
     // `device` names it; an agent's call is gated on it (Allow devices, its box).
     let name = cx.text("device").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or(name);
@@ -170,8 +175,8 @@ pub(super) fn take_bug_report(cx: &Ctx) -> Result<Value, String> {
         let d = cx.w.dev.get(n).ok_or_else(|| format!("there is no Device \"{n}\""))?;
         crate::devices::cmds::allowed(cx, &d)?;
     }
-    let name = name.filter(|n| super::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
-    super::bugreport::take(w, &name);
+    let name = name.filter(|n| crate::devices::bugreport::offered(w, n)).ok_or("Take bug report needs a connected Android Device: open its tab, or a Log Space that follows it")?;
+    crate::devices::bugreport::take(w, &name);
     if cx.actor.is_some() {
         cx.shared_note(format!("Taking a bug report of {name}"));
     }
@@ -373,7 +378,7 @@ fn file_of(cx: &Ctx, id: u64) -> Result<(usize, FileInfo), String> {
 fn gate_space(cx: &Ctx, id: u64) -> Result<(), String> {
     if cx.actor.is_some() {
         for d in devices_of(cx.w, id).iter().filter(|d| d.as_str() != LOCAL_DEVICE) {
-            crate::mcp::gate::gate(cx.w, crate::mcp::Level::Devices, Some(d.as_str()))?;
+            crate::devices::cmds::agent_gate(cx.w, Some(d.as_str()))?;
         }
     }
     Ok(())
@@ -648,7 +653,7 @@ const BUG_REPORT_ARGS: &[Arg] = &[Arg::optional("device", ArgKind::Text, "The AD
 fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     if !cx.has_args() {
         let w = cx.window()?;
-        w.open_picker();
+        crate::files::picker::actions::open_picker(w);
         return Ok(Value::Null);
     }
     let w = cx.w;
@@ -662,21 +667,21 @@ fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     let buffers: Vec<String> = match cx.arg("buffers").and_then(Value::as_array) {
         Some(a) => {
             let b: Vec<String> = a.iter().filter_map(|b| b.as_str()).map(|b| b.trim().to_ascii_lowercase()).collect();
-            if let Some(bad) = b.iter().find(|b| !super::adb_app::BUFFERS.contains(&b.as_str())) {
-                return Err(format!("there is no logcat buffer \"{bad}\": use {}", super::adb_app::BUFFERS.join(", ")));
+            if let Some(bad) = b.iter().find(|b| !crate::devices::adb_app::BUFFERS.contains(&b.as_str())) {
+                return Err(format!("there is no logcat buffer \"{bad}\": use {}", crate::devices::adb_app::BUFFERS.join(", ")));
             }
             b
         }
         None if d.logcat_buffers.is_empty() => log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect(),
         None => d.logcat_buffers.clone(),
     };
-    let spec = super::adb_app::chosen_logcat(&d, &buffers, &app);
+    let spec = crate::devices::adb_app::chosen_logcat(&d, &buffers, &app);
     // With apps, a layout that has no pid on its lines reads nothing: refused, as the picker refuses.
     if let Some(why) = crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
         return Err(format!("Not followed: {why}"));
     }
     let into = live_space_arg(cx, "space")?;
-    let id = super::follow_with(w, &d.name, vec![(device::Follow::Logcat(spec), None)], into, None, true);
+    let id = super::follow_with(w, &d.name, vec![(log_core::device::Follow::Logcat(spec), None)], into, None, true);
     Ok(json!({ "device": d.name, "space": id }))
 }
 
@@ -735,12 +740,12 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
         let into = live_space_arg(cx, "into")?;
         let name = text_of(cx, "name").filter(|n| !n.is_empty());
         let start = text_of(cx, "start_from").filter(|t| !t.is_empty());
-        let what = files.iter().map(|f| (device::Follow::File(f.clone()), start.clone())).collect();
+        let what = files.iter().map(|f| (log_core::device::Follow::File(f.clone()), start.clone())).collect();
         let id = super::follow_with(w, me, what, into, name.clone(), true);
         if let (Some(id), Some(c)) = (id, choice) {
             super::set_format(w, id, c);
         }
-        crate::files::picker::keep_recent(w, Recent { name: name.unwrap_or_else(|| me.clone()), paths: files.iter().map(Into::into).collect(), device: Some(me.clone()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
+        crate::files::picker::actions::keep_recent(w, Recent { name: name.unwrap_or_else(|| me.clone()), paths: files.iter().map(Into::into).collect(), device: Some(me.clone()), verb: Verb::Follow, glob: None, at: crate::files::paths::now() });
         return Ok(json!({ "device": me, "mode": "live", "files": files, "space": id }));
     }
     for k in ["start_from", "name", "format", "into"] {
@@ -750,12 +755,12 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
     }
     let recent = Recent { name: me.clone(), paths: files.iter().map(Into::into).collect(), device: Some(me.clone()), verb: Verb::Copy, glob: None, at: crate::files::paths::now() };
     if cx.flag("rotated") != Some(true) {
-        super::open_files(w, me, files.clone(), false);
-        crate::files::picker::keep_recent(w, recent);
+        crate::devices::open_files(w, me, files.clone(), false);
+        crate::files::picker::actions::keep_recent(w, recent);
         return Ok(cx.note(format!("Copying {} of {me} into a new Static Log Space…", crate::kit::plural(files.len(), "file"))));
     }
     // The Rotated Files: each folder is listed first, as the picker's listing gives them.
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let mut dirs: Vec<String> = files.iter().map(|f| log_core::device::dir_of(f)).collect();
     dirs.sort();
     dirs.dedup();
@@ -768,10 +773,10 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
             let mut all = files.clone();
             all.extend(extra.iter().cloned());
             crate::ws::acting(said.as_deref(), || {
-                super::open_files(w, &name, all.clone(), false);
+                crate::devices::open_files(w, &name, all.clone(), false);
                 w.say(format!("Copying {} of {name} into a new Static Log Space…", crate::kit::plural(all.len(), "file")));
             });
-            crate::files::picker::keep_recent(w, recent);
+            crate::files::picker::actions::keep_recent(w, recent);
             slot.try_set(Some(Ok(json!({ "device": name, "mode": "static", "files": files, "rotated": extra }))));
         }
     }));
@@ -783,7 +788,7 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
 fn rotated_of_dirs(w: Ws, d: Device, mut dirs: Vec<String>, files: std::rc::Rc<Vec<String>>, mut acc: Vec<String>, done: Box<dyn FnOnce(Result<Vec<String>, String>)>) {
     let Some(dir) = dirs.pop() else { return done(Ok(acc)) };
     let (d2, dir2) = (d.clone(), dir.clone());
-    super::list_dir(w, &d, &dir, move |r| match r {
+    crate::devices::list_dir(w, &d, &dir, move |r| match r {
         Err(e) => done(Err(e)),
         Ok(entries) => {
             for p in super::picker::rotated_in(&dir2, &entries, &files) {
@@ -809,7 +814,7 @@ fn follow_browser_here(cx: &Ctx) -> Result<Value, String> {
         fb::open_dialog(cx.window()?);
         return Ok(Value::Null);
     };
-    let device = match fb::find_device(&w.dev.list.get_untracked()) {
+    let device = match fb::find_device(&w.dev.list().get_untracked()) {
         Some(d) => d.clone(),
         None if cx.actor.is_some() => return Err(format!("this computer has no Device Browser yet: add one (devices.add, kind browser, host 127.0.0.1, port {}) or ask the user to", fb::PORT)),
         None => fb::device_for(w)?,
@@ -817,7 +822,7 @@ fn follow_browser_here(cx: &Ctx) -> Result<Value, String> {
     allowed(cx, &device)?;
     let pattern = text_of(cx, "pattern").filter(|p| !p.is_empty()).unwrap_or_else(|| fb::default_pattern(&typed));
     let into = live_space_arg(cx, "space")?;
-    let slot = crate::mcp::cmds::later();
+    let slot = cx.later();
     let (said, name) = (cx.actor.clone(), device.name.clone());
     fb::start(w, device, &typed, &pattern, into, move |r| {
         slot.try_set(Some(r.map(|text| {

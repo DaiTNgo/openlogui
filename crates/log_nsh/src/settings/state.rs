@@ -31,6 +31,15 @@ impl SettingsState {
         self.prefs.read_only()
     }
 
+    pub fn keymap(self) -> ReadSignal<Keymap> {
+        self.keymap.read_only()
+    }
+
+    /// The Data Font's families once listed.
+    pub fn font_list(self) -> ReadSignal<Option<std::sync::Arc<Vec<crate::settings::font_picker::Family>>>> {
+        self.font.list.read_only()
+    }
+
     pub fn page(self) -> ReadSignal<SetPage> {
         self.page.read_only()
     }

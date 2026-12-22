@@ -35,16 +35,16 @@ fn match_step(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let rows = v.found.with_untracked(|m| m.rows.clone());
     let Some(row) = stepped.get("row").and_then(Value::as_u64).map(|r| r as usize) else {
-        return Ok(json!({ "row": null, "position": super::position_text(None, rows.len(), "match", "matches") }));
+        return Ok(json!({ "row": null, "position": crate::focus::scan::position_text(None, rows.len(), "match", "matches") }));
     };
-    Ok(json!({ "row": row, "position": super::position_text(rows.binary_search(&row).ok(), rows.len(), "match", "matches") }))
+    Ok(json!({ "row": row, "position": crate::focus::scan::position_text(rows.binary_search(&row).ok(), rows.len(), "match", "matches") }))
 }
 
 /// Focus Find: Next / Previous: the next Find hit of the open Focus Tab after the selected line, wrapping around.
 fn find_hit(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let w = cx.window()?;
-    let hits = w.fp.hits.get_untracked().rows.len();
+    let hits = w.fp.hits().get_untracked().rows.len();
     crate::focus::tabs::find_step(w, forward);
-    let row = w.fp.find_at.get_untracked();
+    let row = w.fp.find_at().get_untracked();
     Ok(json!({ "row": row, "hits": hits }))
 }
