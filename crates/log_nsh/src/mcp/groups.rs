@@ -156,10 +156,16 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
     if let Some(p) = w.page.get_untracked() {
         let title = p.label();
         acting(Some(&on.actor), || {
-            crate::ws::close_page(w, &p);
-            w.say(format!("Closed {title}"));
+            // Like the tab's x: changes not saved ask first, and the tab stays.
+            if crate::devices::edit::ask_before_close_page(w, &p) {
+                w.say(format!("{title} has changes not saved: asked before closing"));
+            } else {
+                crate::ws::close_page(w, &p);
+                w.say(format!("Closed {title}"));
+            }
         });
-        return Ok(json!({ "closed": "user", "page": title }));
+        let closed = !w.pages.with_untracked(|v| v.contains(&p));
+        return Ok(if closed { json!({ "closed": "user", "page": title }) } else { json!({ "closed": false, "page": title, "asked": "changes not saved" }) });
     }
     let Some(i) = crate::spaces::show::shown_tab(w) else { return Err("No tab is shown: there is nothing to close.".into()) };
     let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| crate::spaces::show::name_of(w, id)).unwrap_or_default();

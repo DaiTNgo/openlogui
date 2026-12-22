@@ -674,6 +674,16 @@ fn ask_unsaved(w: Ws, key: &Key) {
     });
 }
 
+/// The user (or an agent for them) closes the tab of `p`: a Log Format with changes not saved
+/// asks first, and so does a Device with changes not uploaded. True: the tab stays for now.
+/// `formats` sits below `devices`, so the two checks meet here; `shell` and `mcp` both call it.
+pub fn ask_before_close_page(w: Ws, p: &Page) -> bool {
+    if crate::formats::editor::ask_before_close(w, p) {
+        return true;
+    }
+    matches!(p, Page::Device(n) if ask_before_close(w, n))
+}
+
 /// The Device's tab is closing: with changes not uploaded it asks (Upload or
 /// Discard) and the tab stays until they are answered. True: it asked, or
 /// waits for an upload; the tab does not close now.

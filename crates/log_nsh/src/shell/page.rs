@@ -18,13 +18,8 @@ pub fn page_view(w: Ws, p: Page) -> View {
 /// saved asks first, and so does a Device with files edited whose changes are not uploaded.
 /// What a Page lets go of when it closes is its feature's Effect (`ws::close_page`).
 pub fn close_page(w: Ws, p: &Page) {
-    if crate::formats::editor::ask_before_close(w, p) {
+    if crate::devices::edit::ask_before_close_page(w, p) {
         return;
-    }
-    if let Page::Device(n) = p {
-        if crate::devices::edit::ask_before_close(w, n) {
-            return;
-        }
     }
     crate::ws::close_page(w, p);
 }

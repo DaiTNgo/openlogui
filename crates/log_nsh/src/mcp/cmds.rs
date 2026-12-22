@@ -660,6 +660,21 @@ mod tests {
         assert_eq!(seen(&mut app).selected, sel);
         assert_eq!(seen(&mut app).recent, before.recent);
 
+        // ---- close_tab on a page with changes not saved asks first, like the tab's x: the tab stays.
+        set_control(&mut app, true);
+        read(&mut app, crate::formats::editor::new_format);
+        settle(&mut app, 100);
+        let fmt_page = read(&mut app, |w| w.page.get_untracked()).expect("the new Log Format's tab shows");
+        assert!(matches!(fmt_page, Page::LogFormat(_)));
+        let a = crate::mcp::groups::CloseTab { target: Some("user".into()), group: None };
+        let r = off_ui(&mut app, async move { crate::mcp::groups::close_tab(&ui(), a, &Who::default()).await }).unwrap();
+        assert_eq!(r["closed"], false, "{r}");
+        let p2 = fmt_page.clone();
+        assert!(read(&mut app, move |w| w.pages.with_untracked(|v| v.contains(&p2))), "the Log Format's tab stays open");
+        read(&mut app, move |w| crate::ws::close_page(w, &fmt_page));
+        read(&mut app, |w| crate::ws::show_page(w, Page::Settings));
+        settle(&mut app, 100);
+
         // ---- A Log Terminal is the user's (terminal-log-space, task 5.3): no Command reaches it over MCP.
         read(&mut app, |w| crate::ws::close_page(w, &Page::Settings));
         assert!(read(&mut app, |w| crate::live::terminal::make(w).is_some()), "a Terminal Log Space opened");
