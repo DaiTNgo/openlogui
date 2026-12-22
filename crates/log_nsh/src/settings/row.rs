@@ -5,7 +5,6 @@ use crate::kit::overlay::tip_wrapped;
 use nsh_base::theme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityRole, AccessibilityState, Checked, EllipsizeMode};
@@ -66,13 +65,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .pl(px(UNDER_NAME))
         .child(
             view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
-                ui(d.help)
-                    .whitespace_normal()
-                    .text_xs()
+                note(d.help, NoteTone::Hint)
                     .line_height(px(LINE_H))
                     .number_of_lines(2u32)
                     .text_overflow(EllipsizeMode::Tail)
-                    .text_color(theme().hint())
                     .test_id(&format!("set-{key}-help")),
             ),
         )
@@ -82,10 +78,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .top(px(0.0))
                 .left(px(UNDER_NAME))
                 .right(px(0.0))
-                .child(ui(match prefs::range(key) {
+                .child(note_line(match prefs::range(key) {
                     Some(r) => format!("“{t}” is not a whole number from {} to {} — kept the value before.", r.start(), r.end()),
                     None => format!("“{t}” is not a whole number — kept the value before."),
-                }).truncate().text_xs().text_color(theme().destructive).test_id(&format!("set-{key}-error"))),
+                }, NoteTone::Error).test_id(&format!("set-{key}-error"))),
             None => view(),
         }));
     let info = view()
@@ -117,6 +113,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .label(d.label)
                 .role(AccessibilityRole::Switch)
                 .accessibility_state(move || AccessibilityState { checked: Some(if on() { Checked::True } else { Checked::False }), ..AccessibilityState::default() })
+                // One Tab stop: the switch inside takes the keys, this row the pointer.
+                .focusable(false)
                 // `accessibility_state` keeps `disabled` from here, not its own.
                 .disabled(blocked)
                 .test_id(&format!("set-{key}"))
@@ -135,7 +133,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
                 .child(mono(port.to_string()).text_xs().text_color(theme().fg_2()).test_id(&format!("set-{key}-value")))
-                .child(ui(format!("Set by {var}")).text_xs().text_color(theme().hint()).test_id(&format!("set-{key}-env")))
+                .child(note_line(format!("Set by {var}"), NoteTone::Hint).test_id(&format!("set-{key}-env")))
         }
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
@@ -145,16 +143,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             effect(move || typed.set(copy::shown(key, s.prefs.with(|p| p.number(key)))));
             let line = view().flex_row().items_center().gap_1p5().opacity(dim);
             line.child(
-                    input()
+                    field_sm()
+                        .error_when(move || s.bad.with(|v| v.iter().any(|(k, _)| k == key)))
                         .disabled(blocked)
                         .w(px(NUMBER_W))
-                        .h(px(size::ROW_H))
-                        .px_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(move || if s.bad.with(|v| v.iter().any(|(k, _)| k == key)) { theme().error_edge() } else { theme().border })
-                        .font_family(crate::kit::mono_family())
-                        .text_xs()
                         .label(d.label)
                         .value(typed)
                         .on_change(move |t: &str| typed.set(t.to_string()))
@@ -162,7 +154,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .on_blur(move || commit_number(w, key, &typed.get_untracked(), typed))
                         .test_id(&format!("set-{key}-input")),
                 )
-                .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+                .child(note_line(unit, NoteTone::Hint).w(px(UNIT_W)))
         }
         Kind::Theme => crate::settings::appearance::control(w),
         // The Data Font is picked from the fonts of this computer.
@@ -178,15 +170,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                input()
+                field_sm()
                     .w(px(NUMBER_W * 2.0))
-                    .h(px(size::ROW_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
                     .label(d.label)
                     .placeholder(default)
                     .value(typed)
@@ -211,7 +196,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).size(BtnSize::Row).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Download folder").button_label("Choose");
@@ -234,15 +219,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }
             };
             view().flex_row().items_center().gap_1p5().child(
-                input()
+                field_sm()
                     .w(px(NUMBER_W * 2.0))
-                    .h(px(size::ROW_H))
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(theme().border)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
                     .label(d.label)
                     .placeholder(default)
                     .value(typed)
@@ -267,7 +245,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .text_color(theme().fg_2())
                 .test_id(&format!("set-{key}-path")),
             )
-            .child(crate::devices::tab::button("Choose…", &format!("set-{key}-choose"), false, move || {
+            .child(btn("Choose…", format!("set-{key}-choose")).size(BtnSize::Row).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
                         let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
@@ -331,7 +309,7 @@ fn devices_for_agents(w: Ws) -> View {
             1 => "1 Device marked for agents.".to_string(),
             n => format!("{n} Devices marked for agents."),
         };
-        view().tooltip(tip_wrapped(t.clone())).child(ui(t).truncate().text_xs().line_height(px(LINE_H)).text_color(theme().hint()).test_id("set-mcpDevices-count"))
+        view().tooltip(tip_wrapped(t.clone())).child(note_line(t, NoteTone::Hint).line_height(px(LINE_H)).test_id("set-mcpDevices-count"))
     }))
 }
 
@@ -443,5 +421,5 @@ fn stepper_number(w: Ws, key: &'static str, label: &'static str, unit: &'static 
             rest.set(acc);
         })
         .child(field.test_id(&format!("set-{key}-input")))
-        .child(ui(unit).w(px(UNIT_W)).text_xs().text_color(theme().hint()))
+        .child(note_line(unit, NoteTone::Hint).w(px(UNIT_W)))
 }

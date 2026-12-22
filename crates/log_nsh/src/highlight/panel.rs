@@ -15,7 +15,6 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
-use nsh_core::element::input;
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -105,18 +104,12 @@ pub fn has_notice(w: Ws) -> bool {
 /// the menu of the Templates of the format.
 pub fn picker_button(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let info = computed(move || info(w));
-    row_btn()
-        .h(px(size::BTN_SM))
-        .gap_1()
-        .px_1p5()
-        .rounded_md()
+    let title = ui(move || SharedString::from(info.get().title)).truncate().text_color(theme().foreground).test_id("hl-template-title");
+    select_trigger(title, "hl-template", None, || false)
         .min_w(px(0.0))
         .max_w(px(150.0))  // token-ok: the widest the name takes
         .label("Highlight Template: the list this Log Space follows")
-        .test_id("hl-template")
         .on_press(move || pick_menu(w, put))
-        .child(ui(move || SharedString::from(info.get().title)).truncate().text_xs().text_color(theme().foreground).test_id("hl-template-title"))
-        .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().muted_foreground))
 }
 
 /// The picker's menu: the Templates of the format (★ the default, ✓ the one
@@ -190,12 +183,8 @@ pub fn extras(w: Ws, put: crate::highlight::of_view::Put) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(ui(n).pl_3().pb_1().text_xs().text_color(theme().warn_text()).test_id("hl-paste-note"))
+            view().child(note(n, NoteTone::Warn).pl_3().pb_1().test_id("hl-paste-note"))
         }))
-}
-
-fn caption(text: impl IntoReactive<SharedString>) -> Text {
-    ui(text).text_xs().text_color(theme().faint())
 }
 
 /// While the list left its Template (●) or its Template is gone: Back to template, Save to template, Save as new template.
@@ -211,7 +200,7 @@ fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
     row = row.child(text_btn("Save as new template", "hl-save-new", move || open_save_box(w)));
     let mut col = view().child(row);
     if i.edited && i.followers > 0 {
-        col = col.child(caption(format!("Save to template changes {} other {}", i.followers, if i.followers == 1 { "Log Space" } else { "Log Spaces" })).pl_3p5().pt_0p5().test_id("hl-followers"));
+        col = col.child(note_line(format!("Save to template changes {} other {}", i.followers, if i.followers == 1 { "Log Space" } else { "Log Spaces" }), NoteTone::Hint).pl_3p5().pt_0p5().test_id("hl-followers"));
     }
     col
 }
@@ -261,9 +250,9 @@ fn diff_panel(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let Some(d) = templates::with(|s| h.diff_from_template(s)) else { return view() };
     let mut panel = view().mx_2p5().my_1p5().py_1().rounded_md().border_1().border_color(theme().border).test_id("hl-diff-panel");
     if d.is_empty() {
-        return panel.child(caption("No differences").px_2().py_1());
+        return panel.child(note_line("No differences", NoteTone::Hint).px_2().py_1());
     }
-    let head = |t: &'static str| caption(t).pl_2().pt_1p5();
+    let head = |t: &'static str| note_line(t, NoteTone::Hint).pl_2().pt_1p5();
     if !d.only_template.is_empty() {
         panel = panel.child(head("Only in the template"));
         for r in &d.only_template {
@@ -414,26 +403,15 @@ fn commit_save(w: Ws, put: crate::highlight::of_view::Put) {
 
 fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let fh = w.hl;
-    view()
+    card()
         .mx_2p5()
         .my_2()
-        .p_2()
-        .gap_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .test_id("hl-save-card")
-        .child(caption("Save as a new Highlight Template"))
+        .child(note_line("Save as a new Highlight Template", NoteTone::Hint))
         .child(
-            input()
-                .h(px(size::BTN))
-                .px_1p5()
-                .rounded_md()
-                .border_1()
-                .border_color(move || if fh.save_err.get().is_empty() { theme().border } else { theme().destructive })
-                .font_family(sans())
-                .text_xs()
+            field_sm()
+                .words()
+                .error_when(move || !fh.save_err.get().is_empty())
                 .label("The name of the new Highlight Template")
                 .value(fh.save_name)
                 .auto_focus(true)
@@ -456,7 +434,7 @@ fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
             if e.is_empty() {
                 return view();
             }
-            view().child(ui(e).text_xs().text_color(theme().destructive).test_id("hl-save-error"))
+            view().child(note(e, NoteTone::Error).test_id("hl-save-error"))
         }))
         .child(view().flex_row().items_center().child(spacer()).child(text_btn("Cancel", "hl-save-cancel", move || close_save_box(w))).child(text_btn("Save", "hl-save-ok", move || commit_save(w, put))))
 }
@@ -573,19 +551,15 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         let texts = w.marks.kept().with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
         SharedString::from(format!("{} on", fh.rules.with(|r| r.iter().filter(|r| r.on).count()) + texts))
     };
-    let new_btn = row_btn()
-        .h(px(size::BTN_SM))
-        .gap_1()
-        .px_1p5()
-        .rounded_md()
-        .label("New Highlight Rule")
-        .test_id("hl-new")
+    let new_btn = btn("New rule", "hl-new")
+        .size(BtnSize::Small)
+        .tone(BtnTone::Accent)
+        .icon(Lucide::Plus)
+        .name("New Highlight Rule")
         .on_press(move || {
             fh.new_open.set(!fh.new_open.get_untracked());
             fh.new_err.set(String::new());
-        })
-        .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
-        .child(ui("New rule").text_xs().text_color(theme().primary));
+        });
     // Focus goes to a neighbor when the focused rule's × removes it (or Undo takes its add back).
     let rf = crate::kit::row_focus::RowFocus::new(move || fh.rules.with(|v| v.iter().map(|r| r.id).collect()));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
@@ -598,7 +572,7 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().pt_2p5().px(px(HINT_X)).child(text("A Highlight Rule paints every row that matches it.").font_family(sans()).text_xs().text_color(theme().hint()));
+                return view().pt_2p5().px(px(HINT_X)).child(note("A Highlight Rule paints every row that matches it.", NoteTone::Hint));
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.
@@ -630,24 +604,12 @@ fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let fh = w.hl;
     let add = move || fh.add_rule(w, put);
     let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
-    view()
+    card()
         .mx_2p5()
         .my_2()
-        .p_2()
-        .gap_2()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
         .child(
-            input()
-                .h(px(size::BTN))
-                .px_1p5()
-                .rounded_md()
-                .border_1()
-                .border_color(move || if fh.new_err.get().is_empty() { theme().border } else { theme().destructive })
-                .font_family(crate::kit::mono_family())
-                .text_xs()
+            field_sm()
+                .error_when(move || !fh.new_err.get().is_empty())
                 .placeholder("LEVEL = ERROR, or timeout && payment")
                 .label("A column value (LEVEL = ERROR) or words to find in the line")
                 .value(fh.new_text)
@@ -659,7 +621,7 @@ fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
                 .test_id("hl-new-input"),
         )
         .child(swatches.child(spacer()).child(accent_link("Add", "hl-add".to_string(), add)))
-        .child(why_line(fh.new_err, "hl-error"))
+        .child(message_slot("hl", move || Some(fh.new_err.get()).filter(|e| !e.is_empty()), || None))
 }
 
 /// How tall a rule's row is, and the max width of its drag preview.
@@ -748,15 +710,8 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
             .flex_1()
             .min_w(px(0.0))
             .child(
-                input()
-                    .h(px(size::BTN_SM))
-                    .px_1p5()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(move || if fh.edit_err.get().is_empty() { theme().ring } else { theme().destructive })
-                    .bg(theme().background)
-                    .font_family(crate::kit::mono_family())
-                    .text_xs()
+                field_sm()
+                    .error_when(move || !fh.edit_err.get().is_empty())
                     .label("The rule's condition: Enter keeps it, Esc leaves it as it was")
                     .value(fh.edit_text)
                     .auto_focus(true)
@@ -854,11 +809,13 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         .child(condition)
         .child(switch_btn(r.on, "Highlight rule", &format!("hl-rule-{id}"), move || fh.flip_rule(w, up.put, id)))
         .child(
-            inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
-                .label(if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" })
-                .test_id(&format!("hl-pin-{id}"))
-                .on_press(move || fh.pin_rule(w, up.put, id))
-                .child(icon(Lucide::Pin, size::ICON_XS).text_color(if pinned { theme().primary } else { theme().faint() })),
+            ibtn(Lucide::Pin, if pinned { "Unpin from the ruler" } else { "Pin to the ruler: its rows show on the overview ruler" }, format!("hl-pin-{id}"))
+                .size(BtnSize::Xs)
+                .glyph(size::ICON_XS)
+                .color(if pinned { theme().primary } else { theme().faint() })
+                .in_row()
+                .no_tip()
+                .on_press(move || fh.pin_rule(w, up.put, id)),
         )
         .child(
             inner_box_btn(size::BTN_XS, size::BTN_XS).rounded_md()
@@ -888,21 +845,8 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         return row;
     }
     // Why Enter could not take what is typed, under the field.
-    view().child(row).child(why_line(fh.edit_err, "hl-edit-error").pl(px(EDIT_ERR_X)).pr_3().pb_1())
-}
-
-/// Why a Highlight Rule could not be taken, under its field. Its line is kept
-/// while the field is open (a no-break space while there is nothing to say), so the
-/// rules below do not move as the message comes and goes (ticket 18).
-fn why_line(err: Signal<String>, id: &'static str) -> View {
-    view().child(dynamic(move || {
-        let e = err.get();
-        if e.is_empty() {
-            // A no-break space: a line of text, but not a blank "text" to tests.
-            return ui("\u{a0}").text_xs();
-        }
-        ui(e).text_xs().text_color(theme().destructive).test_id(id)
-    }))
+    let why = message_slot("hl-edit", move || Some(fh.edit_err.get()).filter(|e| !e.is_empty()), || None);
+    view().child(row).child(why.pl(px(EDIT_ERR_X)).pr_3().pb_1())
 }
 
 /// The swatches under a rule whose color was pressed: its color outlined;

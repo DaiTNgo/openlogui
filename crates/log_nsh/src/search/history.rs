@@ -415,7 +415,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(ui("No history yet").text_xs().text_color(theme().faint()).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::FIELD_H)).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {
@@ -487,7 +487,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), view().w(px(width)).py_1().rounded_lg().border_1().border_color(theme().border).bg(theme().background).test_id(id).child(rows))
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), popover_card(width).test_id(id).child(rows))
     }))
 }
 

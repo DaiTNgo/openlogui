@@ -5,7 +5,6 @@ use crate::kit::*;
 use nsh_base::theme;
 use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::settings::copy;
@@ -97,7 +96,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
                             .mb_3p5()
                             .test_id("settings-head")
                             .child(text(title).font_family(sans()).text_lg().line_height(px(TITLE_H)).font_weight(FontWeight::SEMIBOLD).truncate().test_id("settings-title"))
-                            .child(ui(about).mt_1().line_height(px(ABOUT_LINE_H)).number_of_lines(2u32).text_overflow(nsh_core::EllipsizeMode::Tail).text_color(theme().hint()).whitespace_normal()),
+                            .child(note(about, NoteTone::Hint).mt_1().line_height(px(ABOUT_LINE_H)).number_of_lines(2u32).text_overflow(nsh_core::EllipsizeMode::Tail)),
                     )
                     .child(body),
             )
@@ -130,11 +129,7 @@ fn nav(w: Ws) -> View {
                 .bg(theme().background)
                 .child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint()))
                 .child(
-                    input()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .font_family(sans())
-                        .text_xs()
+                    bare_field()
                         .placeholder("Search settings")
                         .label("Search settings")
                         .value(s.q)
@@ -172,10 +167,7 @@ fn nav(w: Ws) -> View {
         );
     }
     list.child(spacer()).child(
-        ui("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ puts the default back.")
-            .whitespace_normal()
-            .text_xs()
-            .text_color(theme().faint())
+        note("Changes apply at once and are kept across restarts. A blue dot marks a preference you changed; ↺ puts the default back.", NoteTone::Hint)
             .px_2p5()
             .py_2(),
     )
@@ -193,13 +185,7 @@ fn rows(w: Ws, page: Option<SetPage>, server_note: fn(Ws) -> View) -> View {
         let mut out = view().test_id("settings-rows");
         let links = if page.is_none() { search_links::links(w, &q) } else { None };
         if defs.is_empty() && links.is_none() {
-            return out.child(
-                ui(format!("No setting matches “{}”.", q.trim()))
-                    .whitespace_normal()
-                    .py_6()
-                    .text_color(theme().hint())
-                    .test_id("settings-empty"),
-            );
+            return out.child(empty_state(format!("No setting matches “{}”.", q.trim()), NoteTone::Hint, "settings-empty", vec![]));
         }
         for d in defs {
             if page.is_some() && !d.group.is_empty() {

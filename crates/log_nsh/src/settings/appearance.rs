@@ -26,7 +26,6 @@ use serde_json::{Value, json};
 use crate::kit::themes::{Appearances, Catalog, DEFAULT_THEME, Family, ThemeSource, Variant};
 use nsh_core::platform::Appearance;
 use nsh_core::element::ElementRef;
-use nsh_core::element::input;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -364,7 +363,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             crate::kit::tokens::track();
             let mut v = view().p_1().test_id("theme-list");
             if rows.is_empty() {
-                return v.child(ui(format!("No theme matches “{}”.", t.q.get().trim())).p_3().text_color(theme().fg_2()).test_id("theme-none"));
+                return v.child(empty_state(format!("No theme matches “{}”.", t.q.get().trim()), NoteTone::Muted, "theme-none", vec![]));
             }
             for (k, it) in rows.into_iter().enumerate() {
                 let on_row = move || t.sel.get() == k;
@@ -410,9 +409,8 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
             .on_press(|| {})
             .child(
                 view().h(px(FIELD_BAR_H)).flex_none().flex_row().items_center().px_3p5().border_b(px(1.0)).border_color(move || theme().line_soft()).child(
-                    input()
-                        .flex_1()
-                        .font_family(sans())
+                    // Larger text than a form's: the field of an overlay's bar.
+                    bare_field()
                         .text_sm()
                         .placeholder("Select a theme…")
                         .label("Select a theme")
@@ -452,19 +450,13 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
 /// The Theme row's control: the theme's name; a press opens the list.
 pub fn control(w: Ws) -> View {
     let s = w.set;
-    row_btn()
-        .h(px(size::ROW_H))
-        .w(px(CONTROL_W))
+    let value = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_row()
+        .items_center()
         .gap_2()
-        .px_2p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().background)
-        .label("Theme")
-        .test_id("set-theme")
-        .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().min_w(px(0.0)).truncate().text_xs().test_id("set-theme-name"))
+        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().min_w(px(0.0)).truncate().test_id("set-theme-name"))
         // A family with one appearance only shows it in both.
         .child(
             ui(move || {
@@ -475,11 +467,14 @@ pub fn control(w: Ws) -> View {
                     Appearances::DarkOnly => "Dark only",
                 })).unwrap_or(""))
             })
-            .text_xs()
             .text_color(theme().faint())
             .test_id("set-theme-only"),
-        )
-        .child(ui("▾").text_xs().text_color(theme().hint()))
+        );
+    select_trigger(value, "set-theme", Some(CONTROL_W), || false)
+        // As high as the other controls of a Settings row, which keeps its height.
+        .h(px(size::ROW_H))
+        .label("Theme")
+        .on_press(move || open(w))
 }
 
 /// Under the rows of Appearance: where to put themes, and the files that could not be read.
@@ -487,22 +482,19 @@ pub fn notes(w: Ws) -> View {
     let c = w.theme.catalog.get();
     let mut v = view().pt(px(NOTES_TOP)).gap_1p5().test_id("theme-notes");
     v = v.child(
-        ui(format!("Add a theme: put a theme file (.json, nsh's theme format or a Zed theme) in {}. It shows the next time the list opens.", user_dir().display()))
-            .whitespace_normal()
-            .text_xs()
-            .text_color(theme().hint()),
+        note(format!("Add a theme: put a theme file (.json, nsh's theme format or a Zed theme) in {}. It shows the next time the list opens.", user_dir().display()), NoteTone::Hint),
     );
     let name = chosen(w);
     if resolve(&c, &name).is_none() {
-        v = v.child(ui(gone_note(&name)).whitespace_normal().text_xs().text_color(theme().warn_text()).test_id("theme-gone"));
+        v = v.child(note(gone_note(&name), NoteTone::Warn).test_id("theme-gone"));
     }
     for (file, why) in &c.errors {
-        v = v.child(ui(format!("{file} could not be read: {why}")).whitespace_normal().text_xs().text_color(theme().destructive).test_id("theme-file-error"));
+        v = v.child(note(format!("{file} could not be read: {why}"), NoteTone::Error).test_id("theme-file-error"));
     }
     for (name, file) in &c.shadowed {
-        v = v.child(ui(format!("“{name}” in {file} is hidden by the built-in theme of the same name.")).whitespace_normal().text_xs().text_color(theme().warn_text()).test_id("theme-shadowed"));
+        v = v.child(note(format!("“{name}” in {file} is hidden by the built-in theme of the same name."), NoteTone::Warn).test_id("theme-shadowed"));
     }
-    v.child(ui("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.").text_xs().text_color(theme().faint()))
+    v.child(note("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.", NoteTone::Hint))
 }
 
 #[cfg(test)]

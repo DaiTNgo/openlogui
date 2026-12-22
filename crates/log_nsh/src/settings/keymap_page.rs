@@ -5,11 +5,9 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
-use nsh_core::element::input;
 use nsh_core::keyboard::{KeyCapture, KeyEvent};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use crate::settings::CTRL_H;
 use crate::settings::KEYS_W;
 use crate::settings::SOURCE_W;
 use crate::settings::record;
@@ -33,15 +31,9 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                 .gap_2()
                 .mb_2p5()
                 .child(
-                    input()
+                    field()
+                        .words()
                         .flex_1()
-                        .h(px(CTRL_H))
-                        .px_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(theme().border)
-                        .font_family(sans())
-                        .text_xs()
                         .placeholder(format!("Search commands, or a shortcut like {}", crate::kit::key_label("mod+o")))
                         .label("Search commands")
                         .value(s.keys_q)
@@ -49,20 +41,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                         .element_ref(&s.keys_field)
                         .test_id("keys-search"),
                 )
-                .child(
-                    view()
-                        .h(px(CTRL_H))
-                        .px_3()
-                        .rounded_md()
-                        .justify_center()
-                        .border_1()
-                        .border_color(move || if s.only_changed.get() { theme().primary } else { theme().border })
-                        .bg(move || soft_ground(s.only_changed.get()))
-                        .cursor_pointer()
-                        .test_id("keys-only-changed")
-                        .on_press(move || s.only_changed.set(!s.only_changed.get_untracked()))
-                        .child(ui("Only changed").text_color(theme().fg_2())),
-                ),
+                .child(choice_chip("Only changed", "keys-only-changed", move || s.only_changed.get(), move || s.only_changed.set(!s.only_changed.get_untracked()))),
         )
         // Takes the key presses while a row waits for its new Shortcut.
         .child(
@@ -162,15 +141,12 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                 );
             }
             if n == 0 {
-                list = list.child(ui("No command matches.").py_4().text_color(theme().hint()));
+                list = list.child(empty_state("No command matches.", NoteTone::Hint, "keys-empty", vec![]));
             }
             list
         }))
         .child(
-            ui(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::kit::key_label("mod+o"), crate::kit::key_label("ctrl+g"), crate::kit::key_label("mod+,")))
-                .whitespace_normal()
-                .mt_2p5()
-                .text_xs()
-                .text_color(theme().faint()),
+            note(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::kit::key_label("mod+o"), crate::kit::key_label("ctrl+g"), crate::kit::key_label("mod+,")), NoteTone::Hint)
+                .mt_2p5(),
         )
 }
