@@ -17,6 +17,7 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::element::input;
+use nsh_core::keyboard::KeyEvent;
 use std::path::PathBuf;
 
 /// The note in the "Adding to" strip is cut short past this: one of a kind.
@@ -285,10 +286,19 @@ fn card_head(w: Ws, c: Card) -> View {
                 let grip = view()
                     .cursor_pointer()
                     .flex_shrink_0()
+                    // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the card (marks/reorder.rs).
+                    .focusable(true)
+                    .on_key_down(move |e: &KeyEvent| {
+                        let m = e.modifiers;
+                        if let Some(step) = crate::marks::reorder::step_of(&e.key, m.alt, m.ctrl, m.shift, m.cmd) {
+                            crate::marks::reorder::move_bookmark_by(w, id, step);
+                        }
+                    })
                     .label("Drag to reorder")
                     .test_id(&format!("bm-{k}-grip"))
                     .on_press_down(move || marks.card_drag.set(Some(id)))
                     .child(icon(Lucide::GripVertical, size::ICON_SM).text_color(theme().faint()));
+                let grip = if marks.moved.get_untracked() == Some(id) { grip.element_ref(&marks.moved_ref) } else { grip };
                 let number = ui(k.to_string()).flex_shrink_0().text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary);
                 let note = input()
                     .flex_1()

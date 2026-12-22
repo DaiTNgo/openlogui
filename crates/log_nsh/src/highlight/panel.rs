@@ -16,6 +16,7 @@ use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::element::input;
+use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::highlight::paint::{RULE_COLOR_NAMES, Rule, RuleKind, rule_colors};
@@ -707,11 +708,26 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up) -> View {
         .items_center()
         .justify_center()
         .cursor_pointer()
+        // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the rule (highlight/reorder.rs).
+        .focusable(true)
+        .on_focus(move || fh.hover.set(Some(id)))
+        .on_blur(move || {
+            if fh.hover.get_untracked() == Some(id) {
+                fh.hover.set(None);
+            }
+        })
+        .on_key_down(move |e: &KeyEvent| {
+            let m = e.modifiers;
+            if let Some(step) = crate::highlight::reorder::step_of(&e.key, m.alt, m.ctrl, m.shift, m.cmd) {
+                fh.move_rule_by(w, up.put, id, step);
+            }
+        })
         .label("Drag to reorder: the rule on top wins")
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))
         .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().faint() } else { theme().faint().opacity(0.0) }));
+    let grip = if fh.moved.get_untracked() == Some(id) { grip.element_ref(&fh.moved_ref) } else { grip };
     let swatch = view()
         .w(px(size::ICON_SM))
         .h(px(size::ICON_SM))

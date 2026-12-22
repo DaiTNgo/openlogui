@@ -5,6 +5,7 @@
 mod effective;
 pub use effective::SpaceHighlightsExt;
 mod undo;
+pub(crate) mod reorder;
 pub use undo::Undo;
 mod state;
 mod rules;

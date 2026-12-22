@@ -15,6 +15,7 @@
 //! say so with Undo".
 
 mod undo;
+pub(crate) mod reorder;
 pub use undo::Undo;
 pub(crate) mod cmds;
 pub(crate) mod bookmarks;
