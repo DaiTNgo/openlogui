@@ -283,10 +283,10 @@ fn adb_devices_in_the_dock() {
     app.clear("id:dev-logcat-app").unwrap();
     // Its menu: Follow in a Log Space and Logcat settings…, no Open a copy.
     app.press("id:dev-more-logcat").unwrap();
-    until(&mut app, "its menu", |a| shows(a, "id:dev-m-logcat-follow") && shows(a, "id:dev-m-logcat-settings"));
+    until(&mut app, "its menu", |a| shows(a, "id:dev-m-logcat-follow-new") && shows(a, "id:dev-m-logcat-follow-open") && shows(a, "id:dev-m-logcat-settings"));
     assert!(!shows(&app, "id:dev-m-copy"), "{:?}", texts(&app));
     app.press_key("escape").unwrap();
-    until(&mut app, "its menu closed", |a| !shows(a, "id:dev-m-logcat-follow"));
+    until(&mut app, "its menu closed", |a| !shows(a, "id:dev-m-logcat-follow-new"));
 
     // ---- A name with a quote and a semicolon is deleted alone.
     app.clear("id:dev-path").unwrap();
@@ -406,5 +406,7 @@ fn adb_devices_in_the_dock() {
     app.press("id:dev-logcat").unwrap();
     until(&mut app, "Follow logcat", |a| has_part(a, "Follow logcat"));
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
+    app.press("id:dev-follow-new").unwrap();
     until(&mut app, "the Logcat followed", |_| fake.logcats().len() == 1);
 }

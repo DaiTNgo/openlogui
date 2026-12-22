@@ -301,7 +301,7 @@ pub fn go(w: Ws) {
             all.extend(rotated_of(w, &files));
         }
         w.close_picker();
-        crate::devices::open_files(w, &device, all, false);
+        crate::devices::open_files(w, &device, all, None);
         w.say(format!("Copying {} of {device} into a new Static Log Space…", names_of(&what).join(", ")));
         crate::files::picker::keep_recent(w, Recent { name: device.clone(), paths: files.into_iter().map(Into::into).collect(), device: Some(device), verb: Verb::Copy, glob: typed, at: crate::files::paths::now() });
         return;
@@ -397,7 +397,7 @@ pub fn reopen(w: Ws, r: Recent) {
     let files: Vec<String> = r.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     crate::files::picker::keep_recent(w, Recent { at: crate::files::paths::now(), ..r.clone() });
     if r.verb == Verb::Copy {
-        crate::devices::open_files(w, &device, files, false);
+        crate::devices::open_files(w, &device, files, None);
         return;
     }
     let what = files.into_iter().map(Follow::File).collect();

@@ -211,6 +211,8 @@ fn device_row_menu() {
     app.press("id:dev-file-app.log").unwrap();
     settle(&mut app, 150);
     app.press("id:dev-follow").unwrap();
+    until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
+    app.press("id:dev-follow-new").unwrap();
     until(&mut app, "log space", |a| has(a, "2 lines"));
     ask(&mut app, "prod-2");
     app.press("id:dev-delete-go").unwrap();

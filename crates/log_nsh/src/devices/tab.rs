@@ -114,6 +114,11 @@ fn note_view(t: String) -> View {
 }
 
 pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go: impl Fn() + 'static) -> View {
+    button_face(label, id, primary).on_press(go)
+}
+
+/// [`button`] with no press of its own: the trigger of a menu.
+pub(crate) fn button_face(label: impl Into<SharedString>, id: &str, primary: bool) -> View {
     view()
         .h(px(size::ROW_H))
         .px_3()
@@ -127,7 +132,6 @@ pub(crate) fn button(label: impl Into<SharedString>, id: &str, primary: bool, go
         .cursor_pointer()
         .hover(move |s| s.bg(if primary { theme().primary_hover() } else { theme().accent }))
         .test_id(id)
-        .on_press(go)
         .child(ui(label.into()).text_color(if primary { theme().background } else { theme().fg_2() }).font_weight(FontWeight::MEDIUM))
 }
 

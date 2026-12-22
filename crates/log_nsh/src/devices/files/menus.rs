@@ -39,6 +39,18 @@ pub(super) fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     )
 }
 
+/// The two places a Follow can read into, under `caption`: items `<id>-new` and
+/// `<id>-open` of the menu `m`. Asked at each Follow; the choice is not remembered.
+pub(super) fn follow_rows(m: View, caption: impl Into<SharedString>, id: &str, bold: bool, go: impl Fn(FollowIn) + Clone + 'static) -> View {
+    let other = go.clone();
+    let m = match caption.into() {
+        c if c.is_empty() => m,
+        c => m.child(view().px_2p5().pt_1().child(ui(c).text_xs().text_color(theme().faint()))),
+    };
+    m.child(menu_row("New Live Log Space", "", false, bold, &format!("{id}-new"), move || go(FollowIn::New)))
+        .child(menu_row("The open Live Log Space of this Device", "", false, false, &format!("{id}-open"), move || other(FollowIn::Open)))
+}
+
 /// The name field of a row being renamed, or of a new folder or file at the
 /// top of the list: Enter saves, Esc cancels, a click elsewhere saves a
 /// Rename and cancels a new one; a name refused is said under it.

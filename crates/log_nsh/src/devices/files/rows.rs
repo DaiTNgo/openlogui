@@ -236,7 +236,9 @@ pub(super) fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: boo
             m = m.child(item("Open in Shell", "cd", false, false, "dev-m-cd", Box::new(move || crate::devices::cd_shell(w, &nn, &format!("{ff}/")))));
         }
         m = m
-            .child(item("Follow logs in it", "*.log", false, false, "dev-m-follow-logs", Box::new(move || crate::devices::follow_logs_in(w, &c, &fc))))
+            .child(menu_sep());
+        m = follow_rows(m, "Follow logs in it (*.log)", "dev-m-follow-logs", false, move |choice| crate::devices::follow_logs_in(w, &c, &fc, choice));
+        m = m
             .child(menu_sep())
             .child(item("Upload here…", "", false, false, "dev-m-upload", Box::new(move || upload_into(w, &b, format!("{fb}/"), false))))
             .child(item("Upload a folder here…", "", false, false, "dev-m-upload-folder", Box::new(move || upload_into(w, &i, format!("{fg}/"), true))))
@@ -277,12 +279,13 @@ pub(super) fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: boo
             m = m.child(if on { edit_item } else { edit_item.opacity(alpha::MUTED) });
         }
         m = m
-            .child(item(&copy, "", false, !ssh, "dev-m-copy", Box::new(move || crate::devices::open_files(w, &b, copy_files.clone(), false))))
-            .child(if can_follow {
-                item(&follow, "", false, false, "dev-m-follow", Box::new(move || crate::devices::open_files(w, &a, live.clone(), true)))
-            } else {
-                item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).disabled(true).opacity(alpha::MUTED)
-            })
+            .child(item(&copy, "", false, !ssh, "dev-m-copy", Box::new(move || crate::devices::open_files(w, &b, copy_files.clone(), None))));
+        m = if can_follow {
+            follow_rows(m.child(menu_sep()), follow, "dev-m-follow", false, move |choice| crate::devices::open_files(w, &a, live.clone(), Some(choice)))
+        } else {
+            m.child(item(&follow, if archive { "archive" } else { "" }, false, false, "dev-m-follow", Box::new(|| {})).disabled(true).opacity(alpha::MUTED))
+        };
+        m = m
             .child(menu_sep())
             .child(item("Download", "", false, false, "dev-m-download", Box::new(move || crate::devices::download(w, &g, t_dl.clone()))))
             .child(item("Download to…", "", false, false, "dev-m-download-to", Box::new(move || crate::devices::download_to(w, &h, t_dlto.clone()))))
