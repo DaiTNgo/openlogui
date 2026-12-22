@@ -86,8 +86,9 @@ fn set(cx: &Ctx) -> Result<Value, String> {
             // The theme's own run: it knows the themes there are.
             return crate::settings::appearance::select(&cx.with_args(json!({ "name": text })));
         }
-        if key == prefs::MCP_DEVICES && text == "true" && !w.set.prefs.with_untracked(|p| p.switch(prefs::MCP_CONTROL)) {
-            return Err("\"Allow devices\" turns on only while \"Allow control\" is on".into());
+        if let Some(parent) = prefs::switch_parent(key).filter(|parent| text == "true" && !w.set.prefs.with_untracked(|p| p.switch(parent))) {
+            let parent = prefs::def_of(parent).map_or(parent, |p| p.label);
+            return Err(format!("\"{}\" turns on only while \"{parent}\" is on", d.label));
         }
         crate::settings::set_value(w, key, text);
     }

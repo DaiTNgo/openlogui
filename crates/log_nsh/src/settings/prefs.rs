@@ -143,7 +143,7 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }),
     Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
     def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
-    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Focus Pane. Off, the pane only lists the lines.", Kind::Switch(true)),
+    def(SetPage::LogView, "searchHighlight", "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)),
     Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Focus Pane", "Row height of the view and the Focus Pane.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
     def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
     Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "per Remote File", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
@@ -155,10 +155,10 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Devices, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }),
     Def { group: "ADB", ..def(SetPage::Devices, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }) },
     def(SetPage::Devices, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }),
-    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect to this app over MCP and read what it has open, with this app's token.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_CONTROL, "Allow control", "MCP Server", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "MCP Server", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control; turns off with it.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_PORT, "Port", "MCP Server", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
+    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect over MCP and read what is open, with this app's token. Off, the permissions below go off too.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_PORT, "Port", "", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
+    def(SetPage::Agents, MCP_CONTROL, "Allow control", "", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control.", Kind::Switch(false)),
 ];
 
 /// Pretty of the Inspector (its header's switch), kept like a setting but
@@ -198,6 +198,16 @@ pub const DATA_FONT_SIZE: &str = "dataFontSize";
 /// The sizes the Data Font Size takes, in pt.
 pub const DATA_FONT_SIZE_MIN: u64 = 8;
 pub const DATA_FONT_SIZE_MAX: u64 = 32;
+
+/// The switch that has to be on for the switch `key` to be on: the agent's
+/// permissions are a chain under the MCP Server.
+pub fn switch_parent(key: &str) -> Option<&'static str> {
+    match key {
+        MCP_CONTROL => Some(MCP_SERVER),
+        MCP_DEVICES => Some(MCP_CONTROL),
+        _ => None,
+    }
+}
 
 /// The values a number setting takes, when not every whole number fits.
 pub fn range(key: &str) -> Option<std::ops::RangeInclusive<u64>> {
@@ -267,7 +277,18 @@ impl Prefs {
                 }
             }
         }
-        Prefs { changed }
+        let mut p = Prefs { changed };
+        p.children_off();
+        p
+    }
+
+    /// Turns off every switch whose parent is off (parents before children).
+    fn children_off(&mut self) {
+        for key in [MCP_CONTROL, MCP_DEVICES] {
+            if switch_parent(key).is_some_and(|parent| !self.switch(parent)) {
+                self.changed.remove(key);
+            }
+        }
     }
 
     pub fn save(&self) {
@@ -289,8 +310,8 @@ impl Prefs {
     }
 
     /// Sets `key` to `value`; back at the default, it is no longer kept.
-    /// Allow devices only turns on while Allow control is on, and turns off
-    /// with it.
+    /// A switch with a parent ([`switch_parent`]) only turns on while the
+    /// parent is on, and turns off with it.
     pub fn set(&mut self, key: &str, value: String) {
         if REMEMBERED.contains(&key) {
             if value == "true" {
@@ -301,11 +322,8 @@ impl Prefs {
             return;
         }
         let Some(d) = def_of(key) else { return };
-        if key == MCP_DEVICES && value == "true" && !self.switch(MCP_CONTROL) {
+        if value == "true" && switch_parent(key).is_some_and(|parent| !self.switch(parent)) {
             return;
-        }
-        if key == MCP_CONTROL && value != "true" {
-            self.changed.remove(MCP_DEVICES);
         }
         let default = match d.kind {
             Kind::Switch(b) => b.to_string(),
@@ -320,14 +338,13 @@ impl Prefs {
         } else {
             self.changed.insert(key.to_string(), value);
         }
+        self.children_off();
     }
 
     pub fn reset(&mut self, key: &str) {
         self.changed.remove(key);
-        // Allow control is off by default: Allow devices goes with it.
-        if key == MCP_CONTROL && !self.switch(MCP_CONTROL) {
-            self.changed.remove(MCP_DEVICES);
-        }
+        // The defaults are off: the switches under this one go with it.
+        self.children_off();
     }
 
     pub fn switch(&self, key: &str) -> bool {
@@ -533,7 +550,7 @@ mod tests {
         assert_eq!((p.number(MCP_PORT), p.mcp_port()), (47821, 47821));
         assert!(!p.page_changed(SetPage::Agents));
         let agents: Vec<&str> = DEFS.iter().filter(|d| d.page == SetPage::Agents).map(|d| d.key).collect();
-        assert_eq!(agents, [MCP_SERVER, MCP_CONTROL, MCP_DEVICES, MCP_PORT]);
+        assert_eq!(agents, [MCP_SERVER, MCP_PORT, MCP_CONTROL, MCP_DEVICES]);
         for k in [MCP_SERVER, MCP_CONTROL, MCP_DEVICES, MCP_PORT] {
             assert_eq!(def_of(k).map(|d| d.page), Some(SetPage::Agents));
         }
@@ -545,6 +562,7 @@ mod tests {
     #[test]
     fn allow_devices_needs_allow_control_and_goes_off_with_it() {
         let mut p = Prefs::default();
+        p.set(MCP_SERVER, "true".into());
         p.set(MCP_DEVICES, "true".into());
         assert!(!p.switch(MCP_DEVICES), "Allow control is off: Allow devices stays off");
         p.set(MCP_CONTROL, "true".into());
@@ -557,6 +575,25 @@ mod tests {
         p.set(MCP_DEVICES, "true".into());
         p.reset(MCP_CONTROL);
         assert!(!p.switch(MCP_DEVICES), "a reset of Allow control turns it off too");
+    }
+
+    #[test]
+    fn the_permissions_need_the_server_and_go_off_with_it() {
+        let mut p = Prefs::default();
+        p.set(MCP_CONTROL, "true".into());
+        assert!(!p.switch(MCP_CONTROL), "the server is off: Allow control stays off");
+        let offs: [fn(&mut Prefs); 2] = [|p| p.set(MCP_SERVER, "false".into()), |p| p.reset(MCP_SERVER)];
+        for off in offs {
+            p.set(MCP_SERVER, "true".into());
+            p.set(MCP_CONTROL, "true".into());
+            p.set(MCP_DEVICES, "true".into());
+            assert!(p.switch(MCP_DEVICES));
+            off(&mut p);
+            assert!(!p.switch(MCP_CONTROL) && !p.switch(MCP_DEVICES));
+        }
+        // A kept file with a permission on under a server that is off reads as off.
+        let p = Prefs::from_text("mcpControl\ttrue\nmcpDevices\ttrue\n");
+        assert!(!p.switch(MCP_CONTROL) && !p.switch(MCP_DEVICES));
     }
 
     #[test]

@@ -237,6 +237,9 @@ fn workspace_log_space_settings_and_devices_commands_take_args() {
     // ---- Connect, Transfer, Disconnect: Allow control, Allow devices, and the Device's box.
     let err = run(&mut app, agent, "devices.connect", json!({ "device": "test-gw" })).unwrap_err();
     assert!(err.contains("Allow control"), "{err}");
+    // Allow control is under the MCP Server: a pretend one (no port bound).
+    log_nsh::mcp::status::testing::set_fake(Some(log_nsh::mcp::status::testing::Fake::Run));
+    off_ui(&mut app, vt::set_setting("mcpServer", "true"));
     off_ui(&mut app, vt::set_setting("mcpControl", "true"));
     let err = run(&mut app, agent, "devices.connect", json!({ "device": "test-gw" })).unwrap_err();
     assert!(err.contains("Allow devices"), "{err}");

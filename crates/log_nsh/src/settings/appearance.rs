@@ -37,8 +37,8 @@ use crate::palette::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP};
 
 /// The theme list's width.
 const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
-/// Settings › Appearance: the Theme control's least width, and the notes' room above.
-const CONTROL_MIN_W: f32 = 180.0; // token-ok: the Theme control's least width
+/// Settings › Appearance: the Theme control's width, whatever the name, and the notes' room above.
+const CONTROL_W: f32 = 220.0; // token-ok: the Theme control's width, whatever the name
 /// A variant row's left padding.
 const INDENT: f32 = 28.0; // token-ok: a variant row sits under its family
 const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
@@ -454,7 +454,7 @@ pub fn control(w: Ws) -> View {
     let s = w.set;
     row_btn()
         .h(px(size::ROW_H))
-        .min_w(px(CONTROL_MIN_W))
+        .w(px(CONTROL_W))
         .gap_2()
         .px_2p5()
         .rounded_md()
@@ -464,7 +464,7 @@ pub fn control(w: Ws) -> View {
         .label("Theme")
         .test_id("set-theme")
         .on_press(move || open(w))
-        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().text_xs().test_id("set-theme-name"))
+        .child(ui(move || SharedString::from(s.prefs.with(|p| p.choice("theme")))).flex_1().min_w(px(0.0)).truncate().text_xs().test_id("set-theme-name"))
         // A family with one appearance only shows it in both.
         .child(
             ui(move || {
