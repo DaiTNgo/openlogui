@@ -48,7 +48,7 @@ jobs:
         run: cargo test --locked
 
   core-deps:
-    name: log_core has no UI framework
+    name: log_core and log_mcp have no UI framework
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,3 +59,6 @@ jobs:
       # dependencies included); it needs no build, only the lockfile.
       - name: No gpui or nsh in log_core
         run: scripts/check_core_deps.sh log_core
+
+      - name: No gpui or nsh in log_mcp
+        run: scripts/check_core_deps.sh log_mcp

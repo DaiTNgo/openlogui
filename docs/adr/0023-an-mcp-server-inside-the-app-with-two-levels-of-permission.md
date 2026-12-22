@@ -24,7 +24,7 @@ An AI agent working on log_nsh, or with a user reading logs, could only run head
 - **stdio transport**: rejected, an MCP client starts a stdio server as its own child process, while this app is already running with its window open.
 - **Unix socket / named pipe**: rejected, two code paths for macOS and Windows, and common MCP clients cannot connect to them without a bridge binary.
 - **A random port each start**: rejected, the agent's configuration would have to change every time the app opens.
-- **A headless MCP binary on `log_core` only**: rejected for now, it could read files but not see what the user has open or run the app's Commands.
+- **A headless MCP binary on `log_core` only**: rejected for now, it could read files but not see what the user has open or run the app's Commands. ADR-0051 adds one beside this server, for reading files when no app is needed.
 - **One level of permission**: rejected, reading is safe to allow broadly, running Commands (Remove Log Space, Close All Tabs) is not.
 
 ## Consequences

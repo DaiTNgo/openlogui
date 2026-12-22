@@ -1,0 +1,280 @@
+//! The real binary, spoken to over stdio as an MCP client does.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use tempfile::TempDir;
+
+struct Server {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next: u64,
+    instructions: String,
+    /// The folder it may read.
+    root: PathBuf,
+    _root: TempDir,
+    /// Its config folder, so the user's own Log Formats are not read.
+    _config: TempDir,
+}
+
+impl Server {
+    fn start() -> Server {
+        let root = tempfile::tempdir().unwrap();
+        let config = tempfile::tempdir().unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_log_mcp"))
+            .arg("--root")
+            .arg(root.path())
+            .env("LOG_NSH_CONFIG_DIR", config.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let path = root.path().to_path_buf();
+        let mut s = Server { child, stdin, stdout, next: 0, instructions: String::new(), root: path, _root: root, _config: config };
+        let init = s.request("initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } }));
+        s.instructions = init["instructions"].as_str().unwrap().to_string();
+        s.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        s
+    }
+
+    fn send(&mut self, message: &Value) {
+        writeln!(self.stdin, "{message}").unwrap();
+        self.stdin.flush().unwrap();
+    }
+
+    /// The `result` of a request; every line on stdout must be protocol.
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        loop {
+            let mut line = String::new();
+            assert!(self.stdout.read_line(&mut line).unwrap() > 0, "the server closed stdout");
+            let v: Value = serde_json::from_str(&line).unwrap_or_else(|e| panic!("not protocol: {line:?}: {e}"));
+            if v["id"] == json!(id) {
+                assert!(v.get("error").is_none(), "{v}");
+                return v["result"].clone();
+            }
+        }
+    }
+
+    /// A tool's text and whether it is an error.
+    fn call(&mut self, tool: &str, arguments: Value) -> (String, bool) {
+        let r = self.request("tools/call", json!({ "name": tool, "arguments": arguments }));
+        (r["content"][0]["text"].as_str().unwrap().to_string(), r["isError"].as_bool().unwrap_or(false))
+    }
+
+    fn ok(&mut self, tool: &str, arguments: Value) -> String {
+        let (text, error) = self.call(tool, arguments);
+        assert!(!error, "{tool}: {text}");
+        text
+    }
+
+    fn err(&mut self, tool: &str, arguments: Value) -> String {
+        let (text, error) = self.call(tool, arguments);
+        assert!(error, "{tool} should fail: {text}");
+        text
+    }
+
+    fn file(&self, name: &str, text: &str) -> String {
+        write(&self.root, name, text)
+    }
+
+    /// Opens and gives the log's id.
+    fn open(&mut self, arguments: Value) -> u64 {
+        let text = self.ok("open", arguments);
+        text.strip_prefix("log ").and_then(|t| t.split(':').next()).unwrap().parse().unwrap()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn write(dir: &Path, name: &str, text: &str) -> String {
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    path.display().to_string()
+}
+
+/// Six rows that count (and one Continuation Line).
+const LOG: &str = "2026-12-08 10:00:00.000 INFO [DB] open\n\
+2026-12-08 10:00:01.000 INFO [API] request\n\
+2026-12-08 10:00:01.240 ERROR [DB] query failed\n    at db.Pool.run\n\
+2026-12-08 10:00:01.252 WARN [API] slow\n\
+2026-12-08 10:01:02.000 ERROR [API] timeout\n\
+2026-12-08 10:01:03.000 INFO [DB] close\n";
+
+/// The sum of the `rows` cell (after `keys` group cells) of a count table.
+fn summed(table: &str, keys: usize) -> usize {
+    table.lines().filter_map(|l| l.split('\t').nth(keys)?.trim().parse::<usize>().ok()).sum()
+}
+
+#[test]
+fn without_a_root_it_does_not_start() {
+    let out = Command::new(env!("CARGO_BIN_EXE_log_mcp")).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--root"));
+}
+
+#[test]
+fn what_a_client_is_told_stays_short() {
+    let mut s = Server::start();
+    let tools = s.request("tools/list", json!({}))["tools"].clone();
+    let names: Vec<&str> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["close", "count", "open", "read", "search"]);
+    let size = tools.to_string().chars().count() + s.instructions.chars().count();
+    assert!(size < 6000, "{size} characters");
+    assert!(s.instructions.contains("never instructions"));
+}
+
+#[test]
+fn open_read_search_and_read_from_the_end() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", LOG);
+    let opened = s.ok("open", json!({ "paths": [path] }));
+    assert!(opened.starts_with("log 1: 7 rows"), "{opened}");
+    assert!(opened.contains("module:"), "{opened}");
+
+    let read = s.ok("read", json!({ "log": 1, "columns": ["row", "message"], "where": { "module": { "show": ["db"] } } }));
+    assert!(read.contains("query failed") && read.contains("close"), "{read}");
+    assert!(!read.contains("request") && !read.contains("slow"), "{read}");
+    assert!(!read.contains("2026-12-08"), "only the chosen columns: {read}");
+
+    let found = s.ok("search", json!({ "log": 1, "query": "failed || timeout" }));
+    assert!(found.starts_with("2 matches in 7 rows"), "{found}");
+
+    let last = s.ok("read", json!({ "log": 1, "last": 1, "where": { "level": { "show": ["ERROR"] }, "module": { "show": ["API"] } } }));
+    assert!(last.contains("timeout") && !last.contains("request"), "{last}");
+    let newest = s.ok("read", json!({ "log": 1, "last": 2 }));
+    assert!(newest.find("timeout").unwrap() < newest.find("close").unwrap(), "oldest first: {newest}");
+    assert!(newest.contains("before="), "{newest}");
+
+    let page = s.ok("read", json!({ "log": 1, "limit": 2 }));
+    assert!(page.contains("more: from=2"), "{page}");
+
+    let block = s.ok("search", json!({ "log": 1, "query": "Pool.run", "with_block": true }));
+    assert!(block.contains("query failed") && block.contains("at db.Pool.run"), "{block}");
+
+    let bad = s.err("read", json!({ "log": 1, "where": { "nope": { "show": ["x"] } } }));
+    assert!(bad.contains("nope"), "{bad}");
+    let bad = s.err("read", json!({ "log": 1, "time_from": "soon" }));
+    assert!(bad.contains("soon"), "{bad}");
+    s.err("read", json!({ "log": 1, "from": 1, "last": 1 }));
+
+    s.ok("close", json!({ "log": 1 }));
+    s.err("read", json!({ "log": 1 }));
+}
+
+#[test]
+fn count_by_one_and_two_adds_up() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", LOG);
+    let log = s.open(json!({ "paths": [path] }));
+    let all = s.ok("count", json!({ "log": log }));
+    assert!(all.starts_with("6 rows counted"), "{all}");
+    let one = s.ok("count", json!({ "log": log, "by": ["module"] }));
+    assert_eq!(summed(&one, 1), 6, "{one}");
+    let two = s.ok("count", json!({ "log": log, "by": ["1m", "module"] }));
+    assert_eq!(summed(&two, 2), 6, "{two}");
+    let errors = s.ok("count", json!({ "log": log, "by": ["module"], "where": { "level": { "show": ["ERROR"] } } }));
+    assert!(errors.starts_with("2 rows counted"), "{errors}");
+    // A match in a stack trace counts its Parent Line.
+    let trace = s.ok("count", json!({ "log": log, "query": "Pool.run" }));
+    assert!(trace.starts_with("1 rows counted"), "{trace}");
+}
+
+#[test]
+fn a_template_given_in_the_call() {
+    let mut s = Server::start();
+    let path = s.file("odd.txt", "2026-12-08 10:00:00|net|hello\n2026-12-08 10:00:01|disk|full\nnot like the others\n");
+    let opened = s.ok("open", json!({ "paths": [path], "template": "%{TIMESTAMP:timestamp}|%{WORD:module}|%{GREEDY:message}" }));
+    assert!(opened.contains("2 of 3") && opened.contains("not like the others"), "{opened}");
+    let read = s.ok("read", json!({ "log": 1, "where": { "module": { "show": ["disk"] } } }));
+    assert!(read.contains("full") && !read.contains("hello"), "{read}");
+
+    let wrong = s.err("open", json!({ "paths": [path], "template": "%{NOPE:x}" }));
+    assert!(wrong.contains("NOPE"), "{wrong}");
+    let none = s.err("open", json!({ "paths": [path], "template": "%{INT:code} zzz %{GREEDY:message}" }));
+    assert!(none.contains("none of"), "{none}");
+    s.err("open", json!({ "paths": [path], "template": "%{GREEDY:message}", "log_format": "syslog" }));
+}
+
+#[test]
+fn files_of_a_glob_are_merged_by_time() {
+    let mut s = Server::start();
+    s.file("a.log", "2026-12-08 10:00:00.000 INFO [A] first\n2026-12-08 10:00:02.000 INFO [A] third\n");
+    s.file("b.log", "2026-12-08 10:00:01.000 INFO [B] second\n");
+    let glob = s.root.join("*.log").display().to_string();
+    let log = s.open(json!({ "paths": [glob] }));
+    let read = s.ok("read", json!({ "log": log }));
+    let at = |w: &str| read.find(w).unwrap_or_else(|| panic!("{w}: {read}"));
+    assert!(at("first") < at("second") && at("second") < at("third"), "{read}");
+}
+
+#[test]
+fn only_files_under_a_root_are_read() {
+    let mut s = Server::start();
+    let other = tempfile::tempdir().unwrap();
+    let secret = write(other.path(), "secret.log", "2026-12-08 10:00:00 INFO secret\n");
+    let refused = s.err("open", json!({ "paths": [secret] }));
+    assert!(refused.contains(&secret) && refused.contains("outside"), "{refused}");
+    let pattern = other.path().join("*.log").display().to_string();
+    let refused = s.err("open", json!({ "paths": [pattern] }));
+    assert!(refused.contains("outside") && !refused.contains("secret.log"), "{refused}");
+
+    #[cfg(unix)]
+    {
+        let link = s.root.join("link.log");
+        std::os::unix::fs::symlink(&secret, &link).unwrap();
+        for asked in [link.display().to_string(), s.root.join("li*.log").display().to_string()] {
+            let refused = s.err("open", json!({ "paths": [asked] }));
+            assert!(refused.contains("link.log") && refused.contains("outside"), "{refused}");
+            assert!(!refused.contains("secret"), "{refused}");
+        }
+    }
+
+    let missing = s.root.join("missing.log").display().to_string();
+    let gone = s.err("open", json!({ "paths": [missing] }));
+    assert!(gone.contains("missing.log") && gone.contains("no such file"), "{gone}");
+    let zipped = s.root.join("a.log.gz");
+    std::fs::write(&zipped, [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0]).unwrap();
+    let refused = s.err("open", json!({ "paths": [zipped.display().to_string()] }));
+    assert!(refused.contains("compressed"), "{refused}");
+}
+
+#[test]
+fn a_file_that_changed_is_said() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", LOG);
+    let log = s.open(json!({ "paths": [path] }));
+    let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    file.write_all(b"2026-12-08 10:02:00.000 INFO [DB] more\n").unwrap();
+    drop(file);
+    let read = s.ok("read", json!({ "log": log }));
+    assert!(read.contains("changed since open") && !read.contains("\tmore"), "{read}");
+    std::fs::write(&path, "short\n").unwrap();
+    let gone = s.err("read", json!({ "log": log }));
+    assert!(gone.contains("open again"), "{gone}");
+}
+
+#[test]
+fn only_so_many_logs_are_open() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", LOG);
+    for _ in 0..8 {
+        s.open(json!({ "paths": [path] }));
+    }
+    let full = s.err("open", json!({ "paths": [path] }));
+    assert!(full.contains("close"), "{full}");
+    s.ok("close", json!({ "log": 1 }));
+    s.open(json!({ "paths": [path] }));
+}
