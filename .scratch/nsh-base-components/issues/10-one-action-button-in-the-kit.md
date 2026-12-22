@@ -1,6 +1,6 @@
 # 10: One action button in the kit
 
-**Type:** AFK. **Status:** needs-triage. **Blocked by:** None. From the review of 2026-12-22.
+**Type:** AFK. **Status:** ready-for-human (done 2026-12-22 on `claude/kit-components`). **Blocked by:** None. From the review of 2026-12-22.
 
 `kit::action_btn` / `action_btn_state` (on nsh-base `Button`) has 13 calls. The same primary/secondary text button is
 drawn by hand, as `view().on_press(..)`, in 11 other places, with 5 heights:
@@ -22,10 +22,10 @@ drawn by hand, as `view().on_press(..)`, in 11 other places, with 5 heights:
 Off states are only paint: `go_button`, `cmd-try` and `ask-save` check `can` inside the press, so the button still takes
 focus and screen readers do not hear that it is dimmed. nsh-base `Button::disabled` says it.
 
-- [ ] `action_btn` covers: size (small / regular / row), danger, disabled, an icon, a key hint, not focusable
-- [ ] The 11 above call it; `devices::tab::button` is gone (a kit part must not live in a feature)
-- [ ] Heights stay as they are now; making them fewer is a separate look decision
-- [ ] Test ids unchanged
+- [x] `action_btn` covers: size (small / regular / row), danger, disabled, an icon, a key hint, not focusable
+- [x] The 11 above call it; `devices::tab::button` is gone (a kit part must not live in a feature)
+- [x] Heights stay as they are now; making them fewer is a separate look decision
+- [x] Test ids unchanged
 
 ## Comments
 

@@ -582,6 +582,7 @@ pub(crate) struct IconBtn {
     focus: bool,
     expanded: Option<Rc<dyn Fn() -> bool>>,
     held: Option<Held>,
+    name: Option<Reactive<SharedString>>,
 }
 
 /// A list's hold on the focus of a row's button ([`IconBtn::row_focus`]).
@@ -612,6 +613,7 @@ pub(crate) fn ibtn(icon: Icon, label: impl Into<SharedString>, id: impl AsRef<st
         focus: true,
         expanded: None,
         held: None,
+        name: None,
     }
 }
 
@@ -645,6 +647,12 @@ impl IconBtn {
     /// With an edge, on the page's ground: beside fields and text buttons.
     pub(crate) fn edge(mut self) -> Self {
         self.edge = true;
+        self
+    }
+
+    /// What screen readers say when it follows a signal, in place of the label.
+    pub(crate) fn name(mut self, name: impl IntoReactive<SharedString>) -> Self {
+        self.name = Some(name.into_reactive());
         self
     }
 
@@ -799,7 +807,10 @@ impl IconBtn {
         if self.tip {
             v = v.tooltip(crate::kit::overlay::tip(self.label.clone()));
         }
-        b = ComponentBuilder::accessibility_label(b, self.label);
+        b = match self.name {
+            Some(name) => ComponentBuilder::accessibility_label(b, name),
+            None => ComponentBuilder::accessibility_label(b, self.label),
+        };
         b = match self.on {
             Some(on) => {
                 let (on_bg, on_sel) = (on.clone(), on.clone());

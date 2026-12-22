@@ -101,3 +101,9 @@ Bottom View columns, Terminal, QR code. List rows with content of one feature (`
 `shell/start.rs` `entry`) keep their content; their ground, hover and focus come from ticket 12.
 
 Counts are from grep on `src/` at `bde7909c` and can be off by a few.
+
+## State, 2026-12-22 (branch `claude/kit-components`)
+
+Tickets 10, 11, 13–18 and `ui-behaviors/03` are done; 12 and 19 partly (what is left is in each). All 849 tests of `--lib`, `views`,
+`devices_files`, `live`, `terminal_commands` and `mcp_otel` pass. The app was not looked at on screen. New builders and what to use when:
+`docs/agents/add-a-feature.md`, "Widgets". The guard is `crates/log_nsh/tests/views/no_own_looks.rs`.

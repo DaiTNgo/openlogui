@@ -1,6 +1,6 @@
 # 15: Notes, hints and error lines
 
-**Type:** AFK. **Status:** needs-triage. **Blocked by:** None. From the review of 2026-12-22 (source read, not run).
+**Type:** AFK. **Status:** ready-for-human (done 2026-12-22 on `claude/kit-components`). **Blocked by:** None. From the review of 2026-12-22 (source read, not run).
 
 The same line of small text is written by hand:
 
@@ -11,8 +11,8 @@ The same line of small text is written by hand:
 - The height of a small line is a constant in many files: 16 in `settings/row.rs`, `mcp/settings_block.rs`, `devices/adb_server.rs`; 17 in `devices/settings/form.rs`; 18 in others.
 - Centered "nothing here" text: `compare/view.rs` `centered`, `devices/tab.rs` `centered`, `otel/traces/detail.rs` `empty_state`.
 
-- [ ] `kit`: `note` (wraps; tone hint / warning / error / ok), one line-height token, `message_slot` (keeps a line; error with its icon, else hint), `empty_state` (text, buttons)
-- [ ] `slot_with` moves to the kit; what is wrong with which field stays in `devices/settings`
-- [ ] One hint color. Write which in CONTEXT.md or the kit's doc
-- [ ] `ui-review-2026-12-22/03` (Name dialog, New Jump Server) uses `message_slot`
-- [ ] Test ids unchanged; the related tests pass. The look stays, except where a box above picks one of several
+- [x] `kit`: `note` (wraps; tone hint / warning / error / ok), one line-height token, `message_slot` (keeps a line; error with its icon, else hint), `empty_state` (text, buttons)
+- [x] `slot_with` moves to the kit; what is wrong with which field stays in `devices/settings`
+- [x] One hint color. Write which in CONTEXT.md or the kit's doc
+- [x] `ui-review-2026-12-22/03` (Name dialog, New Jump Server) uses `message_slot`
+- [x] Test ids unchanged; the related tests pass. The look stays, except where a box above picks one of several
