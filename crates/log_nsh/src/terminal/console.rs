@@ -82,7 +82,7 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .value(typed)
                 .on_change(move |s: &str| typed.set(s.to_string()))
                 .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |_: &str| crate::commands::save_line(w, &line, &typed.get_untracked()))
+                .on_submit(move |s: &str| crate::commands::save_line(w, &line, s))
                 .test_id("term-save-name"),
         )
         .child(ui("My commands, every Project").flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground))
@@ -424,7 +424,14 @@ fn prompt_row(w: Ws) -> View {
                     t.q.set(s.to_string());
                     t.sel.set(0);
                 })
-                .on_submit(move |_: &str| submit(w))
+                // What the field shows is what runs: a bộ gõ that cancels or commits
+                // composed text may not have fired `on_change`, so `t.q` could be stale.
+                .on_submit(move |s: &str| {
+                    if t.q.get_untracked() != s {
+                        t.q.set(s.to_string());
+                    }
+                    submit(w)
+                })
                 .on_focus(move || t.focused.set(true))
                 .on_blur(move || t.focused.set(false))
                 .element_ref(&t.field)
