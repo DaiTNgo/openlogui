@@ -67,6 +67,7 @@ pub mod unicode_text;
 pub mod units;
 pub mod unpack;
 pub mod value_color;
+pub mod value_order;
 pub mod view_data;
 pub mod view_settings;
 pub mod warm;
