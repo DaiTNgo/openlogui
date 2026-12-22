@@ -54,8 +54,9 @@ impl Tools {
 }
 
 /// Runs a tool, logs it (name, the Agent Group that made it, time, error;
-/// task 8.5) and makes its result: the JSON value as text, or a tool error
-/// (`isError`) with the message.
+/// task 8.5) and makes its result: the JSON value as text (a text answer of
+/// `read_rows` / `search_rows` as it is), or a tool error (`isError`) with
+/// the message.
 async fn logged<F: Future<Output = Result<Value, String>>>(name: &str, f: impl FnOnce(Who) -> F) -> Result<CallToolResult, ErrorData> {
     let who = Who::default();
     let t = Instant::now();
@@ -66,7 +67,11 @@ async fn logged<F: Future<Output = Result<Value, String>>>(name: &str, f: impl F
     Ok(match r {
         Ok(v) => {
             log::info!("MCP {name}{by}: {ms:.1} ms");
-            CallToolResult::success(vec![ContentBlock::text(v.to_string())])
+            let text = match v {
+                Value::String(s) if matches!(name, "read_rows" | "search_rows") => s,
+                v => v.to_string(),
+            };
+            CallToolResult::success(vec![ContentBlock::text(text)])
         }
         Err(e) => {
             // The first line only, kept short: a regex error quotes the query.

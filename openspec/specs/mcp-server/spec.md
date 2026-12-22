@@ -90,6 +90,21 @@ Tool `search_rows` SHALL nhận `space` (như `read_rows`), `query`, `regex` (m�
 - **WHEN** agent gọi `search_rows` với `query` "(abc" và `regex` bật
 - **THEN** tool trả lỗi nói biểu thức không hợp lệ và vì sao
 
+### Requirement: Agent chọn cột và dạng trả về của hàng
+`read_rows` và `search_rows` SHALL nhận thêm `columns`, `format` (`json` mặc định, hoặc `text`), `fold` (`same`, `similar` hoặc `off`) và `max_chars`. Khi không tham số nào trong bốn tham số được cho (hoặc chỉ `format` `json`, `fold` `off`), câu trả lời SHALL như mô tả ở hai requirement trên. `columns` SHALL nhận `row`, `time`, `level`, `module`, `message`, `source`, `line`, `raw` hoặc tên một cột phát hiện được; bỏ trống khi `format` là `text` hay có `max_chars` thì là `row`, `time`, `level`, `module`, `message`. Cột, `format` hay `fold` lạ SHALL trả lỗi liệt kê các giá trị có. Với `json` có `columns` hoặc `max_chars`, mỗi hàng SHALL chỉ có các cột đã chọn, và `len`, `passing`, `matches`, `total`, `notice`, `focus_tab` SHALL vẫn được trả. Với `text`, câu trả lời SHALL là chữ thường (không bọc trong JSON): dòng đầu ghi các số đó và `last_row` (hàng cuối đã trả), `notice` ở dòng riêng, rồi tới bảng cột cách nhau bằng tab. `fold` SHALL mặc định là `same` với `text`; `json` SHALL NOT được gộp, và `fold` khác `off` với `json` SHALL bị từ chối. `decor` với `text` SHALL bị từ chối. Khi `max_chars` để lại hàng, câu trả lời SHALL ghi số hàng còn lại (`left`) và hàng để đọc tiếp (`next_row`). `filtered`, `searched` và `focus_tab` SHALL dùng được với các tham số này.
+
+#### Scenario: Bảng ít cột
+- **WHEN** agent gọi `read_rows` với `format` "text", `columns` `row`, `message` và `count` 3 trên Log Space 6 hàng từ hàng 1
+- **THEN** kết quả là chữ, dòng đầu `len=6 last_row=3`, rồi dòng tên cột và ba hàng
+
+#### Scenario: Giới hạn số ký tự
+- **WHEN** agent gọi `read_rows` với `max_chars` quá nhỏ cho hàng đầu
+- **THEN** hàng đầu vẫn được trả nguyên, kèm `left` và `next_row`
+
+#### Scenario: decor với text
+- **WHEN** agent gọi `read_rows` với `decor` và `format` "text"
+- **THEN** tool trả lỗi nói `decor` cần `json`
+
 ### Requirement: list_commands liệt kê Command của Command Palette
 Tool `list_commands` SHALL trả mọi Command trong registry của Command Palette lúc gọi, kể cả Command được thêm lúc chạy, mỗi Command với `id`, tên dạng "Nhóm: việc", Shortcut hiện tại, `on` (đúng/sai, chỉ với Command bật/tắt), và `runnable` cùng lý do khi không chạy được. Một Command SHALL có `runnable` sai khi Command Palette không liệt kê nó trên tab đang hiện, hoặc khi nó là Terminal Command.
 
