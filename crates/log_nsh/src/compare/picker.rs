@@ -305,14 +305,7 @@ fn card(w: Ws) -> View {
         .test_id("compare-card")
         .on_press(|| {})
         .child(
-            view()
-                .flex_none()
-                .px_6()
-                .py_2p5()
-                .border_b(px(1.0))
-                .border_color(theme().border)
-                .child(dialog_title("Compare Runs"))
-                .child(note("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.", NoteTone::Muted)),
+            dialog_head("Compare Runs", Some("A Run is the stretch of a log from a line that contains the Start Keyword to the next one.")),
         )
         .child(
             view()

@@ -168,6 +168,9 @@ pub(crate) enum IconPosition {
 
 type Flag = Rc<dyn Fn() -> bool>;
 
+/// The color of a [`Btn::badge_dot`]; None: no dot.
+type DotColor = Rc<dyn Fn() -> Option<AdaptiveColor>>;
+
 fn flag(value: impl IntoReactive<bool>) -> Flag {
     match value.into_reactive() {
         Reactive::Static(v) => Rc::new(move || v),
@@ -210,6 +213,15 @@ pub(crate) struct Btn {
     dots: bool,
     /// The icon is the chevron that turns with `expanded`.
     turns: bool,
+    media: Option<Rc<dyn Fn() -> View>>,
+    badge: Option<Reactive<SharedString>>,
+    badge_dot: Option<(String, DotColor)>,
+    secondary: Option<SharedString>,
+    attention: Option<Flag>,
+    dimmed: bool,
+    cut: bool,
+    /// A part of a [`split_btn`]: the box around both has the edge, the corners and the height.
+    joined: bool,
 }
 
 fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearance: Appearance, size: BtnSize) -> Btn {
@@ -243,6 +255,14 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         held: None,
         dots: false,
         turns: false,
+        media: None,
+        badge: None,
+        badge_dot: None,
+        secondary: None,
+        attention: None,
+        dimmed: false,
+        cut: false,
+        joined: false,
     }
 }
 
@@ -274,9 +294,7 @@ pub(crate) fn more_btn(label: impl Into<SharedString>, id: impl AsRef<str>) -> B
 /// The chevron that folds and unfolds a row's part, on its own small box; it turns, and screen readers hear which, by
 /// `open`. The button stays as it turns, and keeps the keyboard focus.
 pub(crate) fn chevron_btn(open: impl Fn() -> bool + 'static, label: impl Into<SharedString>, id: impl AsRef<str>) -> Btn {
-    let mut b = ibtn(nsh_icon_lucide::Lucide::ChevronRight, label, id).no_tip().box_size(size::ICON_LG).icon_size(size::ICON_XS).expanded(open);
-    b.turns = true;
-    b
+    ibtn(nsh_icon_lucide::Lucide::ChevronRight, label, id).no_tip().box_size(size::ICON_LG).icon_size(size::ICON_XS).folds(open)
 }
 
 /// The × of a row: takes it out of its list.
@@ -373,6 +391,54 @@ impl Btn {
     /// It folds a part in place, with no popup.
     pub(crate) fn expanded(mut self, expanded: impl IntoReactive<bool>) -> Self {
         self.expanded = Some(flag(expanded));
+        self
+    }
+
+    /// [`Btn::expanded`], with a chevron that turns in the icon's place.
+    pub(crate) fn folds(mut self, open: impl IntoReactive<bool>) -> Self {
+        self.turns = true;
+        self.expanded(open)
+    }
+
+    /// Any mark in the icon's place, made anew each time the button is.
+    pub(crate) fn media(mut self, mark: impl Fn() -> View + 'static) -> Self {
+        self.media = Some(Rc::new(mark));
+        self
+    }
+
+    /// Small accent text after the label ("2 of 3"); nothing while it is empty. Its test id is `<id>-badge`.
+    pub(crate) fn badge(mut self, text: impl IntoReactive<SharedString>) -> Self {
+        self.badge = Some(text.into_reactive());
+        self
+    }
+
+    /// A dot in the corner while `color` gives one; `id` is the dot's test id.
+    pub(crate) fn badge_dot(mut self, id: impl AsRef<str>, color: impl Fn() -> Option<AdaptiveColor> + 'static) -> Self {
+        self.badge_dot = Some((id.as_ref().to_string(), Rc::new(color)));
+        self
+    }
+
+    /// Faint text after the label: what the action takes.
+    pub(crate) fn secondary(mut self, text: impl Into<SharedString>) -> Self {
+        self.secondary = Some(text.into());
+        self
+    }
+
+    /// While true, on the warning ground: something waits for the user. A caller that blinks it flips `on`.
+    pub(crate) fn attention(mut self, on: impl IntoReactive<bool>) -> Self {
+        self.attention = Some(flag(on));
+        self
+    }
+
+    /// Looks disabled but is still pressed: the press says why it cannot run here.
+    pub(crate) fn dimmed(mut self, dimmed: bool) -> Self {
+        self.dimmed = dimmed;
+        self
+    }
+
+    /// Gives way when its row is short: the label is cut with "…".
+    pub(crate) fn cut(mut self) -> Self {
+        self.cut = true;
         self
     }
 
@@ -578,7 +644,14 @@ impl Btn {
     fn outer(&self, paint: &BtnPaint) -> View {
         let (bg, hover_bg, hover_edge, on_bg, on_edge) = (paint.bg, paint.hover_bg, paint.hover_edge, paint.on_bg, paint.on_edge);
         let side = self.box_size.unwrap_or(self.size.height());
-        let mut v = view().h(px(side)).flex_none().flex_row();
+        let mut v = if self.joined { view().h_full() } else { view().h(px(side)) }.flex_none().flex_row();
+        if self.cut {
+            // Never less than a square, with room for the "…".
+            v = v.flex_shrink(1.0).min_w(px(side)).overflow_hidden();
+        }
+        if self.dimmed {
+            v = v.opacity(alpha::DISABLED);
+        }
         if self.label.is_none() || self.box_size.is_some() {
             v = v.w(px(side));
         }
@@ -588,11 +661,14 @@ impl Btn {
         if let Some(min_w) = self.min_w {
             v = v.min_w(px(min_w));
         }
-        v = match self.shape {
-            Shape::Rounded => v.rounded_md(),
-            Shape::Circular => v.rounded_full(),
-        };
-        if let Some(edge) = paint.edge {
+        v = self.cornered(v);
+        if let Some((id, color)) = self.badge_dot.clone() {
+            v = v.relative().child(dynamic(move || match color() {
+                Some(color) => view().absolute().top_0p5().right_0p5().test_id(&id).child(crate::kit::dot(color, size::DOT_SM)),
+                None => view(),
+            }));
+        }
+        if let Some(edge) = paint.edge.filter(|_| !self.joined) {
             v = v.border_1();
             v = match self.checked.clone() {
                 Some(on) => v.border_color(move || if on() { on_edge } else { edge }),
@@ -622,6 +698,18 @@ impl Btn {
                 v = v.border_color(move || if open() { hover_edge } else { edge });
             }
         }
+        if let Some(waits) = self.attention.clone() {
+            let open = self.popup.clone();
+            v = v.bg(move || {
+                if waits() {
+                    theme().warn_soft()
+                } else if open.as_ref().is_some_and(|open| open()) {
+                    hover_bg
+                } else {
+                    bg
+                }
+            });
+        }
         if !self.hover_inside() {
             v = if self.solid() { v.hover(move |s| s.bg(hover_bg).border_color(hover_edge)) } else { v.hover(move |s| s.bg(hover_bg)) };
         }
@@ -641,6 +729,14 @@ impl Btn {
             };
         }
         v
+    }
+
+    fn cornered<E: Styled>(&self, e: E) -> E {
+        match self.shape {
+            _ if self.joined => e,
+            Shape::Rounded => e.rounded_md(),
+            Shape::Circular => e.rounded_full(),
+        }
     }
 
     /// The room around a label; an icon alone and a square box have none.
@@ -674,7 +770,9 @@ impl Btn {
             let on = self.checked.clone();
             move || if on.as_ref().is_some_and(|on| on()) { on_fg } else { off }
         };
-        if self.turns {
+        if let Some(mark) = &self.media {
+            e = e.child(mark());
+        } else if self.turns {
             let open = self.expanded.clone();
             e = e.child(dynamic(move || {
                 let open = open.as_ref().is_some_and(|open| open());
@@ -695,7 +793,15 @@ impl Btn {
             } else {
                 ui(label)
             };
+            let text = if self.cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{}-label", self.id)) } else { text };
             e = e.child(text.text_color(tinted(fg)));
+        }
+        if let Some(text) = self.secondary.clone() {
+            let text = if self.mono { mono(text).text_xs() } else { ui(text) };
+            e = e.child(text.text_color(theme().faint()));
+        }
+        if let Some(text) = self.badge.clone() {
+            e = e.child(ui(text).text_color(theme().primary).test_id(&format!("{}-badge", self.id)));
         }
         if let Some(path) = self.icon.filter(|_| self.icon_position == IconPosition::After) {
             e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));
@@ -711,10 +817,10 @@ impl Btn {
         let focus = self.focus_ground(paint);
         let mut e = e.flex_row().items_center().justify_center().focus_visible(move |s| s.bg(focus)).test_id(&self.id);
         e = if self.label.is_none() { e.size_full() } else { e.flex_grow(1.0) };
-        e = match self.shape {
-            Shape::Rounded => e.rounded_md(),
-            Shape::Circular => e.rounded_full(),
-        };
+        if self.cut {
+            e = e.flex_shrink(1.0).min_w(px(0.0));
+        }
+        e = self.cornered(e);
         e = self.spaced(e);
         e = match self.disabled.clone() {
             Some(off) => e.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
@@ -781,5 +887,38 @@ impl Btn {
                 v.child(b)
             }
         }
+    }
+}
+
+// ----- the split button -------------------------------------------------------
+
+/// A [`Btn`] and the ▾ of its other ways, in one box: see [`split_btn`].
+pub(crate) struct SplitBtn {
+    action: Btn,
+    more: Btn,
+}
+
+/// `action` with a ▾ beside it that opens its other ways: one box, two Tab stops. Its appearance, tone, size and
+/// disabled state are the action's. `name` and `id` are the ▾'s.
+pub(crate) fn split_btn(action: Btn, name: impl Into<SharedString>, id: impl AsRef<str>) -> SplitBtn {
+    let mut more = ibtn(nsh_icon_lucide::Lucide::ChevronDown, name, id).appearance(action.appearance).size(action.size).icon_size(size::ICON_SM).no_tip();
+    more.tone = action.tone;
+    more.disabled = action.disabled.clone();
+    SplitBtn { action, more }
+}
+
+impl SplitBtn {
+    /// `press` is the action's. `more` ends the ▾: with a press that opens a menu, or as the trigger of a `Menu`.
+    pub(crate) fn on_press(self, press: impl Fn() + 'static, more: impl FnOnce(Btn) -> View) -> View {
+        let SplitBtn { mut action, more: mut arrow } = self;
+        (action.joined, arrow.joined) = (true, true);
+        let paint = action.paint();
+        let filled = action.appearance == Appearance::Primary;
+        let v = view().h(px(action.size.height())).flex_none().flex_row().rounded_md().overflow_hidden();
+        let (v, line) = match paint.edge.filter(|_| !filled) {
+            Some(edge) => (v.border_1().border_color(edge), edge),
+            None => (v, theme().background),
+        };
+        v.child(action.on_press(press).flex_grow(1.0)).child(view().w(px(1.0)).h_full().flex_none().bg(line)).child(more(arrow))
     }
 }

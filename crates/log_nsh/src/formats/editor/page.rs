@@ -654,14 +654,11 @@ fn aside(w: Ws, page: String) -> View {
     for (i, (name, t, _)) in log_core::log_format::BUILT_IN.iter().enumerate() {
         let p = page.clone();
         starts = starts.child(
-            pressable()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .test_id(&format!("format-start-{i}"))
+            list_row(format!("format-start-{i}"))
+                .grows()
+                .rounded()
                 .on_press(move || edit(w, &p, |d| d.template = t.to_string()))
-                .child(ui(*name).text_color(theme().foreground))
-                .child(mono(*t).truncate().text_xs().text_color(theme().faint())),
+                .child(view().flex_1().min_w(px(0.0)).child(ui(*name).text_color(theme().foreground)).child(mono(*t).truncate().text_xs().text_color(theme().faint()))),
         );
     }
     let p2 = page.clone();
@@ -676,11 +673,9 @@ fn aside(w: Ws, page: String) -> View {
         let p = page.clone();
         let (d, ex) = token_help(tok);
         toks = toks.child(
-            pressable()
-                .px_2()
-                .py_1p5()
-                .rounded_md()
-                .test_id(&format!("token-{tok}"))
+            list_row(format!("token-{tok}"))
+                .grows()
+                .rounded()
                 .on_press(move || {
                     edit(w, &p, |d| {
                         // A field name of its own: level, level2, ...
@@ -690,9 +685,14 @@ fn aside(w: Ws, page: String) -> View {
                         d.template = format!("{} %{{{tok}:{name}}}", d.template.trim_end());
                     })
                 })
-                .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
-                .child(ui(d).text_xs().text_color(theme().fg_2()))
-                .child(mono(ex).truncate().text_xs().text_color(theme().faint())),
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(mono(tok).font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
+                        .child(ui(d).text_xs().text_color(theme().fg_2()))
+                        .child(mono(ex).truncate().text_xs().text_color(theme().faint())),
+                ),
         );
     }
     toks

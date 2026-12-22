@@ -452,16 +452,8 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         }
         v
     });
-    view()
-        .h(px(size::SMALL_BAR_H))
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .px_2()
-        .bg(theme().muted)
-        .border_t(px(1.0))
-        .border_color(theme().border)
+    let bar = small_toolbar(true)
+        .accessibility_label("Status Bar")
         .test_id("statusbar-device")
         .child(dock(LeftPanel::Spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
         .child(dock(LeftPanel::Devices, Lucide::Server, "Devices", "dock-devices"))
@@ -469,5 +461,6 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         .child(vsep())
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(state))
         .child(toast)
-        .child(right)
+        .child(right);
+    view().flex_none().child(bar)
 }
