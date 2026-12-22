@@ -98,6 +98,59 @@ fn with_pass_levels<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, f: impl FnO
     }))
 }
 
+/// What `with_pass_hits` counted last, per Log Space (a few at a time), as `LevelsCache` does for
+/// levels: the passing rows painted by a pinned rule, kept while nothing they were read from changed.
+struct HitsCache {
+    build: crate::spaces::Build,
+    /// As `LevelsCache::filter`.
+    filter: Option<log_core::filter::FilterState>,
+    seen: Arc<log_core::row_set::RowSet>,
+    /// The paints' `base` (equal: the bytes of the rows both cover are the same) and the places of the pinned rules.
+    base: u64,
+    places: Vec<u8>,
+    counted: log_core::ruler::PassHits,
+}
+
+thread_local! {
+    static HITS: std::cell::RefCell<Vec<HitsCache>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `f` over the passing rows `rows` that the pinned rules (`places` in `paints`) painted, counted
+/// incrementally: the rows after those counted are read, not all of them. Equals a count of all of
+/// `rows`. Counts afresh on a relative Time Range, another Log Space, lineage, Filter, paint of all
+/// rows (`Paints::base`) or pinned rules, and when `rows` is not the set grown at its end. Same race
+/// with the Filter's signal as `with_pass_levels`.
+fn with_pass_hits<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, paints: &crate::highlight::paint::Paints, places: &[u8], f: impl FnOnce(&log_core::ruler::PassHits, usize) -> R) -> Option<R> {
+    use log_core::ruler::PassHits;
+    let build = w.file.with(|f| f.as_ref().map(|f| f.build()))?;
+    let total = crate::view::actions::line_count(w);
+    let hit = |r: usize| paints.bytes().get(r).map(|b| places.contains(b));
+    if w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty()) {
+        return Some(f(&PassHits::from_rows(rows, total, hit), total));
+    }
+    let filter = w.filter.filter().with_untracked(|f| f.clone());
+    Some(HITS.with(|c| {
+        let mut c = c.borrow_mut();
+        let at = c.iter().position(|e| e.build.key == build.key);
+        let mut prev = at.map(|i| c.remove(i));
+        let extended = prev.as_mut().is_some_and(|e| e.build.lineage == build.lineage && e.filter.as_ref() == Some(&filter) && e.base == paints.base && e.places == places && e.counted.extend(rows, total, hit));
+        let entry = if extended {
+            let mut e = prev.expect("extended");
+            e.seen = rows.clone();
+            e
+        } else {
+            let stale = prev.as_ref().is_some_and(|e| Arc::ptr_eq(&e.seen, rows));
+            HitsCache { build, filter: (!stale).then_some(filter), seen: rows.clone(), base: paints.base, places: places.to_vec(), counted: PassHits::from_rows(rows, total, hit) }
+        };
+        let out = f(&entry.counted, total);
+        c.push(entry);
+        if c.len() > LEVELS_KEPT {
+            c.remove(0);
+        }
+        out
+    }))
+}
+
 /// Errors and warns of the shown Log Space: of the rows the Filter lets
 /// through when it has one (so a Filter on a MODULE says how many errors that
 /// module has), else of all rows, from the counts made when it was read.
@@ -172,16 +225,12 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         }
         // Over the rows the Filter lets through when there is a Filter, as the other lanes.
         let rows = passing_rows(w);
-        let total = crate::view::actions::line_count(w);
         w.filter.paints().with(|p| {
             p.as_ref()
                 .map(|p| {
                     let places = p.places_of(&pinned);
                     match &rows {
-                        Some(rows) => {
-                            let hit = (0..rows.len()).filter_map(|i| rows.get(i)).filter(|r| p.bytes().get(*r).is_some_and(|b| places.contains(b)));
-                            rl::steps_of(&rl::count_rows(hit, total, n))
-                        }
+                        Some(rows) => with_pass_hits(w, rows, p, &places, |h, total| rl::steps_of(&h.stretches(total, n))).unwrap_or_default(),
                         None => rl::steps_of(&rl::count_pinned(p.bytes(), &places, 0..p.bytes().len(), n)),
                     }
                 })

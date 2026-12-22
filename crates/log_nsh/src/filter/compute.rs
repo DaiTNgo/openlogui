@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn a_stopped_paint_run_never_writes_its_paints() {
-        let now = |space, seq| Paints { space, seq, rows: Arc::new(vec![1]), colors: vec![0xff0000], ids: vec![1] };
+        let now = |space, seq| Paints { space, seq, base: seq, rows: Arc::new(vec![1]), colors: vec![0xff0000], ids: vec![1] };
         let run = AtomicBool::new(false);
         assert!(paint_commits(&run, None, 2));
         assert!(paint_commits(&run, Some(&now(1, 1)), 2));

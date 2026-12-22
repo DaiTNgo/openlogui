@@ -124,7 +124,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let may = runs.paint_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
         if rules.is_empty() {
             untracked(|| runs.paint_done.update(|m| m.forget()));
-            paints.set(Some(Paints { space: id, seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
+            paints.set(Some(Paints { space: id, seq, base: seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
             return;
         }
         spawn(async move {
@@ -134,6 +134,11 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             let before = match may {
                 Answer::Grown { from } => paints.with_untracked(|p| grow::kept(p.as_ref(), id, from, &colors, &ids)),
                 Answer::Again { .. } => None,
+            };
+            // Grown paints keep the `base` of the ones they grew from; a paint of all rows starts a new one.
+            let base = match &before {
+                Some(_) => paints.with_untracked(|p| p.as_ref().map(|p| p.base)).unwrap_or(seq),
+                None => seq,
             };
             let Ok(Some((rows, covered))) = blocking(move || {
                 space.with_rows(|rows, idx| {
@@ -152,7 +157,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             // A run stopped since (rules changed, another Log Space) never writes, nor counts as work done.
             if paints.with_untracked(|p| compute::paint_commits(&cancel, p.as_ref(), seq)) {
                 runs.paint_done.update(|m| m.done(build, covered, inputs));
-                paints.set(Some(Paints { space: id, seq, rows, colors, ids }));
+                paints.set(Some(Paints { space: id, seq, base, rows, colors, ids }));
             }
         });
     });
