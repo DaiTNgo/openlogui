@@ -36,6 +36,20 @@ impl Since {
     }
 }
 
+/// What the start list shows: everything, or one of its sections.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    All,
+    Recent,
+    /// Open or Follow, and Browse.
+    Files,
+    /// Terminal and Follow a browser.
+    Shell,
+    /// Devices and Quick Connect.
+    Servers,
+    Android,
+}
+
 /// The Open picker (⌘O): open, what is typed, the files ticked, where they go
 /// (None: a new Static Log Space), its field, the Name fields and its choices.
 #[derive(Clone, Copy)]
@@ -53,6 +67,8 @@ pub struct Picker {
     pub(in crate::files) recent: Signal<Vec<crate::files::paths::Recent>>,
     /// The Open menu of the Log Spaces head shows.
     pub(in crate::files) open_menu: Signal<bool>,
+    /// The start list's section, kept for the next opening (not across restarts).
+    pub(in crate::files) section: Signal<Section>,
 }
 
 impl Picker {
@@ -62,6 +78,10 @@ impl Picker {
 
     pub fn open_menu(self) -> ReadSignal<bool> {
         self.open_menu.read_only()
+    }
+
+    pub fn section(self) -> ReadSignal<Section> {
+        self.section.read_only()
     }
 
     pub fn into(self) -> ReadSignal<Option<u64>> {
@@ -99,6 +119,7 @@ impl Picker {
             Pick::Q(q) => self.q.set(q),
             Pick::Ticked(t) => self.ticked.set(t),
             Pick::Into(id) => self.into.set(id),
+            Pick::Section(s) => self.section.set(s),
         }
     }
 }
@@ -112,11 +133,13 @@ pub enum Pick {
     Ticked(Vec<PathBuf>),
     /// Where the files go: the Log Space `id`, None for a new one.
     Into(Option<u64>),
+    /// Which section the start list shows.
+    Section(Section),
 }
 
 impl Picker {
     pub fn new() -> Self {
-        Picker { open: signal(false), q: signal(String::new()), ticked: signal(Vec::new()), into: signal(None), field: element_ref(), names: PkNames::new(), opt: PkOpts::new(), recent: signal(crate::files::paths::load_recent()), open_menu: signal(false) }
+        Picker { open: signal(false), q: signal(String::new()), ticked: signal(Vec::new()), into: signal(None), field: element_ref(), names: PkNames::new(), opt: PkOpts::new(), recent: signal(crate::files::paths::load_recent()), open_menu: signal(false), section: signal(Section::All) }
     }
 }
 
