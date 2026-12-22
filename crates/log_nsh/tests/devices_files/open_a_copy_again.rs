@@ -71,7 +71,9 @@ fn open_a_copy(app: &mut Headless, files: &[&str]) {
         app.press("id:dev-prod-2").unwrap();
         app.press("id:dev-prod-2").unwrap();
     }
-    until(app, "files listed", |a| has(a, "Connected · 38 ms") && shows(a, "id:dev-file-app.log"));
+    // The note "Removed the Log Space …" has a button, so the state is its dot: read its name (ADR-0050).
+    let connected = |a: &Headless| a.screen().accessibility(Some("id:dev-state")).ok().flatten().is_some_and(|n| n.name == "Connected · 38 ms");
+    until(app, "files listed", |a| connected(a) && shows(a, "id:dev-file-app.log"));
     // A click selects the first, Cmd-click adds the others.
     for (i, f) in files.iter().enumerate() {
         if i == 1 {
