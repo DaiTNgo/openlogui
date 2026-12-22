@@ -455,17 +455,6 @@ async fn seen(server: &AdbServer, place: &AdbPlace) -> Result<Found, String> {
     }
 }
 
-/// The apps installed on the device of `place`, third-party first, for the
-/// App field of a form whose Device is not saved or connected: found as
-/// `probe` finds it, waiting for nothing (a device that is not ready says why).
-pub async fn installed_apps(server: &AdbServer, place: &AdbPlace) -> Result<Vec<String>, String> {
-    let found = seen(server, place).await?;
-    transport::probe_words(&found)?;
-    let features = transport::features(server, &found.serial).await.map_err(|e| e.to_string())?;
-    let v2 = features.iter().any(|f| f == "shell_v2");
-    super::packages::installed(server, &found.serial, v2).await.map_err(|e| e.to_string())
-}
-
 /// Find the device of `place` and wait until it is ready, telling each step
 /// to `step` (the words Connect shows). The waits of `unauthorized` and
 /// `offline` last up to `READY_WITHIN` per try.
