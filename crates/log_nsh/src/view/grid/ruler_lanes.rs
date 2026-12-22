@@ -37,6 +37,67 @@ pub(crate) fn passing_rows(w: Ws) -> Option<Arc<log_core::row_set::RowSet>> {
     })
 }
 
+/// What `with_pass_levels` counted last, per Log Space (a few at a time): the
+/// Filter's rows are made again on every Live batch, but the rows read before
+/// stay the same while the Log Space (its key and lineage) and the Filter do,
+/// so only the rows after those counted are read.
+struct LevelsCache {
+    build: crate::spaces::Build,
+    /// The Filter `counted` was made under; None while that is not known (see below).
+    filter: Option<log_core::filter::FilterState>,
+    /// The rows `counted` was read from, kept so no later set can be taken for it.
+    seen: Arc<log_core::row_set::RowSet>,
+    counted: crate::view::ruler::PassLevels,
+}
+
+thread_local! {
+    static LEVELS: std::cell::RefCell<Vec<LevelsCache>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+const LEVELS_KEPT: usize = 4;
+
+/// `f` over the errors and warns among `rows`, the rows the Filter lets
+/// through in the Log Space shown, counted incrementally (see `LevelsCache`).
+/// Equals a count of all of `rows`. A relative Time Range moves with the
+/// newest line and can drop rows already counted, so it counts afresh.
+///
+/// The Filter's signal changes before its new rows arrive, and this can run
+/// in between with the old rows: those are counted but not labelled with the
+/// new Filter (`filter` None), so the next set, which is made under it, is
+/// counted afresh and only the ones after that extend.
+fn with_pass_levels<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, f: impl FnOnce(&crate::view::ruler::PassLevels, usize) -> R) -> Option<R> {
+    use crate::view::ruler::PassLevels;
+    let (build, space) = w.file.with(|f| f.as_ref().map(|f| (f.build(), f.space.clone())))?;
+    let total = space.len();
+    let level = |r: usize| space.level_at(r);
+    if w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty()) {
+        return Some(f(&PassLevels::from_rows(rows, total, level), total));
+    }
+    let filter = w.filter.filter().with_untracked(|f| f.clone());
+    Some(LEVELS.with(|c| {
+        let mut c = c.borrow_mut();
+        let at = c.iter().position(|e| e.build.key == build.key);
+        let prev = at.map(|i| c.remove(i));
+        let mut prev = prev;
+        let extended = prev.as_mut().is_some_and(|e| e.build.lineage == build.lineage && e.filter.as_ref() == Some(&filter) && e.counted.extend(rows, total, level));
+        let entry = if extended {
+            let mut e = prev.expect("extended");
+            e.seen = rows.clone();
+            e
+        } else {
+            // The same set as before, now under another Filter: its rows are of the old one.
+            let stale = prev.as_ref().is_some_and(|e| Arc::ptr_eq(&e.seen, rows));
+            LevelsCache { build, filter: (!stale).then_some(filter), seen: rows.clone(), counted: PassLevels::from_rows(rows, total, level) }
+        };
+        let out = f(&entry.counted, total);
+        c.push(entry);
+        if c.len() > LEVELS_KEPT {
+            c.remove(0);
+        }
+        out
+    }))
+}
+
 /// Errors and warns of the shown Log Space: of the rows the Filter lets
 /// through when it has one (so a Filter on a MODULE says how many errors that
 /// module has), else of all rows, from the counts made when it was read.
@@ -45,16 +106,19 @@ pub(crate) fn level_totals(w: Ws) -> Option<[usize; 2]> {
     let rows = passing_rows(w);
     let whole = w.stats.with(|s| s.as_ref().map(|s| [s.errors, s.warns]));
     let Some(rows) = rows else { return whole };
-    let space = w.file.with(|f| f.as_ref().map(|f| f.space.clone()))?;
-    let total = space.len();
-    let (_, all) = crate::view::ruler::count_levels((0..rows.len()).filter_map(|i| rows.get(i)), total, 1, |r| space.level_at(r));
-    Some([all[0] as usize, all[1] as usize])
+    with_pass_levels(w, &rows, |p, total| {
+        let all = p.before(total);
+        [all[0], all[1]]
+    })
 }
 
 /// The rows of the shown Log Space that hold a Marker, ascending.
 fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
+    // The key through its own computed: a Live batch writes `w.file` and wakes it, but only a
+    // changed key wakes the rows below.
+    let key = computed(move || w.file.with(|f| f.as_ref().map(|f| f.key())));
     let rows = computed(move || {
-        let Some(space) = w.file.with(|f| f.as_ref().map(|f| f.key())) else { return Vec::new() };
+        let Some(space) = key.get() else { return Vec::new() };
         let mut rows: Vec<usize> = w.marks.kept().with(|k| k.markers.iter().filter(|m| m.space == space).map(|m| m.row).collect());
         rows.sort_unstable();
         rows.dedup();
@@ -88,10 +152,9 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         // Counted again when the counts are (an open, a Live batch) and when the Filter's rows are.
         stats.with(|_| ());
         // The rows the Filter lets through, as the Matches are; else every row, from the levels kept.
-        let b: Vec<[u32; 2]> = match (passing_rows(w), w.file.with(|f| f.as_ref().map(|f| f.space.clone()))) {
-            (Some(rows), Some(space)) => rl::count_levels((0..rows.len()).filter_map(|i| rows.get(i)), space.len(), n, |r| space.level_at(r)).0,
-            (_, Some(space)) => space.level_stretches(n).iter().map(|x| [x.errors as u32, x.warns as u32]).collect(),
-            _ => Vec::new(),
+        let b: Vec<[u32; 2]> = match passing_rows(w) {
+            Some(rows) => with_pass_levels(w, &rows, |p, total| p.stretches(total, n).0).unwrap_or_default(),
+            None => w.file.with(|f| f.as_ref().map(|f| f.space.level_stretches(n).iter().map(|x| [x.errors as u32, x.warns as u32]).collect())).unwrap_or_default(),
         };
         let max = b.iter().map(|x| x[0] + x[1]).max().unwrap_or(0);
         b.iter().map(|x| (rl::step(x[0] + x[1], max), x[0] >= x[1])).collect::<Vec<(u8, bool)>>()
