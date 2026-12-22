@@ -364,11 +364,17 @@ pub fn address_with_phone(d: &log_core::device::Device, conn: Conn) -> String {
 }
 
 /// The Device tab's status bar: the dock icons, then ● state and address,
+/// (it gives way by the bar's own width, ADR-0050: under `Medium` the address
+/// is hidden, at `Tight` the latency too and the chip is an icon and a count)
 /// the transfers chip, the gear of Device Settings, and (while the right
 /// dock is hidden) the button that shows it. Connect and Cancel are in the
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     let Ws { left, dev: devs, .. } = w;
+    let width = BarWidth::new();
+    // In the order they give way; what stays at every tier: the docks, the state and the gear.
+    let no_addr = width.below(BarTier::Medium);
+    let tight = width.below(BarTier::Narrow);
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
     let n = name.clone();
@@ -384,14 +390,24 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             (_, Conn::Connecting) => ("Connecting…".to_string(), theme().hint()),
             (_, Conn::Off) => ("Not connected".to_string(), theme().hint()),
         };
-        view()
+        // Without the latency at `Tight`: screen readers and the tooltip still say all of it.
+        let short = tight.get() && conn == Conn::On && latency.is_some() && d.supported();
+        let mut said = view().flex_none().child(ui(if short { "Connected".to_string() } else { t.clone() }).text_xs().text_color(c).label(t.clone()).test_id("dev-state"));
+        if short {
+            said = said.tooltip(crate::kit::overlay::tip(t));
+        }
+        let mut v = view()
             .flex_row()
             .items_center()
             .gap_2()
             .min_w(px(0.0))
             .child(dot(dot_color(conn), STATE_DOT))
-            .child(ui(t).flex_none().text_xs().text_color(c).test_id("dev-state"))
-            .child(mono(address_with_phone(&d, conn)).text_xs().truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"))
+            .child(said);
+        // Cut with "…" while it shows.
+        if !no_addr.get() {
+            v = v.child(mono(address_with_phone(&d, conn)).text_xs().min_w(px(0.0)).flex_shrink(1.0).truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"));
+        }
+        v
     });
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
@@ -401,26 +417,23 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         let (vw, running, dock_on, panel) = shape.get();
         let settings = vw == DView::Settings;
         let mut v = view().flex_row().items_center().gap_1p5();
-        if settings {
-            v = v.child(ui("Changes apply on the next connect").text_xs().text_color(theme().faint()).mr_1p5());
-        }
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.
         let transfers_shown = dock_on && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
         if running > 0 && !transfers_shown {
             let n2 = n.clone();
-            v = v.child(
-                btn(format!("↑↓ {}", plural(running, "transfer")), "dev-xchip")
-                    .tone(BtnTone::Accent)
-                    .size(BtnSize::Xs)
-                    .name("Show Transfers")
-                    .on_press(move || {
-                        devs.update(&n2, |rt| {
-                            rt.dock = true;
-                            rt.panel = DPanel::Transfers;
-                            rt.view = DView::Shell;
-                        })
-                    }),
-            );
+            let said = format!("↑↓ {}", plural(running, "transfer"));
+            let compact = tight.get();
+            let mut chip = btn(if compact { running.to_string() } else { said.clone() }, "dev-xchip").tone(BtnTone::Accent).size(BtnSize::Xs).name("Show Transfers");
+            if compact {
+                chip = chip.icon(Lucide::ArrowDownUp).tip(said);
+            }
+            v = v.child(chip.on_press(move || {
+                devs.update(&n2, |rt| {
+                    rt.dock = true;
+                    rt.panel = DPanel::Transfers;
+                    rt.view = DView::Shell;
+                })
+            }));
         }
         let n3 = n.clone();
         let gear = if !settings {
@@ -445,5 +458,5 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         v
     });
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, BarWidth::new(), Some(view().child(state)), toast, Some(view().child(right))))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, width, Some(view().child(state)), toast, Some(view().child(right))))
 }
