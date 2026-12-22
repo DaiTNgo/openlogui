@@ -237,7 +237,7 @@ pub fn picked(w: Ws, page: &str, dev: &str, again: bool) {
     // Any value it takes is asked, `<needed>` or `[optional]`; Run again
     // uses the last ones (none, when all it takes may be left out). What the
     // Device fills itself (its Device Variables) is not asked.
-    let spec = engine::spec_on(&c.args, w.dev.get(dev).as_ref());
+    let spec = engine::spec_of(w, &c, w.dev.get(dev).as_ref());
     if !engine::arg_names(&spec).is_empty() {
         if again && (!last.is_empty() || !engine::needs_value(&spec)) {
             return go(w, page, last);
@@ -355,7 +355,10 @@ fn fail(w: Ws, page: &str, id: u64, why: String) {
 fn launch(w: Ws, page: &str, args: String) {
     let Some(dn) = draft(w, page).and_then(|d| d.dev) else { return };
     let on_dev = w.dev.get(&dn);
-    let refused = command(w, page).and_then(|c| engine::missing_value(&c.name, &engine::spec_on(&c.args, on_dev.as_ref()), &args).or_else(|| engine::extra_words(&c.name, &c.args, on_dev.as_ref(), &args, &c.run)));
+    let refused = command(w, page).and_then(|c| {
+        let (full, own) = engine::app_on(w, &c, on_dev.as_ref());
+        engine::missing_value(&c.name, &engine::spec_on(&full, own.as_ref()), &args).or_else(|| engine::extra_words(&c.name, &full, own.as_ref(), &args, &c.run))
+    });
     if let Some(why) = refused {
         let id = next_id();
         w.cmds.runs.update(|m| {

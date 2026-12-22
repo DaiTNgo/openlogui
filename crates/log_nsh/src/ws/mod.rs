@@ -206,7 +206,7 @@ impl Ws {
             dev,
             fp: crate::focus::tabs::Fp::new(),
             term: crate::live::console::Term::new(computed(move || crate::live::console::shell_devices(sp.file(), live.info(), dev.list()))),
-            cmds: crate::commands::Cmds::new(),
+            cmds: crate::commands::Cmds::new(computed(move || crate::live::console::logcat_apps(live.info()))),
             ask: crate::spaces::ask::SpaceAsk::new(),
             share: crate::view::share::Share::new(),
             live,
