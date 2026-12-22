@@ -450,18 +450,31 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
         .child(crate::live::ui::top_buttons(w))
 }
 
+/// How many times the chip's View was built (a test reads it: a Live batch that changes nothing the chip says builds none).
+static SCOPE_CHIP_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[doc(hidden)]
+pub fn scope_chip_builds() -> usize {
+    SCOPE_CHIP_BUILDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The Scope's chip: while the Log Space shown has a Scope with a condition,
 /// "Scope · 3 hidden · 18,204 lines dropped" (and "· N held outside" with a
 /// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
 /// section of the right dock; nothing shows without conditions.
 fn scope_chip(w: Ws) -> View {
     // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
-    view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
-        // Every Live batch sets `w.file`: the counts are read again with it.
+    // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
+    // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
+    let state: Memo<Option<(u64, crate::filter::scope::Chip)>> = computed(move || {
         let _ = w.file.get();
         let _ = w.spaces.get();
-        let Some((id, _)) = w.view_key() else { return view() };
-        let Some(chip) = crate::filter::scope::chip(w, id) else { return view() };
+        let (id, _) = w.view_key()?;
+        Some((id, crate::filter::scope::chip(w, id)?))
+    });
+    view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
+        let Some((id, chip)) = state.get() else { return view() };
+        SCOPE_CHIP_BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let off = chip.text == "Scope off";
         let main = pressable()
             .h(px(size::BTN_SM))

@@ -63,6 +63,11 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "the chip: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("Not kept from now: level “error”")), "the note: {:?}", texts(&app));
 
+    // Lines appended that the Scope drops, or nothing at all: the chip says the same, so its builder does not run again.
+    let builds = log_nsh::scope_chip_builds();
+    settle(&mut app, 600);
+    assert_eq!(log_nsh::scope_chip_builds(), builds, "an unchanged chip is not built again");
+
     // The Scope section lists the condition.
     app.press("id:scope-chip").unwrap();
     settle(&mut app, 200);
