@@ -78,6 +78,13 @@ fn device_path_history() {
     app.press("id:dev-prod-2").unwrap();
     until(&mut app, "listed", |a| shows(a, "id:dev-file-app.log") && shows(a, "id:dev-file-old"));
 
+    // The Device Shell takes the keyboard as it connects, and a press on a row
+    // does not take it back: go through the filter field, as device_files_browse.
+    app.press("id:dev-files-filter-toggle").unwrap();
+    until(&mut app, "filter field", |a| shows(a, "id:dev-files-filter"));
+    app.press("id:dev-files-filter-close").unwrap();
+    settle(&mut app, 200);
+
     // A double click (Enter) on a folder and Up are not the path bar.
     app.press("id:dev-file-old").unwrap();
     app.press_key("enter").unwrap();
@@ -96,8 +103,8 @@ fn device_path_history() {
     enter(&mut app, "/var/log/api/old/");
     assert_eq!(history(), ["/var/log/api/old/", "/srv/data/"]);
 
-    // The bar just focused lists the history.
-    app.press("id:dev-path").unwrap();
+    // The emptied bar lists the history.
+    app.clear("id:dev-path").unwrap();
     until(&mut app, "history", |a| shows(a, "label:Recent path, /var/log/api/old/") && shows(a, "label:Recent path, /srv/data/"));
 
     // ↓ twice and Enter opens the second one, which moves to the top.
@@ -118,7 +125,7 @@ fn device_path_history() {
 
     // Shift+Delete takes the picked entry out; × (on the picked row) the next.
     settle(&mut app, 300);
-    app.press("id:dev-path").unwrap();
+    app.clear("id:dev-path").unwrap();
     until(&mut app, "history again", |a| shows(a, "id:dev-recent-2"));
     app.press_key("down").unwrap();
     app.press_key("shift+delete").unwrap();
