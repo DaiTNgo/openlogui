@@ -155,7 +155,7 @@ pub fn user_view(w: Ws) -> TabView {
         columns: w.hl.mirror().columns,
         listed: w.fp.mirror().listed,
         highlights: None,
-        runs: ViewRuns { search: w.search.mirror().run, pass: w.filter.mirror().pass_run, paint: w.filter.mirror().paint_run, pass_seq: w.filter.mirror().pass_seq, list_seq: w.fp.mirror().seq },
+        runs: ViewRuns { search: w.search.mirror().run, pass: w.filter.mirror().pass_run, paint: w.filter.mirror().paint_run, pass_seq: w.filter.mirror().pass_seq, pass_done: w.filter.mirror().pass_done, paint_done: w.filter.mirror().paint_done, list_seq: w.fp.mirror().seq },
     }
 }
 

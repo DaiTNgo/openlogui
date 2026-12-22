@@ -686,7 +686,7 @@ pub fn body(w: Ws) -> View {
             )
             .child(match crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages) {
                 Some(why) => list_note(format!("Not followed: {why}. Change its Logcat defaults in its Settings."), NoteTone::Error),
-                None if spec.advanced.is_default() => list_note(format!("Follow reads its Logcat; the app and buffers are its defaults (its Settings), or chosen in its tab. {name}$ <command> follows a command."), NoteTone::Muted),
+                None if spec.advanced.is_default() => list_note(format!("Follow reads its Logcat with its defaults. The app is chosen in its tab, or with Edit… on the Logcat. {name}$ <command> follows a command."), NoteTone::Muted),
                 None => list_note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), NoteTone::Muted),
             });
     }
@@ -1033,18 +1033,7 @@ fn name_row(w: Ws) -> impl IntoElement {
         let (d, _, _) = untracked(move || typed_parts(w));
         if o.copy().get() || w.live.pk.into.get().is_some() {
             // No new Log Space: the row stays, off, so the rows above keep their places (ticket 20).
-            let off = view()
-                .w(px(OPT_FIELD_W))
-                .h(px(size::ROW_H))
-                .flex_row()
-                .items_center()
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme().border)
-                .opacity(alpha::DISABLED)
-                .test_id("pk-opt-name-off")
-                .child(mono(d).truncate().text_xs().text_color(theme().faint()));
+            let off = opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name-off").value(d).off();
             return orow("Name", off);
         }
         orow("Name", opt_field(OPT_FIELD_W, "Log Space name", "pk-opt-name").placeholder(d).value(move || o.live_name().get().unwrap_or_default()).on_change(move |t: &str| o.apply(Choice::LiveName(Some(t.to_string())))))

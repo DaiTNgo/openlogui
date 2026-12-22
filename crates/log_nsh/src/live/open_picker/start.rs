@@ -76,23 +76,19 @@ pub(crate) fn start_list(w: Ws) -> View {
             .size(SegSize::Small)
             .value(follow)
             .on_change(move |v| o.apply(Choice::FollowLocal(v)));
-        let mut v = view().child(head(crate::kit::os_words::this_computer_here().into()));
-        if shows(Section::Files) {
-            v = v.child(view().px_3p5().py_1().child(switch));
-        }
-        if shows(Section::Shell) {
-            v = v
-                .child(row(list_row("pk-terminal"), Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).on_press(move || {
-                    crate::files::picker::actions::close_picker(w);
-                    crate::live::terminal::make(w);
-                }))
-                .child(row(list_row("pk-follow-browser"), Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).on_press(move || crate::live::follow_browser::open_dialog(w)));
-        }
-        if shows(Section::Files) {
-            v = v.child(row(list_row("pk-browse"), Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).on_press(move || browse_mac(w)));
-        }
-        v
+        view()
+            .child(head(crate::kit::os_words::this_computer_here().into()))
+            .child(view().px_3p5().py_1().child(switch))
+            .child(row(list_row("pk-terminal"), Lucide::Terminal, theme().hint(), "Terminal…".into(), "a shell in a new Log Space: what its commands print is the log".into(), String::new()).on_press(move || {
+                crate::files::picker::actions::close_picker(w);
+                crate::live::terminal::make(w);
+            }))
+            .child(row(list_row("pk-follow-browser"), Lucide::Globe, theme().hint(), "Follow a browser…".into(), "the console of a web app in Chrome or Edge".into(), String::new()).on_press(move || crate::live::follow_browser::open_dialog(w)))
+            .child(row(list_row("pk-browse"), Lucide::Monitor, theme().hint(), crate::kit::os_words::browse_label_here(), "the system's open dialog".into(), String::new()).on_press(move || browse_mac(w)))
     };
+    if section != Section::All {
+        v = v.child(row(list_row("pk-show-all"), Lucide::ArrowLeft, theme().ghost(), "Show all".into(), String::new(), String::new()).on_press(move || w.pk.apply(Pick::Section(Section::All))));
+    }
     let rec = recent.get();
     if shows(Section::Recent) && !rec.is_empty() {
         v = v.child(head("Recent — one click opens it again".into()));
@@ -135,7 +131,7 @@ pub(crate) fn start_list(w: Ws) -> View {
     if shows(Section::Servers) {
         v = v.child(server_rows(w));
     }
-    if shows(Section::Files) || shows(Section::Shell) {
+    if section == Section::All {
         v = v.child(this_part());
     }
     if shows(Section::Android) {

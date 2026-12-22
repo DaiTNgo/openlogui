@@ -1,7 +1,7 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{HoverBg, alpha, cap, color_mark, mono, remove_btn, shortcut_label, size, switch};
+use crate::kit::{cap, color_mark, list_row, mono, remove_btn, shortcut_label, sp, switch};
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;
 use crate::ws::Ws;
@@ -792,17 +792,13 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
             let on = !off.contains(&key);
             let (k1, k2) = (key.clone(), key.clone());
             list = list.child(
-                view()
-                    .h(px(size::ROW_H))
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .pl_3p5()
-                    .pr_1p5()
+                list_row(format!("hl-text-row-{key}"))
+                    .passive()
+                    .rounded()
+                    .indent(sp::XL2)
+                    .dimmed(!on)
+                    .face()
                     .mx_1p5()
-                    .rounded_md()
-                    .hover_bg()
-                    .opacity(if on { 1.0 } else { alpha::INACTIVE })
                     .label("Text Highlight — paints the text everywhere")
                     .child(color_mark(rgb(paint_rgb(&h.color))))
                     .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))

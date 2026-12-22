@@ -77,7 +77,6 @@ pub(super) fn head(tab: Tab) -> View {
     .text_color(theme().faint())
     .test_id("otel-progress");
     small_bar(false)
-        .gap_1p5() // style-ok: the Traces head is a toolbar of controls, and a small bar has no gap of its own
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
         .child(filter)
         .child(errors_only)

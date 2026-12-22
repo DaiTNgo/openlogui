@@ -162,12 +162,14 @@ fn add_device_dialog() {
         assert!(shows(&app, &entry(name)), "a Browser lists {name}");
     }
     assert!(!shows(&app, &entry("route")) && !shows(&app, &entry("group-network")), "a Browser lists no Route or Network group");
-    // An ADB Device: its devices list, Pair and Test sections sit under adb server; Logcat is its own entry.
+    // An ADB Device: the device block (list, pairing, by hand) is the first entry, then adb server and Logcat.
     app.press("id:set-kind-adb").unwrap();
     until(&mut app, "the ADB's index", |a| shows(a, &entry("logcat")) && !shows(a, &entry("browser")));
-    for name in ["adb-server", "logcat", "tags", "agents"] {
+    for name in ["adb-device", "adb-server", "logcat", "tags", "agents"] {
         assert!(shows(&app, &entry(name)), "an ADB Device lists {name}");
     }
+    assert!(bounds(&app, "add-dialog-index-adb-device").1 < bounds(&app, "add-dialog-index-adb-server").1, "the device comes first");
+    assert!(marked(&app, "adb-device") && !marked(&app, "adb-server"), "the top of the form is in view: adb device is marked");
     assert!(!shows(&app, &entry("sign-in")) && !shows(&app, &entry("route")), "an ADB Device lists no Sign in or Route");
     app.press("id:set-kind-ssh").unwrap();
     until(&mut app, "the SSH index again", |a| shows(a, &entry("sign-in")) && shows(a, &entry("route")));
@@ -297,10 +299,13 @@ fn add_device_dialog() {
     app.press("id:set-adb-by-wifi").unwrap();
     until(&mut app, "the address and port by hand", |a| shows(a, "id:set-host") && shows(a, "id:set-port") && !shows(a, "id:set-adb-serial"));
     assert_eq!(text_of(&app, "id:set-port"), "5555");
-    app.press("id:add-dialog-add").unwrap();
-    until(&mut app, "the serial left with the switch", |a| has_part(a, "Enter a serial (USB) or an address (Wi-Fi)"));
+    // The switch clears nothing; an address typed is what replaces the serial.
+    app.press("id:set-adb-by-usb").unwrap();
+    until(&mut app, "the serial kept", |a| a.screen().input_text("id:set-adb-serial") == Ok(Some("R58N")));
+    app.press("id:set-adb-by-wifi").unwrap();
+    until(&mut app, "the address again", |a| shows(a, "id:set-host"));
     app.type_text("id:set-host", "10.0.0.9").unwrap();
-    until(&mut app, "the line goes with the edit", |a| !has_part(a, "Enter a serial"));
+    until(&mut app, "the address replaces the serial", |a| has_part(a, "This Device connects to: Address 10.0.0.9:5555") && !has_part(a, "serial R58N"));
     app.clear("id:set-port").unwrap();
     app.type_text("id:set-port", "70000").unwrap();
     app.press("id:add-dialog-add").unwrap();

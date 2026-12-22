@@ -34,6 +34,9 @@ type Entry = (&'static str, &'static str, usize, Option<&'static str>);
 /// A heading of the index and its entries (label, section title).
 type Group = (&'static str, &'static [(&'static str, &'static str)]);
 
+/// What the ADB device section is registered as: its title names the adb server, so it changes.
+pub const ADB_DEVICE: &str = "adb device";
+
 const DEVICE_GROUP: Group = ("Device", &[("Tags", "Tags"), ("Agents", "Agents")]);
 
 /// The index's groups for a Device of `kind`. The one place that says which sections the index lists
@@ -44,7 +47,7 @@ pub fn entries(kind: Kind) -> &'static [Group] {
         Kind::Telnet => &[("Connection", &[("Address", "Address"), ("Log command", "Log command")]), DEVICE_GROUP],
         Kind::Serial => &[("Connection", &[("Port", "Port")]), DEVICE_GROUP],
         Kind::Browser => &[("Connection", &[("Debugging port", "Remote debugging port"), ("Browser", "Browser program")]), DEVICE_GROUP],
-        Kind::Adb => &[("Connection", &[("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
+        Kind::Adb => &[("Connection", &[("adb device", ADB_DEVICE), ("adb server", "adb server"), ("Logcat", "Logcat")]), DEVICE_GROUP],
     }
 }
 
@@ -108,14 +111,18 @@ impl Nav {
 
     /// The scroll view's height changed.
     pub fn viewport(&self, height: f32) {
-        self.0.view_h.set(height);
-        self.refresh();
+        if (self.0.view_h.get() - height).abs() > 0.5 {
+            self.0.view_h.set(height);
+            self.refresh();
+        }
     }
 
     /// The scroll view's content's height changed.
     pub fn content(&self, height: f32) {
-        self.0.content_h.set(height);
-        self.refresh();
+        if (self.0.content_h.get() - height).abs() > 0.5 {
+            self.0.content_h.set(height);
+            self.refresh();
+        }
     }
 
     /// Runs `build` (a body) with its sections registered here.
@@ -129,10 +136,16 @@ impl Nav {
     }
 
     fn laid(&self, i: usize, top: f32) {
-        if let Some(a) = self.0.anchors.borrow_mut().get_mut(i) {
-            a.top = top;
+        let moved = match self.0.anchors.borrow_mut().get_mut(i) {
+            Some(a) if (a.top - top).abs() > 0.5 => {
+                a.top = top;
+                true
+            }
+            _ => false,
+        };
+        if moved {
+            self.refresh();
         }
-        self.refresh();
     }
 
     /// The section in view: the last whose top is at or above the top of the view; at the end of the

@@ -252,7 +252,7 @@ fn devices_dock_and_device_tab() {
     app.drop_files("id:dev-drop-target", vec![format!("file://{}", local.display())]).unwrap();
     until(&mut app, "chip", |a| has(a, "↑↓ 1 transfer"));
     assert!(shows(&app, "id:dev-files-panel"), "Files still shows");
-    assert!(shows(&app, "id:dev-xdot"), "the Transfers button has a dot while one runs");
+    assert!(shows(&app, "id:dev-xbadge"), "the Transfers button counts the one running");
     app.press("id:dev-xchip").unwrap();
     settle(&mut app, 150);
     assert!(has(&app, "1 running · 1 done"), "{:?}", texts(&app));

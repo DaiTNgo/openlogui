@@ -371,7 +371,7 @@ pub fn button(w: Ws) -> View {
         let terminal = super::terminal_panel::is_here(w);
         super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
     });
-    view().flex_none().relative().w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
@@ -381,27 +381,18 @@ pub fn button(w: Ws) -> View {
             Some(c) => format!("Sources — {c} shown: the rest is read but not shown"),
             None => "Sources — the files this Log Space follows, their Devices, Clock Offsets and ticks".to_string(),
         };
-        view()
-            .w(px(BUTTON_W))
-            .h(px(size::BTN))
-            .px_2()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(move || soft_ground(st.open.get()))
-            .hover_bg()
-            .label(label)
-            .test_id("live-sources")
-            .element_ref(&st.anchor)
-            .on_press(move || st.open.set(!st.open.get_untracked()))
-            .child(icon(Lucide::File, size::ICON).text_color(if hidden { theme().primary } else { theme().muted_foreground }))
-            .child(ui("Sources").text_xs().text_color(theme().fg_2()))
-            .child(match count {
-                Some(c) => ui(c).text_xs().text_color(theme().primary).test_id("live-sources-count"),
-                None => ui("").text_xs(),
-            })
+        // As wide as it says: the room around it is what is kept.
+        view().flex_row().child(
+            btn("Sources", "live-sources")
+                .appearance(crate::kit::Appearance::Subtle)
+                .size(BtnSize::Medium)
+                .icon(Lucide::File)
+                .icon_color(if hidden { theme().primary } else { theme().muted_foreground })
+                .badge(count.unwrap_or_default())
+                .name(label)
+                .popup(move || st.open.get())
+                .on_press(move || st.open.set(!st.open.get_untracked())),
+        )
     }))
     .child(panel_holder(w))
 }

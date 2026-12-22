@@ -22,6 +22,8 @@ pub struct FakeRemote {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     dirs: Arc<Mutex<Vec<String>>>,
     shells: Mutex<Vec<ShellSlot>>,
+    /// The columns and rows each Shell was opened with, then each change of them.
+    pub shell_sizes: Arc<Mutex<Vec<(u32, u32)>>>,
     cwd: Mutex<String>,
     pub downloads: Mutex<Vec<String>>,
     /// The network is down: nothing connects or lists.
@@ -98,8 +100,6 @@ pub struct FakeRemote {
     pub restarted: Mutex<Vec<(AdbHost, bool)>>,
     /// Every adb server [`Remote::discover`] was asked about, oldest first.
     pub discovered: Mutex<Vec<AdbHost>>,
-    /// Every Device [`Remote::draft_packages`] listed the apps of, as the form held it, oldest first.
-    pub listed: Mutex<Vec<Device>>,
     /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
     /// by [`FakeRemote::probe_says`]; the others are told as `host` and `serial` words say.
     probe_says: Mutex<HashMap<String, Result<String, String>>>,
@@ -971,15 +971,6 @@ impl Remote for FakeRemote {
         Ok(self.adb.apps.lock().unwrap().clone())
     }
 
-    fn draft_packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        if d.kind != Kind::Adb {
-            return Err(format!("{} has no apps to list", d.name));
-        }
-        self.listed.lock().unwrap().push(d.clone());
-        self.probe_adb(d)?;
-        Ok(self.adb.apps.lock().unwrap().clone())
-    }
-
     fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
         self.adb.info.lock().unwrap().get(&d.name).cloned()
     }
@@ -1381,7 +1372,9 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
-    fn shell(&self, d: &Device, _cols: u32, _rows: u32) -> Result<Shell, String> {
+    fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
+        let sizes = self.shell_sizes.clone();
+        sizes.lock().unwrap().push((cols, rows));
         let (otx, orx) = mpsc::unbounded_channel();
         let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
         let prompt = format!("{}@{}:~$ ", d.user, d.name);
@@ -1404,7 +1397,7 @@ impl Remote for FakeRemote {
                             break;
                         }
                     }
-                    ShellIn::Resize(..) => {}
+                    ShellIn::Resize(c, r) => sizes.lock().unwrap().push((c, r)),
                     ShellIn::Close => break,
                 }
             }

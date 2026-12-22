@@ -1,6 +1,6 @@
 # 02: Transfer progress on the file rows
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 See `../PRD.md` › Progress on the rows. Code: `files/rows.rs` (`file_row`, `list_box`), `files/transfers.rs` (existing bar, Cancel, Retry, error state — reuse), `xfer.rs` (jobs, `cancel`, `retry`, `upload`, `download`).
 

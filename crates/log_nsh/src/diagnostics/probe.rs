@@ -208,3 +208,86 @@ mod counts {
         log_core::files::disk::take_exports()
     }
 }
+
+/// How often the View's Filter pass and paint run (`view::filter_run`) start,
+/// finish whole, are stopped, and commit (`.scratch/rebuild-on-change` ticket
+/// 05). Counted at their seams (`log_core::filter::run_probe`,
+/// `highlight::paint::paint`, `compute::pass_commits` / `paint_commits`), not
+/// in `filter_run.rs`. Global (the runs are on worker threads); `testing`
+/// builds only, nothing in the app.
+#[cfg(feature = "testing")]
+pub use runs::{Runs, take_runs};
+
+#[cfg(feature = "testing")]
+mod runs {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    #[derive(Default, Clone, Copy, Debug, PartialEq)]
+    pub struct Runs {
+        pub pass_started: usize,
+        pub pass_finished: usize,
+        pub pass_stopped: usize,
+        /// Finished runs asked to write (`pass_commits`), and how many were let.
+        pub pass_asked: usize,
+        pub pass_committed: usize,
+        pub paint_started: usize,
+        pub paint_finished: usize,
+        pub paint_stopped: usize,
+        pub paint_asked: usize,
+        pub paint_committed: usize,
+    }
+
+    static PAINT: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+    static PASS_COMMIT: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
+
+    pub(crate) fn paint_started() {
+        PAINT[0].fetch_add(1, Relaxed);
+    }
+    pub(crate) fn paint_ended(finished: bool) {
+        PAINT[if finished { 1 } else { 2 }].fetch_add(1, Relaxed);
+    }
+    pub(crate) fn paint_commit(ok: bool) {
+        PAINT[3].fetch_add(1, Relaxed);
+        if ok {
+            PAINT[4].fetch_add(1, Relaxed);
+        }
+    }
+    pub(crate) fn pass_commit(ok: bool) {
+        PASS_COMMIT[0].fetch_add(1, Relaxed);
+        if ok {
+            PASS_COMMIT[1].fetch_add(1, Relaxed);
+        }
+    }
+
+    /// What was counted since the last call; they start again.
+    pub fn take_runs() -> Runs {
+        let (pass_started, pass_finished, pass_stopped) = log_core::filter::run_probe::take();
+        Runs {
+            pass_started,
+            pass_finished,
+            pass_stopped,
+            pass_asked: PASS_COMMIT[0].swap(0, Relaxed),
+            pass_committed: PASS_COMMIT[1].swap(0, Relaxed),
+            paint_started: PAINT[0].swap(0, Relaxed),
+            paint_finished: PAINT[1].swap(0, Relaxed),
+            paint_stopped: PAINT[2].swap(0, Relaxed),
+            paint_asked: PAINT[3].swap(0, Relaxed),
+            paint_committed: PAINT[4].swap(0, Relaxed),
+        }
+    }
+}
+
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn paint_started() {}
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn paint_ended(_: bool) {}
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn paint_commit(_: bool) {}
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn pass_commit(_: bool) {}
+#[cfg(feature = "testing")]
+pub(crate) use runs::{paint_commit, paint_ended, paint_started, pass_commit};

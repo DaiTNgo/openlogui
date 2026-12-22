@@ -88,6 +88,13 @@ impl Paints {
 /// The rows are painted in parts across the cores; `None` once `cancel` is
 /// set (the rules changed again).
 pub(crate) fn paint<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, cancel: &AtomicBool) -> Option<Vec<u8>> {
+    crate::diagnostics::probe::paint_started();
+    let out = paint_run(rules, rows, idx, cancel);
+    crate::diagnostics::probe::paint_ended(out.is_some());
+    out
+}
+
+fn paint_run<R: Rows + ?Sized>(rules: &[Rule], rows: &R, idx: &ViewIndexRead, cancel: &AtomicBool) -> Option<Vec<u8>> {
     let n = rows.len();
     // Column rules go through log_core's paint (by value ids where the index keeps them).
     let col: Vec<(usize, HighlightRule)> = rules

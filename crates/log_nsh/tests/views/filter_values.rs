@@ -1,6 +1,7 @@
 //! The values of a Filter column (headless, `nsh-testing`): a checkbox and
-//! text each, no count, the most frequent first, the same list and order
-//! whatever another column's condition; a column with more than 1000 values
+//! text each, no count, the most frequent first while nothing is selected (the
+//! selected-first order is in `value_lists`), the same list and order whatever
+//! another column's condition; a column with more than 1000 values
 //! is listed dimmed and cannot be added. Its own test
 //! binary (the open path is one per process).
 

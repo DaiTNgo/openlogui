@@ -17,8 +17,8 @@ use std::sync::Arc;
 const GO_TO_W: f32 = 186.0;
 /// The least Go to time gets: it gives way, before the Scope chip's "Drop them now" goes under the right dock.
 const GO_TO_MIN_W: f32 = 120.0;
-/// The least Search gets, before Go to time gives way.
-const SEARCH_MIN_W: f32 = 350.0;
+/// The least Search gets: with both docks open, the Scope chip and "Drop them now" still end before Pause.
+const SEARCH_MIN_W: f32 = 300.0;
 /// The Search History list's width.
 const HISTORY_W: f32 = 420.0;
 
@@ -399,6 +399,14 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
         .child(crate::live::ui::top_buttons(w))
 }
 
+/// How many times the chip's View was built (a test reads it: a Live batch that changes nothing the chip says builds none).
+static SCOPE_CHIP_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[doc(hidden)]
+pub fn scope_chip_builds() -> usize {
+    SCOPE_CHIP_BUILDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The Scope's chip: while the Log Space shown has a Scope with a condition,
 /// "Scope · 3 hidden · 18,204 lines dropped" (and "· N held outside" with a
 /// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
@@ -406,28 +414,29 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
 /// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
 fn scope_chip(w: Ws) -> View {
     // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
-    view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
-        // Every Live batch sets `w.file`: the counts are read again with it.
+    // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
+    // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
+    let state: Memo<Option<(u64, crate::live::scope::Chip)>> = computed(move || {
         let _ = w.file.get();
         let _ = w.spaces.get();
-        let Some((id, _)) = crate::spaces::show::view_key(w) else { return view() };
-        let Some(chip) = crate::live::scope::chip(w, id) else { return view() };
+        let (id, _) = crate::spaces::show::view_key(w)?;
+        Some((id, crate::live::scope::chip(w, id)?))
+    });
+    view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).child(dynamic(move || {
+        let Some((id, chip)) = state.get() else { return view() };
+        SCOPE_CHIP_BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let off = chip.text == "Scope off";
-        let main = pressable()
-            .h(px(size::BTN_SM))
-            .flex_shrink(1.0)
-            .min_w(px(0.0))
-            .px_2()
-            .rounded_md()
-            .items_center()
-            .bg(if off { theme().background } else { theme().primary_soft() })
-            .label("Which lines are kept: open the Scope")
-            .test_id("scope-chip")
+        // An edge while it narrows, not a toggle's ground: a press opens the panel and switches nothing.
+        let main = btn(chip.text.clone(), "scope-chip")
+            .appearance(if off { Appearance::Subtle } else { Appearance::Secondary })
+            .tone(if off { BtnTone::Neutral } else { BtnTone::Accent })
+            .size(BtnSize::Small)
+            .cut()
+            .name("Which lines are kept: open the Scope")
             .on_press(move || {
                 w.panel.set(Panel::Scope);
                 w.side.set(true);
-            })
-            .child(ui(chip.text.clone()).truncate().min_w(px(0.0)).text_xs().text_color(if off { theme().muted_foreground } else { theme().primary }));
+            });
         let mut row = view().flex_row().items_center().flex_shrink(1.0).min_w(px(0.0)).ml_2p5().gap_1().child(main);
         if let Some(n) = chip.drop {
             row = row.child(

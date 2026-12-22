@@ -13,6 +13,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod batch_cost;
 mod column_resize_cost;
 mod column_resize_redraws;
 mod live_keep_place_flood;

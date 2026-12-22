@@ -65,7 +65,7 @@ pub fn device_saved(kind: Kind) {
 
 /// Why a step that still has `{package}` cannot run on `device`.
 pub fn no_package(device: &str) -> String {
-    format!("{device} has no package: set the app in its Logcat settings")
+    format!("{device} has no package: no default app is stored for it")
 }
 
 #[cfg(test)]

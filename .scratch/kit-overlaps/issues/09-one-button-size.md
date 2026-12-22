@@ -14,6 +14,6 @@ Rule: `Row` (26) in a dialog, form, card or row, and it becomes the default of `
 - [x] Presets like `more_btn`: `remove_btn` (× of a row, 8 places), `dock_btn` (status bar and docks). `ibtn(Ellipsis)` becomes `more_btn` (4 places)
 - [x] `Btn` paints its ground while its menu is open (`popup`), and has `icon_position(Before | After)`
 - [x] The × of a Bottom View tab is `close_box` of the tab bar
-- [ ] The Terminal and Sources buttons of the status bar are one Button
+- [ ] The Terminal and Sources buttons of the View Bar are one Button (ticket 18)
 
-Left: the Terminal and Sources buttons of the status bar stay hand-made: `Btn` needs a slot after the label and a warning state for them. The error and warning counts too.
+Left: the Terminal and Sources buttons of the View Bar stay hand-made: `Btn` needs a slot after the label and a warning state for them. The error and warning counts too.

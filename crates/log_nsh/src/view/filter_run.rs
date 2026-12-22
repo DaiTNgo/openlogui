@@ -3,6 +3,7 @@
 //! Log Space ([`SharedSpace`]), which the filter folder sits below, so it is the View's (ticket 18).
 
 use crate::filter::compute::{self, ColInfo, Paints, Passing, Rule, paint};
+use crate::filter::worked::{Build, PaintInputs, PassInputs};
 use crate::view::TabView;
 use crate::ws::Ws;
 use log_core::filter::FilterPass;
@@ -48,37 +49,45 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             return;
         }
         let Some(sp) = file.get() else {
+            untracked(|| runs.pass_done.update(|m| m.forget()));
             passing.set(None);
             return;
         };
         let mut f = filter.get();
+        let (typed_from, typed_to) = (time_from.get(), time_to.get());
+        let inputs = PassInputs { filter: f.clone(), time_from: typed_from.clone(), time_to: typed_to.clone() };
         // `set_time_range` un-pauses (an edit of the user's); here it only reads.
         let paused = f.paused;
-        f.set_time_range(&time_from.get(), &time_to.get());
+        f.set_time_range(&typed_from, &typed_to);
         f.paused = paused;
         let seq = compute::next_work();
         runs.pass_seq.set(seq);
         let (id, space) = (sp.key(), sp.space);
+        let build = Build { key: id, lineage: space.lineage() };
+        // What this run may build on (ticket 07 uses it; the run below still tests every row).
+        let _may = runs.pass_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
         spawn(async move {
             let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || {
+            let Ok(Some((rows, covered))) = blocking(move || {
                 let n = space.len();
                 if !f.is_applied() {
-                    return Some(FilterPass::All { rows: n });
+                    return Some((FilterPass::All { rows: n }, n));
                 }
                 space.with_rows(|rows, idx| {
+                    let covered = log_core::rows::Rows::len(rows);
                     let newest = idx.time_span().map(|(_, last)| last);
                     let range = (compute::resolve(&f.time_range.from, newest), compute::resolve(&f.time_range.to, newest));
                     f.set_time_range(&range.0, &range.1);
-                    f.evaluate_cancellable(idx, rows, &stop).map(FilterPass::from)
+                    f.evaluate_cancellable(idx, rows, &stop).map(|p| (FilterPass::from(p), covered))
                 })
             })
             .await
             else {
                 return;
             };
-            // A run stopped since (a newer Filter, another Log Space) never writes.
+            // A run stopped since (a newer Filter, another Log Space) never writes, nor counts as work done.
             if compute::pass_commits(&cancel, runs.pass_seq.get_untracked(), seq) {
+                runs.pass_done.update(|m| m.done(build, covered, inputs));
                 passing.set(Some(Passing::new(id, seq, rows)));
             }
         });
@@ -98,7 +107,12 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let rules: Vec<Rule> = v.rules_in_force(w).into_iter().filter(|r| r.on).collect();
         let seq = compute::next_work();
         let (id, space) = (sp.key(), sp.space);
+        let build = Build { key: id, lineage: space.lineage() };
+        let inputs = PaintInputs { rules: rules.clone() };
+        // What this run may build on (ticket 08 uses it; the run below still paints every row).
+        let _may = runs.paint_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
         if rules.is_empty() {
+            untracked(|| runs.paint_done.update(|m| m.forget()));
             paints.set(Some(Paints { space: id, seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
             return;
         }
@@ -106,9 +120,10 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             let colors: Vec<u32> = rules.iter().map(|r| r.color).collect();
             let ids: Vec<u64> = rules.iter().map(|r| r.id).collect();
             let stop = cancel.clone();
-            let Ok(Some(rows)) = blocking(move || space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop))).await else { return };
-            // A run stopped since (rules changed, another Log Space) never writes.
+            let Ok(Some((rows, covered))) = blocking(move || space.with_rows(|rows, idx| paint(&rules, rows, idx, &stop).map(|p| (p, log_core::rows::Rows::len(rows))))).await else { return };
+            // A run stopped since (rules changed, another Log Space) never writes, nor counts as work done.
             if paints.with_untracked(|p| compute::paint_commits(&cancel, p.as_ref(), seq)) {
+                runs.paint_done.update(|m| m.done(build, covered, inputs));
                 paints.set(Some(Paints { space: id, seq, rows: Arc::new(rows), colors, ids }));
             }
         });

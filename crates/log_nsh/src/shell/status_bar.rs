@@ -65,28 +65,21 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
     };
     let delta = move || sel.get().and_then(|(_, span)| span);
     let counts = move |error: bool| {
-        row_btn()
-            .flex_none()
-            .gap_1p5()
-            .px_1p5()
-            .py_0p5()
-            .rounded_md()
-            .label(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
+        // Monospace, so its digits are tabular and it is as wide as the digits shown.
+        let id = if error { "errors" } else { "warnings" };
+        btn(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))), id)
+            .appearance(Appearance::Subtle)
+            .size(BtnSize::Xs)
+            .mono()
+            .name(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
+            .media(move || {
+                // An error is a square-cornered mark, a warning a round dot.
+                let mark = view().w(px(size::DOT)).h(px(size::DOT)).bg(if error { theme().destructive } else { theme().warn_dot() });
+                if error { mark.rounded_xs() } else { mark.rounded_full() }
+            })
             .on_press(move || {
                 let _ = crate::view::nav::jump_marked(&crate::command::ctx::Ctx::shown(w), if error { crate::files::reading::ERROR_MARK } else { crate::files::reading::WARN_MARK }, true);
             })
-            .test_id(if error { "errors" } else { "warnings" })
-            .child({
-                // An error is a square-cornered mark, a warning a round dot.
-                let dot = view().w(px(size::DOT)).h(px(size::DOT)).bg(if error { theme().destructive } else { theme().warn_dot() });
-                if error { dot.rounded_xs() } else { dot.rounded_full() }
-            })
-            .child(
-                // Monospace, so its digits are tabular and it is as wide as the digits shown.
-                mono(move || SharedString::from(crate::view::grid::level_totals(w).map_or("–".to_string(), |c| fmt_count(if error { c[0] } else { c[1] }))))
-                    .text_xs()
-                    .text_color(theme().fg_2()),
-            )
     };
     let left = view()
         .child(counts(true))

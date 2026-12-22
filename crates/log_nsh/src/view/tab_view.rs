@@ -5,6 +5,7 @@ use log_core::view_cols::{Cols, ViewCol};
 use nsh_core::prelude::*;
 use crate::ws::*;
 use crate::filter::compute::{ColInfo, Latest, Paints, Passing};
+use crate::filter::worked::{Memory, PaintInputs, PassInputs};
 use crate::focus::tabs::Listed;
 use log_core::focus_tab::FTab;
 use log_core::search::{Bad, Matches};
@@ -86,11 +87,14 @@ pub struct ViewRuns {
     pub paint: Latest,
     pub pass_seq: Signal<u64>,
     pub list_seq: Signal<u64>,
+    /// What the last finished (written) run of the passing rows and of the paints covered: ask it at the start of a run.
+    pub pass_done: Signal<Memory<PassInputs>>,
+    pub paint_done: Signal<Memory<PaintInputs>>,
 }
 
 impl ViewRuns {
     fn new() -> Self {
-        ViewRuns { search: Latest::new(), pass: Latest::new(), paint: Latest::new(), pass_seq: signal(0), list_seq: signal(0) }
+        ViewRuns { search: Latest::new(), pass: Latest::new(), paint: Latest::new(), pass_seq: signal(0), list_seq: signal(0), pass_done: signal(Memory::default()), paint_done: signal(Memory::default()) }
     }
 
     /// Stops every run under way.

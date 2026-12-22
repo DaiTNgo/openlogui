@@ -13,6 +13,7 @@
 //! the fake are per process.
 
 use log_core::adb::DeviceState;
+use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout};
 use log_core::device::{self, Device, FakeRemote, Kind, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -104,6 +105,11 @@ fn adb_devices_in_the_dock() {
     wifi.port = 5556;
     store.put("wifi-phone", &wifi).unwrap();
     store.put("uart", &Device::new("uart", Kind::Serial)).unwrap();
+    // A Device with default apps stored before the form lost its app field, and a layout with no pid.
+    let mut keeper = adb("keeper", "K0keeper");
+    keeper.set_app("com.example.maps, com.example.mail");
+    keeper.logcat_advanced = LogcatAdvanced { layout: LogcatLayout::Tag, ..Default::default() };
+    store.put("keeper", &keeper).unwrap();
     let fake = FakeRemote::new();
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Unauthorized), FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));
     fake.adb_apps(&["com.example.maps", "com.example.mail"]);
@@ -137,7 +143,7 @@ fn adb_devices_in_the_dock() {
     app.press("id:dev-spare").unwrap();
     until(&mut app, "spare's Settings", |a| shows(a, "id:dev-settings") && shows(a, "id:set-adb-found"));
     until(&mut app, "the devices adb sees", |a| shows(a, "id:set-adb-found-emulator-5554") && shows(a, "id:set-adb-found-R58Nunauth"));
-    assert!(shows(&app, "id:set-adb-buffers") && shows(&app, "id:set-adb-app") && shows(&app, "id:set-adb-pair-open"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:set-adb-buffers") && !shows(&app, "id:set-adb-app") && shows(&app, "id:set-adb-pair-open"), "{:?}", texts(&app));
     app.press("id:set-adb-found-emulator-5554").unwrap();
     until(&mut app, "the serial filled", |a| a.screen().input_text("id:set-adb-serial") == Ok(Some("emulator-5554")));
     assert!(has_part(&app, "This Device connects to: Serial emulator-5554"), "{:?}", texts(&app));
@@ -153,9 +159,20 @@ fn adb_devices_in_the_dock() {
     assert!(has_part(&app, "This Device connects to: Address 192.168.50.20:5556"), "{:?}", texts(&app));
     app.press("id:set-adb-by-usb").unwrap();
     until(&mut app, "the serial side", |a| shows(a, "id:set-adb-serial") && !shows(a, "id:set-host") && !shows(a, "id:set-port"));
-    assert!(has_part(&app, "Nothing picked yet"), "the address went with the switch: {:?}", texts(&app));
-    app.press("id:set-revert").unwrap();
+    assert!(has_part(&app, "This Device connects to: Address 192.168.50.20:5556") && !shows(&app, "id:set-revert"), "the switch changes nothing: {:?}", texts(&app));
+    app.press("id:set-adb-by-wifi").unwrap();
     until(&mut app, "the Wi-Fi side back", |a| a.screen().input_text("id:set-host") == Ok(Some("192.168.50.20")) && !shows(a, "id:set-adb-serial"));
+
+    // ---- Stored default apps never block a Save, which keeps them as they are.
+    app.press("id:dev-keeper").unwrap();
+    until(&mut app, "keeper's Settings", |a| shows(a, "id:set-adb-logcat") && a.screen().input_text("id:set-adb-serial").is_ok());
+    assert!(!shows(&app, "id:set-adb-app") && !shows(&app, "id:set-adb-blocked"), "{:?}", texts(&app));
+    app.press("id:set-adb-buffer-events").unwrap();
+    app.press("id:set-save").unwrap();
+    let saved = || Store::load().devices().into_iter().find(|d| d.name == "keeper").unwrap();
+    until(&mut app, "keeper saved", |_| saved().logcat_buffers.iter().any(|b| b == "events"));
+    assert_eq!(saved().app(), "com.example.maps, com.example.mail");
+    assert_eq!(saved().logcat_advanced.layout, LogcatLayout::Tag);
 
     // ---- Add Device offers ADB: the dialog opens over the Settings still shown, ADB is picked inside it, the form asks for a serial.
     assert!(!shows(&app, "id:add-dialog-add"));
@@ -163,32 +180,27 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the ADB form in the dialog", |a| shows(a, "id:add-dialog-add") && shows(a, "id:add-dialog >> id:set-adb-by-hand") && shows(a, "id:add-dialog >> id:set-adb-found"));
-    // ---- The list comes first (under Connect with, above Enter by hand), nothing is picked, no Port is shown for USB.
+    // ---- The device block comes first (list, pairing, Enter by hand, what it connects to), then adb server and Logcat; nothing is picked, no Port is shown for USB.
     until(&mut app, "the devices adb sees", |a| shows(a, "id:add-dialog >> id:set-adb-found-emulator-5554"));
-    assert!(top_of(&app, "set-kind-adb") < top_of(&app, "set-adb-found") && top_of(&app, "set-adb-found") < top_of(&app, "set-adb-summary") && top_of(&app, "set-adb-summary") < top_of(&app, "set-adb-by-hand"), "{:?}", texts(&app));
+    let order = ["set-kind-adb", "set-adb-found", "set-adb-any-usb", "set-adb-any-emulator", "set-adb-pair-open", "set-adb-by-hand", "set-adb-summary", "set-adb-server-local", "set-adb-buffers"];
+    assert!(order.windows(2).all(|w| top_of(&app, w[0]) < top_of(&app, w[1])), "{:?}", texts(&app));
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
-    // ---- Default app, in the same form: the device picked offers its apps as typed (nothing is connected or saved), a press makes a chip, a comma makes one of free text, the cross takes one away.
-    assert!(has_part(&app, "Logcat shows only these apps' lines when opened. Leave empty for every app."), "{:?}", texts(&app));
+    // ---- The Logcat part has buffers and Advanced, no app field: the app is chosen where the Logcat is viewed.
+    assert!(has_part(&app, "The buffers and options a new Logcat of this Device starts with."), "{:?}", texts(&app));
+    assert!(shows(&app, "id:add-dialog >> id:set-adb-buffers") && !shows(&app, "id:add-dialog >> id:set-adb-app"), "{:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-found-emulator-5554").unwrap();
     until(&mut app, "the form points at the row", |a| has_part(a, "This Device connects to: Serial emulator-5554"));
     app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
     until(&mut app, "the serial by hand", |a| a.screen().input_text("id:add-dialog >> id:set-adb-serial") == Ok(Some("emulator-5554")));
+    // Looking at the Wi-Fi fields and coming back keeps the pick.
+    app.press("id:add-dialog >> id:set-adb-by-wifi").unwrap();
+    until(&mut app, "the Wi-Fi fields", |a| a.screen().input_text("id:add-dialog >> id:set-host") == Ok(Some("")));
+    assert!(has_part(&app, "This Device connects to: Serial emulator-5554"), "{:?}", texts(&app));
+    app.press("id:add-dialog >> id:set-adb-by-usb").unwrap();
+    until(&mut app, "the pick still there", |a| a.screen().input_text("id:add-dialog >> id:set-adb-serial") == Ok(Some("emulator-5554")));
     app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
     until(&mut app, "Enter by hand closed", |a| !shows(a, "id:add-dialog >> id:set-adb-serial"));
-    app.type_text("id:add-dialog >> id:set-adb-app", "mai").unwrap();
-    until(&mut app, "only the apps that match", |a| shows(a, "id:set-adb-app-pick-com.example.mail") && !shows(a, "id:set-adb-app-pick-com.example.maps"));
-    assert_eq!(fake.listed.lock().unwrap().iter().map(|d| d.adb_serial.clone()).collect::<Vec<_>>(), vec!["emulator-5554".to_string()], "asked once, of the device picked");
-    app.press("id:add-dialog >> id:set-adb-app-pick-com.example.mail").unwrap();
-    until(&mut app, "the app is a chip", |a| shows(a, "id:set-adb-app-chip-com.example.mail") && !shows(a, "id:set-adb-app-pick-com.example.mail"));
-    assert!(shows(&app, "id:set-adb-app-pick-com.example.maps"), "the others are still offered: {:?}", texts(&app));
-    app.type_text("id:add-dialog >> id:set-adb-app", "com.free,").unwrap();
-    until(&mut app, "free text is a chip", |a| shows(a, "id:set-adb-app-chip-com.free"));
-    app.press("id:add-dialog >> id:set-adb-app-x-com.example.mail").unwrap();
-    until(&mut app, "the chip is gone", |a| !shows(a, "id:set-adb-app-chip-com.example.mail") && shows(a, "id:set-adb-app-chip-com.free"));
-    // ---- A comma after more free text adds a chip beside the one there.
-    app.type_text("id:add-dialog >> id:set-adb-app", "com.more,").unwrap();
-    until(&mut app, "the next chip", |a| shows(a, "id:set-adb-app-chip-com.more") && shows(a, "id:set-adb-app-chip-com.free"));
     app.press("id:add-dialog-cancel").unwrap();
     until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
 
@@ -236,23 +248,6 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the error again", |a| shows(a, "id:set-adb-found-error"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Unauthorized), FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));
     until(&mut app, "the list is back", |a| shows(a, "id:set-adb-found-emulator-5554") && !shows(a, "id:set-adb-found-error"));
-    app.press("id:add-dialog-cancel").unwrap();
-    until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
-
-    // ---- A device that cannot be reached: its apps are not listed, quietly, and free text still works.
-    app.press("id:open-files").unwrap();
-    until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
-    app.press("id:add-dialog >> id:set-kind-adb").unwrap();
-    until(&mut app, "the ADB form in the dialog", |a| shows(a, "id:add-dialog >> id:set-adb-by-hand"));
-    app.press("id:add-dialog >> id:set-adb-by-hand").unwrap();
-    until(&mut app, "the serial by hand", |a| shows(a, "id:add-dialog >> id:set-adb-serial"));
-    app.type_text("id:add-dialog >> id:set-adb-serial", "gone1").unwrap();
-    app.type_text("id:add-dialog >> id:set-adb-app", "x").unwrap();
-    until(&mut app, "its apps could not be listed", |a| shows(a, "id:set-adb-app-unreachable") && has_part(a, "Its apps could not be listed"));
-    assert!(!shows(&app, "id:set-adb-app-found"));
-    app.clear("id:add-dialog >> id:set-adb-app").unwrap();
-    app.type_text("id:add-dialog >> id:set-adb-app", "x.app,").unwrap();
-    until(&mut app, "free text still makes a chip", |a| shows(a, "id:set-adb-app-chip-x.app"));
     app.press("id:add-dialog-cancel").unwrap();
     until(&mut app, "the dialog closed", |a| !shows(a, "id:add-dialog-add"));
 

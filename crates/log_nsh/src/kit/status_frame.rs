@@ -31,7 +31,7 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
         dock_btn(path, label, id, move || open.get() == Some(p)).on_press(move || open.set(if open.get() == Some(p) { None } else { Some(p) }))
     };
     let [spaces, devices, commands] = panels;
-    let mut bar = small_toolbar(true).gap_1().bg(theme().muted) // style-ok: the status bar alone stands on the muted ground, its buttons spaced
+    let mut bar = small_toolbar(true)
         .accessibility_label("Status Bar")
         .test_id(id)
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))

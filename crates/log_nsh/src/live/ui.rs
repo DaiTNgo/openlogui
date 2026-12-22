@@ -120,17 +120,10 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
 fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
     let step = info.limits.step;
     let full = info.limits.full;
-    view()
-        .flex_row()
-        .gap_1p5()
-        .child(
-            btn(format!("Load more ({})", grouped(step)), "live-load-more")
-                .size(BtnSize::Small)
-                .primary(true)
-                .disabled(!enabled)
-                .on_press(move || super::load_more(w, None)),
-        )
-        .child(ibtn(Lucide::ChevronDown, "Load more: choose how many lines", "live-load-more-menu").appearance(Appearance::Primary).no_tip().disabled(!enabled).on_press(move || {
+    let action = btn(format!("Load more ({})", grouped(step)), "live-load-more").size(BtnSize::Small).primary(true).disabled(!enabled);
+    split_btn(action, "Load more: choose how many lines", "live-load-more-menu").on_press(
+        move || super::load_more(w, None),
+        move |arrow| arrow.on_press(move || {
             let mut items = Vec::new();
             for n in [1_000usize, 10_000, 100_000] {
                 let hint = if n == step { "  · default" } else { "" };
@@ -144,7 +137,8 @@ fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
                     .on_select(move || super::load_more(w, Some(full))),
             );
             let _ = popup_menu(items);
-        }))
+        }),
+    )
 }
 
 /// The Break above a file's oldest line held, for each file that has one.

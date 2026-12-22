@@ -3,6 +3,7 @@
 //! below (ADR 0048 R3).
 
 use crate::filter::compute::{Latest, Passing};
+use crate::filter::worked::{Memory, PaintInputs, PassInputs};
 use crate::highlight::paint::Paints;
 use log_core::filter::FilterState;
 use log_core::highlight::MESSAGE_COLUMN;
@@ -30,6 +31,9 @@ pub struct Filter {
     /// The work of the passing rows counted last (`next_work`), so an older
     /// result never replaces a newer one. The window's View's (`crate::view::actions::user_view`).
     pub(in crate::filter) pass_seq: Signal<u64>,
+    /// What the last written runs of the passing rows and the paints covered (`worked`).
+    pub(in crate::filter) pass_done: Signal<Memory<PassInputs>>,
+    pub(in crate::filter) paint_done: Signal<Memory<PaintInputs>>,
     /// The runs under way of the passing rows and of the paints.
     pub(in crate::filter) pass_run: Latest,
     pub(in crate::filter) paint_run: Latest,
@@ -45,6 +49,8 @@ pub struct Mirror {
     pub passing: Signal<Option<Passing>>,
     pub paints: Signal<Option<Paints>>,
     pub pass_seq: Signal<u64>,
+    pub pass_done: Signal<Memory<PassInputs>>,
+    pub paint_done: Signal<Memory<PaintInputs>>,
     pub pass_run: Latest,
     pub paint_run: Latest,
 }
@@ -62,6 +68,8 @@ impl Filter {
             passing: signal(None),
             paints: signal(None),
             pass_seq: signal(0),
+            pass_done: signal(Memory::default()),
+            paint_done: signal(Memory::default()),
             pass_run: Latest::new(),
             paint_run: Latest::new(),
         }
@@ -69,7 +77,7 @@ impl Filter {
 
     /// The signals the View mirror binds.
     pub fn mirror(self) -> Mirror {
-        Mirror { filter: self.filter, time_from: self.time_from, time_to: self.time_to, shown: self.shown, passing: self.passing, paints: self.paints, pass_seq: self.pass_seq, pass_run: self.pass_run, paint_run: self.paint_run }
+        Mirror { filter: self.filter, time_from: self.time_from, time_to: self.time_to, shown: self.shown, passing: self.passing, paints: self.paints, pass_seq: self.pass_seq, pass_done: self.pass_done, paint_done: self.paint_done, pass_run: self.pass_run, paint_run: self.paint_run }
     }
 
     /// The Filter's conditions on columns.

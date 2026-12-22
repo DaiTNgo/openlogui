@@ -300,19 +300,15 @@ fn message(text: &str, values: &[std::ops::Range<usize>]) -> View {
 /// Equal rows folded into one line: a press opens them.
 fn fold_view(w: Ws, id: u64, range: std::ops::Range<usize>) -> View {
     let start = range.start;
-    row_btn()
-        .h(px(size::ROW_H))
-        .px_3()
-        .gap_1p5()
-        .bg(theme().muted)
-        .test_id(&format!("compare-fold-{start}"))
+    let row = list_row(format!("compare-fold-{start}"))
         .on_press(move || {
             w.cmp.update(id, |t| {
                 t.open.insert(start);
             })
         })
         .child(icon(Lucide::ChevronRight, size::ICON_XS).text_color(theme().muted_foreground))
-        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground))
+        .child(ui(format!("{} equal rows", range.len())).text_xs().text_color(theme().muted_foreground));
+    view().bg(theme().muted).child(row)
 }
 
 /// What the colors mean, and the keys.

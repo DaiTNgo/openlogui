@@ -25,6 +25,10 @@ pairs=(
   "$HOME/.cargo-targets.noindex/log_core|$root"
   "$HOME/.cache/log_gpui/target|$root"
 )
+# The build slots of scripts/agent-cargo.sh (they hold both workspaces).
+for d in "${AGENT_CARGO_ROOT:-$HOME/.cargo-targets.noindex/slots}"/slot-*/; do
+  if [ -d "$d" ]; then pairs+=("${d%/}|$root/crates/log_nsh"); fi
+done
 
 flags=(--time "$days")
 [ -n "${DRY_RUN:-}" ] && flags+=(--dry-run)
