@@ -47,7 +47,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("live/open_picker/dialog.rs", [0, 0, 1, 0, 0]),
     ("live/picker.rs", [1, 0, 0, 0, 0]),
     ("live/sources.rs", [0, 0, 0, 0, 4]),
-    ("live/terminal_panel.rs", [0, 1, 0, 0, 2]),
+    ("live/terminal_panel.rs", [0, 1, 0, 0, 0]),
     ("marks/bookmarks.rs", [2, 0, 0, 0, 0]),
     ("mcp/settings_block.rs", [0, 0, 0, 0, 1]),
     ("otel/traces/detail.rs", [0, 0, 0, 0, 1]),

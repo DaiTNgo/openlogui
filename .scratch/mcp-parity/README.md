@@ -21,7 +21,7 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 
 - Settings › Agents keys, Path/Command prefs, the Device's "Agents may use this Device" box (gate.rs).
 - Device Route / Proxy command; SSH password / one-time code; host-key Trust/Refuse.
-- Log Terminal and Terminal Log Space control (ADR-0039 exception); typing into a Device Shell or the Tab Terminal; any shell text of the agent's own.
+- Log Terminal and Terminal Log Space control (ADR-0039 exception, `log_terminal.close` included); typing into a Device Shell or the Tab Terminal; any shell text of the agent's own.
 - Saved Scopes; Agent Group chip controls (Follow agent, close group) — the user's.
 - Reveal in Finder / Copy path (paths are in `get_state`); Copy MCP config (holds the token).
 

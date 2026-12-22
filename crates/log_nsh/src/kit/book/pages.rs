@@ -394,6 +394,7 @@ fn surfaces() -> Group {
                         .child(overlay_foot(&[("↑↓", "choose"), ("↵", "run")], Some(ui("2 themes")))),
                 )
             }),
+            item(&["floating_card"], "A panel that floats over the window at its own size.", "", || floating_card(|| DEMO_W, || 80.0).child(note("The Log Terminal floats in one.", NoteTone::Hint))),
             item(&["popover_card", "popover_at"], "A card that hangs under a control.", "", || {
                 let (anchor, open) = (element_ref(), signal(false));
                 view().child(view().element_ref(&anchor).child(btn("Open a popover", "d5").on_press(move || open.set(!open.get_untracked())))).child(when(

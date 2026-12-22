@@ -124,6 +124,34 @@ fn a_command_that_ignores_ctrl_c_is_killed_after_two_seconds() {
 }
 
 #[test]
+fn close_ends_the_shell_and_its_command_and_keeps_the_lines() {
+    let mut s = session("/bin/zsh", true);
+    s.wait("the first prompt", |e| *e == TerminalEvent::Ready);
+    s.term.send(Control::Submit("sh -c 'trap \"\" INT HUP; echo pid:$$; sleep 60'".into()));
+    let pid = match s.wait("the line", |e| matches!(e, TerminalEvent::Lines { .. })) {
+        TerminalEvent::Lines { lines, .. } => lines[0].strip_prefix("pid:").unwrap().parse::<u32>().unwrap(),
+        _ => unreachable!(),
+    };
+    let shell = s.term.state().process_id.unwrap();
+    s.term.send(Control::StopShell);
+    let ended = s.wait("the end of the run", |e| matches!(e, TerminalEvent::RunEnded { .. }));
+    assert_eq!(ended, TerminalEvent::RunEnded { code: Some(130), stopped: true });
+    s.wait("the shell is gone", |e| matches!(e, TerminalEvent::ShellExited(_)));
+    assert_eq!(s.term.state().phase, Phase::Stopped);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while log_core::terminal::pty::process_alive(pid) || log_core::terminal::pty::process_alive(shell) {
+        assert!(Instant::now() < deadline, "the command or the shell outlived Close");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Nothing starts by itself; Enter does.
+    s.term.send(Control::Resize(100, 30));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(s.term.state().phase, Phase::Stopped);
+    s.term.send(Control::Keys(b"\r".to_vec()));
+    s.wait("a new shell", |e| *e == TerminalEvent::ShellStarted);
+}
+
+#[test]
 fn raw_keys_reach_the_running_program() {
     let mut s = session("/bin/zsh", true);
     s.wait("the first prompt", |e| *e == TerminalEvent::Ready);

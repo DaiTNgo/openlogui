@@ -149,13 +149,10 @@ fn a_terminal_log_space_runs_commands_and_their_output_is_the_log() {
     assert!(shows(&app, "id:live-terminal") && has(&app, "hello-from-the-pty"));
     press(&mut app, "live-terminal");
     assert!(shows(&app, "id:log-terminal"), "open again");
-    // The panel keeps one size: inside the window, as wide as it is built, the screen three rows high.
+    // The panel stays inside the window, with its title bar's buttons.
     let b = app.screen().layout("id:log-terminal").unwrap().unwrap().bounds;
     assert!(b.origin.x.0 >= 0.0 && b.origin.x.0 + b.size.width.0 <= 1400.0, "the panel stays inside the window: {b:?}");
-    let screen = app.screen().layout("id:log-terminal-screen").unwrap().unwrap().bounds;
-    assert!(screen.size.height.0 <= 3.0 * 18.0 + 24.0, "the screen is about three rows: {screen:?}");
-    assert!(b.size.height.0 < 110.0, "an idle panel is no taller than its screen and its margins: {b:?}");
-    assert!(!shows(&app, "id:log-terminal-size"), "no size button");
+    assert!(shows(&app, "id:log-terminal-maximize") && shows(&app, "id:log-terminal-hide") && shows(&app, "id:log-terminal-close"));
     assert!(!shows(&app, "id:log-terminal-stop"), "Stop only while a command runs");
 
     // ---- What is typed at the prompt is drawn by the shell on the screen (not yet run, so it is on no log row); ⌃U is the shell's: it clears the line.

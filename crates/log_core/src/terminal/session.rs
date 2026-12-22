@@ -52,7 +52,9 @@ pub enum Control {
     /// ⌃C; kills the program if it is still there after [`STOP_GRACE`].
     Stop,
     Resize(u16, u16),
-    /// End the shell and what it runs, keeping the folder for the next start.
+    /// Close: end the shell and what it runs, keeping the folder for the next
+    /// start. A command that runs ends its Run as stopped (`stopped · exit
+    /// 130`); the lines stay. Enter starts a new shell.
     StopShell,
 }
 
@@ -461,19 +463,36 @@ impl Actor {
                     pty.resize(cols, rows);
                 }
             }
-            Control::StopShell => {
-                self.kill_all();
-                self.display.lock().unwrap().clear();
-                self.state.lock().unwrap().display_rev += 1;
-                self.queued = None;
-                self.phase = Phase::Stopped;
-                self.kill_at = None;
-                self.filter = StreamFilter::new();
-                self.last_pending.clear();
-                self.run_lines = 0;
-                self.publish();
-            }
+            Control::StopShell => self.close_shell().await,
         }
+    }
+
+    async fn close_shell(&mut self) {
+        self.kill_all();
+        if self.phase == Phase::Running {
+            // What was read is kept: an unfinished line is a line.
+            let pending = self.filter.pending();
+            if !pending.is_empty() {
+                self.batch.push(pending.to_string());
+            }
+            self.flush_lines().await;
+            self.stopping = true;
+            self.end_run(Some(130)).await;
+        }
+        self.display.lock().unwrap().clear();
+        self.state.lock().unwrap().display_rev += 1;
+        self.state.lock().unwrap().note.clear();
+        self.queued = None;
+        self.submitted = None;
+        self.typed = None;
+        self.plain_line.clear();
+        self.phase = Phase::Stopped;
+        self.kill_at = None;
+        self.filter = StreamFilter::new();
+        self.last_pending.clear();
+        self.run_lines = 0;
+        self.publish();
+        self.emit(TerminalEvent::ShellExited(None)).await;
     }
 
     /// Keys, as a terminal sends them. They go straight to the shell, which
