@@ -7,8 +7,6 @@ use nsh_core::prelude::*;
 use crate::kit::overlay::tip;
 use crate::kit::tokens::AppTheme;
 
-/// The width a slot keeps for an icon after its separator (a `vsep`, 1 pt and `mx_1p5`).
-pub(crate) const BAR_ICON_SLOT_W: f32 = 13.0 + size::BTN_SM; // token-ok: the separator's own width
 
 /// How much sooner than a status bar's left region its note shrinks.
 pub(crate) const TOAST_SHRINK: f32 = 10_000.0; // token-ok: a flex weight

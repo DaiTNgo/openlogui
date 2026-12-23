@@ -28,6 +28,11 @@ const LINES: &str = r#"{"resourceSpans":[{"resource":{"attributes":[{"key":"serv
 {"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"1765900000200000000","severityNumber":17,"body":{"stringValue":"payment slow"}}]}]}]}
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -85,7 +90,7 @@ fn a_format_that_had_a_mapping_picks_a_reader_and_says_it_once() {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(log.clone()));
     let mut app = start();
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
 
     // The editor of "traces", from the status bar.
     app.press("id:log-format").unwrap();

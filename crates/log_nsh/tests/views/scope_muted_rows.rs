@@ -15,6 +15,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -87,7 +92,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "20 lines") && shows(a, "row-19"));
+    until(&mut app, "following", |a| bar_says(a, "20 lines") && shows(a, "row-19"));
     settle(&mut app, 400);
 
     // Hide the level INFO: the lines held stay, muted: the rows shown are built again.
@@ -111,7 +116,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);
-    assert!(has(&app, "20 lines"), "nothing went: {:?}", texts(&app));
+    assert!(bar_says(&app, "20 lines"), "nothing went: {:?}", texts(&app));
 
     // The chip opens the Scope panel, whose notice drops the lines: they go; the rows left are drawn again where they moved.
     log_nsh::diagnostics::probe::take();
@@ -120,7 +125,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     assert!(app.screen().count("id:scope-notice").unwrap() == 1, "the notice: {:?}", texts(&app));
     log_nsh::diagnostics::probe::take();
     app.press("id:scope-drop").unwrap();
-    until(&mut app, "the lines went", |a| has(a, "5 lines"));
+    until(&mut app, "the lines went", |a| bar_says(a, "5 lines"));
     settle(&mut app, 600);
     let c = log_nsh::diagnostics::probe::take();
     assert!(!c.main_rows.is_empty(), "rows drawn again after the drop");

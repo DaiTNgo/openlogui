@@ -13,6 +13,11 @@ use nsh_testing::Headless;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -54,7 +59,7 @@ fn opens_ticked_files_as_one_space_then_a_glob_then_recent() {
     for id in ["id:errors", "id:warnings", "id:info", "id:log-format", "id:bottom-view", "id:dock-right", "id:space", "id:hide-right-dock"] {
         assert!(app.press(id).is_err(), "{id} on the start page: {:?}", texts(&app));
     }
-    assert!(!has(&app, "static") && !has(&app, "Auto-detect") && !has(&app, "0 lines"), "{:?}", texts(&app));
+    assert!(!has(&app, "static") && !has(&app, "Auto-detect") && !bar_says(&app, "0 lines"), "{:?}", texts(&app));
 
     // Open Files… shows the picker; its start lists this Mac.
     app.press("id:open-files").unwrap();
@@ -81,7 +86,7 @@ fn opens_ticked_files_as_one_space_then_a_glob_then_recent() {
     assert!(!all.iter().any(|t| t == "Browse this Mac…"), "picker closed: {all:?}");
     assert!(all.iter().any(|t| t == "payments") && all.iter().any(|t| t == "gateway.log"), "tree: {all:?}");
     assert!(all.iter().any(|t| t == "SOURCE"), "SOURCE column: {all:?}");
-    assert!(all.iter().any(|t| t == "Static · 2 files") && all.iter().any(|t| t == "3 lines"), "{all:?}");
+    assert!(all.iter().any(|t| t == "Static · 2 files") && bar_says(&app, "3 lines"), "{all:?}");
     let joined = all.join("|");
     let (one, two, three) = (joined.find("api one").unwrap(), joined.find("gw two").unwrap(), joined.find("api three").unwrap());
     assert!(one < two && two < three, "merged by time: {joined}");
@@ -111,7 +116,7 @@ fn opens_ticked_files_as_one_space_then_a_glob_then_recent() {
     app.press("id:space-2").unwrap();
     settle(&mut app, 1500);
     let all = texts(&app);
-    assert!(shows(&app, "id:tab-2") && all.iter().any(|t| t == "Static · 2 files") && all.iter().any(|t| t == "3 lines"), "opened again: {all:?}");
+    assert!(shows(&app, "id:tab-2") && all.iter().any(|t| t == "Static · 2 files") && bar_says(&app, "3 lines"), "opened again: {all:?}");
     app.press("id:close-tab-2").unwrap();
     settle(&mut app, 200);
     assert!(!shows(&app, "id:tab-2") && shows(&app, "id:space-2"), "{:?}", texts(&app));
@@ -136,7 +141,7 @@ fn opens_ticked_files_as_one_space_then_a_glob_then_recent() {
     app.press("id:pk-open").unwrap();
     settle(&mut app, 1500);
     let all = texts(&app);
-    assert!(all.iter().any(|t| t == "Static · 3 files") && all.iter().any(|t| t == "4 lines"), "into payments: {all:?}");
+    assert!(all.iter().any(|t| t == "Static · 3 files") && bar_says(&app, "4 lines"), "into payments: {all:?}");
     assert!(!shows(&app, "id:space-3"), "no new space: {all:?}");
 
     let _ = std::fs::remove_dir_all(&root);

@@ -17,6 +17,11 @@ use nsh_testing::Headless;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -243,7 +248,7 @@ fn follow_logcat_from_the_picker() {
     assert!(!shows(&app, "id:logcat-edit-app-greyed") && !shows(&app, "id:logcat-edit-blocked"), "{:?}", texts(&app));
     pick_layout(&mut app, "logcat-edit-adv", "tag");
     until(&mut app, "the App field greyed", |a| shows(a, "id:logcat-edit-app-greyed") && shows(a, "id:logcat-edit-blocked"));
-    assert!(shows(&app, "id:logcat-edit-app") && shows(&app, &format!("label:{NO_PID}")), "the field is greyed, not hidden, its tooltip says why: {:?}", texts(&app));
+    assert!(shows(&app, "id:logcat-edit-app") && bar_says(&app, &NO_PID), "the field is greyed, not hidden, its tooltip says why: {:?}", texts(&app));
     assert!(has(&app, NO_PID), "{:?}", texts(&app));
     assert!(app.screen().accessibility_state("id:logcat-edit-save").unwrap().disabled, "Save is off");
     assert!(shows(&app, "id:logcat-edit") && fake.logcats().len() == kept, "no Logcat of apps is saved with a layout that has no pid: {:?}", texts(&app));

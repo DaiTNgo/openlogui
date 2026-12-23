@@ -13,6 +13,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn log_text() -> String {
     let mut s = String::new();
     let mut at = 0;
@@ -73,7 +78,7 @@ fn start(log: &Path) -> Headless {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "8 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "8 lines"), "{:?}", texts(&app));
     app
 }
 

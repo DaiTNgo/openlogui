@@ -14,6 +14,11 @@ use nsh_testing::Headless;
 use std::io::Write;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn line(i: usize) -> String {
     let level = if i == 4 { "error" } else { "info" };
     format!(r#"{{"ts":"2026-12-08T10:00:{i:02}Z","level":"{level}","msg":"api step {i}","user":"bob{i}"}}"#)
@@ -63,7 +68,7 @@ fn line_menu_selection_menu_and_copy() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
 
     // Nothing selected, no Bookmark yet: Copy line and Bookmark, on the line clicked.
     app.right_click("id:msg-7").unwrap();

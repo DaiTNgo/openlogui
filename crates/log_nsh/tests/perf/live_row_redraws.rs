@@ -15,8 +15,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen().texts().into_iter().map(str::to_string).collect()
+    let mut v: Vec<String> = app.screen().texts().into_iter().map(str::to_string).collect();
+    // The status bar says its line count in a label, not in text.
+    v.extend(app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name));
+    v
 }
 
 fn has(app: &Headless, t: &str) -> bool {
@@ -85,7 +93,7 @@ fn a_live_batch_draws_only_its_new_rows() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "100 lines") && shows(a, "row-99"));
+    until(&mut app, "following", |a| bar_says(a, "100 lines") && shows(a, "row-99"));
 
     // Search paints every line, and the Focus Pane lists them (at its end).
     app.press_key("mod+j").unwrap();

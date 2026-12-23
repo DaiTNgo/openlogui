@@ -40,6 +40,11 @@ const FORMATS: &str = r#"{"formats":[
 {"id":"fmt-cron","name":"cron","template":"%{TIMESTAMP:timestamp} %{LEVEL:level} %{WORD:job} %{GREEDY:message}","globs":["cron*.log"]}
 ]}"#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -147,7 +152,7 @@ fn a_source_files_log_format_and_every_file() {
 
     // "checkout": api.log and worker.log; the Log Space reads with the first file's own, "api".
     open(&mut app, &format!("{}/*.log", dir.display()));
-    until(&mut app, "checkout", |a| has(a, "4 lines") && shows(a, "space-1-file-1") && shows(a, "columns-head-source"));
+    until(&mut app, "checkout", |a| bar_says(a, "4 lines") && shows(a, "space-1-file-1") && shows(a, "columns-head-source"));
     assert!(chip(&app, "api"), "{:?}", texts(&app));
     let api_cols = heads(&app);
     assert!(api_cols.contains(&"pid".to_string()) && !api_cols.contains(&"thread".to_string()), "{api_cols:?}");
@@ -180,7 +185,7 @@ fn a_source_files_log_format_and_every_file() {
     app.right_click("id:space-1-file-1").unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Open in new Log Space").unwrap();
-    until(&mut app, "worker.log in a Log Space of its own", |a| shows(a, "space-2") && chip(a, "plain") && has(a, "2 lines"));
+    until(&mut app, "worker.log in a Log Space of its own", |a| shows(a, "space-2") && chip(a, "plain") && bar_says(a, "2 lines"));
     assert!(!shows(&app, "columns-head-thread"), "{:?}", heads(&app));
     whole(&mut app);
 
@@ -235,7 +240,7 @@ fn a_source_files_log_format_and_every_file() {
     app.type_text("id:pk-input", &cron.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    until(&mut app, "three files", |a| has(a, "6 lines") && shows(a, "space-1-file-2"));
+    until(&mut app, "three files", |a| bar_says(a, "6 lines") && shows(a, "space-1-file-2"));
     alone(&mut app, 2, "cron");
 
     // The chip while cron.log is Shown Alone offers the formats this file reads alone with; picking one sets this file's format only.

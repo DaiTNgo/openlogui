@@ -26,6 +26,11 @@ use nsh_testing::Headless;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -116,7 +121,7 @@ fn rotated_files_are_offered_and_read_as_older_lines() {
     app.press("id:pk-opt-rot").unwrap();
     settle(&mut app, 100);
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "the copies open", |a| has(a, "Static · 3 files") && has(a, "6 lines"));
+    until(&mut app, "the copies open", |a| has(a, "Static · 3 files") && bar_says(a, "6 lines"));
     let got = fake.downloads.lock().unwrap().clone();
     for f in ["app.log", "app.log.1", "app.log.2"] {
         assert!(got.contains(&format!("{DIR}{f}")), "{f} copied: {got:?}");
@@ -143,7 +148,7 @@ fn rotated_files_are_offered_and_read_as_older_lines() {
     app.press("id:pk-how-follow").unwrap();
     settle(&mut app, 100);
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "Live · prod-2") && has(a, "2 lines"));
+    until(&mut app, "following", |a| has(a, "Live · prod-2") && bar_says(a, "2 lines"));
     // The Break at the top: the line 1 of `file` held, `next` on the Device.
     let top = |a: &Headless, file: &str, next: &str| {
         let head = format!("prod-2:{DIR}app.log · this is line 1 of {file} — {next} (");
@@ -154,7 +159,7 @@ fn rotated_files_are_offered_and_read_as_older_lines() {
 
     // ---- Load more reads app.log.1 above app.log, an older Generation; the Breaks name their own files.
     app.press("id:live-load-more").unwrap();
-    until(&mut app, "app.log.1 read above", |a| has(a, "4 lines") && top(a, "app.log.1", "app.log.2"));
+    until(&mut app, "app.log.1 read above", |a| bar_says(a, "4 lines") && top(a, "app.log.1", "app.log.2"));
     assert!(fake.told(&format!("{DIR}app.log")).contains(&log_core::live::SourceCommand::SetWindow(4)));
     assert!(has(&app, &format!("prod-2:{DIR}app.log · app.log.1 ends here; the lines below are app.log")), "{:?}", texts(&app));
     let all = texts(&app);
@@ -166,7 +171,7 @@ fn rotated_files_are_offered_and_read_as_older_lines() {
     // ---- Again: app.log.2 above app.log.1; its Break says the lines below are app.log.1's, not app.log's.
     app.press("id:live-load-more").unwrap();
     until(&mut app, "app.log.2 read above", |a| has(a, &format!("prod-2:{DIR}app.log · app.log.2 ends here; the lines below are app.log.1")));
-    assert!(has(&app, "6 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "{:?}", texts(&app));
     assert!(has(&app, &format!("prod-2:{DIR}app.log · app.log.1 ends here; the lines below are app.log")), "{:?}", texts(&app));
     let all = texts(&app);
     let pos = |t: &str| all.iter().position(|x| x == t).unwrap_or_else(|| panic!("{t} not shown: {all:?}"));

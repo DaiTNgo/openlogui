@@ -20,6 +20,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -134,13 +139,13 @@ fn only_the_open_tab_reads() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-2", |a| has(a, "3 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following prod-2", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
     let p2 = newest_tab(&app);
     assert!(fake.reading(APP));
     open_on(&mut app, &format!("prod-3:{DB}"));
     until(&mut app, "typed file", |a| has(a, "db.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-3", |a| has(a, "2 lines") && has(a, "Live · prod-3"));
+    until(&mut app, "following prod-3", |a| bar_says(a, "2 lines") && has(a, "Live · prod-3"));
     let p3 = newest_tab(&app);
     assert_ne!(p2, p3, "its own Log Space");
     until(&mut app, "prod-2 left stops reading", |_| !fake.reading(APP));
@@ -153,7 +158,7 @@ fn only_the_open_tab_reads() {
     fake.grow(APP, &lines(3, 6));
     settle(&mut app, 400);
     choose(&mut app, p2);
-    until(&mut app, "caught up", |a| has(a, "6 lines") && has(a, "api line 5"));
+    until(&mut app, "caught up", |a| bar_says(a, "6 lines") && has(a, "api line 5"));
     assert!(fake.reading(APP) && !fake.reading(DB), "prod-2 reads, prod-3 left stops");
     for i in 0..6 {
         assert_eq!(times(&app, &format!("api line {i}")), 1, "line {i} once: {:?}", texts(&app));
@@ -161,7 +166,7 @@ fn only_the_open_tab_reads() {
     assert_eq!(fake.starts.lock().unwrap().iter().filter(|(p, _)| p == APP).count(), starts, "a Warm Tab: not followed again");
     // New lines come while it shows.
     fake.grow(APP, &line(6, "INFO"));
-    until(&mut app, "reading on", |a| has(a, "7 lines") && has(a, "api line 6"));
+    until(&mut app, "reading on", |a| bar_says(a, "7 lines") && has(a, "api line 6"));
 
     // ---- Rotated while away: a Break as usual, its lines once.
     choose(&mut app, p3);
@@ -193,7 +198,7 @@ fn only_the_open_tab_reads() {
     open_on(&mut app, &format!("prod-2$ {CMD}"));
     until(&mut app, "command", |a| has(a, CMD) && !has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "command space", |a| has(a, "Live · prod-2") && has(a, "0 lines"));
+    until(&mut app, "command space", |a| has(a, "Live · prod-2") && bar_says(a, "0 lines"));
     let cmd = newest_tab(&app);
     choose(&mut app, p3);
     settle(&mut app, 200);
@@ -204,7 +209,7 @@ fn only_the_open_tab_reads() {
     // Its tab says it reads, with the ERRORs it took in.
     until(&mut app, "counted while left", |a| shows(a, "label:/reads while its tab is open \\(Remote Command or Browser Console\\) · 5 new ERRORs/"));
     choose(&mut app, cmd);
-    until(&mut app, "all 50 lines", |a| has(a, "50 lines"));
+    until(&mut app, "all 50 lines", |a| bar_says(a, "50 lines"));
     assert!(!shows(&app, "id:live-watch"), "no Watch button on a Remote Command");
     app.right_click(&format!("id:tab-{cmd}")).unwrap();
     settle(&mut app, 100);
@@ -244,7 +249,7 @@ fn only_the_open_tab_reads() {
     // Longer than the local source's poll: it would have read them by now.
     settle(&mut app, 1200);
     choose(&mut app, local);
-    until(&mut app, "local caught up", |a| has(a, "5 lines") && has(a, "api line 304"));
+    until(&mut app, "local caught up", |a| bar_says(a, "5 lines") && has(a, "api line 304"));
     for i in 300..305 {
         assert_eq!(times(&app, &format!("api line {i}")), 1, "line {i} once: {:?}", texts(&app));
     }

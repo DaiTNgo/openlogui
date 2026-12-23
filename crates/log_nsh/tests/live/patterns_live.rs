@@ -19,8 +19,16 @@ use std::time::Duration;
 const APP: &str = "/var/log/api/app.log";
 const WORKER: &str = "/var/log/api/worker.log";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen().texts().into_iter().map(str::to_string).collect()
+    let mut v: Vec<String> = app.screen().texts().into_iter().map(str::to_string).collect();
+    // The status bar says its line count in a label, not in text.
+    v.extend(app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name));
+    v
 }
 
 fn has(app: &Headless, t: &str) -> bool {
@@ -119,7 +127,7 @@ fn a_live_log_space_keeps_its_patterns_with_the_lines_it_holds() {
     app.type_text("id:pk-input", "prod-2").unwrap();
     until(&mut app, "default logs ticked", |a| has(a, "app.log, worker.log"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "21 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "21 lines") && has(a, "Live · prod-2"));
 
     // Patterns: "api app 0" and "api wrk 0" are one kind of message (api ∅ ∅).
     app.press("id:bottom-view").unwrap();

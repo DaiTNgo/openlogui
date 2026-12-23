@@ -25,6 +25,11 @@ const LOG: &str = "2026-12-07 10:05:12.481  INFO 4121 --- [nio-8080-exec-3] c.s.
 2026-12-07 10:05:12.733  WARN 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : retry 1/3 for order 88231\n\
 2026-12-07 10:05:13.002 ERROR 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : timeout after 5000ms\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn dir() -> PathBuf {
     std::env::temp_dir().join(format!("log_nsh_mcp_server_{}", std::process::id()))
 }
@@ -160,7 +165,7 @@ fn off_by_default_no_port_is_opened() {
     // Only the port set: the switch is at its default.
     settings(&[("mcpPort", port.to_string())]);
     let mut app = app();
-    assert!(texts(&app).iter().any(|t| t == "3 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "{:?}", texts(&app));
     settle(&mut app, 300);
     assert!(refused(port), "nothing listens on {port}");
 }
@@ -315,7 +320,7 @@ fn a_port_in_use_leaves_the_app_working() {
     let mut app = app();
     settle(&mut app, 800);
     let all = texts(&app);
-    assert!(all.iter().any(|t| t == "3 lines"), "the Log Space opened: {all:?}");
+    assert!(bar_says(&app, "3 lines"), "the Log Space opened: {all:?}");
     assert!(all.iter().any(|t| t.contains(&format!("Port {port} is in use"))), "said in the status bar: {all:?}");
     // The app goes on: Search still finds.
     app.type_text("id:search", "timeout").unwrap();

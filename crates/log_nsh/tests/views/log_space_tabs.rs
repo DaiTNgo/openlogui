@@ -11,6 +11,11 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -26,7 +31,7 @@ fn shows(app: &Headless, sel: &str) -> bool {
 /// Waits until `t` shows (the Filter is worked out off the UI thread).
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..60 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         app.wait(Duration::from_millis(50)).unwrap();
@@ -96,7 +101,7 @@ fn each_log_space_keeps_its_view_and_closing_tabs_keeps_the_spaces() {
 
     // "payment.log": Filter LEVEL = ERROR, and a Search.
     open(&mut app, &payment);
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     wait_for_text(&mut app, "LEVEL");
     app.press("id:fcol-level").unwrap();
     for _ in 0..60 {
@@ -112,19 +117,19 @@ fn each_log_space_keeps_its_view_and_closing_tabs_keeps_the_spaces() {
 
     // "auth.log": a new Log Space shows every line, no Search.
     open(&mut app, &auth);
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     wait_no_filter(&mut app);
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
     assert!(shows(&app, "id:tab-1") && shows(&app, "id:tab-2"));
 
     // Back on "payment.log": its Filter and Search are there again.
     app.press("id:tab-1").unwrap();
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     wait_for_filter(&mut app);
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("billing")), "{:?}", texts(&app));
     // And on "auth.log" again: still none.
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     wait_no_filter(&mut app);
 
     // Closing both tabs keeps both Log Spaces in the sidebar.
@@ -137,7 +142,7 @@ fn each_log_space_keeps_its_view_and_closing_tabs_keeps_the_spaces() {
 
     // Opened again from the sidebar: read again, its Filter kept.
     app.press("id:space-1").unwrap();
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     wait_for_filter(&mut app);
     assert!(shows(&app, "id:tab-1") && !shows(&app, "id:tab-2"), "{:?}", texts(&app));
 
