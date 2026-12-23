@@ -20,7 +20,7 @@ use crate::kit::tokens::AppTheme;
 /// Pause (Resume) and Clear, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
-pub fn top_buttons(w: Ws) -> View {
+pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
     let paused = paused_of(w);
     // Pause and Clear, then Sources (`super::sources`): the room for all of them is kept.
     view()
@@ -28,12 +28,14 @@ pub fn top_buttons(w: Ws) -> View {
         .flex_row()
         .items_center()
         .gap_1()
-        .ml_2p5()
+        .ml(move || Length::from(px(if tight.get() { sp::XS } else { sp::LG })))
         .w(move || {
             // A Terminal Log Space has its own button, in Sources' room; Sources gets room again when it follows files.
             let terminal = super::terminal_panel::is_here(w);
             let (term_w, sources_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
-            Length::from(px(2.0 * size::BTN + sp::XXS + 2.0 * sp::XS + term_w + sources_w))
+            // As icons, each button that has a room takes a square.
+            let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
+            Length::from(px(2.0 * size::BTN + sp::XXS + 2.0 * sp::XS + room(term_w) + room(sources_w)))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -66,8 +68,8 @@ pub fn top_buttons(w: Ws) -> View {
                         .on_press(move || super::clear(w)),
                 )
         })))
-        .child(super::terminal_panel::button(w))
-        .child(super::sources::button(w))
+        .child(super::terminal_panel::button(w, icons))
+        .child(super::sources::button(w, icons))
 }
 
 /// Whether the Live tab shown is paused (None: no Live tab shows). A memo, so what draws

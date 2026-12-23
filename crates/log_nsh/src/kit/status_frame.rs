@@ -34,7 +34,7 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     let mut bar = small_toolbar(true)
         .accessibility_label("Status Bar")
         .test_id(id)
-        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0))
         .child(dock(spaces, Lucide::Layers, "Log Spaces", "dock-spaces"))
         .child(dock(devices, Lucide::Server, "Devices", "dock-devices"))
         .child(dock(commands, Lucide::ListVideo, "Commands", "dock-commands"));

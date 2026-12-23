@@ -361,8 +361,10 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
 
 /// "Sources" (with "2 of 3" while a source is unticked) in the log tab's top
 /// bar, and the panel it opens under it. Only while the tab is a Live Log
-/// Space: the room is kept on every tab (it is empty on a Static one).
-pub fn button(w: Ws) -> View {
+/// Space: the room is kept on every tab (it is empty on a Static one). While
+/// `icons`, an icon alone, in the accent while a source is unticked (its name
+/// says how many show).
+pub(crate) fn button(w: Ws, icons: Memo<bool>) -> View {
     let st = w.live.sources;
     // A Terminal Log Space has its own button; Sources shows beside it once it follows files too.
     let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
@@ -371,7 +373,7 @@ pub fn button(w: Ws) -> View {
         let terminal = super::terminal_panel::is_here(w);
         super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
     });
-    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
@@ -382,14 +384,15 @@ pub fn button(w: Ws) -> View {
             None => "Sources — the files this Log Space follows, their Devices, Clock Offsets and ticks".to_string(),
         };
         // As wide as it says: the room around it is what is kept.
+        let face = if icons.get() {
+            ibtn(Lucide::File, label, "live-sources")
+        } else {
+            btn("Sources", "live-sources").icon(Lucide::File).badge(count.unwrap_or_default()).name(label)
+        };
         view().flex_row().child(
-            btn("Sources", "live-sources")
-                .appearance(crate::kit::Appearance::Subtle)
+            face.appearance(crate::kit::Appearance::Subtle)
                 .size(BtnSize::Medium)
-                .icon(Lucide::File)
                 .icon_color(if hidden { theme().primary } else { theme().muted_foreground })
-                .badge(count.unwrap_or_default())
-                .name(label)
                 .popup(move || st.open.get())
                 .on_press(move || st.open.set(!st.open.get_untracked())),
         )

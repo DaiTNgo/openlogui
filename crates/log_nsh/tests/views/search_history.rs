@@ -292,9 +292,14 @@ fn search_and_find_keep_their_histories() {
     assert_list(&mut app, sh, &["timeout"]);
     close_list(&mut app, sh);
 
-    // A narrow window: the field keeps its least width, the clock inside it, and room to type.
-    app.set_viewport(Size { width: Points(700.0), height: Points(900.0) }).unwrap();
-    settle(&mut app, 200);
+    // A narrow view bar (Go to time an icon, ADR-0050): the clock stays inside the field, with room to type.
+    let mut window = 1300.0;
+    // Twice: the window's other parts may give way as it narrows.
+    for _ in 0..2 {
+        window += 480.0 - app.screen().layout("id:viewbar").unwrap().unwrap().bounds.size.width.0;
+        app.set_viewport(Size { width: Points(window), height: Points(900.0) }).unwrap();
+        settle(&mut app, 250);
+    }
     let bounds = |a: &Headless, id: &str| a.screen().layout(&format!("id:{id}")).unwrap().unwrap().bounds;
     let (field, input, clock) = (bounds(&app, "search-field"), bounds(&app, "search"), bounds(&app, "search-history-button"));
     assert!(input.size.width.0 >= 150.0, "room to type: {input:?}");
