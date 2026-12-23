@@ -1,6 +1,6 @@
 # 17: Smaller work on the UI thread per batch
 
-Status: done; the Filter columns row (`claude/rebuild-13-trim-33365d`) is written, not compiled or tested. The other rows: related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`
+Status: done; related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`
 
 Found by reading the code (2026-12-23). None is likely to be the lag alone; each runs about 6 times a second on a busy Log Space.
 
@@ -37,3 +37,5 @@ Found by reading the code (2026-12-23). None is likely to be the lag alone; each
 - Test: the end of `tests/perf/live_batch_ui_work.rs` (`column_builds` in `diagnostics::probe`).
 
 **To check:** `cargo nextest run --test perf live_batch_ui_work`, `terminal_commands view_commands`, `views`, `mcp_otel`. **To measure:** the UI thread per batch with the dock closed and open.
+
+**2026-12-23, found when tested:** a change of the Filter made the columns again and gave the panel its first rows back right after the user closed the last one. Now only new rows of the Log Space do that.

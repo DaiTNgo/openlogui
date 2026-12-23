@@ -1,6 +1,6 @@
 # 21: The Focus, the ruler and Bookmarks start over when rows are merged
 
-Status: code done, not tested (2026-12-23): no cargo command was run; only `scripts/check_layout.sh`
+Status: done; related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`. Left: the ruler's hover tooltip (`view/ruler_lens.rs`) still reads the pass of the old build for a moment
 
 Found by reading the code (2026-12-23), after 14. In Row Order Time a batch with late lines merges them into the end of the rows: the Space gets a new `lineage()`, and `Space::rows_shared_with(old)` says how many first rows stand. The Filter, the paints, Matches and the row cache go on from there. These still start over on every such batch, about 6 times a second with two files:
 

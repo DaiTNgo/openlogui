@@ -1,6 +1,6 @@
 # 13: A Live Window trim reads the whole file again and makes everything from scratch
 
-Status: steps a (Line Index keeps its lines) and b (trim's flush out of the lock) are written, not compiled or tested; step c (the answer "shifted") is designed below, not written
+Status: steps a (Line Index keeps its lines) and b (trim's flush out of the lock) done; related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23. Step c (the answer "shifted") is designed below, not written: a build after a trim takes about 28 ms off the UI thread, so it can wait; numbers in `../PRD.md`
 
 Found by reading the code (2026-12-23). 01–10 made a batch that only *appends* cheap; a trim is the case they all fall back from, and a fast Log Space trims for as long as it runs.
 
