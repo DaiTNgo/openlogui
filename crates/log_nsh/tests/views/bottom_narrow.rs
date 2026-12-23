@@ -127,7 +127,7 @@ fn narrow_columns_cut_nothing() {
     app.press("id:bv-col-1 >> id:focus-tab-1").unwrap();
     drag_splitter(&mut app, 1, -3000.0);
     assert!(width(&app, "bv-col-1") <= 362.0, "the Focus Tab at its least: {}", width(&app, "bv-col-1"));
-    inside(&app, 1, &["fp-find-filter", "fp-search-highlight", "fp-search-highlight-global", "fp-search-highlight-settings", "fp-count"]);
+    inside(&app, 1, &["fp-find-filter", "fp-search-highlight", "fp-count"]);
     app.press("id:fp-find-filter").unwrap();
     app.type_text("id:fp-find", "nothing has this").unwrap();
     settle(&mut app, 500);

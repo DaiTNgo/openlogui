@@ -17,8 +17,6 @@ use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// Copy as file's width: room for its icon and label.
-const COPY_W: f32 = 112.0; // token-ok: the Copy as file button's room
 
 /// Pause (Resume), Clear, Copy as file and ⋯, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
@@ -39,7 +37,7 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
             let more_w = super::sources::more_room(w, more_w);
             // As icons, each button that has a room takes a square.
             let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
-            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + room(COPY_W) + room(term_w) + room(more_w)))
+            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + room(size::BAR_COPY_W) + room(term_w) + room(more_w)))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -80,7 +78,7 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
 /// Copy as file: the lines held, as a new Static Log Space. While `icons`, an icon alone.
 fn copy_button(w: Ws, paused: Memo<Option<bool>>, icons: Memo<bool>) -> View {
     let live = computed(move || paused.get().is_some());
-    view().flex_none().w(move || Length::from(px(if icons.get() { size::BTN } else { COPY_W }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().w(move || Length::from(px(if icons.get() { size::BTN } else { size::BAR_COPY_W }))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }

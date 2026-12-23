@@ -171,7 +171,7 @@ fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
 
 /// The Scope panel: which lines are kept. The hint of what a change does to this Log
 /// Space's sources, "Show all lines", "Clear all" and, while lines held lie
-/// outside it, "Drop them now", the patterns it hides and a list of values per
+/// outside it, the notice of what it dropped and holds outside, the patterns it hides and a list of values per
 /// column. Conditions are also set from a cell's Line Menu, the Selection Menu,
 /// the Sources ticks, or the text box here.
 fn scope_panel(w: Ws) -> View {
@@ -213,18 +213,29 @@ fn scope_panel(w: Ws) -> View {
         };
         view().child(crate::filter::panel::pattern_card("scope", "Show this pattern again", scope.patterns.clone(), again))
     });
-    // "Drop them now" while lines held lie outside the Scope.
-    let drop = dynamic(move || {
+    // What the Scope did to the lines read, and "Drop N lines" while some held lie outside it. A memo: every Live
+    // batch sets `w.file`, and the button must not be built again while the counts stay.
+    let counts = computed(move || {
         let _ = w.file.get();
-        let Some(id) = id_of() else { return view() };
-        match crate::live::scope::chip(w, id).and_then(|c| c.drop) {
-            Some(n) => link_btn(format!("Drop {} held outside now", crate::kit::grouped(n)), "scope-drop")
-                .on_press(move || {
-                    crate::live::scope::drop_outside(w, id);
-                })
-                .mx_1p5(),
-            None => view(),
+        let _ = w.spaces.get();
+        let id = id_of()?;
+        let c = crate::live::scope::chip(w, id)?;
+        Some((id, c.dropped, c.outside))
+    });
+    let notice = dynamic(move || {
+        let Some((id, dropped, outside)) = counts.get() else { return view() };
+        let Some(text) = crate::live::scope::notice(dropped, outside) else { return view() };
+        let mut actions = Vec::new();
+        if outside > 0 {
+            actions.push(view().child(
+                btn(format!("Drop {}", crate::live::scope::counted(outside)), "scope-drop")
+                    .size(BtnSize::Small)
+                    .on_press(move || {
+                        crate::live::scope::drop_outside(w, id);
+                    }),
+            ));
         }
+        view().child(message_bar(MessageIntent::Info, text, "scope-notice", actions).mx_3().mb_1p5())
     });
     let add = {
         let add = move || {
@@ -336,9 +347,9 @@ fn scope_panel(w: Ws) -> View {
     }));
     view()
         .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
+        .child(notice)
         .child(hint)
         .child(add)
-        .child(drop)
         .child(saved_button)
         .child(name_field)
         .child(patterns)

@@ -1,6 +1,6 @@
 //! The view bar gives way by its own width, in the tiers of the status bars (headless, `nsh-testing`;
 //! ADR-0050, responsive-and-hints 03). The bar here is its fullest without a Terminal: a Logcat Log
-//! Space with a Scope that holds lines outside it, so the chip has its "Drop them now".
+//! Space with a Scope, so its chip shows.
 
 use log_core::adb::DeviceState;
 use log_core::device::{self, FakeRemote};
@@ -73,7 +73,7 @@ fn set_bar(app: &mut Headless, window: &mut f32, (want, tier): (f32, &str)) {
 }
 
 /// The bar's items, left to right: each whole, inside the bar and clear of the next.
-const ITEMS: [&str; 8] = ["search-field", "go-to-time-slot", "scope-chip", "scope-chip-drop", "live-pause", "live-clear", "live-copy", "live-more"];
+const ITEMS: [&str; 7] = ["search-field", "go-to-time-slot", "scope-chip", "live-pause", "live-clear", "live-copy", "live-more"];
 
 fn check(app: &Headless, at: f32) {
     let (left, right, _, _) = whole(app, "viewbar");
@@ -129,7 +129,7 @@ fn logcat(tag: &str) -> (Headless, f32, PathBuf) {
     settle(&mut app, 150);
     let hide = app.menu().unwrap_or_default().into_iter().map(|e| e.label).find(|l| l.starts_with("Hide level")).expect("Hide level");
     app.choose_menu_item(&hide).unwrap();
-    until(&mut app, "lines held outside", |a| shows(a, "scope-chip-drop"));
+    until(&mut app, "the Scope's chip", |a| shows(a, "scope-chip"));
     app.press("id:dock-spaces").unwrap();
     settle(&mut app, 300);
     let window = 1400.0;
@@ -141,28 +141,26 @@ fn bar_at(tier: (f32, &str)) {
     let (mut app, mut window, root) = logcat(&format!("{}_{}", tier.1, tier.0));
     set_bar(&mut app, &mut window, FULL);
     let height = whole(&app, "viewbar").3;
-    let names = [name(&app, "live-sources"), name(&app, "scope-chip"), name(&app, "scope-chip-drop")];
-    let full_sources = whole(&app, "live-sources").2;
+    let names = [name(&app, "live-copy"), name(&app, "live-more"), name(&app, "scope-chip")];
+    let full_copy = whole(&app, "live-copy").2;
 
     set_bar(&mut app, &mut window, tier);
     let at = tier.0;
     check(&app, at);
     assert_eq!(whole(&app, "viewbar").3, height, "{at}: the bar's height");
     // A compact item says what its full form says.
-    assert_eq!([name(&app, "live-sources"), name(&app, "scope-chip"), name(&app, "scope-chip-drop")], names, "{at}");
+    assert_eq!([name(&app, "live-copy"), name(&app, "live-more"), name(&app, "scope-chip")], names, "{at}");
 
-    // Sources is an icon under Full.
-    let sources = whole(&app, "live-sources").2;
-    assert_eq!(sources < full_sources, at < FULL.0, "{at}: Sources is {sources} wide, {full_sources} at Full");
+    // Copy as file is an icon under Full.
+    let copy = whole(&app, "live-copy").2;
+    assert_eq!(copy < full_copy, at < FULL.0, "{at}: Copy as file is {copy} wide, {full_copy} at Full");
     // Go to time is an icon under Medium.
     assert_eq!(shows(&app, "go-to-time-open"), at < MEDIUM.0, "{at}");
     if at < MEDIUM.0 {
         assert!(name(&app, "go-to-time-open").starts_with("Go to time"), "{at}");
     }
-    // The Scope chip is its icon and count under Narrow, and "Drop them now" says "Drop".
+    // The Scope chip is its icon and count under Narrow.
     let tight = at < NARROW.0;
-    assert_eq!(texts(&app).iter().any(|t| t == "Drop"), tight, "{at}: {:?}", texts(&app));
-    assert_eq!(texts(&app).iter().any(|t| t == "Drop them now"), !tight, "{at}: {:?}", texts(&app));
     assert_eq!(texts(&app).iter().any(|t| t.starts_with("Scope · ")), !tight, "{at}: {:?}", texts(&app));
     let _ = std::fs::remove_dir_all(root);
 }

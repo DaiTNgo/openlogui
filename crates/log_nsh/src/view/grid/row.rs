@@ -252,7 +252,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             row = row.child(cell_v);
         }
     }
-    // A line held outside the Scope (kept after a narrowing until "Drop them now"): muted.
+    // A line held outside the Scope (kept after a narrowing until dropped): muted.
     if !in_pane && w.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.space.outside_scope(n))) {
         row = row.opacity(alpha::DIM);
     }

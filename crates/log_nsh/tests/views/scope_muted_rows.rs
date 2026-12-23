@@ -1,5 +1,5 @@
 //! A Scope change over a Live Log Space draws again the rows it shows, so a
-//! line held outside the new Scope is muted at once, and "Drop them now"
+//! line held outside the new Scope is muted at once, and "Drop N lines"
 //! draws them again without it (headless, `nsh-testing`, over a
 //! `FakeRemote`). Its own test binary: the config folder and the fake are
 //! per process.
@@ -96,30 +96,33 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.right_click("id:cell-level-3").unwrap();
     settle(&mut app, 150);
     app.choose_menu_item("Hide level “INFO”").unwrap();
-    until(&mut app, "the chip", |a| has(a, "Scope · 1 hidden") || texts(a).iter().any(|t| t.starts_with("Scope · 1 hidden")));
+    until(&mut app, "the chip", |a| has(a, "Scope · 1"));
     settle(&mut app, 600);
-    // The chip gives way: "Drop them now" and ⋯ stays in the bar, not under the right dock.
+    // The chip gives way: ⋯ stays in the bar, not under the right dock.
     let right = |id: &str| app.screen().layout(id).unwrap().map(|l| l.bounds.origin.x.0 + l.bounds.size.width.0).unwrap_or(f32::MAX);
     let dock = app.screen().layout("id:right-dock").unwrap().unwrap().bounds.origin.x.0;
-    assert!(right("id:scope-chip-drop") <= dock, "Drop them now ends at {} under the dock at {dock}", right("id:scope-chip-drop"));
     assert!(right("id:live-more") <= dock, "⋯ ends at {} under the dock at {dock}", right("id:live-more"));
     // The row is filled: ⋯ ends at the bar's padding.
     assert!(right("id:viewbar") - right("id:live-more") <= 12.0, "room is left after ⋯: {} of {}", right("id:live-more"), right("id:viewbar"));
-    // Its words are cut to it: they do not run over Go to time or "Drop them now".
+    // Its words are cut to it: they do not run over Go to time or Pause.
     let left = |id: &str| app.screen().layout(id).unwrap().unwrap().bounds.origin.x.0;
-    assert!(left("id:scope-chip-label") >= left("id:scope-chip") && right("id:scope-chip-label") <= left("id:scope-chip-drop"), "the chip's words run over what is beside it");
-    assert!(right("id:scope-chip-drop") <= left("id:live-pause"), "Drop them now runs over Pause");
+    assert!(left("id:scope-chip-label") >= left("id:scope-chip") && right("id:scope-chip-label") <= right("id:scope-chip"), "the chip's words run over what is beside it");
+    assert!(right("id:scope-chip") <= left("id:live-pause"), "the chip runs over Pause");
     let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);
     assert!(has(&app, "20 lines"), "nothing went: {:?}", texts(&app));
 
-    // Drop them now: the lines go; the rows left are drawn again where they moved.
+    // The chip opens the Scope panel, whose notice drops the lines: they go; the rows left are drawn again where they moved.
     log_nsh::diagnostics::probe::take();
-    app.press("id:scope-chip-drop").unwrap();
+    app.press("id:scope-chip").unwrap();
+    settle(&mut app, 300);
+    assert!(app.screen().count("id:scope-notice").unwrap() == 1, "the notice: {:?}", texts(&app));
+    log_nsh::diagnostics::probe::take();
+    app.press("id:scope-drop").unwrap();
     until(&mut app, "the lines went", |a| has(a, "5 lines"));
     settle(&mut app, 600);
     let c = log_nsh::diagnostics::probe::take();
-    assert!(!c.main_rows.is_empty(), "rows drawn again after Drop them now");
+    assert!(!c.main_rows.is_empty(), "rows drawn again after the drop");
     let _ = std::fs::remove_dir_all(&root);
 }

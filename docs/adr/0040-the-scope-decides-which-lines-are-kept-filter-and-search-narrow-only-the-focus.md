@@ -20,7 +20,7 @@ _Amended 2026-12-23 (ticket `responsive-and-hints/07`): the always-visible line 
 
 **Both are kept per Log Space across restarts.** Each Log Space (and File View) keeps its Scope and its Filter with the Time Range. This reverses ADR-0030's "the Filter is not kept": its worry, lines missing after a restart, came from a Filter that hid lines from the view; a Filter that only narrows the Focus hides nothing from the overview. Search is not kept: Search History, shared by the whole app, brings it back.
 
-**Always visible.** While the Scope has conditions, a chip on the Main View says so and how many lines it dropped; Show all lines turns it off from then on. Saved Scopes are kept per Log Format, and a default one applies to new Log Spaces of that format from their first line.
+**Always visible.** While the Scope has conditions, a chip on the Main View says so, and the Scope panel says how many lines it dropped and holds outside; Show all lines turns it off from then on. Saved Scopes are kept per Log Format, and a default one applies to new Log Spaces of that format from their first line.
 
 **One verb per layer from a cell.** `Hide …` writes the Scope; `Focus on …` writes the Filter.
 

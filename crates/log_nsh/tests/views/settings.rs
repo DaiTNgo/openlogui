@@ -769,14 +769,16 @@ fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
         settle(&mut app, 300);
     }
     assert!(painted(&app), "on by default");
-    assert!(has(&app, "All Log Spaces") && has(&app, "Change in Settings"), "{:?}", texts(&app));
+    assert!(!has(&app, "All Log Spaces") && !has(&app, "Change in Settings"), "the icon alone: {:?}", texts(&app));
 
-    // Off in the Find bar: kept, and off on the row the link opens.
+    // Off in the Find bar: kept, and off on its row in Settings.
     app.press("id:fp-search-highlight").unwrap();
     settle(&mut app, 200);
     assert!(!painted(&app));
     assert!(kept().contains("searchHighlight\tfalse"), "{}", kept());
-    app.press("id:fp-search-highlight-settings").unwrap();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-log").unwrap();
     settle(&mut app, 300);
     assert_eq!(checked(&app, "id:set-searchHighlight"), Some(Checked::False));
 

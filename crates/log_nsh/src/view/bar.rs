@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// Go to time's width: room for `2026-12-08 10:42:07`.
 const GO_TO_W: f32 = 186.0;
-/// The least Go to time gets: it gives way, before the Scope chip's "Drop them now" goes under the right dock.
+/// The least Go to time gets: it gives way, before the live buttons go under the right dock.
 const GO_TO_MIN_W: f32 = 120.0;
 /// The least Search gets above the last tier: what stands beside it still fits at each tier's least width.
 const SEARCH_MIN_W: f32 = 240.0;
@@ -511,13 +511,12 @@ pub fn scope_chip_builds() -> usize {
 }
 
 /// The Scope's chip: while the Log Space shown has a Scope with a condition,
-/// "Scope · 3 hidden · 18,204 lines dropped" (and "· N held outside" with a
-/// "Drop them now" beside it), or "Scope off". Pressing it opens the Scope
-/// section of the right dock; nothing shows without conditions. While `tight`, the chip is the Scope icon and
-/// the count of hidden conditions ("off" while off), and "Drop them now" is "Drop": it never hides.
+/// "Scope · 3" (the counts in its tooltip and in the Scope panel's notice), or
+/// "Scope off". Pressing it opens the Scope section of the right dock; nothing
+/// shows without conditions. While `tight`, the chip is the Scope icon and the count ("off" while off).
 /// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
 fn scope_chip(w: Ws, tight: Memo<bool>) -> View {
-    // It gives way to Search and the live buttons when the bar is short: its text is cut with "…", "Drop them now" stays whole.
+    // It gives way to Search and the live buttons when the bar is short: its text is cut with "…".
     // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
     // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
     let state: Memo<Option<(u64, crate::live::scope::Chip, usize)>> = computed(move || {
@@ -526,9 +525,9 @@ fn scope_chip(w: Ws, tight: Memo<bool>) -> View {
         let (id, _) = crate::spaces::show::view_key(w)?;
         Some((id, crate::live::scope::chip(w, id)?, crate::live::scope::hidden_count(w, id)))
     });
-    // No `min_w(0)` on these rows: they never get narrower than the chip's square and "Drop them now".
+    // No `min_w(0)` on these rows: the chip never gets narrower than its square.
     view().flex_row().items_center().flex_shrink(1.0).child(dynamic(move || {
-        let Some((id, chip, hidden)) = state.get() else { return view() };
+        let Some((_, chip, hidden)) = state.get() else { return view() };
         let tight = tight.get();
         SCOPE_CHIP_BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let off = chip.text == "Scope off";
@@ -542,26 +541,13 @@ fn scope_chip(w: Ws, tight: Memo<bool>) -> View {
             .appearance(if off { Appearance::Subtle } else { Appearance::Secondary })
             .tone(if off { BtnTone::Neutral } else { BtnTone::Accent })
             .size(BtnSize::Small)
-            .name(format!("{}. Which lines are kept: open the Scope", chip.text))
-            .tip(chip.text.clone());
+            .name(format!("Which lines are kept: open the Scope ({})", chip.tip))
+            .tip(chip.tip.clone());
         let main = if tight { main.icon(Lucide::Scan) } else { main.cut() };
         let main = main.on_press(move || {
-                w.panel.set(Panel::Scope);
-                w.side.set(true);
-            });
-        let mut row = view().flex_row().items_center().flex_shrink(1.0).ml(px(if tight { sp::XS } else { sp::LG })).gap_1().child(main);
-        if let Some(n) = chip.drop {
-            let what = format!("Drop the {} lines held outside the Scope", crate::kit::grouped(n));
-            let drop = link_btn(if tight { "Drop" } else { "Drop them now" }, "scope-chip-drop").name(what.clone());
-            let drop = if tight { drop.tip(what) } else { drop };
-            row = row.child(
-                drop.flush()
-                    .on_press(move || {
-                        crate::live::scope::drop_outside(w, id);
-                    })
-                    .flex_shrink_0(),
-            );
-        }
-        row
+            w.panel.set(Panel::Scope);
+            w.side.set(true);
+        });
+        view().flex_row().items_center().flex_shrink(1.0).ml(px(if tight { sp::XS } else { sp::LG })).child(main)
     }))
 }
