@@ -81,9 +81,8 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
             .ml_1()
     });
     view()
-        .child(panel_head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
-        // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(note_line(log_core::scope::FILTER_HINT, NoteTone::Hint).mx_3().mt_1p5().test_id("filter-hint"))
+        // The name says what the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
+        .child(panel_head_hinted(Panel::Filter.label(), log_core::scope::FILTER_HINT, "filter-head", summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         .child(
             view()
                 .mt_1()
@@ -275,7 +274,7 @@ fn values(w: Ws, key: String) -> View {
 pub(crate) fn filter_chip(w: Ws, compact: Memo<bool>) -> AnyElement {
     let Ws { filter: fh, side, panel, .. } = w;
     dynamic(move || {
-        if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter) {
+        if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter && !w.dock_hidden.get().1) {
             return view();
         }
         let desc = fh.describe(w);

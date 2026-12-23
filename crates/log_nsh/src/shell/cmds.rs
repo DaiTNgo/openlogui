@@ -109,10 +109,10 @@ pub fn docks() -> Vec<Command> {
     use log_core::keymap::Command as K;
     let all = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { keymap, on, ..Command::shared(id, group, title, run) };
     vec![
-        all("dock.log_spaces", "Dock", "Log Spaces", None, Some(|w| w.left.get() == Some(LeftPanel::Spaces)), |w| toggle_left(w, LeftPanel::Spaces)),
-        all("dock.devices", "Dock", "Devices", None, Some(|w| w.left.get() == Some(LeftPanel::Devices)), |w| toggle_left(w, LeftPanel::Devices)),
-        all("dock.commands", "Dock", "Commands", None, Some(|w| w.left.get() == Some(LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
-        all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get()), |w| w.side.set(!w.side.get())),
+        all("dock.log_spaces", "Dock", "Log Spaces", None, Some(|w| left_shows(w, LeftPanel::Spaces)), |w| toggle_left(w, LeftPanel::Spaces)),
+        all("dock.devices", "Dock", "Devices", None, Some(|w| left_shows(w, LeftPanel::Devices)), |w| toggle_left(w, LeftPanel::Devices)),
+        all("dock.commands", "Dock", "Commands", None, Some(|w| left_shows(w, LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
+        all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get() && !w.dock_hidden.get().1), |w| w.side.set(w.dock_hidden.get().1 || !w.side.get())),
         // The window's right dock: only where it shows.
         Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| crate::spaces::show::show_panel(w, Panel::Scope)) },
     ]
@@ -152,8 +152,13 @@ fn remove_log_space(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "removed": id, "name": name }))
 }
 
+/// The left dock is on screen and shows `p`.
+fn left_shows(w: Ws, p: LeftPanel) -> bool {
+    w.left.get() == Some(p) && !w.dock_hidden.get().0
+}
+
 fn toggle_left(w: Ws, p: LeftPanel) {
-    w.left.set(if w.left.get() == Some(p) { None } else { Some(p) });
+    w.left.set(if left_shows(w, p) { None } else { Some(p) });
 }
 
 /// What Open Files… takes instead of the Open picker.

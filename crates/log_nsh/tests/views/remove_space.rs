@@ -15,6 +15,11 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -89,9 +94,9 @@ fn remove_with_undo_file_view_tabs_and_the_sidebar() {
 
     // "payments" (two files), then the Remote Copy twice: "checkout.log" and "checkout 2.log".
     open(&mut app, &format!("{}/*.log", dir.display()));
-    until(&mut app, "payments", |a| has(a, "3 lines") && shows(a, "id:tab-1"));
+    until(&mut app, "payments", |a| bar_says(a, "3 lines") && shows(a, "id:tab-1"));
     open(&mut app, &copy.display().to_string());
-    until(&mut app, "checkout", |a| has(a, "4 lines") && shows(a, "id:tab-2"));
+    until(&mut app, "checkout", |a| bar_says(a, "4 lines") && shows(a, "id:tab-2"));
     open(&mut app, &copy.display().to_string());
     // The same file again opens "checkout"; "Make a new one" makes the second.
     until(&mut app, "the existing one", |a| shows(a, "id:toast-action"));
@@ -100,18 +105,18 @@ fn remove_with_undo_file_view_tabs_and_the_sidebar() {
 
     // A file of "payments": a File View in a tab of its own, next to the Log Space's.
     app.press("id:space-1-file-0").unwrap();
-    until(&mut app, "api.log alone", |a| shows(a, "id:tab-1-0") && has(a, "2 lines"));
+    until(&mut app, "api.log alone", |a| shows(a, "id:tab-1-0") && bar_says(a, "2 lines"));
     assert!(shows(&app, "id:tab-1"), "{:?}", texts(&app));
     // The Log Space's row shows its tab again; no new tab.
     app.press("id:space-1").unwrap();
-    until(&mut app, "merged", |a| has(a, "3 lines"));
+    until(&mut app, "merged", |a| bar_says(a, "3 lines"));
     assert!(shows(&app, "id:tab-1") && shows(&app, "id:tab-1-0") && !shows(&app, "id:tab-1-1"));
     // Closing the File View keeps the Log Space's tab, and its file.
     app.press("id:close-tab-1-0").unwrap();
     settle(&mut app, 300);
     assert!(!shows(&app, "id:tab-1-0") && shows(&app, "id:tab-1") && shows(&app, "id:space-1-file-0"), "{:?}", texts(&app));
     app.press("id:space-1-file-1").unwrap();
-    until(&mut app, "worker.log alone", |a| shows(a, "id:tab-1-1") && (has(a, "1 line") || has(a, "1 lines")));
+    until(&mut app, "worker.log alone", |a| shows(a, "id:tab-1-1") && (bar_says(a, "1 line") || bar_says(a, "1 lines")));
 
     // A Log Space without a tab is fainter.
     app.press("id:close-tab-3").unwrap();
@@ -159,7 +164,7 @@ fn remove_with_undo_file_view_tabs_and_the_sidebar() {
     app.press("id:close-tab-2").unwrap();
     settle(&mut app, 300);
     app.press("id:space-2").unwrap();
-    until(&mut app, "read again", |a| has(a, "4 lines") && shows(a, "id:tab-2"));
+    until(&mut app, "read again", |a| bar_says(a, "4 lines") && shows(a, "id:tab-2"));
 
     // Removed again, and its Undo gone: no Log Space uses the copy now, so it goes.
     remove(&mut app, 2);
@@ -179,7 +184,7 @@ fn remove_with_undo_file_view_tabs_and_the_sidebar() {
     app.type_text("id:pk-input", &tar.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    until(&mut app, "bundle", |a| has(a, "2 lines") && has(a, "bundle"));
+    until(&mut app, "bundle", |a| bar_says(a, "2 lines") && has(a, "bundle"));
     let unpacked = root.join("bundle/var/log/app.log");
     assert!(unpacked.is_file() && tar.exists(), "unpacked beside the Archive");
     let id = (1..=12).filter(|n| *n != 1).find(|n| shows(&app, &format!("id:space-{n}"))).expect("the Log Space of the Archive");

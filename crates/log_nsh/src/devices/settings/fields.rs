@@ -1,6 +1,5 @@
 //! Device Settings: text fields, section help and segmented controls.
 
-use crate::devices::settings::section;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -70,11 +69,6 @@ pub(in crate::devices) fn slot(w: Ws, key: &str, ids: &'static [&'static str], h
     message_slot(ids[0], move || problems_of(w, &key, ids), hint)
 }
 
-/// A section's heading with one grey line of help under it.
-pub(super) fn section_help(title: &str, help: &str) -> View {
-    section(title).child(note(help.to_string(), NoteTone::Hint))
-}
-
 /// `part`, outlined while the last Test failed at it (`at`: "sign-in", "route").
 pub(super) fn outlined(w: Ws, key: &str, at: &'static str, part: View) -> View {
     let key = key.to_string();
@@ -90,6 +84,19 @@ pub(super) fn draft_field(w: Ws, name: &str, label: &str, id: &str, mono_font: b
 /// example of what goes in it; empty: none). An SSH User has a placeholder of its own.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, placeholder: &str, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> View {
+    labelled(label.to_string(), field_input(w, name, label, id, mono_font, placeholder, get, set))
+}
+
+/// A [`draft_field`] that `about` explains, in its tooltip and the description screen readers say.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draft_field_about(w: Ws, name: &str, label: &str, id: &str, about: &'static str, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> View {
+    let input = field_input(w, name, label, id, true, "", get, set).accessibility_description(about).tooltip(crate::kit::overlay::tip_wrapped(about));
+    labelled(label.to_string(), input)
+}
+
+/// The text field itself of [`field_hint`].
+#[allow(clippy::too_many_arguments)]
+fn field_input(w: Ws, name: &str, label: &str, id: &str, mono_font: bool, placeholder: &str, get: fn(&Device) -> String, set: fn(&mut Device, &str)) -> Input {
     let n = name.to_string();
     let value = signal(draft(w, name).map(|d| get(&d)).unwrap_or_default());
     // The form body does not run again per keystroke, so the field follows
@@ -178,5 +185,5 @@ pub(in crate::devices) fn field_hint(w: Ws, name: &str, label: &str, id: &str, m
             input = input.auto_focus(true);
         }
     }
-    labelled(label.to_string(), input)
+    input
 }

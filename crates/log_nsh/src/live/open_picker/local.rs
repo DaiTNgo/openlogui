@@ -19,9 +19,12 @@ use crate::live::open_picker::local_named;
 use crate::live::open_picker::local_targets;
 use crate::live::open_picker::names_panel;
 use crate::live::open_picker::up_row;
-use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot, go_button, nav, opt, opt_off, options_button, orow, sentence, tok, word};
+use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot, go_button, nav, opt, opt_off, options_button, orow, name_tok, name_word, sentence, tok, word};
 
 // ----- this Mac ---------------------------------------------------------------
+
+/// A Log Space's name in the Options' Into segments, which do not cut their own.
+pub(crate) const INTO_SEG_CHARS: usize = 20;
 
 /// The most entries of one folder the list draws.
 const LIST_ROWS_MAX: usize = 200;
@@ -88,7 +91,7 @@ pub(crate) fn local_foot(w: Ws, now: IntoNow, can: Memo<bool>) -> View {
         opt("Open", "as they are · Static", !follow, "pk-lhow-open", move || o.apply(Choice::FollowLocal(false))),
         opt("Follow", "as they grow · Live", follow, "pk-lhow-follow", move || o.apply(Choice::FollowLocal(true))),
     ];
-    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), word(what.clone()), word("in"), tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now))] };
+    let parts = if what.is_empty() { Vec::new() } else { vec![tok(w, if follow { "Follow" } else { "Open" }, "lhow", "pk-lhow", "pk-lhow-menu", lhow), name_word(what.clone()), word("in"), name_tok(w, local_into_text(w, now), "into", "pk-into", "pk-into-menu", local_into_opts(w, now))] };
     foot(
         sentence(parts),
         if what.is_empty() { vec![go_button(if follow { "Follow" } else { "Open" }, "pk-open", false, || {})] } else { vec![options_button(w), go_button(if follow { "Follow" } else { "Open" }, "pk-open", can, move || go_local(w))] },
@@ -104,7 +107,7 @@ pub(crate) fn local_options(w: Ws) -> View {
         .on_change(move |v| o.apply(Choice::FollowLocal(v)));
     let into = dynamic(move || {
         let mut items = vec![segment(None, "New Log Space", "pk-into-seg-new")];
-        items.extend(now.rows.get().into_iter().filter(|r| r.ok).take(3).map(|r| segment(Some(r.id), r.name, format!("pk-into-seg-{}", r.id))));
+        items.extend(now.rows.get().into_iter().filter(|r| r.ok).take(3).map(|r| segment(Some(r.id), cut_middle(&r.name, INTO_SEG_CHARS), format!("pk-into-seg-{}", r.id))));
         segments("Into", items).size(SegSize::Small).value(move || now.id.get()).on_change(move |id| w.pk.apply(Pick::Into(id)))
     });
     view().gap_1p5().child(orow("Read", read)).child(orow("Into", into)).child(names_panel(w, now))

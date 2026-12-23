@@ -13,6 +13,11 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -81,7 +86,7 @@ fn compare_two_runs_of_a_log() {
     settle(&mut app, 800);
 
     open(&mut app, &file.display().to_string());
-    until(&mut app, "checkout.log", |a| has(a, "9 lines") && shows(a, "id:tab-1"));
+    until(&mut app, "checkout.log", |a| bar_says(a, "9 lines") && shows(a, "id:tab-1"));
 
     // Compare… on the Log Space's row opens the picker, with the Log Space on both sides.
     app.right_click("id:space-1").unwrap();

@@ -119,7 +119,10 @@ pub struct Def {
     pub label: &'static str,
     /// Where it applies, when that needs saying.
     pub place: &'static str,
+    /// The whole explanation: the tooltip of the row's name (and of its control outside Settings).
     pub help: &'static str,
+    /// The one sentence under the name in Settings; empty where the name and the control say it.
+    pub short: &'static str,
     pub kind: Kind,
     /// A heading over this row (the first of a group).
     pub group: &'static str,
@@ -127,8 +130,8 @@ pub struct Def {
     pub also_at: &'static [Surface],
 }
 
-const fn def(page: SetPage, key: &'static str, label: &'static str, place: &'static str, help: &'static str, kind: Kind) -> Def {
-    Def { page, key, label, place, help, kind, group: "", also_at: &[] }
+const fn def(page: SetPage, key: &'static str, label: &'static str, place: &'static str, help: &'static str, short: &'static str, kind: Kind) -> Def {
+    Def { page, key, label, place, help, short, kind, group: "", also_at: &[] }
 }
 
 pub const APPEARANCE_OPTS: &[(&str, &str)] = &[("system", "System"), ("light", "Light"), ("dark", "Dark")];
@@ -137,28 +140,28 @@ pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortabl
 
 /// Every setting, page by page.
 pub const DEFS: [Def; 22] = [
-    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", Kind::Theme) },
-    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }) },
-    def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer.", Kind::Text { default: "IBM Plex Mono" }),
-    def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", Kind::Number { def: 12, unit: "pt" }),
-    Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", Kind::Switch(true)) },
-    def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", Kind::Switch(true)),
-    Def { also_at: &[Surface::FocusFindBar, Surface::Command], ..def(SetPage::LogView, SEARCH_HIGHLIGHT, "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", Kind::Switch(true)) },
-    Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Bottom View", "Row height of the view and the Bottom View.", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
-    def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", Kind::Number { def: 5, unit: "s" }),
-    Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "each file", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
-    def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }),
-    Def { group: "Live Globs", ..def(SetPage::Files, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", Kind::Number { def: 50, unit: "files" }) },
-    Def { group: "Memory and disk", ..def(SetPage::Files, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", Kind::Number { def: 512, unit: "MB" }) },
-    def(SetPage::Files, "indexCacheLimit", "Index Cache Limit", "", "The most disk space for what reading a large file built, kept so it opens again at once. Past it, the indexes opened longest ago go, never those of the open tabs. 0 turns the cache off and deletes every kept index.", Kind::Number { def: 1024, unit: "MB" }),
-    Def { group: "Device Files", ..def(SetPage::Devices, DOWNLOAD_DIR, "Download folder", "Device Files", "Where Download saves the files and folders of a Device. Download to… still asks each time.", Kind::Folder { default: "~/Downloads" }) },
-    def(SetPage::Devices, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", Kind::Command { default: "the default app of this computer" }),
-    Def { group: "ADB", ..def(SetPage::Devices, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", Kind::Path { default: "found on its own" }) },
-    def(SetPage::Devices, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", Kind::Number { def: 5037, unit: "" }),
-    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect over MCP and read what is open, with this app's token. Off, the permissions below go off too.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_PORT, "Port", "", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
-    def(SetPage::Agents, MCP_CONTROL, "Allow control", "", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control. These switches and boxes hold for the Standalone MCP Server (log_mcp --devices) too.", Kind::Switch(false)),
+    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", "", Kind::Theme) },
+    Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", "", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }) },
+    def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer.", "", Kind::Text { default: "IBM Plex Mono" }),
+    def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", "", Kind::Number { def: 12, unit: "pt" }),
+    Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", "", Kind::Switch(true)) },
+    def(SetPage::LogView, "valueColors", "Value Colors", "", "Give each value of a column its own steady color, such as each module.", "", Kind::Switch(true)),
+    Def { also_at: &[Surface::FocusFindBar, Surface::Command], ..def(SetPage::LogView, SEARCH_HIGHLIGHT, "Search Highlight", "Bottom View", "Paint what the Search above finds in the Bottom View. Off, it only lists the lines.", "Paints Search's matches in the Bottom View.", Kind::Switch(true)) },
+    Def { group: "Rows", ..def(SetPage::LogView, "density", "Density", "view and Bottom View", "Row height of the view and the Bottom View.", "", Kind::Choice { def: "comfortable", opts: DENSITY_OPTS }) },
+    def(SetPage::LogView, "timeGap", "Time Gap", "", "Mark a line that comes this long after the line before it. 0 turns it off.", "Marks a line this long after the one before. 0 is off.", Kind::Number { def: 5, unit: "s" }),
+    Def { group: "Remote files", ..def(SetPage::Files, "liveWindow", "Live Window", "each file", "The newest lines each Remote File keeps. Older lines leave the view; Open in full still reads them.", "Older lines leave the view; Open in full still reads them.", Kind::Number { def: 100_000, unit: "lines" }) },
+    def(SetPage::Files, "fullRead", "Full Read Limit", "", "The most lines one Open in full reads, every file and generation together. Above it, the app asks first.", "Above it, the app asks first.", Kind::Number { def: 2_000_000, unit: "lines" }),
+    Def { group: "Live Globs", ..def(SetPage::Files, "globFiles", "Files per Live Glob", "", "The most files one Live Glob reads at once. Past it, the newest-changed files win and the status bar says how many wait.", "Past it, the newest-changed files win.", Kind::Number { def: 50, unit: "files" }) },
+    Def { group: "Memory and disk", ..def(SetPage::Files, "warmBudget", "Warm Tab Budget", "all tabs", "Memory tabs you left may keep so they come back at once. 0 turns it off: a tab stops holding lines as soon as you leave it.", "Memory for tabs you left. 0 is off.", Kind::Number { def: 512, unit: "MB" }) },
+    def(SetPage::Files, "indexCacheLimit", "Index Cache Limit", "", "The most disk space for what reading a large file built, kept so it opens again at once. Past it, the indexes opened longest ago go, never those of the open tabs. 0 turns the cache off and deletes every kept index.", "0 turns the cache off and deletes every kept index.", Kind::Number { def: 1024, unit: "MB" }),
+    Def { group: "Device Files", ..def(SetPage::Devices, DOWNLOAD_DIR, "Download folder", "Device Files", "Where Download saves the files and folders of a Device. Download to… still asks each time.", "", Kind::Folder { default: "~/Downloads" }) },
+    def(SetPage::Devices, EDITOR, "Editor", "Device Files", "What Edit… opens a file of a Device with: a command such as code, subl or notepad++, given the file's path as its last argument. Empty: the default app of this computer for that kind of file. Each save is uploaded to the Device as you save.", "Empty: the default app. Each save is uploaded to the Device.", Kind::Command { default: "the default app of this computer" }),
+    Def { group: "ADB", ..def(SetPage::Devices, ADB_PROGRAM, "ADB program", "ADB Devices", "The adb program that starts the adb server when none runs. Empty: the one of the Android SDK (ANDROID_HOME, the usual SDK folder) or on the PATH. A server already running is used as it is.", "Empty: found in the Android SDK or on the PATH.", Kind::Path { default: "found on its own" }) },
+    def(SetPage::Devices, ADB_PORT, "adb server port", "ADB Devices on This Computer", "The port of the adb server of this computer, when it is not adb's own 5037. ADB_SERVER_SOCKET decides first, then this setting, then ANDROID_ADB_SERVER_PORT. A server the app starts is started on it.", "ADB_SERVER_SOCKET wins over this.", Kind::Number { def: 5037, unit: "" }),
+    def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect over MCP and read what is open, with this app's token. Off, the permissions below go off too.", "Agents on this computer can read what is open.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_PORT, "Port", "", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", "The agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
+    def(SetPage::Agents, MCP_CONTROL, "Allow control", "", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", "Agents can run commands as if you picked them.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control. These switches and boxes hold for the Standalone MCP Server (log_mcp --devices) too.", "Only Devices marked \"Agents may use this Device\".", Kind::Switch(false)),
 ];
 
 /// The Bottom View paints what Search finds (Settings › Log view).
@@ -233,7 +236,7 @@ pub fn def_of(key: &str) -> Option<&'static Def> {
     DEFS.iter().find(|d| d.key == key)
 }
 
-/// The settings whose label, help or place has `q` (any case), or that are under
+/// The settings whose label, help (both texts) or place has `q` (any case), or that are under
 /// a switch whose label has it (`switch_parent`); empty `q`: none.
 pub fn search(q: &str) -> Vec<&'static Def> {
     let q = q.trim().to_lowercase();
@@ -245,7 +248,7 @@ pub fn search(q: &str) -> Vec<&'static Def> {
             .filter_map(def_of)
             .any(|p| p.label.to_lowercase().contains(&q))
     };
-    DEFS.iter().filter(|d| format!("{} {} {}", d.label, d.help, d.place).to_lowercase().contains(&q) || under(d)).collect()
+    DEFS.iter().filter(|d| format!("{} {} {} {}", d.label, d.help, d.short, d.place).to_lowercase().contains(&q) || under(d)).collect()
 }
 
 /// A typed number: digits, maybe with `,`, `.`, `_` or spaces between groups.
@@ -492,6 +495,21 @@ mod tests {
             (MCP_DEVICES, &[]),
         ];
         assert_eq!(all, want);
+    }
+
+    #[test]
+    fn help_shows_only_where_the_name_does_not_say_it() {
+        let bare: Vec<&str> = DEFS.iter().filter(|d| d.short.is_empty()).map(|d| d.key).collect();
+        assert_eq!(bare, ["theme", APPEARANCE, DATA_FONT, DATA_FONT_SIZE, "syntaxColor", "valueColors", "density", DOWNLOAD_DIR]);
+        assert!(DEFS.iter().all(|d| !d.help.is_empty()), "the long text stays, for the tooltip");
+    }
+
+    #[test]
+    fn search_reads_the_long_text_and_the_one_shown() {
+        // Only in the long text of a row that shows none.
+        assert_eq!(search("never a background").iter().map(|d| d.key).collect::<Vec<_>>(), ["syntaxColor"]);
+        // Only in the one sentence shown.
+        assert_eq!(search("wins over this").iter().map(|d| d.key).collect::<Vec<_>>(), [ADB_PORT]);
     }
 
     #[test]

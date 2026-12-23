@@ -1486,6 +1486,43 @@ fn a_sleeping_space_keeps_its_lines_on_disk_and_reads_on_from_its_checkpoint() {
     assert_eq!(s.files[0].first, 0, "places kept");
 }
 
+#[test]
+fn a_checkpoint_waiting_for_its_time_is_written_on_pause_hide_sleep_and_close() {
+    let root = TempDir::new("checkpoint");
+    let (f, tx, _rx) = cached_fake(20, &root.0);
+    let dir = f.cache_dir().unwrap();
+    let on_file = || crate::remote::cache::read_meta(&dir).unwrap().generations.last().map_or(0, |g| g.checkpoint.server_end);
+    let mut s = LiveSpace::new("a".into(), Limits { window: 20, step: 10, full: 1_000 });
+    s.add(f);
+    // Lines and the Checkpoint after them, taken in by a pump that writes nothing of it.
+    let batch = |s: &mut LiveSpace, at: u64| {
+        tail(&tx, lines(0, 2));
+        tx.try_send(SourceEvent::Checkpoint { generation: 0, inode: Some(3), server_end: at, head_hash: 1, tail_hash: 2 }).unwrap();
+        s.pump();
+    };
+    batch(&mut s, 100);
+    assert_eq!(on_file(), 0);
+    s.pause();
+    assert_eq!(on_file(), 100, "on Pause");
+    s.resume();
+    batch(&mut s, 200);
+    assert!(s.set_hidden(true));
+    assert!(s.flags.hidden());
+    assert_eq!(on_file(), 200, "when no tab reads it");
+    assert!(s.set_hidden(false));
+    batch(&mut s, 300);
+    s.sleep();
+    assert!(s.flags.dormant() && !s.flags.hidden());
+    assert_eq!(on_file(), 300, "on going Dormant");
+    s.wake(|_, _| Err("no Device".into()), || None);
+    assert!(!s.flags.dormant());
+    // The source that could not be made sends nothing: the file's own handle is kept.
+    batch(&mut s, 400);
+    s.close();
+    drop(s);
+    assert_eq!(on_file(), 400, "on close");
+}
+
 /// Task 6.1 of live-remote-cache: memory and timings of a Live File of
 /// `PROBE_LINES` lines (default 1.000.000) with a Live Window of
 /// `PROBE_WINDOW` (default 100.000), its text in memory or (`PROBE_CACHE=1`)

@@ -51,15 +51,23 @@ pub(super) fn time_band(w: Ws) -> View {
             });
         });
     });
-    view().flex_none().child(dynamic(move || {
-        let (Some(build), Some(n)) = (w.build.get(), w.selected.get()) else { return view() };
-        let Some(sp) = w.file.get_untracked() else { return view() };
-        // Live: since the last Break above (Breaks are drawn on the merged view only).
-        let origin = match crate::live::shown(w) {
-            Some((_, None, info)) => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
+    // Live: since the last Break above (Breaks are drawn on the merged view only).
+    // A memo: a batch changes `Info`, mostly not the Break above the current line.
+    let origin = computed(move || {
+        let n = w.selected.get()?;
+        let (id, part) = crate::spaces::show::view_key_tracked(w)?;
+        Some(w.live.info().with(|m| match m.get(&id) {
+            Some(info) if part.is_none() => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
             Some(_) => Origin::Break(None),
             None => Origin::First,
-        };
+        }))
+    });
+    view().flex_none().child(dynamic(move || {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.time_band_builds);
+        // The rows up to the current one stay as they were while the Build does.
+        let (Some(build), Some(n), Some(origin)) = (w.build.get(), w.selected.get(), origin.get()) else { return view() };
+        let Some(sp) = w.file.get_untracked() else { return view() };
         let found = looked.with(|l| l.as_ref().filter(|(b, r, _)| *b == build && *r == n).map(|(_, _, l)| *l));
         let rows = band(&sp.space, n, origin, found);
         if rows.is_empty() {
@@ -77,14 +85,26 @@ pub(super) fn time_band(w: Ws) -> View {
 /// Time band. Said beside the line, never written into it (ADR-0007); nothing
 /// for a line of another source or of a process that is gone.
 pub(super) fn process_band(w: Ws) -> View {
-    view().flex_none().child(dynamic(move || {
-        let (Some(n), Some(sp)) = (w.selected.get(), w.file.get()) else { return view() };
-        let Some(r) = sp.space.parsed(n, 1).into_iter().next() else { return view() };
+    // The current line's Log Space, source and `pid`: read again for another line, not for a batch.
+    let line = computed(move || {
+        w.build.get()?;
+        let n = w.selected.get()?;
+        let sp = w.file.get_untracked()?;
+        let r = sp.space.parsed(n, 1).into_iter().next()?;
         let pid = r.field("pid").0.to_string();
-        if pid.is_empty() {
-            return view();
-        }
-        let Some(name) = w.live.info().with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
+        (!pid.is_empty()).then(|| (sp.id, r.source.to_string(), pid))
+    });
+    // What the band says: the `pid` and its process, as its source listed them last.
+    let said = computed(move || {
+        let (id, source, pid) = line.get()?;
+        let name = w.live.info().with(|m| m.get(&id).and_then(|i| crate::live::ui::process_name(i, &source, &pid)))?;
+        Some((pid, name))
+    });
+    view().flex_none().child(dynamic(move || {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.process_band_builds);
+        let Some((pid, name)) = said.get() else { return view() };
+        let value = format!("{pid} · {name}");
         view()
             .flex_none()
             .px_2()
@@ -96,11 +116,19 @@ pub(super) fn process_band(w: Ws) -> View {
             .child(
                 view()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
-                    .gap_3()
+                    .gap_x_3()
                     .px_1p5()
-                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
-                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
+                    .child(ui("Process").flex_grow(1.0).font_family(sans()).text_xs().text_color(theme().muted_foreground))
+                    .child(
+                        view()
+                            .flex_row()
+                            .min_w(px(0.0))
+                            .flex_shrink(1.0)
+                            .tooltip(crate::kit::overlay::tip_wrapped(value.clone()))
+                            .child(mono(value).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
+                    ),
             )
     }))
 }
@@ -109,15 +137,17 @@ pub(super) fn process_band(w: Ws) -> View {
 fn band_row(w: Ws, s: Since) -> View {
     let to = s.mark.row();
     let id = s.kind.test_id();
+    // Where the label and the value do not fit beside each other, the value goes under the label.
     let row = view()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap_3()
+        .gap_x_3()
         .px_1p5()
         .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
+        .child(ui(s.label).flex_grow(1.0).min_w(px(0.0)).whitespace_normal().font_family(sans()).text_xs().text_color(theme().muted_foreground).test_id(&format!("{id}-label")))
         .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || crate::spaces::show::show_line(w, to)),

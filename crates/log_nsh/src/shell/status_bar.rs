@@ -34,7 +34,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
 fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], width, left, toast_view(w), right)
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, width, left, toast_view(w), right)
 }
 
 fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
@@ -53,16 +53,18 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
     let dot_state = width.yields(BarTier::Medium);
     let short_filter = width.yields(BarTier::Narrow);
     let short_info = width.below(BarTier::Narrow);
-    // The info in full ("12,345 lines", "3 of 40"), or without "lines".
-    let info = move |short: bool| {
+    // The line info in full ("12 lines", "3 of 40"), or without "lines"; None with nothing selected: the total
+    // is not drawn, only said (the item's label).
+    let chosen = move |short: bool| {
         let lines = |n: usize| if short { grouped(n) } else { format!("{} lines", grouped(n)) };
-        SharedString::from(match (sel.get(), selected.get()) {
+        match (sel.get(), selected.get()) {
             // A Line Selection of two lines or more: how many.
-            (Some((count, _)), _) => lines(count),
-            (None, Some(n)) => format!("{} of {}", grouped(n + 1), grouped(line_count())),
-            (None, None) => lines(line_count()),
-        })
+            (Some((count, _)), _) => Some(lines(count)),
+            (None, Some(n)) => Some(format!("{} of {}", grouped(n + 1), grouped(line_count()))),
+            (None, None) => None,
+        }
     };
+    let said = move || SharedString::from(chosen(false).unwrap_or_else(|| format!("{} lines", grouped(line_count()))));
     let delta = move || sel.get().and_then(|(_, span)| span);
     let counts = move |error: bool| {
         // Monospace, so its digits are tabular and it is as wide as the digits shown.
@@ -106,13 +108,17 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(when(move || crate::search::position(w).is_some(), move || {
             mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(theme().primary).test_id("match-pos")
         }))
-        // The line info, as wide as what it says now. It grows leftwards: the
-        // right region is at the far end, so nothing after it moves.
-        .child(view().flex_none().label(move || info(false)).child(mono(move || info(short_info.get())).text_xs().text_color(theme().muted_foreground).test_id("info")))
+        // The selected line or lines. It and the Δt grow leftwards, into the gap, so nothing after them moves.
+        .child(view().flex_none().min_w(px(1.0)).h(px(size::BTN_SM)).flex_row().items_center().label(said).test_id("info").child(when(move || chosen(false).is_some(), move || {
+            mono(move || SharedString::from(chosen(short_info.get()).unwrap_or_default())).text_xs().text_color(theme().muted_foreground).test_id("info-text")
+        })))
         // The Δt between the lines of a Line Selection: its own item, the first to go.
         .child(when(move || !no_delta.get() && delta().is_some(), move || {
             mono(move || SharedString::from(delta().map(|d| format!("Δt {}", d.text())).unwrap_or_default())).ml_1p5().text_xs().text_color(theme().muted_foreground).test_id("delta")
         }))
+        // Follow on a Live Log Space, as wide as what it says: "Following" ↔ "Follow ↓ 1,204 new" grows
+        // into the gap, and the Log Format after it stays where it is.
+        .child(when(move || live.get(), move || view().flex_none().flex_row().items_center().ml_3().child(crate::live::ui::follow_chip(w, short_follow))))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
         .child(when(move || !no_format.get(), move || {
             btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
@@ -123,20 +129,14 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
                 .says_popup()
                 .ml_3()
         }))
-        // Follow on a Live Log Space, after the Log Format, in a slot of its own
-        // (empty while paused): "Following", "Follow ↓ 1,204 new" or nothing
-        // move nothing else (ticket 14, row 1). A Static one has no slot.
-        .child(when(move || live.get(), move || {
-            view().min_w(move || px(if short_follow.get() { BAR_ICON_SLOT_W } else { FOLLOW_SLOT_W })).h(px(size::BTN_SM)).flex_none().flex_row().items_center().test_id("follow-slot").child(crate::live::ui::follow_chip(w, short_follow))
-        }))
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
             dock_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get())
                 .on_press(move || crate::bottom::toggle(w)),
         )
-        // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
-        .child(when(move || !side.get(), move || {
+        // Only while the right dock is not on screen: when it shows, its footer's hide button sits in this corner.
+        .child(when(move || !side.get() || w.dock_hidden.get().1, move || {
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
         }));
@@ -178,10 +178,6 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
     });
     sel
 }
-
-/// The Follow slot's least width: its separator and a chip that says
-/// "Follow ↓ 99,999 new". One of a kind.
-const FOLLOW_SLOT_W: f32 = 140.0;
 
 /// The least width the note's text keeps when the bar is tight (cut with "…"). The buttons never shrink: one that
 /// is cut off cannot be seen or pressed, and the line info beside it is never cut, so the text gives way. The whole

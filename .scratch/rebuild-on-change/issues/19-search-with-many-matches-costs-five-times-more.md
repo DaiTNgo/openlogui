@@ -1,6 +1,6 @@
 # 19: A Search that matches most lines makes a Live Log Space cost two to five times more
 
-Status: needs-triage
+Status: done: 16 took most of it (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`)
 
 Measured (2026-12-23, `../rate_cost_probe.rs`), the largest cause is the Focus's lines, **ticket 16**; see "Profile" below.
 

@@ -24,6 +24,11 @@ const JSON: &str = r#"{"time":"2026-12-08T10:00:01.000Z","level":"INFO","logger"
 {"time":"2026-12-08T10:00:02.000Z","level":"ERROR","logger":"api","msg":"order failed","region":"us","user":"bo"}
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -108,7 +113,7 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(path.clone()));
     let mut app = start();
-    wait_until(&mut app, "read", |a| has(a, "4 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "4 lines"));
 
     // The Bottom View lists the lines of a Search.
     app.press_key("mod+j").unwrap();
@@ -199,7 +204,7 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     app.type_text("id:pk-input", &json.display().to_string()).unwrap();
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "JSON read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "JSON read", |a| bar_says(a, "2 lines"));
     println!("JSON {:?}", texts(&app));
     assert_eq!(in_both(&app, "level").0, true, "{:?}", texts(&app));
     assert!(shows(&app, "columns-head-module") && !shows(&app, "columns-hidden"), "{:?}", texts(&app));
@@ -229,7 +234,7 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
 
     // Back to the first Log Space: LEVEL still hidden there.
     app.press("id:tab-1").unwrap();
-    wait_until(&mut app, "first Log Space", |a| has(a, "4 lines"));
+    wait_until(&mut app, "first Log Space", |a| bar_says(a, "4 lines"));
     assert!(!shows(&app, "columns-head-level") && shows(&app, "columns-head-module"), "{:?}", texts(&app));
     assert!(has(&app, "+1 hidden"), "{:?}", texts(&app));
     // Written within half a second of the last change.
@@ -239,11 +244,11 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     // Restart: each Log Space has its columns back.
     log_nsh::set_open_path(None);
     let mut app = start();
-    wait_until(&mut app, "first Log Space back", |a| has(a, "4 lines"));
+    wait_until(&mut app, "first Log Space back", |a| bar_says(a, "4 lines"));
     assert!(!shows(&app, "columns-head-level") && shows(&app, "columns-head-module"), "{:?}", texts(&app));
     assert!(has(&app, "+1 hidden"), "{:?}", texts(&app));
     app.press("id:tab-2").unwrap();
-    wait_until(&mut app, "second Log Space", |a| has(a, "2 lines"));
+    wait_until(&mut app, "second Log Space", |a| bar_says(a, "2 lines"));
     wait_until(&mut app, "region kept", |a| shows(a, "columns-head-region"));
     assert!(shows(&app, "columns-head-level") && !has(&app, "+1 hidden"), "{:?}", texts(&app));
     drop(app);

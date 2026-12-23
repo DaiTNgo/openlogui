@@ -25,6 +25,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting\n\
 2026-12-08 10:00:07.000 INFO api timeout retry\n\
 2026-12-08 10:00:09.000 ERROR billing charge failed\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn dir() -> PathBuf {
     std::env::temp_dir().join(format!("log_nsh_view_settings_{}", std::process::id()))
 }
@@ -173,7 +178,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     let port = free_port();
     let mut app = start(port);
     let c = Client::new(port);
-    assert!(texts(&app).iter().any(|t| t == "7 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "7 lines"), "{:?}", texts(&app));
 
     // Nothing is set: nothing to copy, and the tool writes a text with no part.
     palette(&mut app, "Copy Filter as View Settings", "view_settings.copy_filter");
@@ -206,7 +211,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     assert_eq!(done["applied"], true, "{done}");
     settle(&mut app, 1500);
     // The Scope dropped the DEBUG line (the file was read again under it) and the toast offers to save it.
-    assert!(texts(&app).iter().any(|t| t == "6 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "{:?}", texts(&app));
     assert!(shows(&app, "toast-action") && said(&app, "Save as Saved Scope…"), "{:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("timeout")), "{:?}", texts(&app));
     assert!(said(&app, "An agent applied view settings · 2 skipped"), "{:?}", texts(&app));
@@ -244,7 +249,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     // ⌘Z takes all of it back at once.
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1500);
-    assert!(texts(&app).iter().any(|t| t == "7 lines"), "the DEBUG line is back: {:?}", texts(&app));
+    assert!(bar_says(&app, "7 lines"), "the DEBUG line is back: {:?}", texts(&app));
     let back = c.call(&mut app, "get_view_settings", json!({})).unwrap();
     assert_eq!(back["parts"], json!([]), "{back}");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")));

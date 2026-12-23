@@ -20,6 +20,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -147,7 +152,7 @@ fn a_dormant_live_tab_opens_again_from_its_remote_cache() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-2", |a| has(a, "20 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following prod-2", |a| bar_says(a, "20 lines") && has(a, "Live · prod-2"));
     let p2 = newest_tab(&app);
     let dir = space_dir(&cache, p2);
     assert!(dir.is_dir(), "its Remote Cache is under the cache folder: {}", dir.display());
@@ -164,7 +169,7 @@ fn a_dormant_live_tab_opens_again_from_its_remote_cache() {
     open_on(&mut app, &format!("prod-3:{DB}"));
     until(&mut app, "typed file", |a| has(a, "db.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-3", |a| has(a, "2 lines") && has(a, "Live · prod-3"));
+    until(&mut app, "following prod-3", |a| bar_says(a, "2 lines") && has(a, "Live · prod-3"));
     let p3 = newest_tab(&app);
     until(&mut app, "app.log left stops", |_| !fake.reading(APP));
     assert!(dir.is_dir(), "a Dormant Tab keeps its Remote Cache");
@@ -174,7 +179,7 @@ fn a_dormant_live_tab_opens_again_from_its_remote_cache() {
     fake.grow(APP, &lines(30, 31));
     settle(&mut app, 300);
     choose(&mut app, p2);
-    until(&mut app, "woken", |a| has(a, "21 lines") && has(a, "api line 30") && has(a, "api line 10"));
+    until(&mut app, "woken", |a| bar_says(a, "21 lines") && has(a, "api line 30") && has(a, "api line 10"));
     for i in 10..31 {
         assert_eq!(times(&app, &format!("api line {i}")), 1, "line {i} once: {:?}", texts(&app));
     }
@@ -192,7 +197,7 @@ fn a_dormant_live_tab_opens_again_from_its_remote_cache() {
 
     // ---- Load more after waking reads on above the oldest line kept.
     app.press("id:live-load-more").unwrap();
-    until(&mut app, "older lines read", |a| has(a, "api line 0") && has(a, "31 lines"));
+    until(&mut app, "older lines read", |a| has(a, "api line 0") && bar_says(a, "31 lines"));
     for i in 0..31 {
         assert_eq!(times(&app, &format!("api line {i}")), 1, "line {i} once after Load more: {:?}", texts(&app));
     }

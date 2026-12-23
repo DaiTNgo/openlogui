@@ -187,7 +187,7 @@ fn adb_devices_in_the_dock() {
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
     // ---- The Logcat part has buffers and Advanced, no app field: the app is chosen where the Logcat is viewed.
-    assert!(has_part(&app, "The buffers and options a new Logcat of this Device starts with."), "{:?}", texts(&app));
+    assert!(!has_part(&app, "The buffers and options a new Logcat"), "a tooltip now: {:?}", texts(&app));
     assert!(shows(&app, "id:add-dialog >> id:set-adb-buffers") && !shows(&app, "id:add-dialog >> id:set-adb-app"), "{:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-found-emulator-5554").unwrap();
     until(&mut app, "the form points at the row", |a| has_part(a, "This Device connects to: Serial emulator-5554"));
@@ -267,7 +267,7 @@ fn adb_devices_in_the_dock() {
     fake.adb_found(Err("adb was not found.".to_string()));
     until(&mut app, "the fix is a link", |a| shows(a, "id:set-adb-settings-link"));
     app.press("id:set-adb-settings-link").unwrap();
-    until(&mut app, "Settings › Devices", |a| has_part(a, "How the app reaches and uses a Device, and the adb server."));
+    until(&mut app, "Settings › Devices", |a| shows(a, "id:row-adbProgram"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Device)]));
     app.press("id:dev-pixel").unwrap();
     until(&mut app, "back on the Device", |a| shows(a, "id:dev-gear"));

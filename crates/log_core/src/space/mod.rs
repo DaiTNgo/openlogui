@@ -13,6 +13,7 @@ mod levels;
 mod scan;
 mod space;
 mod open;
+mod peaks;
 mod append;
 mod alone;
 mod rows;

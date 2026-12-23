@@ -482,7 +482,7 @@ impl SourceKind {
         matches!(self, Self::LocalFile | Self::LocalLiveFile | Self::ArchiveFile | Self::RemoteFile)
     }
 
-    /// Its name in the Scope hint ("Files are read again …").
+    /// Its name in the Scope hint ("… only get new lines").
     pub fn hint_group(self) -> &'static str {
         match self {
             Self::LocalFile | Self::LocalLiveFile | Self::ArchiveFile | Self::RemoteFile => "files",
@@ -494,11 +494,11 @@ impl SourceKind {
     }
 }
 
-/// The Scope's hint for a Log Space with these kinds of source: lines
-/// outside it are not kept, files are read again on widening, streams only
-/// get new lines. It names only the kinds the Log Space has.
+/// The Scope's warning for a Log Space with these kinds of source: the
+/// lines a one-way stream drops are lost. Empty when every source can be
+/// read again (ADR-0040: widening reads files again, so nothing to say).
+/// It names only the streams the Log Space has.
 pub fn scope_hint(kinds: &[SourceKind]) -> String {
-    let files = kinds.iter().any(|k| k.is_rereadable());
     let mut streams: Vec<&str> = Vec::new();
     for k in kinds.iter().filter(|k| !k.is_rereadable()) {
         let g = k.hint_group();
@@ -506,32 +506,15 @@ pub fn scope_hint(kinds: &[SourceKind]) -> String {
             streams.push(g);
         }
     }
-    let mut text = String::from("Lines outside the Scope are not kept.");
-    if files {
-        text.push_str(" Files are read again when you widen it");
-        if streams.is_empty() {
-            text.push('.');
-        } else {
-            text.push_str("; ");
-        }
-    } else if !streams.is_empty() {
-        text.push(' ');
-    }
-    if !streams.is_empty() {
-        let list = match streams.as_slice() {
-            [one] => (*one).to_string(),
-            [init @ .., last] => format!("{} and {}", init.join(", "), last),
-            [] => String::new(),
-        };
-        let mut chars = list.chars();
-        let list = match (files, chars.next()) {
-            (false, Some(c)) => c.to_uppercase().chain(chars).collect(),
-            _ => list,
-        };
-        let verb = if streams.as_slice() == ["Logcat"] { "gets" } else { "get" };
-        text.push_str(&format!("{list} only {verb} new lines."));
-    }
-    text
+    let list = match streams.as_slice() {
+        [] => return String::new(),
+        [one] => (*one).to_string(),
+        [init @ .., last] => format!("{} and {}", init.join(", "), last),
+    };
+    let mut chars = list.chars();
+    let list: String = chars.next().into_iter().flat_map(char::to_uppercase).chain(chars).collect();
+    let verb = if streams.as_slice() == ["Logcat"] { "gets" } else { "get" };
+    format!("Lines outside the Scope are lost: {list} only {verb} new lines.")
 }
 
 /// The Filter's hint: it narrows only the Focus.
@@ -894,14 +877,14 @@ mod tests {
     #[test]
     fn the_hint_names_only_the_kinds_of_source_the_space_has() {
         use SourceKind::*;
-        assert_eq!(scope_hint(&[LocalFile]), "Lines outside the Scope are not kept. Files are read again when you widen it.");
-        assert_eq!(scope_hint(&[Logcat]), "Lines outside the Scope are not kept. Logcat only gets new lines.");
+        assert_eq!(scope_hint(&[LocalFile, RemoteFile, LocalLiveFile, ArchiveFile]), "");
+        assert_eq!(scope_hint(&[Logcat]), "Lines outside the Scope are lost: Logcat only gets new lines.");
+        assert_eq!(scope_hint(&[LocalFile, Logcat]), "Lines outside the Scope are lost: Logcat only gets new lines.");
+        assert_eq!(scope_hint(&[RemoteCommand]), "Lines outside the Scope are lost: Commands only get new lines.");
         assert_eq!(
             scope_hint(&[LocalFile, RemoteFile, Logcat, RemoteCommand, TerminalLogSpace, BrowserConsole]),
-            "Lines outside the Scope are not kept. Files are read again when you widen it; \
-             Logcat, commands, terminals and browser consoles only get new lines."
+            "Lines outside the Scope are lost: Logcat, commands, terminals and browser consoles only get new lines."
         );
-        assert!(!scope_hint(&[LocalFile]).contains("Logcat"));
         assert!(!SourceKind::Logcat.is_rereadable() && SourceKind::RemoteFile.is_rereadable());
     }
 }

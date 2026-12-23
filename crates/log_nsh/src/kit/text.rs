@@ -19,6 +19,21 @@ pub(crate) fn ui(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(sans()).text_xs().whitespace_nowrap()
 }
 
+/// `s` as it is, or cut in the middle with `…` so that it holds `max` characters: for a name inside a
+/// sentence or a label, where the text's own ellipsis cannot reach.
+pub(crate) fn cut_middle(s: &str, max: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= max {
+        return s.to_string();
+    }
+    let head = (max - 1) / 2;
+    let tail = max - 1 - head;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('…');
+    out.extend(&chars[chars.len() - tail..]);
+    out
+}
+
 /// A small caps-like caption (column headers, section headings).
 pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
     text(s)

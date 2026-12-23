@@ -57,7 +57,6 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("palette/card.rs", [0, 0, 0, 0, 1]),
     ("settings/appearance.rs", [0, 0, 0, 0, 2]),
     ("settings/font_picker.rs", [0, 0, 0, 0, 1]),
-    ("settings/inline.rs", [0, 0, 0, 0, 1]),
     ("settings/keymap_page.rs", [1, 0, 0, 0, 0]),
     ("settings/page.rs", [0, 0, 0, 1, 1]),
     ("settings/row.rs", [0, 0, 0, 0, 1]),

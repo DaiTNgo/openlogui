@@ -1,6 +1,5 @@
 //! A setting's control outside the Settings page ([`prefs::Surface`]): built
-//! from its [`Def`], reading and writing the same value, and saying that the
-//! value is the whole app's.
+//! from its [`Def`], reading and writing the same value.
 
 use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
@@ -9,9 +8,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use nsh_icon::Icon;
 use crate::settings::set_value;
-
-/// The words beside a control give way before anything else in its bar.
-const WORDS_SHRINK: f32 = 100.0; // token-ok: a flex weight, not a size
 
 /// Whether switch `d` is on.
 pub(crate) fn is_on(w: Ws, d: &'static Def) -> bool {
@@ -24,26 +20,12 @@ pub(crate) fn flip(w: Ws, d: &'static Def) {
     set_value(w, d.key, (!on).to_string());
 }
 
-/// The inline control of `d`: a switch as an icon button, then "All Log
-/// Spaces" and the link to its page. Only switches have one so far.
+/// The inline control of `d`: a switch as an icon button, whose tooltip says
+/// that the value is every Log Space's. Only switches have one so far.
 pub(crate) fn setting_control(w: Ws, d: &'static Def, icon: Icon, id: &'static str) -> View {
     debug_assert!(matches!(d.kind, Kind::Switch(_)), "{} is no switch", d.key);
+    let help = format!("{} Applies to all Log Spaces.", d.help);
     view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .min_w(px(size::BTN))
-        .flex_shrink(WORDS_SHRINK)
-        .child(ibtn(icon, d.label, id).size(BtnSize::Medium).checked(move || is_on(w, d)).no_tip().on_press(move || flip(w, d)).flex_shrink_0().tooltip(tip_wrapped(d.help)))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .min_w(px(0.0))
-                .flex_shrink(1.0)
-                .overflow_hidden()
-                .child(note_line("All Log Spaces", NoteTone::Hint).test_id(&format!("{id}-global")))
-                .child(link_btn("Change in Settings", format!("{id}-settings")).on_press(move || w.open_settings(d.page))),
-        )
+        .flex_shrink_0()
+        .child(ibtn(icon, d.label, id).size(BtnSize::Medium).checked(move || is_on(w, d)).no_tip().on_press(move || flip(w, d)).tooltip(tip_wrapped(help)))
 }

@@ -7,15 +7,25 @@ use crate::row_order::RowOrder;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use super::levels::Levels;
+use super::peaks::{Peaks, UNTIMED};
+use super::space::{ANCESTORS, LINEAGE};
 use super::space::Space;
 use super::space::SpaceFile;
 
+/// Rows taken off the end and merged again that are never too many; past
+/// this and a quarter of the rows, a build from scratch is as good.
+const MERGE_ALWAYS: usize = 1024;
+
 impl Space {
     /// The space with the lines its files took since it was made: file `i`
-    /// had `had[i]` lines then. The new rows only are placed and counted:
-    /// they go after the rows there are, merged among themselves by time.
-    /// `None` when a new line sorts before the last row, or the files'
-    /// columns changed: then only a build from scratch places it.
+    /// had `had[i]` lines then. In Row Order Time the new rows are merged
+    /// into the rows from the first new line's place on; the rows before it
+    /// stay where they are and are not looked at again. When that moved a
+    /// row, the space has a new lineage and [`Space::rows_shared_with`] says
+    /// how many rows stand. `None` when only a build from scratch places the
+    /// lines, or is as good: more than a quarter of the rows (and more than
+    /// [`MERGE_ALWAYS`]) would be merged again, the first row would move,
+    /// lines that had no time got one, or the files' columns changed.
     /// (Row Order Time; [`Space::appended_in`] for the others.)
     pub fn appended(&self, had: &[usize]) -> Option<Self> {
         self.appended_in(had, RowOrder::Time)
@@ -26,11 +36,11 @@ impl Space {
     /// - Received: the lines of the tick are sorted by their own time, with no
     ///   Clock Offset (`sort_tick`), and added at the end with no check of the
     ///   time of the last row. `None` only when a file shrank.
-    /// - Time and Auto: as `appended`.
+    /// - Time: as `appended`.
     /// - File: a file's new lines follow its block, so only the last file with
     ///   lines can grow; `None` otherwise.
+    /// - Auto: `None` for several files.
     pub fn appended_in(&self, had: &[usize], order: RowOrder) -> Option<Self> {
-        use crate::index::meta::{NO_TIME, flags::HAS_TIME};
         let many = self.files.len() > 1;
         if many && order != self.order {
             return None;
@@ -45,7 +55,9 @@ impl Space {
             }
             grew += to - from;
         }
-        let before = self.len();
+        if grew == 0 {
+            return None;
+        }
         // The new rows, as (file, line), in the order they go.
         let new: Vec<(usize, usize)> = match order {
             RowOrder::Received if many => {
@@ -64,41 +76,71 @@ impl Space {
                 }
                 (had[last]..self.files[last].parsed.len()).map(|line| (last, line)).collect()
             }
-            _ => {
-                // (time, file, line) of each new line.
-                let mut new: Vec<(f64, usize, usize)> = Vec::new();
-                for (i, f) in self.files.iter().enumerate() {
-                    let from = had[i];
-                    let to = f.parsed.len();
-                    let Some(indexed) = f.parsed.indexed.as_ref() else { continue };
-                    for line in from..to {
-                        let meta = indexed.meta(line)?;
-                        if many && meta.flags & HAS_TIME == 0 && meta.parent_dist == 0 {
-                            return None;
-                        }
-                        // The time it sorts by: its own plus its file's Clock Offset (Time only).
-                        let at = if meta.ts_us == NO_TIME { meta.ts_us } else { meta.ts_us.saturating_add(self.offset_of(i)) };
-                        new.push((at as f64 / 1e6, i, line));
-                    }
-                }
-                if new.is_empty() {
-                    return None;
-                }
-                if many {
-                    new.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-                    if let Some(last) = before.checked_sub(1) {
-                        let (last_file, _) = self.view.get(last)?;
-                        let last_ts = self.index.read(&self.view.rows).effective_timestamp(last)?;
-                        let (ts, file, _) = new[0];
-                        if ts < last_ts || (ts == last_ts && file < last_file) {
-                            return None;
-                        }
-                    }
-                }
-                new.into_iter().map(|(_, f, line)| (f, line)).collect()
-            }
+            _ if many => return self.merged_by_time(had),
+            // One file: its lines, in order.
+            _ => (had[0]..self.files[0].parsed.len()).map(|line| (0, line)).collect(),
         };
         self.extended(had, new)
+    }
+
+    /// `appended` for several files in Row Order Time: the lines since file
+    /// `i` had `had[i]`, merged into the rows from the first one's place on.
+    /// Costs the new lines and the rows they go among, not the rows held.
+    fn merged_by_time(&self, had: &[usize]) -> Option<Self> {
+        let before = self.len();
+        if !self.peaked() || self.peaks.rows.len() != before {
+            return None;
+        }
+        // (peak, file, line) of each new line: the order of the merge (`peaks`).
+        let mut new: Vec<(i64, usize, usize)> = Vec::new();
+        for (i, f) in self.files.iter().enumerate() {
+            let Some(indexed) = f.parsed.indexed.as_ref() else { continue };
+            let mut peak = self.peaks.files.get(i).copied().unwrap_or(i64::MIN);
+            for line in had[i]..f.parsed.len() {
+                let meta = indexed.meta(line)?;
+                if meta.parent_dist == 0 {
+                    let at = self.merge_time(i, &meta);
+                    // The file had no time and has one now: its lines before take it, and move.
+                    if peak == UNTIMED && at != UNTIMED {
+                        return None;
+                    }
+                    peak = peak.max(at);
+                }
+                // A Continuation Line goes with its Parent Line.
+                new.push((peak, i, line));
+            }
+        }
+        new.sort_unstable();
+        let &(peak, file, _) = new.first()?;
+        // The rows before the first new line: those not after it.
+        let (mut lo, mut hi) = (0, before);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if (*self.peaks.rows.get(mid)?, self.view.get(mid)?.0) <= (peak, file) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let cut = lo;
+        let overlap = before - cut;
+        // With the first row moved, what is kept of the first row (the day a time is read on) may change.
+        if overlap > 0 && (cut == 0 || overlap > (before / 4).max(MERGE_ALWAYS)) {
+            return None;
+        }
+        let mut rows = Vec::with_capacity(overlap + new.len());
+        let mut next = 0;
+        for row in cut..before {
+            let (f, line) = self.view.get(row)?;
+            let key = (*self.peaks.rows.get(row)?, f, line);
+            while next < new.len() && new[next] < key {
+                rows.push((new[next].1, new[next].2));
+                next += 1;
+            }
+            rows.push((f, line));
+        }
+        rows.extend(new[next..].iter().map(|&(_, f, line)| (f, line)));
+        self.placed(had, cut, rows)
     }
 
     /// The space with `new` (each as (file, line in it)) added after the rows
@@ -110,8 +152,6 @@ impl Space {
     /// scratch over the same rows makes. `None` when a file shrank, `new` is
     /// empty or the Filter index cannot take them.
     pub fn extended(&self, had: &[usize], new: Vec<(usize, usize)>) -> Option<Self> {
-        use crate::filter_index::ViewIndex;
-        let before = self.len();
         for (i, f) in self.files.iter().enumerate() {
             if f.parsed.len() < *had.get(i)? {
                 return None;
@@ -120,13 +160,31 @@ impl Space {
         if new.is_empty() {
             return None;
         }
+        self.placed(had, self.len(), new)
+    }
+
+    /// The space with its rows before `cut`, then `rows`: the rows it had
+    /// from `cut` on and the new lines since file `i` had `had[i]`, in order.
+    /// Only `rows` are placed and counted.
+    fn placed(&self, had: &[usize], cut: usize, rows: Vec<(usize, usize)>) -> Option<Self> {
+        use crate::filter_index::ViewIndex;
+        let moved = cut < self.len();
         let mut view = self.view.clone();
-        view.rows.extend(new.iter().map(|&(f, line)| crate::index::view_rows::pack(f, line)).collect());
+        view.rows.truncate(cut);
+        view.rows.extend(rows.iter().map(|&(f, line)| crate::index::view_rows::pack(f, line)).collect());
         let index = match &self.index {
             // Only the columns the new lines changed are added up again;
             // the others are shared with this build's.
-            ViewIndex::Space(sp) => ViewIndex::Space(Arc::new(sp.appended(&view.rows, before, vec![false; self.files.len()])?)),
+            ViewIndex::Space(sp) => ViewIndex::Space(Arc::new(sp.appended(&view.rows, cut, vec![false; self.files.len()])?)),
             _ => return None,
+        };
+        // Rows moved: a new lineage, which shares rows `..cut` with this one and what this one shared.
+        let (lineage, ancestors) = if moved {
+            let mut ancestors = vec![(self.lineage, cut)];
+            ancestors.extend(self.ancestors.iter().take(ANCESTORS - 1).map(|&(l, n)| (l, n.min(cut))));
+            (LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed), Arc::new(ancestors))
+        } else {
+            (self.lineage, self.ancestors.clone())
         };
         let files = self.files.iter().map(SpaceFile::again).collect::<Vec<_>>();
         // A file shown alone that was made: its new lines added too (the
@@ -160,16 +218,28 @@ impl Space {
             alone,
             alone_formats: self.alone_formats.clone(),
             levels: Levels::default(),
-            lineage: self.lineage,
+            lineage,
+            ancestors,
+            peaks: Peaks::default(),
             widest: 0,
             reading: self.reading.clone(),
             order: self.order,
             skew: Skew::default(),
         };
+        // Skew is kept only outside Row Order Time, where no row moves.
         let (mut levels, mut skew) = (self.levels.clone(), self.skew.clone());
-        out.stats = out.count(before, self.stats.clone(), &mut levels, &mut skew);
+        let mut stats = self.stats.clone();
+        if moved {
+            let [errors, warns] = self.levels.before(cut);
+            (stats.errors, stats.warns) = (errors as usize, warns as usize);
+        }
+        out.stats = out.count(cut, stats, &mut levels, &mut skew);
         out.levels = levels;
         out.skew = skew;
+        let mut peaks = self.peaks.clone();
+        peaks.rows.truncate(cut);
+        out.track_peaks(&mut peaks);
+        out.peaks = peaks;
         // Only the new lines are looked at.
         out.widest = self.widest.max(out.widest_from(had));
         Some(out)

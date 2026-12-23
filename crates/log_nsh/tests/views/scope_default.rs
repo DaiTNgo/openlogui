@@ -11,6 +11,11 @@ use nsh_testing::Headless;
 use std::io::Write;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn line(i: usize) -> String {
     let level = if i == 4 { "error" } else { "info" };
     format!(r#"{{"ts":"2026-12-08T10:00:{i:02}Z","level":"{level}","msg":"api step {i}","user":"bob{i}"}}"#)
@@ -45,6 +50,6 @@ fn a_new_log_space_starts_on_the_default_saved_scope_of_its_format() {
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(2500)).unwrap();
     let t = texts(&app);
-    assert!(t.iter().any(|x| x == "11 lines"), "the line `error` is not kept: {t:?}");
-    assert!(t.iter().any(|x| x == "Scope · 1 hidden"), "the chip: {t:?}");
+    assert!(bar_says(&app, "11 lines"), "the line `error` is not kept: {t:?}");
+    assert!(t.iter().any(|x| x == "Scope · 1"), "the chip: {t:?}");
 }

@@ -19,6 +19,11 @@ const LOG: &str = "2026-12-07 10:05:12.481  INFO 4121 --- [nio-8080-exec-3] c.s.
 2026-12-07 10:05:12.733  WARN 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : retry 1/3 for order 88231\n\
 2026-12-07 10:05:13.002 ERROR 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : timeout after 5000ms\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn dir() -> PathBuf {
     std::env::temp_dir().join(format!("log_nsh_settings_{}", std::process::id()))
 }
@@ -72,7 +77,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
-    assert!(has(&app, "3 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "{:?}", texts(&app));
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
@@ -336,7 +341,7 @@ fn a_bad_template_says_why_and_closing_with_changes_asks() {
     let kept = std::fs::read_to_string(dir().join("config/log_formats.json")).unwrap();
     assert!(kept.contains("%{WORD:verb}"), "{kept}");
     assert!(texts(&app).iter().any(|x| x == "Saved Spring Boot · reading 1 file again"), "{:?}", texts(&app));
-    assert!(has(&app, "3 lines"), "the space is back: {:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "the space is back: {:?}", texts(&app));
 
     // Discard drops the change.
     app.press("id:log-format").unwrap();
@@ -632,8 +637,8 @@ fn the_mcp_server_off_shows_a_hint_and_no_copy() {
     assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False), "still off");
     // The permissions are set in one step under the server.
     let left = |id: &str| bounds(&app, id).origin.x.0;
-    assert_eq!(left("set-mcpControl-name"), left("set-mcpDevices-name"));
-    assert!(left("set-mcpControl-name") > left("set-mcpServer-name"));
+    assert_eq!(left("set-mcpControl-label"), left("set-mcpDevices-label"));
+    assert!(left("set-mcpControl-label") > left("set-mcpServer-label"));
 }
 
 #[test]
@@ -769,14 +774,16 @@ fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
         settle(&mut app, 300);
     }
     assert!(painted(&app), "on by default");
-    assert!(has(&app, "All Log Spaces") && has(&app, "Change in Settings"), "{:?}", texts(&app));
+    assert!(!has(&app, "All Log Spaces") && !has(&app, "Change in Settings"), "the icon alone: {:?}", texts(&app));
 
-    // Off in the Find bar: kept, and off on the row the link opens.
+    // Off in the Find bar: kept, and off on its row in Settings.
     app.press("id:fp-search-highlight").unwrap();
     settle(&mut app, 200);
     assert!(!painted(&app));
     assert!(kept().contains("searchHighlight\tfalse"), "{}", kept());
-    app.press("id:fp-search-highlight-settings").unwrap();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-log").unwrap();
     settle(&mut app, 300);
     assert_eq!(checked(&app, "id:set-searchHighlight"), Some(Checked::False));
 
@@ -844,4 +851,185 @@ fn the_palettes_keyboard_button_waits_for_the_commands_new_shortcut() {
     from_palette(&mut app, "theme", "id:pal-rebind-theme-select");
     assert!(has(&app, "That command has no shortcut to change here."), "{:?}", texts(&app));
     assert!(!has(&app, "Press keys…  Esc cancels"));
+}
+
+// ----- Narrow windows (responsive-and-hints/02) --------------------------------
+
+/// The window `width` wide, the Settings tab laid out again.
+fn narrow(app: &mut Headless, width: f32) {
+    app.set_viewport(Size { width: Points(width), height: Points(900.0) }).unwrap();
+    settle(app, 300);
+}
+
+fn right(app: &Headless, id: &str) -> f32 {
+    let b = bounds(app, id);
+    b.origin.x.0 + b.size.width.0
+}
+
+fn bottom(app: &Headless, id: &str) -> f32 {
+    let b = bounds(app, id);
+    b.origin.y.0 + b.size.height.0
+}
+
+fn left(app: &Headless, id: &str) -> f32 {
+    bounds(app, id).origin.x.0
+}
+
+/// Every row of a page: its key and an id of its control's far end.
+const ROWS: [(&str, &[(&str, &str)]); 5] = [
+    ("look", &[("theme", "set-theme"), ("appearance", "set-appearance-dark"), ("dataFont", "set-dataFont"), ("dataFontSize", "set-dataFontSize-plus")]),
+    ("log", &[("syntaxColor", "set-syntaxColor"), ("valueColors", "set-valueColors"), ("searchHighlight", "set-searchHighlight"), ("density", "set-density-comfortable"), ("timeGap", "set-timeGap-input")]),
+    ("files", &[("liveWindow", "set-liveWindow-input"), ("fullRead", "set-fullRead-input"), ("globFiles", "set-globFiles-input"), ("warmBudget", "set-warmBudget-input"), ("indexCacheLimit", "set-indexCacheLimit-input")]),
+    ("devices", &[("downloadDir", "set-downloadDir-choose"), ("editor", "set-editor-input"), ("adbProgram", "set-adbProgram-choose"), ("adbPort", "set-adbPort-input")]),
+    ("agents", &[("mcpServer", "set-mcpServer"), ("mcpPort", "set-mcpPort-input"), ("mcpControl", "set-mcpControl"), ("mcpDevices", "set-mcpDevices")]),
+];
+
+/// The rows whose control is a switch: narrow enough to stay beside its text at every width.
+const SWITCHES: [&str; 6] = ["syntaxColor", "valueColors", "searchHighlight", "mcpServer", "mcpControl", "mcpDevices"];
+
+/// Every row of every page: nothing over anything, nothing past its row.
+/// `stacked`: the control is under the text, else beside it.
+fn rows_fit(app: &mut Headless, width: f32, stacked: bool) {
+    narrow(app, width);
+    for (page, rows) in ROWS {
+        app.press(&format!("id:set-page-{page}")).unwrap();
+        settle(app, 300);
+        for &(key, control) in rows {
+            let at = format!("{key} at {width}");
+            let (row, info, side, name, place) = (format!("row-{key}"), format!("set-{key}-info"), format!("set-{key}-control"), format!("set-{key}-label"), format!("set-{key}-place"));
+            assert!(right(app, &row) <= width + 0.5, "{at}: the row is past the window");
+            // A row with no place has none to check.
+            let placed = there(app, &format!("id:{place}"));
+            if placed {
+                assert!(right(app, &name) <= left(app, &place) + 0.5, "{at}: the place is over the name");
+                assert!(right(app, &place) <= right(app, &row) + 0.5, "{at}: the place is past its row");
+            }
+            for id in [name.as_str(), info.as_str(), side.as_str(), control] {
+                assert!(left(app, id) >= left(app, &row) - 0.5 && right(app, id) <= right(app, &row) + 0.5, "{at}: {id} is past its row");
+            }
+            if stacked && !SWITCHES.contains(&key) {
+                assert!(top(app, &side) >= bottom(app, &info) - 0.5, "{at}: the control is under the text");
+            } else {
+                assert!(left(app, &side) >= right(app, &info) - 0.5, "{at}: the control is beside the text");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_narrow_window_puts_every_control_under_its_text() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    set_fake(Some(Fake::Run));
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    rows_fit(&mut app, 1400.0, false);
+    let full = bounds(&app, "settings-nav").size.width.0;
+    rows_fit(&mut app, 960.0, true);
+    assert_eq!(bounds(&app, "settings-nav").size.width.0, full, "the page list keeps its width at 960");
+    rows_fit(&mut app, 720.0, true);
+    assert!(bounds(&app, "settings-nav").size.width.0 < full, "and is compact at 720");
+
+    // The MCP address gives way to the button.
+    app.press("id:set-mcpServer").unwrap();
+    settle(&mut app, 300);
+    for width in [960.0, 720.0] {
+        narrow(&mut app, width);
+        assert!(right(&app, "mcp-server-url") <= left(&app, "mcp-copy-config") + 0.5, "{width}: the address is over the button");
+        assert!(right(&app, "mcp-copy-config") <= width + 0.5, "{width}: the button is past the window");
+    }
+    mcp_defaults(&mut app);
+}
+
+#[test]
+fn the_keymap_columns_never_lie_over_each_other() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-keys").unwrap();
+    settle(&mut app, 300);
+    for width in [1400.0, 960.0, 720.0] {
+        narrow(&mut app, width);
+        for id in ["app.settings", "search.prev_match"] {
+            let [name, cmd, keys, source] = ["name", "id", "keys", "source"].map(|part| format!("key-{id}-{part}"));
+            assert!(right(&app, &name) <= left(&app, &cmd) + 0.5, "{width} {id}: the id is over the name");
+            let side_by_side = width > 1000.0;
+            if side_by_side {
+                assert!(right(&app, &cmd) <= left(&app, &keys) + 0.5, "{width} {id}: the shortcut is over the id");
+            } else {
+                assert!(top(&app, &keys) >= bottom(&app, &name) - 0.5, "{width} {id}: the shortcut is under the name");
+            }
+            assert!(right(&app, &keys) <= left(&app, &source) + 0.5, "{width} {id}: the source is over the shortcut");
+            assert!(right(&app, &source) <= width + 0.5, "{width} {id}: the source is past the window");
+            if side_by_side {
+                assert_eq!(left(&app, "keys-head-shortcut"), left(&app, &keys), "{width}: the head's columns are the rows'");
+                assert_eq!(left(&app, "keys-head-source"), left(&app, &source), "{width}");
+            } else {
+                assert!(!there(&app, "id:keys-head-shortcut"), "{width}: one column, one head");
+            }
+        }
+    }
+}
+
+// ----- Help only where the name does not say it (responsive-and-hints/08) -------
+
+#[test]
+fn a_row_shows_help_only_where_its_name_does_not_say_it() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    set_fake(None);
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let bare = ["theme", "appearance", "dataFont", "dataFontSize", "syntaxColor", "valueColors", "density", "downloadDir"];
+    for width in [1400.0, 720.0] {
+        narrow(&mut app, width);
+        // One height for the rows with help, one for those without; a switch, which never stacks, has its own two.
+        let (mut with, mut without, mut with_switch, mut bare_switch) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (page, rows) in ROWS {
+            app.press(&format!("id:set-page-{page}")).unwrap();
+            settle(&mut app, 300);
+            for &(key, _) in rows {
+                let helped = there(&app, &format!("id:set-{key}-help"));
+                assert_eq!(helped, !bare.contains(&key), "{key}");
+                let height = bounds(&app, &format!("row-{key}")).size.height.0;
+                match (helped, SWITCHES.contains(&key)) {
+                    (true, false) => with.push(height),
+                    (false, false) => without.push(height),
+                    (true, true) => with_switch.push(height),
+                    (false, true) => bare_switch.push(height),
+                }
+            }
+        }
+        for heights in [&with, &without, &with_switch, &bare_switch] {
+            assert!(heights.iter().all(|h| (h - heights[0]).abs() < 0.5), "{width}: {heights:?}");
+        }
+        assert!(without[0] < with[0] && bare_switch[0] < with_switch[0], "{width}: {without:?} {with:?} {bare_switch:?} {with_switch:?}");
+    }
+}
+
+#[test]
+fn the_pages_say_little_about_themselves() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let says = |app: &Headless, start: &str| texts(app).iter().any(|x| x.starts_with(start));
+    assert!(!says(&app, "Changes apply at once"), "{:?}", texts(&app));
+    assert!(!says(&app, "How lines look"), "{:?}", texts(&app));
+    for (page, about) in [("agents", "Let an AI agent"), ("formats", "Templates that turn a line into columns"), ("plugins", "Reader Plugins read a Log Format's lines")] {
+        app.press(&format!("id:set-page-{page}")).unwrap();
+        settle(&mut app, 300);
+        assert!(says(&app, about), "{page}: {:?}", texts(&app));
+    }
+    app.press("id:set-page-keys").unwrap();
+    settle(&mut app, 300);
+    assert!(has(&app, "Terminal Commands keep their key in commands.toml."), "{:?}", texts(&app));
+    assert!(has(&app, "Click a row, then press the new shortcut."), "{:?}", texts(&app));
+    retype(&mut app, "id:settings-search", "window");
+    assert!(!says(&app, "Settings of every page"), "{:?}", texts(&app));
 }

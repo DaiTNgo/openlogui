@@ -16,6 +16,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -166,7 +171,7 @@ fn a_download_keeps_the_files_that_are_there() {
     settle(&mut app, 300);
     until(&mut app, "big.log picked", |a| has(a, "big.log") && has(a, "the newest lines") && !shows(a, "id:pk-rfile-app.log"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "50 lines") && has(a, "Live · prod-4"));
+    until(&mut app, "following", |a| bar_says(a, "50 lines") && has(a, "Live · prod-4"));
     app.press("id:dock-spaces").unwrap();
     settle(&mut app, 200);
     let live_row = (0..64).rev().map(|n| format!("id:space-{n}")).find(|r| shows(&app, r)).unwrap();
@@ -174,7 +179,7 @@ fn a_download_keeps_the_files_that_are_there() {
     settle(&mut app, 100);
     app.choose_menu_item("Download").unwrap();
     until(&mut app, "read in full", |_| downloads.join("prod-4-big.log").exists());
-    until(&mut app, "the copy just saved opens", |a| has(a, "50 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "the copy just saved opens", |a| bar_says(a, "50 lines") && has(a, "Static · 1 file"));
     assert!(texts(&app).iter().any(|t| t.starts_with("Opened prod-4-big.log in ")), "the Done line names the file as saved: {:?}", texts(&app));
     assert!(has(&app, "api line 49") || has(&app, "api line 0"), "the Device's lines: {:?}", texts(&app));
     assert!(!texts(&app).iter().any(|t| t.contains("an older big.log")), "not the older file: {:?}", texts(&app));

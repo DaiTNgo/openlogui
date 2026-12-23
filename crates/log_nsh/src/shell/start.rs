@@ -14,7 +14,7 @@ use crate::kit::tokens::AppTheme;
 
 /// The title's icon: larger than any `size::ICON*`, it leads the page.
 const HERO_ICON_SIZE: f32 = 36.0;
-/// The start page's column: a reading width, not a shared box.
+/// The start page's column at its widest: a reading width, not a shared box.
 const PAGE_W: f32 = 560.0;
 /// The column's room above and below, and between its blocks: the page's own
 /// rhythm, wider than any `sp` step between controls.
@@ -111,5 +111,5 @@ pub fn start_page(w: Ws) -> View {
         .justify_center()
         .bg(theme().background)
         .test_id("start-page")
-        .child(view().w(px(PAGE_W)).gap(px(PAGE_GAP)).py(px(PAGE_PY)).child(title).child(open).child(servers).child(more))
+        .child(view().w_full().max_w(px(PAGE_W)).gap(px(PAGE_GAP)).py(px(PAGE_PY)).child(title).child(open).child(servers).child(more))
 }

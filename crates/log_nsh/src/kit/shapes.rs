@@ -146,8 +146,32 @@ pub(crate) fn sort_title<S: Copy + PartialEq + 'static>(sort: Signal<S>, label: 
     }
 }
 
-/// A panel's head line: its name, a summary, and an action on the right.
+/// A dock panel's head: its name, a summary, its action.
 pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
+    head_row(view().child(head_name(name)), sum, action)
+}
+
+/// [`panel_head`] whose name says more about the panel: a tooltip the pointer and the keyboard's focus show,
+/// and screen readers read after the name. `<id>` is the name's test id.
+pub(crate) fn panel_head_hinted(name: &'static str, hint: &'static str, id: &str, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
+    let name_box = view()
+        .flex_none()
+        .rounded_sm()
+        .focusable(true)
+        .focus_visible(|s| s.bg(theme().accent))
+        .label(name)
+        .accessibility_description(hint)
+        .tooltip(crate::kit::overlay::tip_wrapped(hint))
+        .test_id(id)
+        .child(head_name(name));
+    head_row(name_box, sum, action)
+}
+
+fn head_name(name: &'static str) -> Text {
+    ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)
+}
+
+fn head_row(name: View, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
     let mut h = view()
         .h(px(size::TAB_BAR_H))
         .flex_none()
@@ -159,7 +183,7 @@ pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString
         .border_b(px(1.0))
         .border_color(theme().cell_line())
         .test_id("panel-head")
-        .child(ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+        .child(name)
         .child(ui(sum).flex_1().truncate().text_xs().text_color(theme().faint()).test_id("panel-sum"));
     if let Some(a) = action {
         h = h.child(a);
