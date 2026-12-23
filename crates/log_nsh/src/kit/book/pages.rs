@@ -365,6 +365,7 @@ fn surfaces() -> Group {
             item(&["dialog_head"], "The head of a dialog whose content scrolls or splits: a line below.", "", || wide().child(dialog_head("Compare Runs", Some("What it is for.")))),
             item(&["dialog_foot_bar"], "The foot of a form that scrolls over it: a line above.", "", || wide().child(dialog_foot_bar(vec![btn("Cancel", "d6").on_press(|| {}), btn("Add", "d7").primary(true).on_press(|| {})]))),
             item(&["compact_card"], "A card with no padding, around rows that reach its edges.", "", || wide().child(compact_card().child(list_row("d8").on_press(|| {}).child(ui("A row"))))),
+            item(&["CardLook::width"], "compact_card at a width of its own.", "", || view().child(compact_card().width(DEMO_W).child(list_row("d18").on_press(|| {}).child(ui("A row"))))),
             item(&["accordion_card"], "A card of a dock that folds under its head, with an action beside it.", "", || {
                 let open = signal(vec!["level".to_string()]);
                 wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").action(ibtn(Lucide::X, "Remove", "d11").size(BtnSize::Xs).on_press(|| {})).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))

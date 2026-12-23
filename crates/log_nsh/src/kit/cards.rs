@@ -29,6 +29,18 @@ pub(crate) fn compact_card() -> View {
     surface(theme().border).overflow_hidden()
 }
 
+/// What a screen says about a [`compact_card`].
+pub(crate) trait CardLook {
+    /// A width of its own, where nothing around it decides (a list in a popover, as wide as its field).
+    fn width(self, width: f32) -> Self;
+}
+
+impl CardLook for View {
+    fn width(self, width: f32) -> Self {
+        self.w(px(width))
+    }
+}
+
 /// The card of a popover, `width` pt wide.
 pub(crate) fn popover_card(width: f32) -> View {
     surface(theme().border).w(px(width)).py_1()
