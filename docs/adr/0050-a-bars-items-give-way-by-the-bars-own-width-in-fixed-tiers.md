@@ -27,3 +27,4 @@ The status bar of a Log Space and of a Device kept empty slots so that nothing m
 - A new item in a bar must be given a place in each tier, and a test checks that what shows at a tier fits in its threshold.
 - Other panels that overflow when narrow (right dock, Bottom View, toolbar) are not covered; each needs its own decision.
 - The tier numbers and the 720 pt minimum are a first guess to be confirmed by measuring.
+- The status bar no longer says that a Filter is on (2026-12-23): the Filter chip is gone, so where this ADR names it, only the state is meant. With the right dock hidden, no sign of an active Filter is left in the bar.

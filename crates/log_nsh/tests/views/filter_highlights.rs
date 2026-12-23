@@ -256,24 +256,14 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     type_in(&mut app, "id:time-from", "");
     wait_listed(&mut app, &[1, 2, 3]);
 
-    // Dock hidden, Filter still on: the status bar says "Filter", no number, and leads back to the panel.
-    assert!(app.press("id:filter-chip").is_err(), "no chip while the Filter panel shows");
+    // Dock hidden, Filter still on: the status bar says nothing of it.
     app.press("id:hide-right-dock").unwrap();
-    wait_for_text(&mut app, "Filter");
-    assert!(!texts(&app).iter().any(|t| t.starts_with("Filter ·")), "{:?}", texts(&app));
-    app.press("id:filter-chip").unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert!(!shows(&app, "filter-chip") && !has(&app, "Filter"), "{:?}", texts(&app));
+    app.press_key("mod+alt+1").unwrap();
     wait_for_text(&mut app, "Time");
-    assert!(!shows(&app, "filter-chip"), "chip gone with the panel up: {:?}", texts(&app));
-    // Paused: "Filter paused".
-    app.press("id:filter-pause").unwrap();
     app.press("id:panel-highlights").unwrap();
-    wait_for_text(&mut app, "Filter paused");
-    app.press("id:panel-filter").unwrap();
-    app.press("id:filter-pause").unwrap();
-    // Another panel up: the chip shows too.
-    app.press("id:panel-highlights").unwrap();
-    wait_for_text(&mut app, "Filter");
-    assert!(shows(&app, "filter-chip") && !has(&app, "Filter paused"), "{:?}", texts(&app));
+    app.wait(Duration::from_millis(200)).unwrap();
 
     let (orange, green, blue, purple) = (row_paint(Hue::Orange), row_paint(Hue::Green), row_paint(Hue::Blue), row_paint(Hue::Purple));
     // Highlights: LEVEL = ERROR paints rows 4 and 5 in the first color.

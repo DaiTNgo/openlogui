@@ -45,13 +45,12 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
     // changes, not on every change of what `shown` carries (a Live batch's Info).
     let live = computed(move || crate::live::shown(w).is_some());
     // What gives way, first to last (ADR-0050): below Full the Δt chip goes and Follow is an icon; below Medium
-    // the Log Format goes and the state is a dot; below Narrow the Filter chip is an icon and "lines" goes.
-    // While the note has a button, the state is a dot and the Filter chip an icon at every tier.
+    // the Log Format goes and the state is a dot; below Narrow "lines" goes.
+    // While the note has a button, the state is a dot at every tier.
     let short_follow = width.below(BarTier::Full);
     let no_delta = width.below(BarTier::Full);
     let no_format = width.below(BarTier::Medium);
     let dot_state = width.yields(BarTier::Medium);
-    let short_filter = width.yields(BarTier::Narrow);
     let short_info = width.below(BarTier::Narrow);
     // The line info in full ("12 lines", "3 of 40"), or without "lines"; None with nothing selected: the total
     // is not drawn, only said (the item's label).
@@ -87,9 +86,6 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(counts(true))
         .child(counts(false))
         .child(vsep())
-        // The Filter chip before the state text: "Reconnecting … in 4 s" ticks
-        // and must not push it (ticket 14, row 3).
-        .child(crate::filter::panel::filter_chip(w, short_filter))
         // A Live Log Space says how it reads (Live · prod-2, Paused, Reconnecting).
         .child(view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).child(dynamic(move || {
             if live.get() {
@@ -212,7 +208,7 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
         // right end under the right dock's footer.
         // With a button it stops at the text's minimum and the buttons; text alone goes on to nothing.
         .min_w(move || px(if button().is_some() { TOAST_TEXT_MIN_W + TOAST_GAP + buttons_w.get() } else { 0.0 }))
-        // Before the left region gives anything (the state's "…", the Filter chip): flex shrinks each
+        // Before the left region gives anything (the state's "…"): flex shrinks each
         // by its weight, so the note's is far the larger.
         .flex_shrink(TOAST_SHRINK)
         .overflow_hidden()

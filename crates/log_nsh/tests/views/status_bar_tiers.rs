@@ -130,7 +130,7 @@ fn type_in(app: &mut Headless, id: &str, text: &str) {
     settle(app, 200);
 }
 
-/// A Filter that lets every line through, and the right dock hidden: the bar then has its Filter chip.
+/// A Filter that lets every line through (the bar says nothing of it), and the right dock hidden.
 fn filtered_and_dock_hidden(app: &mut Headless) {
     if !shows(app, "time-from") {
         app.press_key("mod+alt+1").unwrap();
@@ -138,7 +138,7 @@ fn filtered_and_dock_hidden(app: &mut Headless) {
     }
     type_in(app, "id:time-from", "2026-12-08 00:00:00");
     app.press_key("mod+alt+b").unwrap();
-    until(app, "the right dock hidden", |a| shows(a, "dock-right") && shows(a, "filter-chip"));
+    until(app, "the right dock hidden", |a| shows(a, "dock-right"));
 }
 
 fn select_two_lines(app: &mut Headless) {
@@ -192,14 +192,14 @@ fn log_bar_at(tier: (f32, &str), live: bool) {
     filtered_and_dock_hidden(&mut app);
     select_two_lines(&mut app);
     let state = if live { "live-state" } else { "static-state" };
-    let full_names = [name(&app, state), name(&app, "filter-chip"), name(&app, "log-format")];
+    let full_names = [name(&app, state), name(&app, "log-format")];
     let following = live.then(|| name(&app, "live-following"));
 
     set_bar(&mut app, "statusbar", &mut window, tier);
     let at = tier.1;
     let mut shown: Vec<&str> = LOG_KEPT.to_vec();
-    shown.extend(["filter-chip", state, "info"]);
-    let mut gone = vec![];
+    shown.extend([state, "info"]);
+    let mut gone = vec!["filter-chip"];
     let full = tier.1 == "Full";
     let wide = full || tier.1 == "Medium";
     if full { &mut shown } else { &mut gone }.push("delta");
@@ -208,7 +208,7 @@ fn log_bar_at(tier: (f32, &str), live: bool) {
     check(&app, "statusbar", at, &shown, &gone);
 
     // A compact item says what its full form says.
-    assert_eq!([name(&app, state), name(&app, "filter-chip")], [full_names[0].clone(), full_names[1].clone()], "{at}");
+    assert_eq!(name(&app, state), full_names[0], "{at}");
     if let Some(f) = following {
         assert_eq!(name(&app, "live-following"), f, "{at}");
     }
@@ -258,7 +258,7 @@ fn log_bar_tight_live() {
     log_bar_at(TIGHT, true);
 }
 
-/// A note with Undo shows its button whole, and the state and the Filter chip make room for it.
+/// A note with Undo shows its button whole, and the state makes room for it.
 #[test]
 fn log_bar_note_button_is_never_cut() {
     let _serial = crate::serial();
@@ -266,21 +266,21 @@ fn log_bar_note_button_is_never_cut() {
     filtered_and_dock_hidden(&mut app);
     for tier in [NARROW, TIGHT] {
         set_bar(&mut app, "statusbar", &mut window, tier);
-        // Clear the Time Range (a note with Undo), then set it again: the Filter chip is back.
+        // Clear the Time Range (a note with Undo), then set it again.
         app.press_key("mod+alt+1").unwrap();
         settle(&mut app, 200);
         app.press("id:time-clear").unwrap();
         settle(&mut app, 200);
         type_in(&mut app, "id:time-from", "2026-12-08 00:00:00");
         app.press_key("mod+alt+b").unwrap();
-        until(&mut app, "the note and the chip", |a| shows(a, "undo") && shows(a, "dock-right"));
+        until(&mut app, "the note", |a| shows(a, "undo") && shows(a, "dock-right"));
         set_bar(&mut app, "statusbar", &mut window, tier);
         let mut shown = LOG_KEPT.to_vec();
         shown.extend(["live-following", "toast"]);
         // Under Narrow the note's buttons, the counts and the right end take the room: the left
-        // region is cut from its far end, the Filter chip and the state with it (`status_frame`).
+        // region is cut from its far end, the state with it (`status_frame`).
         if tier.1 != TIGHT.1 {
-            shown.extend(["filter-chip", "live-state"]);
+            shown.push("live-state");
         }
         check(&app, "statusbar", tier.1, &shown, &["delta", "log-format"]);
         whole(&app, "undo");
@@ -296,7 +296,7 @@ fn ticks_and_a_line_selection_move_nothing() {
     let (mut app, mut window, root) = live_space("still");
     filtered_and_dock_hidden(&mut app);
     set_bar(&mut app, "statusbar", &mut window, FULL);
-    let still = ["dock-spaces", "errors", "warnings", "filter-chip", "live-state", "live-following", "log-format", "bottom-view", "dock-right"];
+    let still = ["dock-spaces", "errors", "warnings", "live-state", "live-following", "log-format", "bottom-view", "dock-right"];
     let boxes = |app: &Headless| still.map(|id| (id, whole(app, id).0, whole(app, id).2));
     let before = boxes(&app);
 
