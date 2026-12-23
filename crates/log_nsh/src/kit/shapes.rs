@@ -203,6 +203,13 @@ pub(crate) fn drop_line(below: bool) -> View {
     if below { line.bottom(px(0.0)) } else { line.top(px(0.0)) }
 }
 
+/// Where a dragged tab would land: a line along the left (`after` false) or right edge of the tab, which must be
+/// its parent.
+pub(crate) fn drop_edge(after: bool) -> View {
+    let line = view().absolute().top(px(0.0)).bottom(px(0.0)).w_0p5().bg(theme().primary);
+    if after { line.right(px(0.0)) } else { line.left(px(0.0)) }
+}
+
 /// What follows the pointer while something is dragged: `content`, and any more children, in a row.
 pub(crate) fn drag_card(content: impl IntoElement) -> View {
     view()
