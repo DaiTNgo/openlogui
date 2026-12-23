@@ -28,6 +28,7 @@ use super::state::SLEEPING_MARKS;
 use super::state::SPACES;
 use super::state::SYNC_TICKS;
 use super::state::Shared;
+use super::state::flags;
 use super::state::lock;
 use super::state::read_space;
 use super::state::shared;
@@ -99,6 +100,10 @@ pub(crate) fn settle_reads(w: Ws) -> Vec<u64> {
 /// are Paused, keeping where they stand and the connection), and its Live
 /// Globs stop looking for new files. Once.
 pub(super) fn hide(w: Ws, id: u64) {
+    // Asked at each tick: the lock is taken only to change it.
+    if flags(id).is_none_or(|f| f.hidden()) {
+        return;
+    }
     let Some(ls) = shared(id) else { return };
     if !lock(&ls).set_hidden(true) {
         return;
@@ -113,6 +118,9 @@ pub(super) fn hide(w: Ws, id: u64) {
 /// where they stopped (what was written meanwhile comes with the next
 /// pumps, nothing lost or twice), and its Live Globs look once at once.
 pub(super) fn wake(w: Ws, id: u64) {
+    if flags(id).is_none_or(|f| !f.hidden()) {
+        return;
+    }
     let Some(ls) = shared(id) else { return };
     if !lock(&ls).set_hidden(false) {
         return;
@@ -123,7 +131,7 @@ pub(super) fn wake(w: Ws, id: u64) {
 
 /// Whether the Live Log Space `id` reads nothing now (its tab was left).
 pub fn is_hidden(id: u64) -> bool {
-    read_space(id, |ls| ls.hidden).unwrap_or(false)
+    flags(id).is_some_and(|f| f.hidden())
 }
 
 /// Reads what the sources of space `id` sent, builds the space again if it
@@ -164,15 +172,20 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
                 // Locked only to pump and take what the build is made of: the
                 // build itself is made with the lock let go, so Pause, Clear,
                 // Close and the Terminal do not wait on it.
-                let (changed, plan, waits) = {
+                let (changed, plan, waits, saves) = {
                     let mut g = lock(&worker);
                     crate::diagnostics::probe::hop("worker: locked");
                     let changed = g.pump();
                     crate::diagnostics::probe::hop(if changed { "pump done (changed)" } else { "pump done (nothing)" });
                     let plan = g.plan();
                     crate::diagnostics::probe::hop(if plan.is_some() { "plan made" } else { "plan none" });
-                    (changed, plan, g.needs_ui())
+                    let saves = g.take_checkpoint_saves();
+                    (changed, plan, g.needs_ui(), saves)
                 };
+                // The Checkpoints go to disk with the lock let go.
+                for save in saves {
+                    save.write();
+                }
                 let prepared = plan.map(|p| p.build(RULER_BUCKETS, CONTENTS_LABELS));
                 crate::diagnostics::probe::hop("build done");
                 if let (Some(p), Some(i)) = (&prepared, part) {
