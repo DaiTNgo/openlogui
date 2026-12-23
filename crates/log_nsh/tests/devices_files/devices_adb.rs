@@ -187,7 +187,7 @@ fn adb_devices_in_the_dock() {
     assert!(has_part(&app, "Nothing picked yet"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:add-dialog >> id:set-adb-serial") && !shows(&app, "id:add-dialog >> id:set-host") && !shows(&app, "id:add-dialog >> id:set-port"), "Enter by hand starts closed: {:?}", texts(&app));
     // ---- The Logcat part has buffers and Advanced, no app field: the app is chosen where the Logcat is viewed.
-    assert!(has_part(&app, "The buffers and options a new Logcat of this Device starts with."), "{:?}", texts(&app));
+    assert!(!has_part(&app, "The buffers and options a new Logcat"), "a tooltip now: {:?}", texts(&app));
     assert!(shows(&app, "id:add-dialog >> id:set-adb-buffers") && !shows(&app, "id:add-dialog >> id:set-adb-app"), "{:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-found-emulator-5554").unwrap();
     until(&mut app, "the form points at the row", |a| has_part(a, "This Device connects to: Serial emulator-5554"));

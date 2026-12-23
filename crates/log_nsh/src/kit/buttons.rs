@@ -205,6 +205,8 @@ pub(crate) struct Btn {
     mono: bool,
     name: Option<Reactive<SharedString>>,
     tip: Option<SharedString>,
+    /// The tooltip is a sentence: it wraps.
+    long_tip: bool,
     no_tip: bool,
     in_row: bool,
     focus: bool,
@@ -249,6 +251,7 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         mono: false,
         name: None,
         tip: None,
+        long_tip: false,
         no_tip: false,
         in_row: false,
         focus: true,
@@ -491,6 +494,12 @@ impl Btn {
         self
     }
 
+    /// [`Btn::tip`] for a sentence: the tooltip wraps.
+    pub(crate) fn long_tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.long_tip = true;
+        self.tip(tip)
+    }
+
     pub(crate) fn no_tip(mut self) -> Self {
         self.no_tip = true;
         self
@@ -715,7 +724,7 @@ impl Btn {
         }
         if !self.no_tip {
             if let Some(t) = self.tip.clone().or_else(|| self.title.clone()) {
-                v = v.tooltip(crate::kit::overlay::tip(t));
+                v = v.tooltip(if self.long_tip { crate::kit::overlay::tip_wrapped(t) } else { crate::kit::overlay::tip(t) });
             }
         }
         if let Some(off) = self.disabled.clone() {

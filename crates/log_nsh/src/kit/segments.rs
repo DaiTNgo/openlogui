@@ -28,13 +28,20 @@ pub(crate) struct Segment<T> {
     pub(super) label: SharedString,
     pub(super) id: String,
     pub(super) why_off: Option<SharedString>,
+    pub(super) help: Option<SharedString>,
 }
 
 /// The choice `value`, shown as `label`.
 pub(crate) fn segment<T>(value: T, label: impl Into<SharedString>, id: impl AsRef<str>) -> Segment<T> {
-    Segment { value, label: label.into(), id: id.as_ref().to_string(), why_off: None }
+    Segment { value, label: label.into(), id: id.as_ref().to_string(), why_off: None, help: None }
 }
 impl<T> Segment<T> {
+    /// What the choice means: in its tooltip and the description screen readers say.
+    pub(crate) fn help(mut self, help: impl Into<SharedString>) -> Self {
+        self.help = Some(help.into());
+        self
+    }
+
     /// Seen but not pickable: dimmed, `why` in its tooltip and said by screen readers.
     pub(crate) fn disabled_because(mut self, why: impl Into<SharedString>) -> Self {
         self.why_off = Some(why.into());
@@ -79,7 +86,7 @@ impl<T: Clone + PartialEq + 'static> Segments<T> {
         let Segments { name, items, value: chosen, size, shape } = self;
         let on_change = Rc::new(on_change);
         let cells = items.into_iter().map(|item| {
-            let Segment { value, label, id, why_off } = item;
+            let Segment { value, label, id, why_off, help } = item;
             let (chosen, mine) = (chosen.clone(), value.clone());
             let on: Rc<dyn Fn() -> bool> = Rc::new(move || chosen.as_ref().is_some_and(|c| c.get() == mine));
             let pick = why_off.is_none().then(|| {
@@ -91,8 +98,8 @@ impl<T: Clone + PartialEq + 'static> Segments<T> {
                 None => label.clone(),
             };
             match shape {
-                Shape::Rounded => cell(size, label, id, on, pick, said, why_off),
-                Shape::Circular => pill(label, id, on, pick, said, why_off),
+                Shape::Rounded => cell(size, label, id, on, pick, said, why_off, help),
+                Shape::Circular => pill(label, id, on, pick, said, why_off, help),
             }
         });
         match shape {
@@ -104,6 +111,7 @@ impl<T: Clone + PartialEq + 'static> Segments<T> {
 
 /// One radio of the track: `BG` ground and `FG` text when on, [`no_ground`] and `MUTED` when off,
 /// one font weight in both states so neighbours never shift (ticket 25). Without `pick` it is disabled.
+#[allow(clippy::too_many_arguments)]
 fn cell(
     seg: SegSize,
     label: SharedString,
@@ -112,6 +120,7 @@ fn cell(
     pick: Option<Rc<dyn Fn()>>,
     said: SharedString,
     why_off: Option<SharedString>,
+    help: Option<SharedString>,
 ) -> View {
     let (height, pad_x) = match seg {
         SegSize::Small => (size::BTN_SM, sp::LG),
@@ -149,6 +158,13 @@ fn cell(
     if off {
         r = r.opacity(alpha::DISABLED);
     }
+    if let Some(help) = help {
+        r = ComponentBuilder::accessibility_description(r, help.clone());
+        // Off, the tooltip says why it is off.
+        if why_off.is_none() {
+            r = ComponentBuilder::tooltip(r, crate::kit::overlay::tip_wrapped(help));
+        }
+    }
     let mut cell = view().h(px(height)).flex_none().flex_row().child(r);
     if let Some(why) = why_off {
         cell = cell.tooltip(crate::kit::overlay::tip(why));
@@ -170,7 +186,7 @@ fn track(name: Reactive<SharedString>, cells: Vec<View>) -> View {
 
 /// One radio drawn as a `Small`, `Circular`, checkable button: the box keeps the ground and edge, the radio
 /// the hover and focus grounds, as `Btn` does. A label wider than the room is cut with …
-fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<Rc<dyn Fn()>>, said: SharedString, why_off: Option<SharedString>) -> View {
+fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<Rc<dyn Fn()>>, said: SharedString, why_off: Option<SharedString>, help: Option<SharedString>) -> View {
     let paint = pill_paint();
     let (bg, on_bg, fg, on_fg, on_edge) = (paint.bg, paint.on_bg, paint.fg, paint.on_fg, paint.on_edge);
     let edge = paint.edge.unwrap_or(AdaptiveColor::TRANSPARENT);
@@ -200,6 +216,12 @@ fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<
     );
     if !off {
         r = r.cursor_pointer().hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)));
+    }
+    if let Some(help) = help {
+        r = ComponentBuilder::accessibility_description(r, help.clone());
+        if why_off.is_none() {
+            r = ComponentBuilder::tooltip(r, crate::kit::overlay::tip_wrapped(help));
+        }
     }
     let mut pill = view()
         .h(px(size::BTN_SM))

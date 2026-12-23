@@ -212,15 +212,16 @@ pub(super) fn route_line(w: Ws, n: &str) -> impl IntoElement {
             .overflow_hidden()
             .focusable(true)
             .label(full.clone())
-            .tooltip(crate::kit::overlay::tip(full))
+            .tooltip(crate::kit::overlay::tip_wrapped(full))
             .test_id("set-route");
         for (i, hop) in shortened(hops).into_iter().enumerate() {
             if i > 0 {
                 row = row.child(mono("→").text_xs().text_color(theme().faint()));
             }
-            let mut one = view().flex_row();
+            // A hop longer than the row is cut in its middle: a host is told apart by its end.
+            let mut one = view().flex_row().min_w(px(0.0)).max_w(relative(1.0));
             for (t, faint) in hop {
-                one = one.child(mono(t).text_xs().text_color(if faint { theme().faint() } else { theme().muted_foreground }));
+                one = one.child(mono(t).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_xs().text_color(if faint { theme().faint() } else { theme().muted_foreground }));
             }
             row = row.child(one);
         }

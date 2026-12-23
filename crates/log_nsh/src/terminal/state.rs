@@ -1,5 +1,6 @@
 //! Where the Terminal can run (a Device with a Shell), how its prompt says it, and the kinds of line it prints.
 
+use crate::kit::cut_middle;
 use log_core::device::Device;
 
 /// The id prefix of a Terminal Command in the palette's registry: `terminal./<name>`.
@@ -43,20 +44,6 @@ pub fn is_terminal_command(id: &str) -> bool {
 /// The Device's name as the prompt says it: cut in the middle past 24 characters.
 pub fn prompt_name(name: &str) -> String {
     cut_middle(name, 24)
-}
-
-/// `s` as it is, or cut in the middle with `…` so that it holds `max` characters.
-fn cut_middle(s: &str, max: usize) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= max {
-        return s.to_string();
-    }
-    let head = (max - 1) / 2;
-    let tail = max - 1 - head;
-    let mut out: String = chars[..head].iter().collect();
-    out.push('…');
-    out.extend(&chars[chars.len() - tail..]);
-    out
 }
 
 /// What is typed for a command running, as it is sent: a `!` the Terminal's

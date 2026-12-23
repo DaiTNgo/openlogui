@@ -2,7 +2,6 @@
 
 use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
-use super::fields::region;
 use crate::devices::settings::section;
 use crate::devices::settings::slot;
 use crate::kit::*;
@@ -28,7 +27,7 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kinds = Kind::ALL
         .iter()
         .map(|&k| {
-            let choice = segment(k, k.label(), format!("set-kind-{}", k.word()));
+            let choice = segment(k, k.label(), format!("set-kind-{}", k.word())).help(k.help());
             if k.built() || saved == Some(k) { choice } else { choice.disabled_because("Not built yet") }
         })
         .collect();
@@ -37,7 +36,7 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
     let types = segments("Connect with", kinds).value(move || draft(w, &nv).map_or(kind, |d| d.kind)).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
     // One slim row, not a section: it has no heading and no index entry.
     let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(types.self_start()));
-    v.child(row).child(region(w, n, |d| d.kind, |d| view().child(note(d.kind.help(), NoteTone::Hint).mt_1())))
+    v.child(row)
 }
 
 /// Address (or the serial port); an ADB Device's is in `adb_section`, under the devices adb sees.

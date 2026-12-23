@@ -50,6 +50,7 @@ mod devices_adb;
 mod devices_adb_server;
 mod devices_adb_wifi;
 mod exports;
+mod long_names;
 mod missing_files;
 mod open_a_copy_again;
 mod open_files;

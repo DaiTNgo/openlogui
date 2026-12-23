@@ -12,6 +12,7 @@ use nsh_base::theme;
 use super::DIALOG_W;
 use super::SCRIM_ALPHA;
 use super::super::base;
+use crate::kit::overlay::tip_wrapped;
 use super::super::edit;
 use super::super::xfer;
 
@@ -55,6 +56,9 @@ pub(super) fn local_meta(p: &std::path::Path) -> Option<(u64, Option<u64>)> {
     Some((m.len(), at))
 }
 
+/// A name in the delete question holds this many characters.
+const ASKED_NAME_CHARS: usize = 40;
+
 /// Delete asks first; for a folder it says how much goes with it.
 pub(super) fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
     let devs = w.dev;
@@ -71,7 +75,9 @@ pub(super) fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
         }
         let n = n.clone();
         let (n1, n2) = (n.clone(), n.clone());
-        let what = what.join(", ");
+        // The names as they are cut in the question (one with no space would not wrap), and whole.
+        let whole = what.join(", ");
+        let what = what.iter().map(|x| cut_middle(x, ASKED_NAME_CHARS)).collect::<Vec<_>>().join(", ");
         let has_dirs = !dirs.is_empty();
         let ok = {
             let n = n.clone();
@@ -96,7 +102,7 @@ pub(super) fn ask_delete(w: Ws, name: &str) -> impl IntoElement {
                         (true, None) => " (counting…)".to_string(),
                         (true, Some((f, d))) => format!(" ({}, {})", plural(f, "file"), plural(d, "folder")),
                     };
-                    note(format!("Delete {what}{inside} from {n}? It cannot be undone."), NoteTone::Error).test_id("dev-delete-text")
+                    note(format!("Delete {what}{inside} from {}? It cannot be undone.", cut_middle(&n, ASKED_NAME_CHARS)), NoteTone::Error).test_id("dev-delete-text").tooltip(tip_wrapped(format!("{whole} on {n}")))
                 }
             }))
             .child(dialog_foot(vec![
