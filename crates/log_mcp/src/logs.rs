@@ -1,6 +1,7 @@
 //! The open logs: opening them (formats, a template given in the call), their
 //! ids, and noticing that a file changed since.
 
+use crate::patterns::Kept;
 use crate::roots::Roots;
 use log_core::log_format::{FormatChoice, LogFormat, compile_template, preview_format};
 use log_core::row_order::{RotationNumbering, RowOrder};
@@ -102,6 +103,8 @@ pub struct Log {
     space: Arc<Space>,
     fields: Vec<String>,
     stamps: Vec<Stamp>,
+    /// The Scan of `patterns`, kept so its ids hold.
+    pub(crate) patterns: Kept,
 }
 
 impl Log {
@@ -344,5 +347,5 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
     lines.extend(said);
     lines.push("columns (most frequent values):".into());
     lines.extend(columns_text(&space, &fields));
-    Ok((Log { space: Arc::new(space), fields, stamps }, lines.join("\n")))
+    Ok((Log { space: Arc::new(space), fields, stamps, patterns: Kept::default() }, lines.join("\n")))
 }

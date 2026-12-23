@@ -350,6 +350,29 @@ pub fn parse_time_bound(text: &str, anchor_day: f64) -> Result<Option<f64>, Inva
     crate::time_of_day::parse_time_of_day(t).map(|secs| Some(anchor_day + secs)).ok_or(InvalidTime)
 }
 
+/// Seconds a `-15m` / `-30s` / `-2h` / `-1d` form goes back, if it is one.
+pub fn relative_seconds(typed: &str) -> Option<f64> {
+    let back = typed.trim().strip_prefix('-')?.trim();
+    let unit = back.chars().last()?;
+    let step = match unit {
+        's' => 1.0,
+        'm' => 60.0,
+        'h' => 3600.0,
+        'd' => 86400.0,
+        _ => return None,
+    };
+    back[..back.len() - 1].trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0).map(|n| n * step)
+}
+
+/// A relative form back from `newest` (seconds), as a number of seconds
+/// [`parse_time_bound`] reads; anything else as typed.
+pub fn resolve_relative(typed: &str, newest: Option<f64>) -> String {
+    match relative_seconds(typed) {
+        Some(back) => newest.map_or(String::new(), |n| format!("{:.3}", n - back)),
+        None => typed.trim().to_string(),
+    }
+}
+
 /// The Filter of one log file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterState {

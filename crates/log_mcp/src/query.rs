@@ -2,6 +2,7 @@
 //! `search` and `count` answer with it.
 
 use crate::logs::{Log, View};
+use crate::patterns;
 use log_core::filter::{FilterState, ValueState, parse_time_bound};
 use log_core::palette::Tone;
 use log_core::row_count::{By, Counter, parse_by};
@@ -27,6 +28,8 @@ pub struct Pick {
     pub time_to: Option<String>,
     pub query: Option<String>,
     pub regex: bool,
+    /// Only the rows of this pattern (an id `patterns` gave).
+    pub pattern: Option<u64>,
 }
 
 /// The values of one column in `where`.
@@ -128,6 +131,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     if page.before.is_some() && page.last.is_none() {
         return Err("before goes with last".into());
     }
+    let kept = &log.patterns;
     let log = &log.view()?;
     let format = match page.format.as_deref() {
         None | Some("text") => Format::Text,
@@ -148,6 +152,11 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     let mut notes = log.notes.clone();
     let (mut set, said) = selected(log, pick, stop)?;
     notes.extend(said);
+    if let Some(id) = pick.pattern {
+        let (of, said) = patterns::rows_of(log, kept, id, patterns::WAIT, stop)?;
+        set = set.intersect(&of);
+        notes.extend(said);
+    }
     // A page of `read` is a page of entries: stack trace lines would take the
     // place of the rows asked for. `search` keeps the line that matched.
     let mut hidden = 0;

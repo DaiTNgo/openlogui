@@ -13,6 +13,7 @@
 //!   Scope's, the Filter's or the Search's rows, reading no text.
 //! - [`list`]: the rows of the list, their order and what narrows them.
 //! - [`values`]: the values behind a wildcard.
+//! - [`of_space`]: what mining needs of a Log Space.
 //! - [`scan`]: the background Scan that feeds the table, and Live batches.
 //!
 //! Compare (`compare::normalize`) is called, not changed.
@@ -21,6 +22,7 @@ pub mod counts;
 pub mod drain;
 pub mod list;
 pub mod mask;
+pub mod of_space;
 pub mod recount;
 pub mod scan;
 pub mod table;

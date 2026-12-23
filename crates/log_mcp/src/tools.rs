@@ -2,6 +2,7 @@
 //! instructions stay under 6,000 characters together (`tests/stdio.rs`).
 
 use crate::logs::{self, Logs, OpenAsk};
+use crate::patterns;
 use crate::query::{self, Page, Pick};
 use crate::roots::Roots;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -25,6 +26,7 @@ const READ_DESC: &str = "Rows of an open log as a table. `from` pages forward; `
 const SEARCH_DESC: &str = "Matching rows, arguments as read. `query` is a case-insensitive expression (words, \"phrases\", &&, ||, parentheses), or one regex with `regex`.";
 const COUNT_DESC: &str = "Count rows instead of reading them. Continuation Lines (stack traces) are not counted as rows of their own.";
 const CLOSE_DESC: &str = "Close an open log.";
+const PATTERNS_DESC: &str = "Message patterns of a log (∅: a varying part) with count, level, first and last time. Its id is `pattern` in read and search.";
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
@@ -69,6 +71,8 @@ pub struct ReadArgs {
     /// Give stack traces too, whole, under their first line.
     #[serde(default)]
     pub with_block: bool,
+    /// An id from patterns.
+    pub pattern: Option<u64>,
 }
 
 /// `read`'s arguments (documented there) with the query.
@@ -94,6 +98,7 @@ pub struct SearchArgs {
     pub max_chars: Option<usize>,
     #[serde(default)]
     pub with_block: bool,
+    pub pattern: Option<u64>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -120,6 +125,24 @@ pub struct CountArgs {
 #[serde(deny_unknown_fields)]
 pub struct CloseArgs {
     pub log: u64,
+}
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+#[serde(deny_unknown_fields)]
+pub struct PatternsArgs {
+    pub log: u64,
+    #[serde(rename = "where")]
+    pub where_: Option<Map<String, Value>>,
+    pub time_from: Option<String>,
+    pub time_to: Option<String>,
+    /// count (default), level, first or last.
+    pub sort: Option<String>,
+    pub find: Option<String>,
+    /// Only those new since then, e.g. -15m.
+    pub since: Option<String>,
+    /// Default 20.
+    pub limit: Option<usize>,
 }
 
 /// Drops what a schema says that a caller does not need.
@@ -223,6 +246,11 @@ impl Tools {
         let log = self.logs.get(log)?;
         heavy(ctx.ct.cancelled(), Some(DEADLINE), move |stop| query::count(&log, &pick, &by, limit, stop)).await
     }
+
+    async fn mined(&self, ctx: RequestContext<RoleServer>, log: u64, pick: Pick, ask: patterns::Ask) -> Result<String, String> {
+        let log = self.logs.get(log)?;
+        heavy(ctx.ct.cancelled(), Some(DEADLINE), move |stop| patterns::patterns(&log, &pick, &ask, stop)).await
+    }
 }
 
 #[tool_router]
@@ -235,22 +263,29 @@ impl Tools {
 
     #[tool(description = READ_DESC)]
     async fn read(&self, Parameters(a): Parameters<ReadArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: None, regex: false };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: None, regex: false, pattern: a.pattern };
         let page = Page { from: a.from, last: a.last, before: a.before, limit: a.limit, columns: a.columns, format: a.format, fold: a.fold, max_chars: a.max_chars, with_block: a.with_block };
         answer(self.rows(ctx, a.log, pick, page, false).await)
     }
 
     #[tool(description = SEARCH_DESC)]
     async fn search(&self, Parameters(a): Parameters<SearchArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: Some(a.query), regex: a.regex };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: Some(a.query), regex: a.regex, pattern: a.pattern };
         let page = Page { from: a.from, last: a.last, before: a.before, limit: a.limit, columns: a.columns, format: a.format, fold: a.fold, max_chars: a.max_chars, with_block: a.with_block };
         answer(self.rows(ctx, a.log, pick, page, true).await)
     }
 
     #[tool(description = COUNT_DESC)]
     async fn count(&self, Parameters(a): Parameters<CountArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: a.query, regex: a.regex };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: a.query, regex: a.regex, pattern: None };
         answer(self.counted(ctx, a.log, pick, a.by.unwrap_or_default(), a.limit).await)
+    }
+
+    #[tool(description = PATTERNS_DESC)]
+    async fn patterns(&self, Parameters(a): Parameters<PatternsArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, ..Pick::default() };
+        let ask = patterns::Ask { sort: a.sort, find: a.find, since: a.since, limit: a.limit };
+        answer(self.mined(ctx, a.log, pick, ask).await)
     }
 
     #[tool(description = CLOSE_DESC)]

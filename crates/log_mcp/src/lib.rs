@@ -3,6 +3,7 @@
 //! only loaded and the Index Cache is never turned on.
 
 mod logs;
+mod patterns;
 mod query;
 mod roots;
 mod tools;
