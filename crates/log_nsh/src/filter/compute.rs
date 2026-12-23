@@ -8,7 +8,8 @@
 
 use crate::ws::{ViewId, Ws};
 
-use log_core::filter::{FilterPass, FilterState, parse_time_bound};
+use log_core::filter::{FilterPass, FilterState, parse_time_bound, relative_seconds as relative};
+pub(crate) use log_core::filter::resolve_relative as resolve;
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -190,29 +191,6 @@ pub(crate) fn undo_point(w: Ws, v: ViewFilter) -> crate::ws::Undo {
         to: v.time_to.get_untracked(),
     }
     .into()
-}
-
-/// `-15m` / `-30s` / `-2h` back from `newest` (seconds), as a number of
-/// seconds `parse_time_bound` reads; anything else as typed.
-pub(crate) fn resolve(typed: &str, newest: Option<f64>) -> String {
-    match relative(typed) {
-        Some(back) => newest.map_or(String::new(), |n| format!("{:.3}", n - back)),
-        None => typed.trim().to_string(),
-    }
-}
-
-/// Seconds a `-15m` form goes back, if it is one.
-fn relative(typed: &str) -> Option<f64> {
-    let back = typed.trim().strip_prefix('-')?.trim();
-    let unit = back.chars().last()?;
-    let step = match unit {
-        's' => 1.0,
-        'm' => 60.0,
-        'h' => 3600.0,
-        'd' => 86400.0,
-        _ => return None,
-    };
-    back[..back.len() - 1].trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0).map(|n| n * step)
 }
 
 /// How a typed Time bound reads (View Settings: a relative bound is noted, an unreadable one skipped).

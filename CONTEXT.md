@@ -63,7 +63,7 @@ The server inside the running app that lets an AI agent (Claude Code or another 
 _Avoid_: API, remote control, plugin, agent (that is the client, not the server).
 
 **Standalone MCP Server**:
-The separate program `log_mcp` that lets an AI agent read log files on this computer with no window: the agent's MCP client starts it and talks over stdio, so there is no port, token or switch. It opens files (merged by time), reads, searches and counts their rows, only under the folders given as `--root` when it starts. It reads the app's Log Formats and writes nothing. It sees nothing the app has open and the two do not talk to each other (ADR-0051).
+The separate program `log_mcp` that lets an AI agent read log files on this computer with no window: the agent's MCP client starts it and talks over stdio, so there is no port, token or switch. It opens files (merged by time), reads, searches and counts their rows, only under the folders given as `--root` when it starts. It reads the app's Log Formats and writes nothing. It sees nothing the app has open and the two do not talk to each other (ADR-0051). With `--devices` it also reads and follows logs on saved SSH and ADB Devices, under the same switches of Settings › Agents and the same "Agents may use this Device" box as the MCP Server.
 _Avoid_: Headless mode, CLI, MCP Server (that is the one inside the app).
 
 **Agent Group**:

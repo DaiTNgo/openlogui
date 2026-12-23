@@ -367,7 +367,7 @@ pub fn address_with_phone(d: &Device, conn: Conn) -> String {
 /// (it gives way by the bar's own width, ADR-0050: under `Medium` the address
 /// is hidden, at `Tight` the state is in short words (no latency) and the chip is an icon and a count;
 /// while the note has a button the state is its dot)
-/// the transfers chip, the gear of Device Settings, and (while the right
+/// the gear of Device Settings; at the far end the transfers chip and (while the right
 /// dock is hidden) the button that shows it. Connect and Cancel are in the
 /// middle of the tab; closing the tab disconnects.
 pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
@@ -431,6 +431,23 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     });
     let n = name.clone();
     let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
+    // The gear stands right after the Device it is about, not alone at the far end.
+    let n = name.clone();
+    let gear = dynamic(move || {
+        let Some(d) = devs.get(&n) else { return view() };
+        let settings = shape.get().0 == DView::Settings;
+        let n = n.clone();
+        let said = if !settings {
+            "Settings of this Device"
+        } else if d.kind.has_shell() {
+            "Back to the Shell and Files"
+        } else {
+            "Back to what is read"
+        };
+        view().flex_none().child(
+            dock_btn(Lucide::Settings, said, "dev-gear", settings).on_press(move || devs.update(&n, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings })),
+        )
+    });
     let n = name.clone();
     let right = dynamic(move || {
         let Some(d) = devs.get(&n) else { return view() };
@@ -455,28 +472,13 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
                 })
             }));
         }
-        let n3 = n.clone();
-        let gear = if !settings {
-            "Settings of this Device"
-        } else if d.kind.has_shell() {
-            "Back to the Shell and Files"
-        } else {
-            "Back to what is read"
-        };
-        v = v.child(
-            dock_btn(Lucide::Settings, gear, "dev-gear", settings).on_press(move || devs.update(&n3, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings })),
-        );
         // In the corner where the dock's own hide button sits while it shows.
-        // The slot is always kept, empty when there is nothing to show, so the
-        // gear never moves under the pointer (ticket 23, row 2).
         if !dock_on && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
             v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || devs.update(&n4, |rt| rt.dock = true)));
-        } else {
-            v = v.child(view().w(px(size::BTN)).h(px(size::BTN)).flex_none().test_id("dev-show-dock-slot"));
         }
         v
     });
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, width, Some(view().child(state)), toast, Some(view().child(right))))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
 }

@@ -9,9 +9,10 @@
 //! still follow their local files. Only what is shown changes.
 
 use log_core::files::picker::Platform;
-
-/// The Device key of files on this computer, as stored and compared (not shown).
-pub const LOCAL_DEVICE: &str = "This Mac";
+// Also named in what held lines say, so they live with them.
+pub use log_core::live_space::{LOCAL_DEVICE, shown_device_here, shown_source_here, this_computer};
+#[cfg(test)]
+use log_core::live_space::{shown_device, shown_source};
 
 /// The menu item that shows a file in the file manager.
 pub fn reveal_label(p: Platform) -> &'static str {
@@ -40,15 +41,6 @@ pub fn revealed(p: Platform, name: &str) -> String {
     }
 }
 
-/// This computer, as a heading or a Device: "This Mac".
-pub fn this_computer(p: Platform) -> &'static str {
-    match p {
-        Platform::MacOs => "This Mac",
-        Platform::Windows => "This PC",
-        Platform::Linux => "This Computer",
-    }
-}
-
 /// This computer inside a sentence: "this Mac".
 pub fn this_computer_lower(p: Platform) -> &'static str {
     match p {
@@ -61,20 +53,6 @@ pub fn this_computer_lower(p: Platform) -> &'static str {
 /// The picker's row for the system's open dialog: "Browse this Mac…".
 pub fn browse_label(p: Platform) -> String {
     format!("Browse {}…", this_computer_lower(p))
-}
-
-/// A Device as shown: [`LOCAL_DEVICE`] is this computer's word, any other its name.
-pub fn shown_device(p: Platform, device: &str) -> String {
-    if device == LOCAL_DEVICE { this_computer(p).to_string() } else { device.to_string() }
-}
-
-/// A source label (`<device>:<path>`, `<device>$ <command>`) as shown: a
-/// leading [`LOCAL_DEVICE`] becomes this computer's word.
-pub fn shown_source(p: Platform, label: &str) -> String {
-    match label.strip_prefix(LOCAL_DEVICE) {
-        Some(rest) if rest.starts_with(':') || rest.starts_with('$') => format!("{}{rest}", this_computer(p)),
-        _ => label.to_string(),
-    }
 }
 
 pub fn reveal_label_here() -> &'static str {
@@ -99,14 +77,6 @@ pub fn this_computer_lower_here() -> &'static str {
 
 pub fn browse_label_here() -> String {
     browse_label(Platform::current())
-}
-
-pub fn shown_device_here(device: &str) -> String {
-    shown_device(Platform::current(), device)
-}
-
-pub fn shown_source_here(label: &str) -> String {
-    shown_source(Platform::current(), label)
 }
 
 #[cfg(test)]

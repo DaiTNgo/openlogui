@@ -28,3 +28,15 @@ Found by reading the code (2026-12-22), **not profiled**: each ticket says what 
 08 Row paints grow by the batch
 09 Highlight lane of the ruler counts by the batch
 10 Measure again after 06–09
+
+## Third round (2026-12-23): a Log Space at 1,000 lines a second
+
+Measured with `rate_cost_probe.rs` (copy it to `crates/log_nsh/tests/perf/rate_cost.rs` and add `mod rate_cost;` to that folder's `main.rs`). A batch that only appends, in Row Order Received, is cheap: about 10 % of a core. What is left is every case that is not an append, and what still costs all rows per batch. No screen in the probe, so the time to draw is not measured.
+
+13 A Live Window trim reads the whole file again and makes everything from scratch
+14 In Row Order Time, one line older than the last row rebuilds every row (with 11, the largest cost)
+15 Bookmarks and Breaks scan all rows on the UI thread
+16 The Focus's lines are made again from all passing rows
+17 Smaller work on the UI thread per batch
+18 The ruler makes thousands of Views a second again
+19 A Search that matches most lines costs five times more (cause not known)

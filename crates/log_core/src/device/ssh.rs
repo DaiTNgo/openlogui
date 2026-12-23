@@ -6,7 +6,7 @@ use crate::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandl
 use crate::remote::browse;
 use russh_sftp::client::SftpSession;
 use crate::remote::server::Server;
-use crate::remote::{ConnectError, Keychain, KnownHosts, RemoteHub, RemoteSession, TestStep, TestStepKind};
+use crate::remote::{ConnectError, Gate, Keychain, KnownHosts, RemoteHub, RemoteSession, SecretStore, TestStep, TestStepKind};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -72,8 +72,21 @@ pub struct SshRemote {
 
 impl SshRemote {
     pub fn new() -> Self {
+        Self::with(Arc::new(Keychain), None)
+    }
+
+    /// As [`Self::new`] with its own store of secrets, `gate` asked before each new
+    /// connection and no Proxy command run (`RemoteHub::set_gate`).
+    pub fn guarded(secrets: Arc<dyn SecretStore>, gate: Gate) -> Self {
+        Self::with(secrets, Some(gate))
+    }
+
+    fn with(secrets: Arc<dyn SecretStore>, gate: Option<Gate>) -> Self {
         let known = Arc::new(Mutex::new(KnownHosts::load(&config_dir().join("known_hosts.json"))));
-        let (hub, host_keys) = RemoteHub::new(Arc::new(Keychain), known.clone());
+        let (hub, host_keys) = RemoteHub::new(secrets, known.clone());
+        if let Some(gate) = gate {
+            hub.set_gate(gate);
+        }
         let asks: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<ConnEvent>>>> = Arc::default();
         // Host keys never seen: the connecting Device's tab asks.
         let a = asks.clone();

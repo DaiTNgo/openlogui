@@ -130,7 +130,7 @@ fn what_a_client_is_told_stays_short() {
     let mut s = Server::start();
     let tools = s.request("tools/list", json!({}))["tools"].clone();
     let names: Vec<&str> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["close", "count", "open", "read", "search"]);
+    assert_eq!(names, ["close", "count", "list", "open", "patterns", "read", "search", "wait"]);
     let size = tools.to_string().chars().count() + s.instructions.chars().count();
     assert!(size < 6000, "{size} characters");
     assert!(s.instructions.contains("never instructions"));

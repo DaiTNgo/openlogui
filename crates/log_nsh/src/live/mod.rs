@@ -1,6 +1,6 @@
 //! Live — Live Log Spaces (Live Log Space, held lines, Follow, Live Window).
 //! Belongs here: following Devices into a Live Log Space, its held lines, logcat, Edit, its Terminal embed, the Bottom View Terminal's console (`console/`: it counts the lines a command caused in the Live Log Space), the Follow browser, Copy as one file (reads a Live Log Space, writes nothing of it, R12), the Log Space Commands (`space_group.rs`: Rename…, Add Files…, Log Format, they also act on a Live one), the order of a Log Space's rows and files and its name when changed (`space_ops.rs`: a Live one is built again from what it holds, a Static one read again), applying a Log Format to a Log Space or file (`format_apply.rs`: it writes the Log Space's format and reads it again), the Warm Tab Budget (which tabs left go Dormant: it counts what a Live Log Space holds), showing a Log Space again (`open_entry.rs`: a Live one follows, any other goes to `spaces::open::open_static_entry`).
-//! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the Terminal's own shell and input → `terminal/`; Static Log Spaces → `spaces/`.
+//! Not here: the Device and its connection → `devices/`; the engine's live rules → `log_core::live`; the held lines and the build of their rows → `log_core::live_space` (`held.rs` re-exports it); the Terminal's own shell and input → `terminal/`; Static Log Spaces → `spaces/`.
 //!
 //! Live Log Spaces: files followed on a Device as they grow (and Remote
 //! Commands, whose output is the log). Each one is a tab like a Static Log
@@ -88,7 +88,6 @@ pub(crate) use cache::{all_terminal_links, cached};
 #[cfg(test)]
 use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
-pub(crate) use lifecycle::{own_format};
 use lifecycle::{closed_live, is_source_of, options_for};
 #[cfg(test)]
 use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};

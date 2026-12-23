@@ -1,6 +1,6 @@
 # 07: columns and text output in the app's MCP Server
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 02.
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 02.
 
 `read_rows` and `search_rows` (`crates/log_nsh/src/mcp/rows.rs`) give every cell of every row. Let the agent choose, with the output of 02. Independent of whether 04 passes.
 

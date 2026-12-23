@@ -463,6 +463,7 @@ pub async fn reach(
     place: &AdbPlace,
     step: &mut (dyn FnMut(String) + Send),
 ) -> Result<AdbSession, ConnectError> {
+    server.gate.check().map_err(ConnectError::Stopped)?;
     match server.where_words() {
         Some(w) => step(format!("Reaching the adb server {w}")),
         None => step(format!("Reaching the adb server ({})", server.addr)),
