@@ -142,8 +142,10 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
         return;
     }
     if !BUSY.with(|b| b.borrow_mut().insert(id)) {
+        crate::diagnostics::probe::hop("tick skipped: BUSY");
         return;
     }
+    crate::diagnostics::probe::hop("tick: worker starts");
     // The File View shown, made on the worker too.
     let part = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part));
     w.root.run(|| {
@@ -164,10 +166,15 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
                 // Close and the Terminal do not wait on it.
                 let (changed, plan, waits) = {
                     let mut g = lock(&worker);
+                    crate::diagnostics::probe::hop("worker: locked");
                     let changed = g.pump();
-                    (changed, g.plan(), g.needs_ui())
+                    crate::diagnostics::probe::hop(if changed { "pump done (changed)" } else { "pump done (nothing)" });
+                    let plan = g.plan();
+                    crate::diagnostics::probe::hop(if plan.is_some() { "plan made" } else { "plan none" });
+                    (changed, plan, g.needs_ui())
                 };
                 let prepared = plan.map(|p| p.build(RULER_BUCKETS, CONTENTS_LABELS));
+                crate::diagnostics::probe::hop("build done");
                 if let (Some(p), Some(i)) = (&prepared, part) {
                     let _ = p.space.alone(i);
                 }
@@ -181,7 +188,9 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
             if !shared(id).is_some_and(|now| Arc::ptr_eq(&now, &ls)) {
                 return;
             }
+            crate::diagnostics::probe::hop("UI: take_in called");
             take_in(w, id, &ls, changed, prepared, waits);
+            crate::diagnostics::probe::hop("UI: take_in returned");
         })
     });
 }
@@ -220,6 +229,7 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
                 Some(a) => a.clone(),
                 None => anchor_bookmarks(w, id, &g),
             };
+            crate::diagnostics::probe::hop("take_in: anchored");
             let built = g.commit(p);
             let kept = if built.is_some() { follow_bookmarks(w, id, &g, anchored, true) } else { None };
             if built.is_none() && let Some(a) = slept {
@@ -232,6 +242,7 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     // A build the space changed under is dropped: what it says of its files
     // waits for the next build (it would not match the rows shown).
     let stale = tried && built.is_none();
+    crate::diagnostics::probe::hop("take_in: committed and bookmarks followed");
     sign_in(w, id);
     // Set out of the Live Log Space's lock: what it wakes may read it.
     if let Some(kept) = kept {
@@ -243,12 +254,14 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
     batch(|| {
         if let Some(space) = built {
             let shared = SharedSpace { id, space: space.clone(), part: None };
+            crate::diagnostics::probe::hop("take_in: batch begins");
             if let Some(started) = crate::spaces::show::put_loaded(w, id, SpaceKind::Live, space.clone()) {
                 crate::live::scope::started(w, id, started);
             }
             // The tab shown takes the new build without moving: the list keeps the
             // line in view where it is (its rows are keyed by line), and the
             // selection follows its lines (live-keep-place).
+            crate::diagnostics::probe::hop("take_in: put_loaded done");
             let shown_before = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).map(|f| f.space.clone()));
             let showing = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).map(|f| f.part));
             let mut shown_now = None;
@@ -267,9 +280,11 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
                 }
                 None => {}
             }
+            crate::diagnostics::probe::hop("take_in: file set");
             if let (Some(before), Some(now)) = (shown_before, shown_now) {
                 keep_place(w, &before, &now);
             }
+            crate::diagnostics::probe::hop("take_in: keep_place done");
         }
         if !has_info || (!stale && (changed || waits || fresh)) {
             show_info(w, id);

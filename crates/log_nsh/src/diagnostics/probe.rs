@@ -328,3 +328,25 @@ pub(crate) fn build_started() -> std::time::Instant {
 pub(crate) use runs::build_done;
 #[cfg(feature = "testing")]
 pub(crate) use runs::{paint_commit, paint_ended, paint_started, pass_commit};
+
+/// Timestamps of the hops a Live batch takes from the pump to the UI thread (ticket 11 of
+/// `.scratch/rebuild-on-change`; `testing` builds only, nothing in the app): [`hop`] notes the
+/// time and a name, [`take_hops`] gives them back with the times as ms since the first one.
+#[cfg(feature = "testing")]
+mod hops {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static HOPS: Mutex<Vec<(Instant, String)>> = Mutex::new(Vec::new());
+    pub fn hop(name: &str) {
+        HOPS.lock().unwrap_or_else(|e| e.into_inner()).push((Instant::now(), name.to_string()));
+    }
+    /// The hops since the last call, as (the `Instant` of each, its name).
+    pub fn take_hops() -> Vec<(Instant, String)> {
+        std::mem::take(&mut *HOPS.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+#[cfg(feature = "testing")]
+pub use hops::{hop, take_hops};
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn hop(_: &str) {}
