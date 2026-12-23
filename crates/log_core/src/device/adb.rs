@@ -68,6 +68,8 @@ pub struct AdbRemote {
     features: Arc<Mutex<HashMap<String, Vec<String>>>>,
     /// The serial picked at "Which one?" for each "any" Device, until it disconnects.
     chosen: Arc<Mutex<HashMap<String, String>>>,
+    /// Given to each adb server client, asked before a device is reached.
+    gate: crate::remote::Gate,
 }
 
 impl AdbRemote {
@@ -78,7 +80,12 @@ impl AdbRemote {
             .enable_all()
             .build()
             .expect("the adb runtime starts");
-        AdbRemote { rt, ssh, sessions: Arc::default(), info: Arc::default(), features: Arc::default(), chosen: Arc::default() }
+        AdbRemote { rt, ssh, sessions: Arc::default(), info: Arc::default(), features: Arc::default(), chosen: Arc::default(), gate: Default::default() }
+    }
+
+    /// As [`Self::new`], `gate` asked before each time a device is reached.
+    pub fn guarded(ssh: Arc<SshRemote>, gate: crate::remote::Gate) -> Self {
+        AdbRemote { gate, ..Self::new(ssh) }
     }
 
     pub fn handle(&self) -> tokio::runtime::Handle {
@@ -89,7 +96,7 @@ impl AdbRemote {
     /// ADB), the one at an address, or the one of an SSH Device's machine, dialed over whichever
     /// session that Device has when a connection is made.
     pub fn server_of(&self, on: &AdbHost) -> AdbServer {
-        match on {
+        let mut server = match on {
             AdbHost::Local => AdbServer::local(port_setting()),
             AdbHost::Address { host, port } => AdbServer::at(host, *port),
             AdbHost::Ssh { device } => {
@@ -98,7 +105,9 @@ impl AdbRemote {
                 let adb = ssh.as_ref().and_then(|s| s.var("adb")).map(str::to_string);
                 crate::adb::SshDialer::server(self.ssh.sessions_of(device), port, device, adb)
             }
-        }
+        };
+        server.gate = self.gate.clone();
+        server
     }
 
     /// Runs `f` on the adb runtime and waits (call it off the UI thread).

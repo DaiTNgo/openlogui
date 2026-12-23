@@ -93,6 +93,8 @@ pub struct AdbServer {
     /// computer: only the server of This Computer. A server at an address is
     /// never started (design decision 5).
     pub starts_here: bool,
+    /// Asked before a device is reached through it; not set by the app.
+    pub gate: crate::remote::Gate,
 }
 
 impl Default for AdbServer {
@@ -105,19 +107,19 @@ impl AdbServer {
     pub fn new(addr: impl Into<String>) -> Self {
         let addr = addr.into();
         let starts_here = addr.starts_with("127.0.0.1:") || addr.starts_with("localhost:");
-        AdbServer { addr, dial: Dial::Tcp, starts_here }
+        AdbServer { addr, dial: Dial::Tcp, starts_here, gate: Default::default() }
     }
 
     /// A server at an address, over plain TCP; nothing is ever started there.
     pub fn at(host: &str, port: u16) -> Self {
         let host = host.trim();
         let addr = if host.contains(':') && !host.starts_with('[') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-        AdbServer { addr, dial: Dial::Tcp, starts_here: false }
+        AdbServer { addr, dial: Dial::Tcp, starts_here: false, gate: Default::default() }
     }
 
     /// A server whose connections the caller opens (design decision 3).
     pub fn through(addr: impl Into<String>, dialer: Arc<dyn ChannelDialer>) -> Self {
-        AdbServer { addr: addr.into(), dial: Dial::Channel(dialer), starts_here: false }
+        AdbServer { addr: addr.into(), dial: Dial::Channel(dialer), starts_here: false, gate: Default::default() }
     }
 
     /// The server's port (5037 when the address has none).

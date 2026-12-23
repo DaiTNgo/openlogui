@@ -583,6 +583,13 @@ impl Router {
         Router { adb: AdbRemote::new(ssh.clone()), ssh, none: NotBuilt }
     }
 
+    /// For a program with nobody at it (ADR-0051): `secrets` in place of the Keychain, and
+    /// `gate` asked before each new connection, a source's own reconnects included.
+    pub fn guarded(secrets: Arc<dyn crate::remote::SecretStore>, gate: crate::remote::Gate) -> Self {
+        let ssh = Arc::new(SshRemote::guarded(secrets, gate.clone()));
+        Router { adb: AdbRemote::guarded(ssh.clone(), gate), ssh, none: NotBuilt }
+    }
+
     pub fn adb(&self) -> &AdbRemote {
         &self.adb
     }
