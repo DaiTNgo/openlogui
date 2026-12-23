@@ -92,7 +92,8 @@ pub(crate) fn formats_page(w: Ws) -> View {
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .child(ui(f.name.clone()).text_sm().font_weight(FontWeight::MEDIUM))
+                                    .min_w(px(0.0))
+                                    .child(ui(f.name.clone()).truncate().flex_shrink(1.0).min_w(px(0.0)).text_sm().font_weight(FontWeight::MEDIUM))
                                     .child(chip(tag, tag_c, tag_bg)),
                             )
                             .child(mono(f.template.clone()).truncate().mt_1().text_xs().text_color(theme().hint()))

@@ -1,6 +1,6 @@
 # 02: Settings and Keymap rows draw text over text
 
-**Type:** AFK. **Status:** needs-triage. **Blocked by:** None. Same rows as 08.
+**Type:** AFK. **Status:** ready-for-human (written, not compiled or run). **Blocked by:** None. Same rows as 08.
 
 No finding at 1280. The worst place in the app at 720 (`shots/keymap-720.png`, `shots/settings-720.png`).
 
@@ -19,3 +19,12 @@ No finding at 1280. The worst place in the app at 720 (`shots/keymap-720.png`, `
 
 - [ ] No overlap or overflow on any Settings page or Keymap at 720 and 960
 - [ ] 1280 looks as it does now
+
+## Comments
+
+2026-12-23: implemented; nothing was compiled or run (parallel sessions write code only).
+
+- Both boxes stay open: they need the tests and a look at 720, 960 and 1280. New tests: `a_narrow_window_puts_every_control_under_its_text`, `the_keymap_columns_never_lie_over_each_other` (`tests/views/settings.rs`), `the_tabs_width_picks_the_compact_and_the_stacked_forms` (`settings/page.rs`).
+- The tab's own width decides: under 600 the page list is 150 wide and the margins 16; a page column under 520 puts every control under its text. So a 1280 window with a wide right dock would stack too.
+- Keymap at 720 leaves about 44 pt for the name (full name in its tooltip): `KEYS_W` and `SOURCE_W` stay, and the left dock takes 250 (ticket 01).
+- Not covered: the Plugins page (`formats/`), the Highlight Template rows under Log Formats (`highlight/`) and the adb server buttons (`devices/`) are other folders' code.

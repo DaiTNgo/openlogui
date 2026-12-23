@@ -16,9 +16,11 @@ use crate::settings::commit_number;
 use crate::settings::copy;
 use crate::settings::reset;
 use crate::settings::set_value;
+use crate::settings::stacked;
 use log_core::prefs;
 
-// Heights kept whatever a row says, so nothing moves (ticket 11).
+// Two heights, kept whatever a row says, so nothing moves: a row with help
+// (name and help) and a row without (as tall as a field).
 /// A line of small text: help, a count, a status.
 const LINE_H: f32 = size::LINE_XS;
 /// A row's name line, and its help: two lines, never more.
@@ -26,6 +28,9 @@ const NAME_H: f32 = size::LINE_SM;
 const HELP_H: f32 = 2.0 * LINE_H;
 /// The step a row under another switch is set in by.
 const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
+
+/// The shrink factor of what gives way before the name beside it does.
+const GIVES_FIRST: f32 = 1000.0;
 
 /// The setting whose switch has to be on for `key`'s control to work: the
 /// switch above it in the chain, and the MCP Server for its Port.
@@ -55,45 +60,66 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let blocked = move || needs(key).is_some_and(|parent| !s.prefs.with(|p| p.switch(parent)));
     let dim = move || if blocked() { alpha::DISABLED } else { 1.0_f32 };
     let bad = move || s.bad.with(|v| v.iter().find(|(k, _)| k == key).map(|(_, t)| t.clone()));
-    // A number that was not one is said in place of the help, on one line
-    // laid over it: the help keeps its room, so nothing moves (ticket 22).
-    let help = view()
-        .relative()
-        .mt_1()
-        .h(px(HELP_H))
-        .child(
-            view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
-                note(d.help, NoteTone::Hint)
-                    .number_of_lines(2u32)
-                    .text_overflow(EllipsizeMode::Tail)
-                    .test_id(&format!("set-{key}-help")),
-            ),
-        )
-        .child(dynamic(move || match bad() {
-            Some(t) => view()
-                .absolute()
-                .top(px(0.0))
-                .left(px(0.0))
-                .right(px(0.0))
-                .child(note_line(match prefs::range(key) {
-                    Some(r) => format!("“{t}” is not a whole number from {} to {} — kept the value before.", r.start(), r.end()),
-                    None => format!("“{t}” is not a whole number — kept the value before."),
-                }, NoteTone::Error).test_id(&format!("set-{key}-error"))),
-            None => view(),
-        }));
-    let info = view()
-        .flex_1()
-        .min_w(px(0.0))
+    let stacked = stacked(w);
+    // The place gives way first, then the name; a row with no place has no box for one.
+    let mut head = view()
+        .h(px(NAME_H))
+        .flex_row()
+        .items_center()
+        .gap(px(sp::SM))
         .child(
             view()
-                .h(px(NAME_H))
-                .flex_row()
-                .items_center()
-                .gap(px(sp::SM))
-                .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name")))
-                .child(mono(place).text_xs().text_color(theme().ghost())),
-        )
-        .child(help);
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
+                .tooltip(tip_wrapped(d.help))
+                .child(ui(d.label).truncate().text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name"))),
+        );
+    let place_text = move || {
+        if place.is_empty() {
+            return view();
+        }
+        view().min_w(px(0.0)).child(mono(place).truncate().text_xs().text_color(theme().ghost()).test_id(&format!("set-{key}-place")))
+    };
+    let said = move |t: String| note_line(not_a_number(key, &t), NoteTone::Error).test_id(&format!("set-{key}-error"));
+    // A row without help has no line under the name: there a number that was
+    // not one is said where the place is.
+    let after_name = view().flex_shrink(GIVES_FIRST).min_w(px(0.0));
+    head = head.child(if d.short.is_empty() {
+        after_name.child(dynamic(move || match bad() {
+            Some(t) => view().min_w(px(0.0)).tooltip(tip_wrapped(not_a_number(key, &t))).child(said(t)),
+            None => place_text(),
+        }))
+    } else {
+        after_name.child(place_text())
+    });
+    let info = view()
+        .flex_1()
+        // Stacked, the text takes a line of its own and the control wraps under it.
+        .min_w(move || if stacked.get() { Length::from(relative(1.0)) } else { Length::from(px(0.0)) })
+        .test_id(&format!("set-{key}-info"));
+    let info = if d.short.is_empty() {
+        info.h(px(size::FIELD_H)).justify_center().child(head)
+    } else {
+        // A number that was not one is said in place of the help, on one line
+        // laid over it: the help keeps its room, so nothing moves (ticket 22).
+        let help = view()
+            .relative()
+            .mt_1()
+            .h(px(HELP_H))
+            .child(
+                view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
+                    note(d.short, NoteTone::Hint)
+                        .number_of_lines(2u32)
+                        .text_overflow(EllipsizeMode::Tail)
+                        .test_id(&format!("set-{key}-help")),
+                ),
+            )
+            .child(dynamic(move || match bad() {
+                Some(t) => view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(said(t)),
+                None => view(),
+            }));
+        info.child(head).child(help)
+    };
     let control: View = match d.kind {
         Kind::Switch(_) => {
             let on = move || s.prefs.with(|p| p.switch(key));
@@ -108,6 +134,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             let var = log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).unwrap_or_default();
             let port = log_core::adb::AdbServer::local(None).port();
             view()
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
@@ -115,7 +143,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
                 .child(mono(port.to_string()).text_xs().text_color(theme().fg_2()).test_id(&format!("set-{key}-value")))
-                .child(note_line(format!("Set by {var}"), NoteTone::Hint).test_id(&format!("set-{key}-env")))
+                .child(note_line(format!("Set by {var}"), NoteTone::Hint).flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("set-{key}-env")))
         }
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
@@ -153,8 +181,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap_1p5().child(
-                view().w(px(size::NAME_W)).child(
+            view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(
+                view().w(px(size::NAME_W)).flex_shrink(1.0).min_w(px(0.0)).child(
                     field()
                         .w_full()
                         .label(d.label)
@@ -168,6 +196,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             )
         }
         Kind::Folder { default } => view()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .flex_row()
             .items_center()
             .gap_1p5()
@@ -177,6 +207,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
                 .w(px(size::NAME_W))
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
@@ -204,8 +236,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap_1p5().child(
-                view().w(px(size::NAME_W)).child(
+            view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(
+                view().w(px(size::NAME_W)).flex_shrink(1.0).min_w(px(0.0)).child(
                     field()
                         .w_full()
                         .label(d.label)
@@ -219,6 +251,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             )
         }
         Kind::Path { default } => view()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .flex_row()
             .items_center()
             .gap_1p5()
@@ -228,6 +262,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
                 .w(px(size::NAME_W))
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
@@ -250,7 +286,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .size(SegSize::Small)
             .on_change(move |id| set_value(w, key, id)),
     };
-    let mut side = view().flex_none().flex_row().items_center().gap_1p5();
+    let mut side = view().flex_shrink(1.0).min_w(px(0.0)).max_w(relative(1.0)).min_h(px(size::FIELD_H)).flex_row().items_center().gap_1p5().test_id(&format!("set-{key}-control"));
     if RESETTABLE.contains(&key) {
         let tip = copy::default_text(d);
         // The slot keeps its room; the button is there only while the value is not the default.
@@ -263,8 +299,12 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     }
     view()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap_5()
+        // Wrapped under the text, the control keeps the right edge it has beside it.
+        .justify_end()
+        .gap_x_5()
+        .gap_y_2()
         .py(px(ROW_PY))
         .pl(px(if prefs::switch_parent(key).is_some() { INDENT } else { 0.0 }))
         .border_t(px(1.0))
@@ -272,6 +312,14 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .test_id(&format!("row-{key}"))
         .child(info)
         .child(side.child(control))
+}
+
+/// Why what was typed in number `key` was not taken.
+fn not_a_number(key: &str, typed: &str) -> String {
+    match prefs::range(key) {
+        Some(r) => format!("“{typed}” is not a whole number from {} to {} — kept the value before.", r.start(), r.end()),
+        None => format!("“{typed}” is not a whole number — kept the value before."),
+    }
 }
 
 /// Under Allow devices: how many Devices are marked for agents, and where

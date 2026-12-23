@@ -1,20 +1,17 @@
-//! The words of Settings: a page's one-line description, a number as the page writes it, what a reset puts back.
+//! The words of Settings: a page's description, a number as the page writes it, what a reset puts back.
 
 use log_core::prefs::{Def, Kind, MCP_PORT, SetPage};
 
-/// What a page says it is about, under its title.
-pub fn about(page: SetPage) -> String {
-    let text = match page {
-        SetPage::Appearance => "The colors and the font of the whole app. Themes in Zed's format; add your own to the themes folder.",
-        SetPage::LogView => "How lines look in the view, the Bottom View and the Inspector.",
-        SetPage::Files => "How much of your files the app keeps and reads, in memory and on disk.",
-        SetPage::Devices => "How the app reaches and uses a Device, and the adb server.",
+/// What a page says it is about, under its title; empty where the title and
+/// the rows say it.
+pub fn about(page: SetPage) -> &'static str {
+    match page {
+        SetPage::Appearance | SetPage::LogView | SetPage::Files | SetPage::Devices => "",
         SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-        SetPage::Keymap => return format!("Which shortcut runs which command. Same commands as the Command Palette ({}). A Terminal Command's shortcut is not listed here: it is the key line of its commands.toml, opened from the Commands dock.", crate::kit::key_label("mod+k")),
-        SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format. Shared by every Project.",
-        SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry. You write or get them and install them here; a Log Format chooses which one reads it.",
-    };
-    text.to_string()
+        SetPage::Keymap => "Terminal Commands keep their key in commands.toml.",
+        SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format.",
+        SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry.",
+    }
 }
 
 /// A number as Settings writes it: grouped (`100,000`), but a port as it is typed.

@@ -23,11 +23,20 @@ const PAGE_PT: f32 = 26.0;
 const PAGE_PB: f32 = 48.0;
 /// The left list of pages.
 const NAV_W: f32 = 216.0;
+/// A Settings tab narrower than this has the page list and the page's margins
+/// in their compact form.
+const COMPACT_W: f32 = 600.0; // token-ok: a tier threshold
+const NAV_COMPACT_W: f32 = 150.0;
+const PAGE_COMPACT_PX: f32 = 16.0;
+/// A page whose column is narrower than this puts every row's control under
+/// its text: under it, a name and the widest control (a path, "Choose…", ↺)
+/// no longer fit side by side.
+const STACK_BELOW: f32 = 520.0; // token-ok: a tier threshold
 /// A row's room above and below; the room above a group's caption.
 pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;
-/// The title and what the page is for (two lines at most): one height, so the
-/// rows start at the same place on every page (ticket 11).
+/// The title and what the page is for (two lines at most, or nothing): one
+/// height, so the rows start at the same place on every page (ticket 11).
 const TITLE_H: f32 = size::LINE_LG;
 const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
 const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
@@ -37,6 +46,23 @@ pub(crate) const UNIT_W: f32 = 38.0;
 /// The Keymap table's Shortcut and Source columns.
 pub(crate) const KEYS_W: f32 = 150.0;
 pub(crate) const SOURCE_W: f32 = 70.0;
+
+fn compact_at(width: f32) -> bool {
+    width < COMPACT_W
+}
+
+/// Whether the controls go under the text, in a Settings tab `width` wide.
+fn stacked_at(width: f32) -> bool {
+    let (nav, px) = if compact_at(width) { (NAV_COMPACT_W, PAGE_COMPACT_PX) } else { (NAV_W, PAGE_PX) };
+    (width - nav).min(PAGE_MAX_W) - 2.0 * px < STACK_BELOW
+}
+
+/// [`stacked_at`] the tab's width: one answer for every row of the page, made
+/// again only when it changes.
+pub(crate) fn stacked(w: Ws) -> Memo<bool> {
+    let s = w.set;
+    computed(move || stacked_at(s.width.get()))
+}
 
 /// The Settings page. `server_note` is drawn under the MCP Server row (its
 /// address, which the shell takes from `mcp`: Settings sits below it).
@@ -50,19 +76,23 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
     // A memo, so a keystroke while already searching does not run the body
     // again (the scroll, the title and `rows` keep their place; `rows` reads
     // the text itself).
+    let compact = computed(move || compact_at(s.width.get()));
     let searching_now = computed(move || s.q.with(|q| !q.trim().is_empty()));
     view()
         .flex_1()
         .min_h(px(0.0))
+        .min_w(px(0.0))
         .flex_row()
+        // The tab's own width decides the compact and the stacked forms.
+        .on_layout(move |b: &Bounds<Points>| s.width.set(b.size.width.0))
         .bg(theme().background)
         .test_id("page")
-        .child(nav(w))
+        .child(nav(w, compact))
         .child(dynamic(move || {
             // Typing a search shows every match; else the page picked on the left.
             let searching = searching_now.get();
             let page = s.page.get();
-            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), copy::about(page)) };
+            let (title, about) = if searching { ("Search", "") } else { (page.label(), copy::about(page)) };
             let body = if searching {
                 rows(w, None, server_note)
             } else {
@@ -78,7 +108,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
                 view()
                     .w_full()
                     .max_w(px(PAGE_MAX_W))
-                    .px(px(PAGE_PX))
+                    .px(move || px(if compact.get() { PAGE_COMPACT_PX } else { PAGE_PX }))
                     .pt(px(PAGE_PT))
                     .pb(px(PAGE_PB))
                     .child(
@@ -96,10 +126,11 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
 }
 
 /// The left list: Search settings, then one button per page under its section.
-fn nav(w: Ws) -> View {
+fn nav(w: Ws, compact: Memo<bool>) -> View {
     let s = w.set;
     let mut list = view()
-        .w(px(NAV_W))
+        .w(move || px(if compact.get() { NAV_COMPACT_W } else { NAV_W }))
+        .test_id("settings-nav")
         .flex_none()
         .bg(theme().sunk())
         .border_r(px(1.0))
@@ -144,11 +175,7 @@ fn nav(w: Ws) -> View {
                 }))
         );
     }
-    list.child(spacer()).child(
-        note("Changes apply at once and are kept across restarts.", NoteTone::Hint)
-            .mx_2p5()
-            .my_2(),
-    )
+    list
 }
 
 /// The rows of `page`, or (None) every setting the search finds, then its link rows.
@@ -178,4 +205,21 @@ fn rows(w: Ws, page: Option<SetPage>, server_note: fn(Ws) -> View) -> View {
         }
         out
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tabs_width_picks_the_compact_and_the_stacked_forms() {
+        // Before the first layout, and at a 1280 pt window: as it always was.
+        for width in [f32::INFINITY, 1030.0] {
+            assert!(!compact_at(width) && !stacked_at(width), "{width}");
+        }
+        // A 960 pt window: the list stays, the controls go under.
+        assert!(!compact_at(710.0) && stacked_at(710.0));
+        // A 720 pt window: both.
+        assert!(compact_at(470.0) && stacked_at(470.0));
+    }
 }

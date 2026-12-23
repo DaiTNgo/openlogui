@@ -1,6 +1,7 @@
 //! The Keymap page: every Command with its Shortcuts.
 
 use crate::kit::colors;
+use crate::kit::overlay::tip_wrapped;
 use crate::kit::*;
 use crate::kit::Appearance;
 use nsh_base::theme;
@@ -14,6 +15,9 @@ use crate::settings::SOURCE_W;
 use crate::settings::record;
 
 // ----- Keymap ---------------------------------------------------------------
+
+/// The shrink factor of the command's id: it gives way before the name does.
+const ID_GIVES_FIRST: f32 = 1000.0;
 
 /// `cmd-shift-f` as the platform writes it (`Keystroke::label`): ⇧⌘F on
 /// macOS (Apple HIG order ⌃⌥⇧⌘), Ctrl+Shift+F on Windows and Linux.
@@ -83,9 +87,10 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                 .border_b(px(1.0))
                 .border_color(theme().line_soft())
                 .test_id("keys-head")
-                .child(head("Command").flex_1())
-                .child(head("Shortcut").w(px(KEYS_W)))
-                .child(head("Source").w(px(SOURCE_W))),
+                // The same three columns as the rows.
+                .child(view().flex_1().min_w(px(0.0)).pr_2().child(head("Command").truncate().test_id("keys-head-command")))
+                .child(head("Shortcut").w(px(KEYS_W)).flex_none().test_id("keys-head-shortcut"))
+                .child(head("Source").w(px(SOURCE_W)).flex_none().test_id("keys-head-source")),
         )
         .child(dynamic(move || {
             let km = s.keymap.get();
@@ -133,17 +138,24 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                                 .flex_row()
                                 .items_center()
                                 .gap_1p5()
-                                .child(ui(c.name()))
-                                .child(mono(c.id()).text_xs().text_color(theme().ghost()).truncate()),
+                                .pr_2()
+                                .child(
+                                    view()
+                                        .flex_shrink(1.0)
+                                        .min_w(px(0.0))
+                                        .tooltip(tip_wrapped(c.name()))
+                                        .child(ui(c.name()).truncate().test_id(&format!("key-{}-name", c.id()))),
+                                )
+                                .child(mono(c.id()).truncate().flex_shrink(ID_GIVES_FIRST).min_w(px(0.0)).text_xs().text_color(theme().ghost()).test_id(&format!("key-{}-id", c.id()))),
                         )
-                        .child(view().w(px(KEYS_W)).child(dynamic(move || {
+                        .child(view().w(px(KEYS_W)).flex_none().test_id(&format!("key-{}-keys", c.id())).child(dynamic(move || {
                             if editing() {
-                                ui("Press keys…  Esc cancels").text_xs().text_color(theme().primary)
+                                ui("Press keys…  Esc cancels").truncate().text_xs().text_color(theme().primary)
                             } else {
-                                mono(keys_text.clone()).text_xs().text_color(if no_keys { theme().ghost() } else { theme().fg_2() })
+                                mono(keys_text.clone()).truncate().text_xs().text_color(if no_keys { theme().ghost() } else { theme().fg_2() })
                             }
                         })))
-                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).text_xs().text_color(if user { theme().primary } else { theme().faint() })),
+                        .child(ui(if user { "User" } else { "Default" }).w(px(SOURCE_W)).flex_none().text_xs().text_color(if user { theme().primary } else { theme().faint() }).test_id(&format!("key-{}-source", c.id()))),
                 );
             }
             if n == 0 {
@@ -152,7 +164,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
             list
         }))
         .child(
-            note(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::kit::key_label("mod+o"), crate::kit::key_label("ctrl+g"), crate::kit::key_label("mod+,")), NoteTone::Hint)
+            note("Click a row, then press the new shortcut.", NoteTone::Hint)
                 .mt_2p5(),
         )
 }
