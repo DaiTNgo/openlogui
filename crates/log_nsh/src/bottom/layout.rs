@@ -120,6 +120,27 @@ pub const MAX_RIGHT_DOCK_W: f32 = 640.0;
 /// The log view's room between the docks.
 pub const BETWEEN_DOCKS_W: f32 = 360.0;
 
+/// The narrowest window with room for both docks at their least and the log between them.
+pub const TWO_DOCKS_W: f32 = MIN_LEFT_DOCK_W + MIN_RIGHT_DOCK_W + BETWEEN_DOCKS_W;
+
+/// One of the two docks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Dock {
+    Left,
+    Right,
+}
+
+/// Which of the docks asked for (`left`, `right`) show in a window `ww` wide:
+/// both where there is room, else only the one opened `last`. What is asked
+/// for does not change, so a wider window shows both again.
+pub fn on_screen(ww: f32, left: bool, right: bool, last: Dock) -> (bool, bool) {
+    if left && right && ww < TWO_DOCKS_W {
+        (last == Dock::Left, last == Dock::Right)
+    } else {
+        (left, right)
+    }
+}
+
 /// A column while the layout is worked on: its groups in order, its open group and its width.
 type Col = (Vec<FpTab>, FpTab, f32);
 
@@ -512,6 +533,37 @@ mod tests {
         // A dock that does not show takes no room.
         assert_eq!(l.docks_in(800.0, true, false).0, 400.0);
         assert_eq!(l.docks_in(900.0, false, true).1, 500.0);
+    }
+
+    #[test]
+    fn the_log_keeps_its_room_with_both_docks_asked_for_at_720_780_and_960() {
+        let widest = Layout { left_w: MAX_LEFT_DOCK_W, right_w: MAX_RIGHT_DOCK_W, ..Layout::default() };
+        for l in [Layout::default(), widest] {
+            for ww in [720.0, 780.0, 960.0] {
+                for last in [Dock::Left, Dock::Right] {
+                    let (left, right) = on_screen(ww, true, true, last);
+                    let (lw, rw) = l.docks_in(ww, left, right);
+                    let log = ww - if left { lw } else { 0.0 } - if right { rw } else { 0.0 };
+                    assert!(log >= BETWEEN_DOCKS_W, "{ww} {last:?}: {log}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn under_780_only_the_dock_opened_last_shows() {
+        assert_eq!(TWO_DOCKS_W, 780.0);
+        assert_eq!(on_screen(720.0, true, true, Dock::Left), (true, false));
+        assert_eq!(on_screen(720.0, true, true, Dock::Right), (false, true));
+        for ww in [780.0, 960.0] {
+            assert_eq!(on_screen(ww, true, true, Dock::Right), (true, true), "{ww}");
+        }
+        // One dock asked for shows, whichever was opened last.
+        assert_eq!(on_screen(720.0, true, false, Dock::Right), (true, false));
+        assert_eq!(on_screen(720.0, false, true, Dock::Left), (false, true));
+        // At 780 both are at their least; at 960 both have their own widths.
+        assert_eq!(Layout::default().docks_in(780.0, true, true), (MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W));
+        assert_eq!(Layout::default().docks_in(960.0, true, true), (LEFT_DOCK_W, RIGHT_DOCK_W));
     }
 
     #[test]

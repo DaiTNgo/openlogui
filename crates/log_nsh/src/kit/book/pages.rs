@@ -421,7 +421,7 @@ fn bars_and_rows() -> Group {
                 let left = view().child(ui("Shrinks"));
                 let width = BarWidth::new(computed(|| false));
                 let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
-                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], width, Some(left), ui("Note"), Some(right)))
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, width, Some(left), ui("Note"), Some(right)))
             }),
             item(&["bar_state", "bar_mark"], "The compact forms of a status bar's items: a state as dot and text or the dot alone, a status as its icon.", "", || {
                 let full = computed(|| false);

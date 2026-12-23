@@ -126,3 +126,53 @@ fn a_splitter_lets_go_on_esc_and_a_small_window_keeps_room_for_the_log() {
     near(size(&app, "focus").1, tall, "the Bottom View is back");
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The docks on screen: (left, right).
+fn docks(app: &Headless) -> (bool, bool) {
+    (shows(app, "left-dock"), shows(app, "right-dock"))
+}
+
+#[test]
+fn a_window_too_narrow_for_both_docks_shows_the_one_opened_last() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_one_dock_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    let log = root.join("api.log");
+    std::fs::write(&log, LOG).unwrap();
+    // SAFETY: set before the engine starts, behind `serial`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(log));
+    let at = |w: f32| Size { width: Points(w), height: Points(700.0) };
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = at(720.0);
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 1500);
+    assert_eq!(docks(&app), (true, false), "at the start the left one");
+
+    // The right one's button shows it and hides the left; the left's button goes back.
+    app.press("id:dock-right").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(docks(&app), (false, true));
+    app.press("id:dock-spaces").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(docks(&app), (true, false));
+    // ⌘⌥B on the hidden right dock shows it, and does not switch it off.
+    app.press_key("mod+alt+b").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(docks(&app), (false, true));
+
+    // Wide enough: both are back; narrow again: the one opened last.
+    for w in [780.0, 960.0] {
+        app.set_viewport(at(w)).unwrap();
+        settle(&mut app, 300);
+        assert_eq!(docks(&app), (true, true), "{w}");
+        assert!(size(&app, "left-dock").0 + size(&app, "right-dock").0 <= w - 360.0 + 1.0, "{w}: the log's room");
+    }
+    app.set_viewport(at(720.0)).unwrap();
+    settle(&mut app, 300);
+    assert_eq!(docks(&app), (false, true));
+    let _ = std::fs::remove_dir_all(root);
+}

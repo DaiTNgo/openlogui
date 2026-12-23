@@ -34,7 +34,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
 fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], width, left, toast_view(w), right)
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || crate::bottom::dock_yields(w, crate::bottom::Dock::Left), width, left, toast_view(w), right)
 }
 
 fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
@@ -135,8 +135,8 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
             dock_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get())
                 .on_press(move || crate::bottom::toggle(w)),
         )
-        // Only while the right dock is hidden: when it shows, its footer's hide button sits in this corner.
-        .child(when(move || !side.get(), move || {
+        // Only while the right dock is not on screen: when it shows, its footer's hide button sits in this corner.
+        .child(when(move || !side.get() || crate::bottom::dock_yields(w, crate::bottom::Dock::Right), move || {
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
                 .on_press(move || side.set(true))
         }));

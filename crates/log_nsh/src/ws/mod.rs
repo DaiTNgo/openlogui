@@ -22,6 +22,7 @@ use crate::files::paths::Recent;
 use crate::files::reading::Stats;
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use nsh_core::element::ElementRef;
+use nsh_core::element::{SignalEquals, signal_with};
 use nsh_core::prelude::*;
 
 /// Every signal of the workspace window.
@@ -172,8 +173,9 @@ impl Ws {
             recent: pk.recent(),
             open_menu: pk.open_menu(),
             selected: signal(None),
-            left: signal(Some(LeftPanel::Spaces)),
-            side: signal(true),
+            // Every write notifies: asking again for a dock a narrow window hides shows it.
+            left: signal_with(Some(LeftPanel::Spaces), SignalEquals::Never),
+            side: signal_with(true, SignalEquals::Never),
             panel: signal(Panel::Filter),
             focus_open: bottom.open(),
             gt_q: vw.gt_q(),
