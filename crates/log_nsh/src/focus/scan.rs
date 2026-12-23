@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 /// How long typing must pause before the Matches are looked for.
-pub const PAUSE: Duration = Duration::from_millis(100);
+pub const PAUSE: Duration = Duration::from_millis(250);
 /// How often a running scan publishes progress to its UI signal.
 pub const PROGRESS_TICK: Duration = Duration::from_millis(120);
 
