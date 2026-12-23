@@ -30,6 +30,7 @@ mod device_files_browse;
 mod device_files_edit;
 mod device_files_row_progress;
 mod device_files_transfer;
+mod device_form_positions;
 mod device_host_key;
 mod device_jump_new;
 mod device_next_connect;

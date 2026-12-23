@@ -24,6 +24,7 @@ use nsh_base::theme;
 use super::form::draft;
 use super::form::edit;
 use super::form::port_of;
+use super::fields::region;
 
 /// The Jump Server menu and its trigger share this width: room for a name and its `user@host`.
 pub(super) const ROUTE_MENU_W: f32 = 320.0;
@@ -105,8 +106,7 @@ pub(super) fn route_hops(list: &[Device], d: &Device, this: &str) -> Vec<Vec<(St
 
 /// Route (SSH): one of Direct, Jump Server, Proxy, Proxy command (ADR-0045), then what the chosen
 /// way needs, and the route line.
-pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let choice = d.route_choice();
+pub(super) fn route(v: View, w: Ws, n: &str) -> View {
     let ways = RouteChoice::ALL
         .iter()
         .map(|&c| {
@@ -119,14 +119,19 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
             segment(c, c.label(), id)
         })
         .collect();
-    let k = n.to_string();
-    let part = view().gap_1().child(segments("Route", ways).value(choice).on_change(move |c| edit(w, &k, |d| d.set_route(c))).self_start());
-    let part = match choice {
-        RouteChoice::Direct => part.child(route_line(w, n)),
-        RouteChoice::Jump => jump_route(part, w, n, d),
-        RouteChoice::Proxy => proxy_route(part, w, n, d).child(route_line(w, n)),
-        RouteChoice::Command => command_route(part, w, n).child(route_line(w, n)),
-    };
+    let (k, nv) = (n.to_string(), n.to_string());
+    let chosen = move || draft(w, &nv).map_or(RouteChoice::Direct, |d| d.route_choice());
+    let part = view().gap_1().child(segments("Route", ways).value(chosen).on_change(move |c| edit(w, &k, |d| d.set_route(c))).self_start());
+    let nr = n.to_string();
+    let part = part.child(region(w, n, |d| d.route_choice(), move |d| {
+        let part = view().gap_1();
+        match d.route_choice() {
+            RouteChoice::Direct => part.child(route_line(w, &nr)),
+            RouteChoice::Jump => jump_route(part, w, &nr),
+            RouteChoice::Proxy => proxy_route(part, w, &nr, &d).child(route_line(w, &nr)),
+            RouteChoice::Command => command_route(part, w, &nr).child(route_line(w, &nr)),
+        }
+    }));
     v.child(section("Route")).child(outlined(w, n, "route", part))
 }
 
@@ -134,8 +139,9 @@ pub(super) fn route(v: View, w: Ws, n: &str, d: &Device) -> View {
 pub(super) fn proxy_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let kind = d.proxy.as_ref().map(|p| p.kind).unwrap_or_default();
     let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http].iter().map(|&k| segment(k, k.label(), format!("set-proxy-{}", k.label().to_lowercase()))).collect();
-    let name = n.to_string();
-    let types = segments("Proxy type", kinds).value(kind).on_change(move |k: ProxyKind| {
+    let (name, nv) = (n.to_string(), n.to_string());
+    let chosen = move || draft(w, &nv).and_then(|d| d.proxy.as_ref().map(|p| p.kind)).unwrap_or(kind);
+    let types = segments("Proxy type", kinds).value(chosen).on_change(move |k: ProxyKind| {
         edit(w, &name, |d| {
             if let Some(p) = d.proxy.as_mut() {
                 // The port follows the type while it still holds the old type's usual one.
@@ -225,25 +231,33 @@ pub(super) fn route_line(w: Ws, n: &str) -> impl IntoElement {
 /// Route › Jump Server: a Jump Server, or none: a menu under its trigger (None (direct) first, then the SSH
 /// Devices by name with their `user@host`, a filter when there are many; the ones that would loop
 /// are greyed), and the route line from addresses.
-pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
+pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
     let key = n.to_string();
     let open = w.dev.route_menu;
     if open.with_untracked(|o| o.as_deref() == Some(n)) {
         open.set(None);
     }
-    let current = match &d.jump {
+    // What the picker shows follows the draft: a pick keeps the trigger, and the focus on it.
+    let kj = key.clone();
+    let jump = computed(move || draft(w, &kj).and_then(|d| d.jump));
+    let current = computed(move || match jump.get() {
         None => ("None (direct)".to_string(), String::new()),
         Some(j) if j.is_empty() => ("Choose a Jump Server".to_string(), String::new()),
-        Some(j) => (j.clone(), w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == *j).map(hop_at).unwrap_or_default())),
-    };
+        Some(j) => {
+            let at = w.dev.list.with(|l| l.iter().find(|o| o.name == j).map(hop_at).unwrap_or_default());
+            (j, at)
+        }
+    });
     // Values of the picker's items: the two actions, and `d:` + a Device's name (so no Device's name can
     // be taken for an action).
     const PICK_NONE: &str = "@none";
     const PICK_NEW: &str = "@new";
-    let chosen: Option<SharedString> = match &d.jump {
-        None => Some(PICK_NONE.into()),
-        Some(j) if j.is_empty() => None,
-        Some(j) => Some(format!("d:{j}").into()),
+    let chosen = move || {
+        SelectValue::Controlled(match jump.get() {
+            None => Some(PICK_NONE.into()),
+            Some(j) if j.is_empty() => None,
+            Some(j) => Some(format!("d:{j}").into()),
+        })
     };
     // The trigger: the kit's box. `Select` makes it the combobox (role, label, expanded, keys, Down/Space/Return
     // to open, typeahead) and opens the list on a press, so it carries no `on_press` of its own.
@@ -254,8 +268,8 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
         .flex_row()
         .items_center()
         .gap_1p5()
-        .child(ui(current.0.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
-        .child(view().flex_1().min_w(px(0.0)).child(mono(current.1).text_xs().number_of_lines(1u32).text_color(theme().faint())));
+        .child(dynamic(move || ui(current.get().0).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground)))
+        .child(view().flex_1().min_w(px(0.0)).child(dynamic(move || mono(current.get().1).text_xs().number_of_lines(1u32).text_color(theme().faint()))));
     let trigger = select_trigger(FieldSize::Medium, value, "set-route-menu", Some(ROUTE_MENU_W), move || problems_of(w, &ke, &["set-route-menu"]).is_some());
 
     // The open state stays `route_menu` (the Add Device dialog's Esc reads it).
@@ -308,13 +322,13 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str, d: &Device) -> View {
     let picker = select()
         .test_id("set-route-list")
         .items(items)
-        .value(SelectValue::Controlled(chosen))
+        .value(chosen)
         .open(on)
         .searchable(many)
         .search_placeholder("Filter: name or address")
         .search_accessibility_label("Filter Jump Servers")
         .search_test_id("set-route-filter")
-        .accessibility_label(format!("Jump Server: {}", current.0))
+        .accessibility_label(computed(move || Some(SharedString::from(format!("Jump Server: {}", current.get().0)))))
         .offset(Points(sp::XS))
         .popup_class("rounded-lg border border-border bg-background")
         .list_class(format!("py-1 max-h-[{list_h}px]"))

@@ -4,6 +4,7 @@ use crate::devices::settings::section;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use nsh_core::element::AnyElement;
 use log_core::device::Device;
 use log_core::device::Kind;
 use super::form::ADDING;
@@ -47,6 +48,19 @@ pub(super) fn problems_of(w: Ws, key: &str, ids: &[&str]) -> Option<String> {
         e.as_ref().filter(|e| e.key == key).map(|e| ids.iter().filter_map(|id| e.of(id)).collect::<Vec<_>>().join(" · ")).unwrap_or_default()
     });
     (!said.is_empty()).then_some(said)
+}
+
+/// The part of the form of `name` that is made again only when `key` of its draft changes. What is
+/// outside it keeps its nodes, so the focus and the scroll offset stay (rule 11 of the form).
+pub(super) fn region<K: PartialEq + Clone + 'static>(w: Ws, name: &str, key: impl Fn(&Device) -> K + 'static, build: impl Fn(Device) -> View + 'static) -> AnyElement {
+    let n = name.to_string();
+    let changed = computed(move || draft(w, &n).map(|d| key(&d)));
+    let n = name.to_string();
+    dynamic(move || {
+        let _ = changed.get();
+        // The draft and whatever `build` reads are untracked: only `key` makes this run again.
+        untracked(|| draft(w, &n).map(|d| build(d)))
+    })
 }
 
 /// The one line under a field or a row: what is wrong with one of `ids`, else `hint`. It keeps

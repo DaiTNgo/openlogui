@@ -1,6 +1,6 @@
 # 04: Sign in with ssh-agent nests three levels
 
-**Status:** needs-triage — Agent segments, Use only this key and its hint are still always shown; "Change…" not decided [code read 2026-12-23, not built or tested]
+**Status:** done (2026-12-23)
 
 ## What happens
 
@@ -10,3 +10,7 @@ Agent → "Agent" segments (system agent, 1Password, Pageant, Other…) → Sock
 
 - The common case is one line: "Uses the system ssh-agent" (or the detected one), with a "Change…" text button that shows the Agent segments, Socket and Use only this key in place. Closed by default; open when any of them is not the default or an error names it.
 - Needs a decision: this hides part of a section, which the user ruled out for whole sections (add-device-ux/05). Alternative that hides nothing: keep it open and shorten the hint to one line.
+
+## Decision (2026-12-23)
+
+No disclosure: Agent segments and Use only this key stay shown. The hint is one line, "Empty: the app tries every key the agent holds."

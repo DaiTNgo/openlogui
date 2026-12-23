@@ -1,6 +1,6 @@
 # 12: The Add Device / Device Settings form must not shift
 
-**Status:** ready-for-agent — rules 1-7, 9, 10 done; left: rule 11 (sections() is still one dynamic, a segment press remakes the form and drops focus), the position Check test, focus as box shadow, rule 8 (needs a scrollbar gutter in nsh) [code read 2026-12-23, not built or tested]
+**Status:** ready-for-human — rules 1-7, 9-11 done (2026-12-23); left: rule 8 (needs a scrollbar gutter in nsh)
 
 Design: canvas artboard 11 "No layout shift". Follows the owner's rule (memory: no shift on hover or tab switch) and `.scratch/ui-tokens-layout-shift`.
 
@@ -31,3 +31,10 @@ Design: canvas artboard 11 "No layout shift". Follows the owner's rule (memory: 
 ## Check
 
 A test that sets each state in turn (empty, error, long text, each Route option, Test running, result, question open) and asserts that the position of every field above the changing region is the same.
+
+## Done (2026-12-23)
+
+- Rule 11: each part of the form is its own region (`settings::region`), so a segment, box or switch keeps its focus and the form its scroll. All below Connect with is still made again when the kind changes (ADB: also its adb server). Segments inside the ADB sections were not touched.
+- Check: `devices_files/device_form_positions.rs`.
+- Focus as box shadow: not done. The kit has no box-shadow focus; segments and boxes show focus as a ground (fields: border colour), which moves nothing.
+- Rule 8 skipped: needs nsh.

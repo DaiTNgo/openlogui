@@ -2,6 +2,7 @@
 
 use crate::devices::settings::draft_field;
 use crate::devices::settings::field_hint;
+use super::fields::region;
 use crate::devices::settings::section;
 use crate::devices::settings::slot;
 use crate::kit::*;
@@ -32,10 +33,11 @@ pub(super) fn connect_with(v: View, w: Ws, n: &str, d: &Device) -> View {
         })
         .collect();
     let name = n.to_string();
-    let types = segments("Connect with", kinds).value(d.kind).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
+    let (nv, kind) = (n.to_string(), d.kind);
+    let types = segments("Connect with", kinds).value(move || draft(w, &nv).map_or(kind, |d| d.kind)).on_change(move |k| edit(w, &name, |d| d.set_kind(k)));
     // One slim row, not a section: it has no heading and no index entry.
     let row = view().flex_row().flex_wrap().items_center().gap_2p5().pt_2().child(ui("Connect with").text_xs().text_color(theme().muted_foreground)).child(view().child(types.self_start()));
-    v.child(row).child(note(d.kind.help(), NoteTone::Hint).mt_1())
+    v.child(row).child(region(w, n, |d| d.kind, |d| view().child(note(d.kind.help(), NoteTone::Hint).mt_1())))
 }
 
 /// Address (or the serial port); an ADB Device's is in `adb_section`, under the devices adb sees.
@@ -53,7 +55,7 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
                     .flex_row()
                     .gap_2p5()
                     .pt_2()
-                    .child(draft_field(w, n, if d.kind == Kind::Ssh { "User *" } else { "User" }, "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
+                    .child(draft_field(w, n, "User", "set-user", true, |d| d.user.clone(), |d, s| d.user = s.to_string()))
                     // Narrow, and not marked: it always has a value (the form still refuses 0).
                     .child(view().flex_row().flex_none().w(px(PORT_W)).child(draft_field(w, n, "Port", "set-port", true, |d| d.port.to_string(), |d, s| d.port = port_of(s)))),
             )

@@ -123,7 +123,7 @@ fn body(w: Ws, target: &str) -> View {
                     view()
                         .flex_row()
                         .gap_2p5()
-                        .child(settings::field_hint(w, KEY, "User *", "set-newjump-user", true, &login, |d| d.user.clone(), |d, s| d.user = s.to_string()))
+                        .child(settings::field_hint(w, KEY, "User", "set-newjump-user", true, &login, |d| d.user.clone(), |d, s| d.user = s.to_string()))
                         .child(settings::field_hint(w, KEY, "Name", "set-newjump-name", false, "Its host, if empty", |d| d.name.clone(), |d, s| d.name = s.to_string())),
                 )
                 .child(dynamic(ways))

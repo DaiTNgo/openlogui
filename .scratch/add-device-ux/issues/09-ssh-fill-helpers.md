@@ -1,6 +1,6 @@
 # 09: SSH: no paste of user@host:port, no ~/.ssh/config suggestions, no Browse for the key
 
-**Status:** needs-triage — paste split, config suggestions, key Browse and menu, login placeholder done (683d306e, 7309ba4e); left: decide whether an empty User means the login name (today the placeholder shows it but Add refuses) [code read 2026-12-23, not built or tested]
+**Status:** done (2026-12-23)
 
 ## What happens
 
@@ -15,3 +15,7 @@
 - Host field suggestions from `~/.ssh/config` Host entries; picking one fills user, port, key, Jump Server (when it names a Device) and sets Source like Import does.
 - Key file: Browse… (file dialog starting at `~/.ssh`) and a menu of the `~/.ssh/id_*` that have a `.pub`.
 - User placeholder = local login name. Whether an empty User means that name (as OpenSSH) is a decision; today `validate_all` refuses it.
+
+## Decision (2026-12-23)
+
+An empty User means the login name of this computer, as OpenSSH does, so the placeholder is true. Add, Save and Test accept it; the saved Device holds the name (`user_or_login` in `log_core::device::store`). "Enter a user" is said only when the login name is unknown. The label loses its `*`.

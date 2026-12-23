@@ -161,13 +161,13 @@ fn devices_dock_and_device_tab() {
         settle(&mut app, 150);
         assert_eq!(bounds(&app, "set-route").1, route.1, "{way} moves nothing: {:?}", bounds(&app, "set-signin-note"));
     }
-    let said = has_start(&app, "Answers are never stored, so");
+    let said = has_start(&app, "Never reconnects by itself");
     app.press("id:set-asks").unwrap();
     settle(&mut app, 150);
-    assert_ne!(has_start(&app, "Answers are never stored, so"), said, "the switch's second line changes with it: {:?}", texts(&app));
+    assert_ne!(has_start(&app, "Never reconnects by itself"), said, "the switch's second line changes with it: {:?}", texts(&app));
     app.press("id:set-asks").unwrap();
     settle(&mut app, 150);
-    assert_eq!(has_start(&app, "Answers are never stored, so"), said);
+    assert_eq!(has_start(&app, "Never reconnects by itself"), said);
     assert_eq!(bounds(&app, "set-route").1, route.1, "back where it was: {:?}", bounds(&app, "set-asks-line"));
     assert!(!has_start(&app, "After a lost connection it reconnects"), "no sentence for the normal case");
     settle(&mut app, 600);

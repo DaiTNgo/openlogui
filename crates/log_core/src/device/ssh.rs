@@ -206,7 +206,7 @@ fn probe_chain(d: &Device, store: &crate::remote::server::ServerStore) -> Result
     target.route = d.own_route();
     target.name = name;
     target.host = d.host.trim().to_string();
-    target.user = d.user.trim().to_string();
+    target.user = super::store::user_or_login(&d.user);
     target.id = format!("probe-{}", PROBES.fetch_add(1, Ordering::SeqCst) + 1);
     let mut chain = vec![target];
     let mut next = match &d.jump {
