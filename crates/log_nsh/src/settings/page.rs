@@ -35,8 +35,8 @@ const STACK_BELOW: f32 = 520.0; // token-ok: a tier threshold
 /// A row's room above and below; the room above a group's caption.
 pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;
-/// The title and what the page is for (two lines at most): one height, so the
-/// rows start at the same place on every page (ticket 11).
+/// The title and what the page is for (two lines at most, or nothing): one
+/// height, so the rows start at the same place on every page (ticket 11).
 const TITLE_H: f32 = size::LINE_LG;
 const ABOUT_LINE_H: f32 = 18.0; // token-ok: a line of the about text
 const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
@@ -92,7 +92,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
             // Typing a search shows every match; else the page picked on the left.
             let searching = searching_now.get();
             let page = s.page.get();
-            let (title, about) = if searching { ("Search".to_string(), "Settings of every page that match.".to_string()) } else { (page.label().to_string(), copy::about(page)) };
+            let (title, about) = if searching { ("Search", "") } else { (page.label(), copy::about(page)) };
             let body = if searching {
                 rows(w, None, server_note)
             } else {
@@ -175,11 +175,7 @@ fn nav(w: Ws, compact: Memo<bool>) -> View {
                 }))
         );
     }
-    list.child(spacer()).child(
-        note("Changes apply at once and are kept across restarts.", NoteTone::Hint)
-            .mx_2p5()
-            .my_2(),
-    )
+    list
 }
 
 /// The rows of `page`, or (None) every setting the search finds, then its link rows.

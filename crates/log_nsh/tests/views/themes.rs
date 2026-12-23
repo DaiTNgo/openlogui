@@ -86,6 +86,8 @@ fn preview_esc_choose_and_keep_across_restart() {
     app.press("id:set-theme").unwrap();
     settle(&mut app, 300);
     assert!(app.screen().count("id:theme-picker").unwrap() == 1);
+    // The bundled themes' license notice is at the end of the list.
+    assert_eq!(app.screen().count("id:theme-license").unwrap(), 1);
     // The list has room on screen: a row of it is seen whole.
     let picker = app.screen().layout("id:theme-picker").unwrap().unwrap();
     let row = app.screen().layout("id:theme-one").unwrap().expect("the One family is listed");

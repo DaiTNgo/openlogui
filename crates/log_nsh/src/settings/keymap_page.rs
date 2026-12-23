@@ -164,7 +164,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
             list
         }))
         .child(
-            note(format!("Click a row, then press the new shortcut. Giving a shortcut another command has moves it, and that command shows the change. Only changed commands are kept, in keymap.json. This build still runs its own fixed keys ({}, {}, {}).", crate::kit::key_label("mod+o"), crate::kit::key_label("ctrl+g"), crate::kit::key_label("mod+,")), NoteTone::Hint)
+            note("Click a row, then press the new shortcut.", NoteTone::Hint)
                 .mt_2p5(),
         )
 }

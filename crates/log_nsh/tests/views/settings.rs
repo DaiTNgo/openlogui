@@ -954,3 +954,58 @@ fn the_keymap_columns_never_lie_over_each_other() {
         }
     }
 }
+
+// ----- Help only where the name does not say it (responsive-and-hints/08) -------
+
+#[test]
+fn a_row_shows_help_only_where_its_name_does_not_say_it() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    set_fake(None);
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let bare = ["theme", "appearance", "dataFont", "dataFontSize", "syntaxColor", "valueColors", "density", "downloadDir"];
+    for width in [1400.0, 720.0] {
+        narrow(&mut app, width);
+        // One height for the rows with help, one for those without.
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for (page, rows) in ROWS {
+            app.press(&format!("id:set-page-{page}")).unwrap();
+            settle(&mut app, 300);
+            for &(key, _) in rows {
+                let helped = there(&app, &format!("id:set-{key}-help"));
+                assert_eq!(helped, !bare.contains(&key), "{key}");
+                let height = bounds(&app, &format!("row-{key}")).size.height.0;
+                if helped { with.push(height) } else { without.push(height) }
+            }
+        }
+        for heights in [&with, &without] {
+            assert!(heights.iter().all(|h| (h - heights[0]).abs() < 0.5), "{width}: {heights:?}");
+        }
+        assert!(without[0] < with[0], "{width}: {without:?} {with:?}");
+    }
+}
+
+#[test]
+fn the_pages_say_little_about_themselves() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    let says = |app: &Headless, start: &str| texts(app).iter().any(|x| x.starts_with(start));
+    assert!(!says(&app, "Changes apply at once"), "{:?}", texts(&app));
+    assert!(!says(&app, "How lines look"), "{:?}", texts(&app));
+    for (page, about) in [("agents", "Let an AI agent"), ("formats", "Templates that turn a line into columns"), ("plugins", "Reader Plugins read a Log Format's lines")] {
+        app.press(&format!("id:set-page-{page}")).unwrap();
+        settle(&mut app, 300);
+        assert!(says(&app, about), "{page}: {:?}", texts(&app));
+    }
+    app.press("id:set-page-keys").unwrap();
+    settle(&mut app, 300);
+    assert!(has(&app, "Terminal Commands keep their key in commands.toml."), "{:?}", texts(&app));
+    assert!(has(&app, "Click a row, then press the new shortcut."), "{:?}", texts(&app));
+    retype(&mut app, "id:settings-search", "window");
+    assert!(!says(&app, "Settings of every page"), "{:?}", texts(&app));
+}
