@@ -80,6 +80,7 @@ mod tab_strip_reveal;
 mod themes;
 mod time_deltas;
 mod value_lists;
+mod view_bar_tiers;
 mod view_navigation;
 mod view_settings;
 #[cfg(debug_assertions)]

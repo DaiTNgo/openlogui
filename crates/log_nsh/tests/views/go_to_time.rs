@@ -29,7 +29,8 @@ fn goes_to_the_first_line_at_or_after_a_time_and_undoes() {
     log_nsh::set_open_path(Some(path.clone()));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1200.0), height: Points(800.0) };
+    // Wide enough for the view bar to show the Go to time field, not its icon.
+    config.viewport = Size { width: Points(1400.0), height: Points(800.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();

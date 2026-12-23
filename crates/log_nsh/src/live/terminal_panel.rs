@@ -166,22 +166,26 @@ pub fn note_text(state: &TerminalState) -> Option<String> {
 // ----- the button ---------------------------------------------------------------
 
 /// The Terminal button of a Terminal Log Space (nothing elsewhere), with the
-/// panel hanging from it.
-pub fn button(w: Ws) -> View {
+/// panel hanging from it. While `icons`, an icon alone.
+pub(crate) fn button(w: Ws, icons: Memo<bool>) -> View {
     let t = w.live.terminal;
     let here = computed(move || is_here(w));
-    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { BUTTON_W } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
+    let full_w = move || if icons.get() { size::BTN } else { BUTTON_W };
+    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { full_w() } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
         if !here.get() {
             return view();
         }
         let alert = t.alert;
+        let name = "Terminal — type commands here; their output is this Log Space";
+        let face = if icons.get() {
+            ibtn(Lucide::Terminal, name, "live-terminal")
+        } else {
+            btn("Terminal", "live-terminal").icon(Lucide::Terminal).name(name)
+        };
         view().flex_row().child(
-            btn("Terminal", "live-terminal")
-                .appearance(crate::kit::Appearance::Subtle)
+            face.appearance(crate::kit::Appearance::Subtle)
                 .size(BtnSize::Medium)
-                .icon(Lucide::Terminal)
                 .icon_color(theme().muted_foreground)
-                .name("Terminal — type commands here; their output is this Log Space")
                 .popup(move || t.open.get())
                 // Waiting for input: amber and still with Reduce Motion, else blinking.
                 .attention(move || amber(alert.get(), t.blink.get(), reduce_motion()))

@@ -325,6 +325,11 @@ pub fn chip(w: Ws, id: u64) -> Option<Chip> {
     Some(chip_text(&scope, dropped, outside))
 }
 
+/// How many conditions the Scope of Log Space `id` hides by: what the narrow chip says.
+pub fn hidden_count(w: Ws, id: u64) -> usize {
+    scope_of(w, id).condition_count()
+}
+
 /// The words of the chip for `scope`, `dropped` lines dropped and `outside` held outside it.
 pub fn chip_text(scope: &Scope, dropped: u64, outside: u64) -> Chip {
     if scope.off {
