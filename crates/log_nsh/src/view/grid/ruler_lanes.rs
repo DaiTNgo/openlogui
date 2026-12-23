@@ -6,7 +6,10 @@ use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// `color` as a lane draws a stretch of `step` (1..=`STEPS`): laid over the
 /// ruler's ground at an alpha that grows with the step, so a stretch with one
@@ -180,6 +183,127 @@ fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
     move || rows.get()
 }
 
+/// How often a lane is made again while all that changes is that lines came in.
+const LANE_EVERY: Duration = Duration::from_millis(1000);
+
+/// A result that answers a choice of the user's some time after it: the
+/// Filter's rows, Search's, the paints of all rows. Equal: the same one.
+#[derive(Clone)]
+enum Answer {
+    None,
+    Rows(Arc<log_core::row_set::RowSet>),
+    Paint(u64),
+}
+
+impl PartialEq for Answer {
+    fn eq(&self, o: &Self) -> bool {
+        match (self, o) {
+            (Answer::None, Answer::None) => true,
+            (Answer::Rows(a), Answer::Rows(b)) => Arc::ptr_eq(a, b),
+            (Answer::Paint(a), Answer::Paint(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// The rows the Filter lets through, as an [`Answer`]. Tracked.
+fn filter_answer(w: Ws) -> Answer {
+    passing_rows(w).map_or(Answer::None, Answer::Rows)
+}
+
+/// The Filter as the user set it. Tracked.
+fn filter_choice(w: Ws) -> (log_core::filter::FilterState, String, String) {
+    (w.filter.filter().get(), w.filter.time_from().get(), w.filter.time_to().get())
+}
+
+struct Pace<I> {
+    choices: Option<I>,
+    /// The results as they were when the choices last changed, until each changes.
+    awaited: [Option<Answer>; 2],
+    drawn: Option<nsh_core::time::Instant>,
+    /// A timer for the last steps runs.
+    waiting: bool,
+}
+
+/// What a lane shows of `steps`. At once when what the user chose changed
+/// (`said` gives those choices, and the results that answer them: the first
+/// change of each after the choices counts as theirs), and when the lane was
+/// blank or goes blank. Else, as when lines come in, at most every
+/// [`LANE_EVERY`], and the last steps are always shown in the end.
+fn paced<T, I>(steps: Memo<T>, blank: fn(&T) -> bool, said: impl Fn() -> (I, [Answer; 2]) + 'static) -> Signal<T>
+where
+    T: Clone + PartialEq + Default + 'static,
+    I: PartialEq + 'static,
+{
+    let shown = signal(T::default());
+    // The timer is not the effect's: the next run of the effect would cancel it.
+    let owner = Owner::current();
+    let pace = Rc::new(RefCell::new(Pace::<I> { choices: None, awaited: [None, None], drawn: None, waiting: false }));
+    effect(move || {
+        let new = steps.get();
+        let (choices, answers) = said();
+        untracked(|| {
+            let mut p = pace.borrow_mut();
+            let mut users = false;
+            if p.choices.as_ref() != Some(&choices) {
+                p.choices = Some(choices);
+                p.awaited = answers.map(Some);
+                users = true;
+            } else {
+                for (answer, awaited) in answers.into_iter().zip(p.awaited.iter_mut()) {
+                    if awaited.as_ref().is_some_and(|before| *before != answer) {
+                        *awaited = None;
+                        users = true;
+                    }
+                }
+            }
+            let old = shown.get_untracked();
+            if old == new {
+                return;
+            }
+            let now = nsh_core::time::now();
+            let wait = p.drawn.map_or(Duration::ZERO, |at| LANE_EVERY.saturating_sub(now.duration_since(at)));
+            if users || wait.is_zero() || blank(&old) != blank(&new) {
+                p.drawn = Some(now);
+                drop(p);
+                shown.set(new);
+            } else if !p.waiting {
+                p.waiting = true;
+                drop(p);
+                let pace = pace.clone();
+                owner.run(|| {
+                    set_timeout(wait, move || {
+                        {
+                            let mut p = pace.borrow_mut();
+                            p.waiting = false;
+                            p.drawn = Some(nsh_core::time::now());
+                        }
+                        shown.set(steps.get_untracked());
+                    });
+                });
+            }
+        });
+    });
+    shown
+}
+
+/// Where each Marker's stripe goes and the row it is of, one a stretch. A memo
+/// over `line_count`: a batch that moves no Marker to another stretch changes nothing.
+fn marker_places(w: Ws) -> Memo<Vec<(usize, usize)>> {
+    use crate::view::ruler as rl;
+    let markers = marker_rows(w);
+    computed(move || {
+        let rows = markers();
+        if rows.is_empty() {
+            return Vec::new();
+        }
+        let total = crate::view::actions::line_count(w);
+        let mut places: Vec<(usize, usize)> = rows.into_iter().map(|r| (rl::stretch_of(r, total, rl::MAX_STRETCHES), r)).collect();
+        places.dedup_by_key(|p| p.0);
+        places
+    })
+}
+
 /// The overview ruler: four lanes, left to right (spec `overview-ruler`).
 /// Highlight (the rules pinned to it, in gray), Level (Error red, Warn
 /// amber), Match (Search's, the accent) and Marker (a thin stripe in the text
@@ -191,7 +315,8 @@ fn marker_rows(w: Ws) -> impl Fn() -> Vec<usize> + Copy {
 /// The stretches follow the ruler's height (one per 2 px), counted from what
 /// the app keeps per row (levels, the paint of each row, Search's rows), so
 /// the cost is the pixels, not the lines. Each lane is its own View and is
-/// made again only when its own steps change.
+/// made again only when its own steps change; while lines come in, the first
+/// three at most every [`LANE_EVERY`] ([`paced`]).
 /// Views, not a canvas: a canvas drew no faster (`tests/ruler_cost.rs`)
 /// and has to draw again whenever the ruler's height changes.
 pub fn ruler(w: Ws) -> impl IntoElement {
@@ -212,10 +337,15 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         let max = b.iter().map(|x| x[0] + x[1]).max().unwrap_or(0);
         b.iter().map(|x| (rl::step(x[0] + x[1], max), x[0] >= x[1])).collect::<Vec<(u8, bool)>>()
     });
+    let level = paced(level, |v| v.iter().all(|x| x.0 == 0), move || ((w.shown_key.get(), stretches.get(), filter_choice(w)), [filter_answer(w), Answer::None]));
     let matches = computed(move || {
         let n = stretches.get();
         let total = crate::view::actions::line_count(w);
         search.found().with(|m| rl::steps_of(&rl::count_by_prefix(0..total, n, |r| m.rows.partition_point(r))))
+    });
+    let matches = paced(matches, |v| v.iter().all(|s| *s == 0), move || {
+        let found = Answer::Rows(search.found().with(|m| m.rows.clone()));
+        ((w.shown_key.get(), stretches.get(), search.query().get(), search.regex().get()), [found, Answer::None])
     });
     let highlight = computed(move || {
         let n = stretches.get();
@@ -237,7 +367,11 @@ pub fn ruler(w: Ws) -> impl IntoElement {
                 .unwrap_or_default()
         })
     });
-    let markers = marker_rows(w);
+    let highlight = paced(highlight, |v| v.iter().all(|s| *s == 0), move || {
+        let painted = w.filter.paints().with(|p| p.as_ref().map_or(Answer::None, |p| Answer::Paint(p.base)));
+        ((w.shown_key.get(), stretches.get(), w.hl.rules().get(), filter_choice(w)), [filter_answer(w), painted])
+    });
+    let markers = marker_places(w);
     view()
         .w(px(size::RULER_W))
         .h_full()
@@ -257,6 +391,8 @@ pub fn ruler(w: Ws) -> impl IntoElement {
             let steps = highlight.get();
             let n = steps.len().max(1);
             let pal = Palette::now();
+            #[cfg(any(test, feature = "testing"))]
+            crate::diagnostics::probe::ran(|c| &mut c.ruler_highlight_builds);
             steps.iter().enumerate().filter(|(_, s)| **s > 0).map(|(i, s)| lane_stripe(rl::LANE_HIGHLIGHT, i, n, lane_color(&pal, pal.muted(), *s))).collect::<Vec<View>>()
         }))
         // Level: errors and warns.
@@ -265,7 +401,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
             let n = levels.len().max(1);
             let pal = Palette::now();
             let (error, warn) = (pal.error(), pal.warn());
-            let marks: Vec<View> = levels.iter().enumerate().filter(|(_, (s, _))| *s > 0).map(|(i, (s, e))| lane_stripe(rl::LANE_LEVEL, i, n, lane_color(&pal, if *e { error } else { warn }, *s))).collect();
+            let marks: Vec<View> = levels.iter().enumerate().filter(|(_, (s, _))| *s > 0).map(|(i, (s, e))| lane_stripe(rl::LANE_LEVEL, i, n, lane_color(&pal, if *e { error } else { warn }, *s)).test_id("ruler-level")).collect();
             #[cfg(any(test, feature = "testing"))]
             crate::diagnostics::probe::ruler_marks(marks.len());
             marks
@@ -283,13 +419,11 @@ pub fn ruler(w: Ws) -> impl IntoElement {
         }))
         // The Markers: a stripe each, whole, on top.
         .child(dynamic(move || {
-            let rows = markers();
-            let total = crate::view::actions::line_count(w);
             let n = rl::MAX_STRETCHES;
-            let mut at: Vec<usize> = rows.iter().map(|r| rl::stretch_of(*r, total, n)).collect();
-            at.dedup();
             let fg = Palette::now().fg();
-            at.into_iter().map(|i| view().absolute().left(px(rl::LANE_MARKER.0)).w(px(rl::LANE_MARKER.1)).top(relative(i as f32 / n as f32)).h(px(rl::MARKER_H)).bg(rgb(fg)).test_id("ruler-marker")).collect::<Vec<View>>()
+            #[cfg(any(test, feature = "testing"))]
+            crate::diagnostics::probe::ran(|c| &mut c.ruler_marker_builds);
+            markers.get().into_iter().map(|(i, _)| view().absolute().left(px(rl::LANE_MARKER.0)).w(px(rl::LANE_MARKER.1)).top(relative(i as f32 / n as f32)).h(px(rl::MARKER_H)).bg(rgb(fg)).test_id("ruler-marker")).collect::<Vec<View>>()
         }))
 }
 
@@ -299,16 +433,16 @@ pub fn ruler(w: Ws) -> impl IntoElement {
 /// trên ruler").
 pub fn ruler_marker_hits(w: Ws) -> View {
     use crate::view::ruler as rl;
-    let markers = marker_rows(w);
+    let markers = marker_places(w);
     view().absolute().top(px(0.0)).bottom(px(0.0)).left(px(0.0)).right(px(0.0)).pointer_events(PointerEvents::BoxNone).child(dynamic(move || {
-        let rows = markers();
-        let total = crate::view::actions::line_count(w);
         let n = rl::MAX_STRETCHES;
-        let mut seen = std::collections::BTreeSet::new();
-        rows.into_iter()
-            .filter(|r| seen.insert(rl::stretch_of(*r, total, n)))
-            .map(|row| {
-                let at = rl::stretch_of(row, total, n) as f32 / n as f32;
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.ruler_hit_builds);
+        markers
+            .get()
+            .into_iter()
+            .map(|(i, row)| {
+                let at = i as f32 / n as f32;
                 view().absolute().top(relative(at)).left(px(rl::LANE_MARKER.0 - 2.0)).w(px(rl::LANE_MARKER.1 + 4.0)).h(px(0.0)).pointer_events(PointerEvents::BoxNone).child(
                     view()
                         .absolute()
