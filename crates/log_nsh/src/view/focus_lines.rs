@@ -40,9 +40,9 @@ pub(crate) fn focus_tab(w: Ws) -> View {
         .relative()
         .child(crate::marks::bookmarks::target_strip(w, "fp-target-strip"))
         .child(find_bar)
+        // The rows and, over them, why there are none.
         // The Main View's frame: the header and the rows scroll sideways together,
         // as wide as its (the same columns, as wide); the bar shows while scrolling.
-        // The rows and, over them, why there are none.
         .child(
             view().flex_1().min_h(px(0.0)).relative().child(
             super::grid::frame(
