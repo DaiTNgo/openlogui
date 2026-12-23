@@ -36,6 +36,12 @@ fn hold(app: &mut Headless, id: &str, dx: f32, dy: f32) {
     settle(app, 150);
 }
 
+/// Where a view comes in the tree: a pointer reaches the later of two that overlap. A test's drag goes
+/// to its handle whatever is over it, so the order is checked on its own.
+fn order(app: &Headless, id: &str) -> usize {
+    app.screen().layout_nodes().iter().position(|n| n.test_id.as_deref() == Some(id)).unwrap_or_else(|| panic!("{id} not on screen"))
+}
+
 fn release(app: &mut Headless) {
     // The handle may be gone with its part: then there is nothing to let go of.
     let _ = app.drop_held();
@@ -61,6 +67,16 @@ fn a_splitter_lets_go_on_esc_and_a_small_window_keeps_room_for_the_log() {
     settle(&mut app, 1500);
     app.press("id:bottom-view").unwrap();
     settle(&mut app, 200);
+    // ---- One column: its tab row starts at the very top, and the edge is still taken there.
+    assert!(!shows(&app, "bv-col-1"));
+    assert!(order(&app, "bv-splitter") > order(&app, "bv-col-0"), "the column covers the Bottom View's splitter");
+    let before = size(&app, "focus").1;
+    hold(&mut app, "bv-splitter", 0.0, -80.0);
+    release(&mut app);
+    near(size(&app, "focus").1, before + 80.0, "one column: the Bottom View follows its top edge");
+    hold(&mut app, "bv-splitter", 0.0, 80.0);
+    release(&mut app);
+
     app.press("id:bv-tab-insp").unwrap();
     settle(&mut app, 150);
     app.press("id:insp-place").unwrap();
