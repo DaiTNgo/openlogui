@@ -27,7 +27,7 @@ const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
 /// The red mark of an entry with a wrong field.
 const DOT: f32 = size::DOT_SM;
 /// A section starting this close to the bottom of the view has its fields below the fold.
-const FIELD_ROOM: f32 = 80.0; // token-ok: a section's heading and its first field
+const FIELD_ROOM: f32 = size::ROW_H + size::FIELD_H + sp::XXL + sp::MD;
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
 /// the sections the body made, and the group's heading when this entry starts a group that shows one.
