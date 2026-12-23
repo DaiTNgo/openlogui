@@ -42,7 +42,7 @@ The column in a Log Space's Parsed View, right after the Source Column, that nam
 _Avoid_: Stream, Stream Column (that is a Remote Command's stdout/stderr), file family, base name.
 
 **Settings**:
-The tab where every app-wide setting is changed, opened by the gear in the title bar or ⌘,. Its pages are listed in two sections: Preferences (Appearance, Log view, Files and memory, Devices, Agents) and Libraries (Keymap, Log Formats, Plugins). A preference applies at once and is kept, and a changed value can be put back to its default; a library is a table of things the user keeps, with its own controls. A setting has one value for the whole app; what differs per Log Space (Filter, Search, hidden columns, Highlight Rules, Scope) is view state, not a setting. A control for a setting outside this tab (Search Highlight in the Focus Find bar) edits that same value, says "All Log Spaces" and links to its page here.
+The tab where every app-wide setting is changed, opened by the gear in the title bar or ⌘,. Its pages are listed in two sections: Preferences (Appearance, Log view, Files and memory, Devices, Agents) and Libraries (Keymap, Log Formats, Plugins). A preference applies at once and is kept, and a changed value can be put back to its default; a library is a table of things the user keeps, with its own controls. A setting has one value for the whole app; what differs per Log Space (Filter, Search, hidden columns, Highlight Rules, Scope) is view state, not a setting. A control for a setting outside this tab (Search Highlight in the Focus Find bar) edits that same value, and its tooltip says it applies to all Log Spaces.
 _Avoid_: Preferences, options, config window.
 
 **Data Font**:
@@ -538,7 +538,7 @@ A window of its own that one part of the Bottom View (the open Focus Tab, the op
 _Avoid_: Popup, second window, detached pane.
 
 **Search Highlight**:
-Whether the Bottom View paints Search Matches, switched by the highlighter icon in the Focus Find bar (after the Find Filter icon), in Settings › Log view and by its Keymap command: the same one setting. Beside the icon the Focus Find bar says "All Log Spaces" and links to Settings (the words give way first in a narrow bar). Off, the Bottom View only lists the lines Search and Filter select, with nothing of the Search painted. One app-wide setting for every Focus Tab, on by default and kept across restarts. It never changes the view's painting, Highlight Rules, Focus Find or Syntax Color.
+Whether the Bottom View paints Search Matches, switched by the highlighter icon in the Focus Find bar (after the Find Filter icon), in Settings › Log view and by its Keymap command: the same one setting. The icon's tooltip says it applies to all Log Spaces. Off, the Bottom View only lists the lines Search and Filter select, with nothing of the Search painted. One app-wide setting for every Focus Tab, on by default and kept across restarts. It never changes the view's painting, Highlight Rules, Focus Find or Syntax Color.
 _Avoid_: Match paint toggle, pane highlighting.
 
 **Focus Tab**:
