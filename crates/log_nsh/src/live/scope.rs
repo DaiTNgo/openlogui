@@ -2,7 +2,7 @@
 //! the one place a change is made, with its Undo step and its note. A Static
 //! Log Space is read again under the new Scope; a Live one starts its files
 //! again when the Scope keeps more, and only reads the lines that come under
-//! it when it keeps less (the lines held stay until "Drop them now").
+//! it when it keeps less (the lines held stay until dropped).
 
 use crate::spaces::entry::SpaceKind;
 use crate::ws::Ws;
@@ -289,7 +289,7 @@ pub fn clear_all(w: Ws, id: u64) -> bool {
     change(w, id, Scope::clear_all_but_sources, |_| "Cleared the Scope".to_string())
 }
 
-/// "Drop them now": the lines held outside the Scope go at once. Returns how many.
+/// "Drop N lines": the lines held outside the Scope go at once. Returns how many.
 pub fn drop_outside(w: Ws, id: u64) -> u64 {
     let n = match w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.kind)) {
         Some(SpaceKind::Live) => crate::live::drop_outside(id),
@@ -307,12 +307,16 @@ fn redraw(w: Ws) {
     w.live.scope_epoch.update(|n| *n += 1);
 }
 
-/// What the chip on the Main View's view bar says, and whether it offers
-/// "Drop them now".
+/// What the chip on the Main View's view bar says, and the counts the Scope
+/// panel's notice words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chip {
     pub text: String,
-    pub drop: Option<u64>,
+    /// The chip's tooltip: the conditions and the counts in words.
+    pub tip: String,
+    pub dropped: u64,
+    /// Lines held outside the Scope, which the panel offers to drop.
+    pub outside: u64,
 }
 
 /// The chip of Log Space `id`: none while its Scope has no condition.
@@ -328,16 +332,35 @@ pub fn chip(w: Ws, id: u64) -> Option<Chip> {
 /// The words of the chip for `scope`, `dropped` lines dropped and `outside` held outside it.
 pub fn chip_text(scope: &Scope, dropped: u64, outside: u64) -> Chip {
     if scope.off {
-        return Chip { text: "Scope off".to_string(), drop: None };
+        return Chip { text: "Scope off".to_string(), tip: "Every new line is kept".to_string(), dropped: 0, outside: 0 };
     }
-    let mut text = format!("Scope · {} hidden", scope.condition_count());
+    let text = format!("Scope · {}", scope.condition_count());
+    let mut tip = format!("{} hidden", scope.condition_count());
     if dropped > 0 {
-        text.push_str(&format!(" · {} {} dropped", crate::kit::grouped(dropped), if dropped == 1 { "line" } else { "lines" }));
+        tip.push_str(&format!(" · {} dropped", counted(dropped)));
     }
     if outside > 0 {
-        text.push_str(&format!(" · {} held outside", crate::kit::grouped(outside)));
+        tip.push_str(&format!(" · {} held outside", crate::kit::grouped(outside)));
     }
-    Chip { text, drop: (outside > 0).then_some(outside) }
+    Chip { text, tip, dropped, outside }
+}
+
+/// The Scope panel's notice: what the Scope did to the lines read. None while it did nothing.
+pub fn notice(dropped: u64, outside: u64) -> Option<String> {
+    let mut said = Vec::new();
+    if outside > 0 {
+        let (are, them) = if outside == 1 { ("is", "It stays, muted, until you drop it.") } else { ("are", "They stay, muted, until you drop them.") };
+        said.push(format!("{} read earlier {are} outside the Scope. {them}", counted(outside)));
+    }
+    if dropped > 0 {
+        said.push(format!("{} dropped.", counted(dropped)));
+    }
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// "1 line", "1,204 lines".
+pub fn counted(n: u64) -> String {
+    format!("{} {}", crate::kit::grouped(n), if n == 1 { "line" } else { "lines" })
 }
 
 /// The kinds of source Log Space `id` has: what the Scope's hint names.
@@ -374,11 +397,16 @@ mod tests {
         s.set_value("module", "BufferQueue", ValueState::Hide);
         s.add_hidden_custom("message", "heartbeat");
         let c = chip_text(&s, 18_204, 0);
-        assert_eq!(c, Chip { text: format!("Scope · 3 hidden · {} lines dropped", crate::kit::grouped(18_204)), drop: None });
+        assert_eq!(c.text, "Scope · 3");
+        assert_eq!(c.tip, format!("3 hidden · {} lines dropped", crate::kit::grouped(18_204)));
+        assert_eq!(notice(c.dropped, c.outside), Some(format!("{} lines dropped.", crate::kit::grouped(18_204))));
         let c = chip_text(&s, 0, 1204);
-        assert_eq!(c.drop, Some(1204));
-        assert!(c.text.ends_with(&format!("· {} held outside", crate::kit::grouped(1204))), "{}", c.text);
+        assert_eq!(c.outside, 1204);
+        assert!(c.tip.ends_with(&format!("· {} held outside", crate::kit::grouped(1204))), "{}", c.tip);
+        assert!(notice(0, 1).unwrap().starts_with("1 line read earlier is outside"));
+        assert_eq!(notice(0, 0), None);
         s.show_all();
-        assert_eq!(chip_text(&s, 5, 5), Chip { text: "Scope off".into(), drop: None });
+        let c = chip_text(&s, 5, 5);
+        assert_eq!((c.text.as_str(), c.dropped, c.outside), ("Scope off", 0, 0));
     }
 }

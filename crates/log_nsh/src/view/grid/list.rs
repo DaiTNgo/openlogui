@@ -272,7 +272,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                     }
                     let Some(sp) = file.get_untracked() else { return view().h(px(row_h)) };
                     let place = at.index();
-                    // A Scope change (or "Drop them now") draws the rows again: a line held outside it is muted at once.
+                    // A Scope change (or a drop of the lines held outside) draws the rows again: a line held outside it is muted at once.
                     if main {
                         w.live.scope_epoch().get();
                     }

@@ -498,7 +498,7 @@ Which lines of a Log Space (or a File View) are kept, decided when each line is 
 _Avoid_: Global filter, main filter, ingest filter, Quick Hide.
 
 **Scope Chip**:
-The chip on the Main View's view bar while the Scope has conditions: "Scope · 3 hidden · 18 204 lines dropped" (or "Scope off"), counting the values, texts and unticked sources and the lines dropped since the view was loaded. Pressing it opens the Scope section.
+The chip on the Main View's view bar while the Scope has conditions: "Scope · 3" (or "Scope off"), counting the values, texts and unticked sources; its tooltip adds the lines dropped since the view was loaded and the lines held outside. Pressing it opens the Scope section, whose notice says both counts and holds "Drop N lines".
 _Avoid_: Scope badge, filter chip (that is the Filter's, in the status bar).
 
 **Saved Scope**:

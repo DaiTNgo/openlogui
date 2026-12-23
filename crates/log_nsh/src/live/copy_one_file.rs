@@ -78,7 +78,7 @@ pub struct Copied {
 
 /// The rows of `space` the Scope keeps (openspec `main-view-scope`): `None`
 /// when it keeps every one. A Live Log Space also holds the lines a Scope
-/// that narrowed left outside it, until "Drop them now"; a copy leaves them
+/// that narrowed left outside it, until dropped; a copy leaves them
 /// out, so what it writes is what the Scope keeps and the copy can be read
 /// again under the same Scope without losing a line. Blocking.
 pub fn kept_rows(space: &Space, scope: &Scope) -> Option<RowSet> {

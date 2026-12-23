@@ -64,7 +64,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.choose_menu_item("Hide level “error”").unwrap();
     settle(&mut app, 1500);
     assert!(has(&app, "11 lines"), "the line went: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "the chip: {:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "the chip: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("Not kept from now: level “error”")), "the note: {:?}", texts(&app));
 
     // Lines appended that the Scope drops, or nothing at all: the chip says the same, so its builder does not run again.
@@ -94,7 +94,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.press("id:sval-level-error").unwrap();
     settle(&mut app, 1500);
     assert!(has(&app, "11 lines"), "Hide: every other line: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "{:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "{:?}", texts(&app));
 
     // From the keyboard (ui-behaviors/06): off (a hidden value stays listed though no kept line has it), then Space on the value twice. The first reads the file again;
     // the box keeps the focus through it, so the second goes on from Show to Hide.

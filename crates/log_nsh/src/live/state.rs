@@ -106,7 +106,7 @@ pub(crate) fn apply_scope(w: Ws, id: u64, scope: &log_core::scope::Scope, widen:
     .unwrap_or(0)
 }
 
-/// "Drop them now" in the Live Log Space `id`: the lines held outside its Scope go.
+/// Drop, in the Live Log Space `id`: the lines held outside its Scope go.
 pub(crate) fn drop_outside(id: u64) -> u64 {
     with_space(id, |ls| ls.drop_outside()).unwrap_or(0)
 }
@@ -236,7 +236,7 @@ pub struct Live {
     pub(in crate::live) terminal: terminal_panel::TerminalUi,
     /// The "Follow a browser…" card (`follow_browser`).
     pub(in crate::live) fb: follow_browser::Fb,
-    /// Counts each Scope change and "Drop them now": the Main View's rows are
+    /// Counts each Scope change and drop: the Main View's rows are
     /// drawn again, a line held outside the Scope now muted (or not) at once.
     pub(in crate::live) scope_epoch: Signal<u64>,
 }

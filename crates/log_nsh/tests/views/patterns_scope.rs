@@ -84,7 +84,7 @@ fn hide_pattern_writes_the_scope() {
     app.choose_menu_item("Hide pattern").unwrap();
     settle(&mut app, 1800);
     assert!(has(&app, "5 lines"), "the Main View keeps 5 of 8 lines: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t.starts_with("Scope · 1 hidden")), "the Scope chip counts it: {:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t.starts_with("Scope · 1")), "the Scope chip counts it: {:?}", texts(&app));
     app.clear("id:patterns-find").unwrap();
     settle(&mut app, 600);
     assert!(shows(&app, "id:patterns-row-1") && !shows(&app, "id:patterns-row-2"), "two patterns are left: {:?}", texts(&app));
