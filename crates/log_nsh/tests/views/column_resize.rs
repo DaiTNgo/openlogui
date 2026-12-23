@@ -4,7 +4,8 @@
 //! `fp-columns-resize-module`), but MESSAGE. Dragging it moves a guide line
 //! only: the header and the rows stay where they are; on release the column
 //! has its new width, once, in both views. Esc during the drag cancels, and
-//! the width stops at the floor (40 px). A double click on the handle, the
+//! the width stops at the floor (40 px). A double click on the handle switches
+//! between narrow (its header) and Auto-fit; the
 //! palette's "Columns: Auto-fit All" and the header menu's "Auto-fit all
 //! columns" put columns back to Auto-fit. A width set by hand is kept while
 //! the column is switched off, is the Log Space's own, and ⌘Z does not undo
@@ -319,6 +320,14 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     // The Bottom View's handle does the same.
     double_click(&mut app, "fp-columns-resize-level");
     is_wide(&app, "level", level0, 1.0, "double click on LEVEL's handle in the Bottom View");
+
+    // ---- 6.3: a double click on an Auto column narrows it to its header; another one fits it again.
+    double_click(&mut app, "columns-resize-module");
+    let narrow = width(&app, "columns-head-module");
+    assert!((FLOOR..module0 - 50.0).contains(&narrow), "MODULE narrowed: {narrow} from {module0}");
+    is_wide(&app, "module", narrow, 1.0, "double click on an Auto handle");
+    double_click(&mut app, "fp-columns-resize-module");
+    is_wide(&app, "module", module0, 1.0, "double click on the narrowed handle");
 
     // ---- 6.3: "Columns: Auto-fit All" puts every column back.
     resize(&mut app, "columns-resize-module", -50.0);

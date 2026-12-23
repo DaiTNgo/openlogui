@@ -2,9 +2,10 @@
 //! (Main View and Bottom View, every column but MESSAGE), and what a drag of it
 //! shows. A drag moves only a guide line over the dragged view, with the width
 //! it would set; the header and the rows stand still. Letting go sets the
-//! width once (`grid::set_width`); Esc cancels. A double click on the handle,
-//! "Columns: Auto-fit All" and the header's "Auto-fit all columns" give the
-//! width back to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
+//! width once (`grid::set_width`); Esc cancels. A double click on the handle
+//! switches between narrow and Auto-fit (`grid::toggle_fit`); "Columns:
+//! Auto-fit All" and the header's "Auto-fit all columns" give every width back
+//! to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
 use crate::view::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
@@ -150,10 +151,17 @@ pub(crate) fn auto_fit_all(w: Ws) {
     settled(w);
 }
 
-/// One column back to Auto-fit (a double click on its handle).
+/// One column back to Auto-fit ("Columns: Auto-fit").
 pub(crate) fn auto_fit_one(w: Ws, key: &str) {
     cancel();
     grid::auto_fit(w, Some(key));
+    settled(w);
+}
+
+/// A double click on a handle: narrow, or back to Auto-fit.
+fn toggle_one(w: Ws, key: &str) {
+    cancel();
+    grid::toggle_fit(w, key);
     settled(w);
 }
 
@@ -209,17 +217,17 @@ fn drag(w: Ws, pane: Pane, key: &str) -> Drag {
 /// The handle of column `key` in the Column Header `id` ("columns" or
 /// "fp-columns"): a strip at the right edge of its cell, test id
 /// `<id>-resize-<key>`, with a thin line in its middle that shows under the
-/// pointer and while held. A double click fits the column.
+/// pointer and while held. A double click narrows or fits the column.
 pub(crate) fn handle(w: Ws, id: &str, key: &str) -> View {
     let k_press = key.to_string();
     drag(w, Pane::of_header(id), key)
         .strip()
         .right(px(0.0))
-        .label("Drag to resize the column; double-click to fit it to its longest value")
+        .label("Drag to resize the column; double-click to narrow it or fit its longest value")
         .test_id(&format!("{id}-resize-{key}"))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
-                auto_fit_one(w, &k_press);
+                toggle_one(w, &k_press);
             }
         })
 }

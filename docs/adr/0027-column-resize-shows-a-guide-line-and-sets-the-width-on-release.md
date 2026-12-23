@@ -8,7 +8,7 @@ ADR-0003 promised a Column Resize Handle, but the native shell only had Auto-fit
 
 ## Decision
 
-**A guide line, not a live resize.** Dragging a Column Resize Handle moves one vertical guide line over the view, with the width it would set; the Column Header and the rows stand still. The width is set once, on release. Esc during the drag cancels it. The line stops at the floor. Double-clicking the handle returns the column to Auto-fit; "Columns: Auto-fit All" and "Auto-fit all columns" in the Column Header's menu do it for every column.
+**A guide line, not a live resize.** Dragging a Column Resize Handle moves one vertical guide line over the view, with the width it would set; the Column Header and the rows stand still. The width is set once, on release. Esc during the drag cancels it. The line stops at the floor. Double-clicking the handle narrows an Auto column to its header name and returns a column set by hand to Auto-fit (amended 2026-12-23: narrowing is needed as often as fitting); "Columns: Auto-fit All" and "Auto-fit all columns" in the Column Header's menu do it for every column.
 
 **Auto columns only grow; manual widths stay.** A column that was never set follows Auto-fit and widens when a longer value comes (Live, a big file indexed little by little), but never narrows again, not even after Clear, until the next Auto-fit. A column set by hand keeps its width when longer values come; the cell ends in "…". The floor is about 40 px, only to leave room to press; there is no ceiling; MESSAGE is never cut and has no handle.
 

@@ -242,6 +242,21 @@ pub(crate) fn set_width(w: Ws, key: &str, px: f32) {
     show_widths(w);
 }
 
+/// A double click on the handle of column `key`: an Auto column wider than its
+/// header narrows to it (by hand); a width set by hand goes back to Auto-fit.
+/// An Auto column already that narrow stays Auto, so it still grows.
+pub(crate) fn toggle_fit(w: Ws, key: &str) {
+    if w.vw.cols.with_untracked(|c| c.manual(key).is_some()) {
+        return auto_fit(w, Some(key));
+    }
+    let cols = untracked(|| crate::view::actions::view_cols(w));
+    let Some(c) = cols.iter().find(|c| c.key() == key) else { return };
+    let narrow = header_width(&c.name(), matches!(c, ViewCol::Detected(_))).max(FLOOR).ceil();
+    if column_width(w, key) > narrow {
+        set_width(w, key, narrow);
+    }
+}
+
 /// Column `key` (None: every column) back to Auto-fit: as wide as its longest
 /// value, however wide it has been; shown at once.
 pub(crate) fn auto_fit(w: Ws, key: Option<&str>) {
