@@ -1,6 +1,6 @@
 # 10: States, error wording and questions of the Add dialog
 
-**Status:** needs-triage — errors, Test results and outlines done (e8536907, 028fc133); left: changed-host-key dialog with Replace key, wrong-code retry and "Keep it in the Keychain" in the Test dialog; the index dot marks any wrong field [code read 2026-12-23, not built or tested]
+**Status:** done — errors, Test results and outlines (e8536907, 028fc133); changed-host-key dialog (Refuse has the focus, Replace key is danger; only a Test asks, a connection and an agent refuse), wrong-code retry, "Keep it in the Keychain" unticked (kept once the Device is saved), index dot only for a wrong field's section below the fold
 
 Design: the Claude Design canvas "Add Device SSH: layout, states and errors" (6 artboards, 2026-12-21). Applies 01, 07 and 08.
 

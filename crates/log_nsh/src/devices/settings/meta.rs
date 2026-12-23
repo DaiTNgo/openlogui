@@ -163,6 +163,7 @@ pub(super) fn save(w: Ws, name: &str) {
                 m.remove(name);
             });
             w.say(format!("Saved {}", d.name));
+            crate::devices::settings::keep_secret(w, &d.name);
         }
         Err(e) => w.dev.form_error.set(Some(FormError::line(name, e))),
     }

@@ -250,7 +250,7 @@ pub fn remote_started_words(version: &ProgramVersion, ssh_device: &str, path: &s
 /// When no `adb` was found on an SSH Device.
 pub fn remote_not_found_words(ssh_device: &str) -> String {
     format!(
-        "adb was not found on {ssh_device}. Install Android SDK Platform-Tools there, or set the Variable adb of {ssh_device} to its path."
+        "adb was not found on {ssh_device}. Install Android SDK Platform-Tools there, with `adb` on its PATH or in ~/Android/Sdk/platform-tools."
     )
 }
 

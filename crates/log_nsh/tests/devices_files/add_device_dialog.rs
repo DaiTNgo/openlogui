@@ -190,7 +190,20 @@ fn add_device_dialog() {
     assert!(has_part(&app, "Enter a host") && !shows(&app, "id:name-dialog"), "no name is asked yet: {:?}", texts(&app));
     // Each wrong field says so under itself, the foot counts them, their index entry is marked.
     assert!(shows(&app, "id:set-host-error") && shows(&app, "id:set-user-error") && has_part(&app, "2 fields need attention"), "{:?}", texts(&app));
-    assert!(shows(&app, "id:add-dialog-index-address-error"), "{:?}", texts(&app));
+    // The wrong fields are on screen: the index has no dot for them.
+    assert!(!shows(&app, "id:add-dialog-index-address-error"), "{:?}", texts(&app));
+    // One below the fold has a dot on its entry, which goes once it is in view.
+    let keepalive = text_of(&app, "id:set-keepalive");
+    app.clear("id:set-keepalive").unwrap();
+    app.type_text("id:set-keepalive", "x").unwrap();
+    app.press("id:add-dialog-add").unwrap();
+    until(&mut app, "the dot below the fold", |a| shows(a, "id:add-dialog-index-keepalive-error"));
+    app.press("id:add-dialog-index-keepalive").unwrap();
+    until(&mut app, "no dot once in view", |a| !shows(a, "id:add-dialog-index-keepalive-error"));
+    app.clear("id:set-keepalive").unwrap();
+    app.type_text("id:set-keepalive", &keepalive).unwrap();
+    app.press("id:add-dialog-index-address").unwrap();
+    settle(&mut app, 800);
     assert!(none_saved());
 
     // ---- A user, no host: "Enter a host"; an edit clears the line.

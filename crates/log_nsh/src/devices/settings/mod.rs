@@ -20,7 +20,7 @@ mod adb;
 mod pair;
 mod logcat;
 
-pub(crate) use adb_server::{adb_fix_words, devices_title};
+pub(crate) use adb_server::devices_title;
 use adb_server::{adb_server_part, adb_server_shape};
 pub(in crate::devices) use fields::field_hint;
 pub(in crate::devices) use fields::focus_host_once;
@@ -29,7 +29,7 @@ use fields::{problems_of, target};
 use fields::{draft_field, outlined, section_help};
 use connect::{address, beside, browser_section, connect_with};
 pub(crate) use test_foot::questions;
-pub(in crate::devices) use test_foot::{answer_question, reset as reset_test, test_and_status};
+pub(in crate::devices) use test_foot::{answer_question, keep_secret, reset as reset_test, test_and_status};
 pub(in crate::devices) use sign_in::number_of;
 use sign_in::sign_in;
 use forwards::{keepalive, port_forwards};

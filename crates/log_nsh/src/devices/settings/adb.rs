@@ -1,7 +1,7 @@
 //! Device Settings: ADB devices, Enter by hand, Wi-Fi switch.
 
 use crate::devices::settings::SWITCH_ENCRYPTED;
-use crate::devices::settings::adb_fix_words;
+use super::adb_server::adb_fix;
 use crate::devices::settings::beside;
 use crate::devices::settings::devices_title;
 use crate::devices::settings::draft_field;
@@ -149,7 +149,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                 let again = watch.clone();
                 col = col
                     .child(note(e, NoteTone::Error).test_id("set-adb-found-error"))
-                    .child(note(adb_fix_words(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()), NoteTone::Hint).test_id("set-adb-found-fix"))
+                    .child(adb_fix(w, &draft(w, &name).map(|d| d.adb_server).unwrap_or_default(), name != super::form::ADDING))
                     .child(view().flex_row().pt_1p5().child(btn("Try again", "set-adb-retry").on_press(move || again())));
             }
             Some(Ok(l)) if l.is_empty() => col = col.child(note("adb sees no device. Plug one in with USB debugging on (Settings › Developer options), or pair one over Wi-Fi below.", NoteTone::Hint)),

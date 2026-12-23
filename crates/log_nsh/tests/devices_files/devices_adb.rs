@@ -243,7 +243,7 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "the Add Device dialog", |a| shows(a, "id:add-dialog-add"));
     app.press("id:add-dialog >> id:set-kind-adb").unwrap();
     until(&mut app, "the error and its fix", |a| shows(a, "id:set-adb-found-error") && shows(a, "id:set-adb-found-fix") && shows(a, "id:set-adb-retry"));
-    assert!(has_part(&app, "Settings › Devices › ADB program"), "{:?}", texts(&app));
+    assert!(has_part(&app, "Settings › Devices › ADB program") && !shows(&app, "id:add-dialog >> id:set-adb-settings-link"), "plain text in the dialog: {:?}", texts(&app));
     app.press("id:add-dialog >> id:set-adb-retry").unwrap();
     until(&mut app, "the error again", |a| shows(a, "id:set-adb-found-error"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Unauthorized), FakeRemote::adb_device("emulator-5554", "sdk_gphone64_arm64", DeviceState::Device)]));
@@ -260,6 +260,19 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "connected", |a| shows(a, "id:dev-shell") && shows(a, "id:dev-files-panel") && shows(a, "id:dev-logcat"));
     assert!(!shows(&app, "id:dev-reads") && !shows(&app, "id:dev-adb-logcat") && !shows(&app, "id:dev-adb-command"), "{:?}", texts(&app));
     assert!(shows(&app, "id:dev-install"), "Install APK… is on an ADB Device's Files: {:?}", texts(&app));
+
+    // ---- On its own Settings the fix of a missing adb is a link to Settings › Devices.
+    app.press("id:dev-gear").unwrap();
+    until(&mut app, "its Settings", |a| shows(a, "id:dev-settings") && shows(a, "id:set-adb-found"));
+    fake.adb_found(Err("adb was not found.".to_string()));
+    until(&mut app, "the fix is a link", |a| shows(a, "id:set-adb-settings-link"));
+    app.press("id:set-adb-settings-link").unwrap();
+    until(&mut app, "Settings › Devices", |a| has_part(a, "How the app reaches and uses a Device, and the adb server."));
+    fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Device)]));
+    app.press("id:dev-pixel").unwrap();
+    until(&mut app, "back on the Device", |a| shows(a, "id:dev-gear"));
+    app.press("id:dev-gear").unwrap();
+    until(&mut app, "its Files again", |a| shows(a, "id:dev-files-panel") && shows(a, "id:dev-install"));
 
     // ---- Files starts at /sdcard/, the logcat row first of the folder.
     until(&mut app, "/sdcard/ listed", |a| shows(a, "id:dev-file-Download") && shows(a, "id:dev-file-notes.txt"));

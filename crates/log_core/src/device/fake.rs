@@ -51,6 +51,8 @@ pub struct FakeRemote {
     signed: Arc<Mutex<std::collections::HashSet<String>>>,
     /// The Devices whose host key was trusted (a host with `newkey` in it asks until then).
     trusted: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// The Keychain: each Device name and secret kept by [`Remote::remember_secret`].
+    pub remembered: Mutex<Vec<(String, String)>>,
     /// The connection drops halfway through every file read.
     cut: std::sync::atomic::AtomicBool,
     /// Called when half of a file has been read.
@@ -1040,6 +1042,11 @@ impl Remote for FakeRemote {
         });
     }
 
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        self.remembered.lock().unwrap().push((name.to_string(), secret.to_string()));
+        Ok(())
+    }
+
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         self.probed.lock().unwrap().push(d.clone());
         let key = match d.kind {
@@ -1064,9 +1071,36 @@ impl Remote for FakeRemote {
             }
             self.trusted.lock().unwrap().insert(d.name.clone());
         }
+        // A host with `oldkey` in it shows another key than the trusted one, until replaced.
+        if d.host.contains("oldkey") && !self.trusted.lock().unwrap().contains(&d.host) {
+            let (reply, answer) = oneshot::channel();
+            let _ = events.send(ConnEvent::HostKeyChanged { server: d.name.clone(), was: format!("SHA256:old-{}", d.host), fingerprint: format!("SHA256:new-{}", d.host), reply });
+            if !answer.blocking_recv().unwrap_or(false) {
+                return Err("Host key changed".into());
+            }
+            self.trusted.lock().unwrap().insert(d.host.clone());
+        }
+        // A host with `otp` in it asks a code until it gets 123456, three times at most.
+        if d.host.contains("otp") {
+            let mut tries = 0;
+            loop {
+                let (reply, answer) = oneshot::channel();
+                let _ = events.send(ConnEvent::Ask { title: format!("{} asks a question", d.name), prompts: vec![("Verification code".into(), true)], reply });
+                let Some(code) = answer.blocking_recv().ok().flatten() else { return Err("Cancelled".into()) };
+                if code.first().is_some_and(|c| c == "123456") {
+                    break;
+                }
+                tries += 1;
+                if tries == 3 {
+                    return Err(format!("Sign-in refused for {}", d.user));
+                }
+            }
+        }
         if d.host.contains("pw") {
             let (reply, answer) = oneshot::channel();
-            let _ = events.send(ConnEvent::Ask { title: format!("{} asks for a password", d.name), prompts: vec![("Password".into(), false)], reply });
+            let what = if d.sign_in == super::SignIn::Key { "Passphrase of the key" } else { "Password" };
+            let own = if d.name.trim().is_empty() { d.host.trim() } else { &d.name };
+            let _ = events.send(ConnEvent::Ask { title: format!("{own} asks for a {}", what.to_lowercase()), prompts: vec![(what.into(), false)], reply });
             match answer.blocking_recv().ok().flatten() {
                 Some(v) if v.first().is_some_and(|c| !c.is_empty()) => {}
                 _ => return Err("Cancelled".into()),

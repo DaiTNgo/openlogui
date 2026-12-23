@@ -28,11 +28,29 @@ pub fn devices_title(on: &AdbHost) -> String {
     }
 }
 
+/// [`adb_fix_words`] as the form says it. `link` (a Device's own Settings): the setting of This
+/// Computer's adb is a link there; the Add Device dialog names it in plain text, since leaving the
+/// dialog would drop the draft.
+pub(super) fn adb_fix(w: Ws, on: &AdbHost, link: bool) -> View {
+    let line = if link && *on == AdbHost::Local {
+        view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .child(note("To fix it, install Android SDK Platform-Tools, or set ", NoteTone::Hint))
+            .child(link_btn("Settings › Devices › ADB program", "set-adb-settings-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Devices)))
+            .child(note(". Then Try again.", NoteTone::Hint))
+    } else {
+        view().child(note(adb_fix_words(on), NoteTone::Hint))
+    };
+    line.test_id("set-adb-found-fix")
+}
+
 /// How to fix an adb server that cannot be reached or has no adb, for that server.
-pub fn adb_fix_words(on: &AdbHost) -> String {
+fn adb_fix_words(on: &AdbHost) -> String {
     match on {
         AdbHost::Local => "To fix it, install Android SDK Platform-Tools, or set Settings › Devices › ADB program. Then Try again.".to_string(),
-        AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, or set the Variable adb of {device} to its path. Then Try again."),
+        AdbHost::Ssh { device } => format!("To fix it, install Android SDK Platform-Tools on {device}, with `adb` on its PATH or in ~/Android/Sdk/platform-tools. Then Try again."),
         AdbHost::Address { .. } => "To fix it, start the server there with `adb -a nodaemon server start`. Then Try again.".to_string(),
     }
 }

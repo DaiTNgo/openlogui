@@ -188,6 +188,11 @@ impl RemoteHub {
         self.rt().handle().clone()
     }
 
+    /// Whether signing in to `server_id` has asked the user a question and got an answer.
+    pub fn was_asked(&self, server_id: &str) -> bool {
+        self.prompted.lock().unwrap().get(server_id).copied().unwrap_or(false)
+    }
+
     /// A password or passphrase typed by the user for this run; kept in the
     /// Keychain too when the Server asks to remember it.
     pub fn provide_secret(&self, server: &Server, secret: &str) {
@@ -461,6 +466,8 @@ impl RemoteHub {
                 server_name: server.name.clone(),
                 known: self.known_hosts.clone(),
                 prompts: self.prompts.clone(),
+                // Only a Test (it has a `report`) may offer to replace a changed key.
+                may_replace: report.is_some(),
                 refused: refused.clone(),
                 // Only the target of the chain gets the connections of its Remote rules.
                 remote_targets: (i + 1 == chain.len()).then(|| self.remote_targets(target_id)),

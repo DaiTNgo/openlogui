@@ -1,6 +1,6 @@
 # 07: ADB: two alternatives as four fields; the list below what it fills
 
-**Status:** ready-for-agent — layout done (beecce17) and superseded by 13 (9f83f237); left: the adb error fix is plain text, not a link to Settings › Devices (link in Device Settings only, as in 11) [code read 2026-12-23, not built or tested]
+**Status:** done — layout (beecce17), superseded by 13 (9f83f237); the fix of a missing adb is a link to Settings › Devices in Device Settings, plain text in the Add dialog, and it no longer says to set the Variable `adb`
 
 ## What happens (screenshots 3, 4)
 

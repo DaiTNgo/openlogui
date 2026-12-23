@@ -135,6 +135,47 @@ fn test_in_the_foot_for_ssh_and_adb() {
     until(&mut app, "signed in with the password", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-ask"));
     assert!(none_saved());
 
+    // ---- Sign in by password: "Keep it in the Keychain" is unticked, and Test alone keeps nothing
+    // for a Device not saved.
+    app.press("id:set-signin-password").unwrap();
+    app.press("id:set-test").unwrap();
+    until(&mut app, "the box", |a| shows(a, "id:set-test-keep"));
+    app.type_text("id:set-test-secret", "hunter2").unwrap();
+    app.press("id:set-test-keep").unwrap();
+    app.press("id:set-test-secret-go").unwrap();
+    until(&mut app, "signed in", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-ask"));
+    assert!(none_saved() && fake.remembered.lock().unwrap().is_empty(), "kept only once saved");
+    app.press("id:set-signin-ssh-agent").unwrap();
+
+    // ---- A changed host key: Refuse has the focus, so Enter refuses; only Replace key replaces it.
+    retype(&mut app, "id:set-host", "oldkey.lab");
+    app.press("id:set-test").unwrap();
+    until(&mut app, "the changed key", |a| shows(a, "id:set-test-hostkey-changed") && has_part(a, "Trusted: SHA256:old-oldkey.lab") && has_part(a, "Now: SHA256:new-oldkey.lab"));
+    settle(&mut app, 200);
+    app.press_key("enter").unwrap();
+    until(&mut app, "Enter refused", |a| has_part(a, "Host key changed") && !shows(a, "id:set-test-hostkey-changed"));
+    app.press("id:set-test").unwrap();
+    until(&mut app, "asked again", |a| shows(a, "id:set-test-hostkey-changed"));
+    app.press_key("escape").unwrap();
+    until(&mut app, "Esc refused", |a| has_part(a, "Host key changed") && !shows(a, "id:set-test-hostkey-changed"));
+    app.press("id:set-test").unwrap();
+    until(&mut app, "asked once more", |a| shows(a, "id:set-test-replace"));
+    app.press("id:set-test-replace").unwrap();
+    until(&mut app, "replaced and signed in", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-hostkey-changed"));
+
+    // ---- A wrong code: asked again, the answer still there.
+    retype(&mut app, "id:set-host", "otp.lab");
+    app.press("id:set-test").unwrap();
+    until(&mut app, "the code question", |a| shows(a, "id:set-test-secret"));
+    assert!(!shows(&app, "id:set-test-again") && !shows(&app, "id:set-test-keep"), "a code is never kept: {:?}", texts(&app));
+    app.type_text("id:set-test-secret", "111111").unwrap();
+    app.press("id:set-test-secret-go").unwrap();
+    until(&mut app, "asked again", |a| shows(a, "id:set-test-again") && a.screen().input_text("id:set-test-secret") == Ok(Some("111111")));
+    retype(&mut app, "id:set-test-secret", "123456");
+    app.press("id:set-test-secret-go").unwrap();
+    until(&mut app, "signed in with the code", |a| has_part(a, "Signed in as pi") && !shows(a, "id:set-test-ask"));
+    assert!(none_saved() && fake.remembered.lock().unwrap().is_empty());
+
     // ---- ADB: its state in words; Test is in the foot too.
     app.press("id:set-kind-adb").unwrap();
     // The SSH host typed is an address to ADB, so Enter by hand is open on Wi-Fi: a serial typed replaces it.
