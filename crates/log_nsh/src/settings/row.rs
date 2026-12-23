@@ -16,6 +16,7 @@ use crate::settings::commit_number;
 use crate::settings::copy;
 use crate::settings::reset;
 use crate::settings::set_value;
+use crate::settings::stacked;
 use log_core::prefs;
 
 // Heights kept whatever a row says, so nothing moves (ticket 11).
@@ -26,6 +27,9 @@ const NAME_H: f32 = size::LINE_SM;
 const HELP_H: f32 = 2.0 * LINE_H;
 /// The step a row under another switch is set in by.
 const INDENT: f32 = 20.0; // token-ok: one step of the permission chain
+
+/// The shrink factor of what gives way before the name beside it does.
+const GIVES_FIRST: f32 = 1000.0;
 
 /// The setting whose switch has to be on for `key`'s control to work: the
 /// switch above it in the chain, and the MCP Server for its Port.
@@ -81,18 +85,29 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 }, NoteTone::Error).test_id(&format!("set-{key}-error"))),
             None => view(),
         }));
-    let info = view()
-        .flex_1()
-        .min_w(px(0.0))
+    let stacked = stacked(w);
+    // The place gives way first, then the name; a row with no place has no box for one.
+    let mut head = view()
+        .h(px(NAME_H))
+        .flex_row()
+        .items_center()
+        .gap(px(sp::SM))
         .child(
             view()
-                .h(px(NAME_H))
-                .flex_row()
-                .items_center()
-                .gap(px(sp::SM))
-                .child(ui(d.label).text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name")))
-                .child(mono(place).text_xs().text_color(theme().ghost())),
-        )
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
+                .tooltip(tip_wrapped(d.label))
+                .child(ui(d.label).truncate().text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name"))),
+        );
+    if !place.is_empty() {
+        head = head.child(mono(place).truncate().flex_shrink(GIVES_FIRST).min_w(px(0.0)).text_xs().text_color(theme().ghost()).test_id(&format!("set-{key}-place")));
+    }
+    let info = view()
+        .flex_1()
+        // Stacked, the text takes a line of its own and the control wraps under it.
+        .min_w(move || if stacked.get() { Length::from(relative(1.0)) } else { Length::from(px(0.0)) })
+        .test_id(&format!("set-{key}-info"))
+        .child(head)
         .child(help);
     let control: View = match d.kind {
         Kind::Switch(_) => {
@@ -108,6 +123,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             let var = log_core::adb::AdbServer::deciding_variable(s.prefs.with_untracked(|p| p.is_changed(key))).unwrap_or_default();
             let port = log_core::adb::AdbServer::local(None).port();
             view()
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .flex_row()
                 .items_center()
                 .gap_1p5()
@@ -115,7 +132,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .label(format!("{}, set by {var}", d.label))
                 .accessibility_state(AccessibilityState { disabled: true, ..AccessibilityState::default() })
                 .child(mono(port.to_string()).text_xs().text_color(theme().fg_2()).test_id(&format!("set-{key}-value")))
-                .child(note_line(format!("Set by {var}"), NoteTone::Hint).test_id(&format!("set-{key}-env")))
+                .child(note_line(format!("Set by {var}"), NoteTone::Hint).flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("set-{key}-env")))
         }
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
@@ -153,8 +170,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap_1p5().child(
-                view().w(px(size::NAME_W)).child(
+            view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(
+                view().w(px(size::NAME_W)).flex_shrink(1.0).min_w(px(0.0)).child(
                     field()
                         .w_full()
                         .label(d.label)
@@ -168,6 +185,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             )
         }
         Kind::Folder { default } => view()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .flex_row()
             .items_center()
             .gap_1p5()
@@ -177,6 +196,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
                 .w(px(size::NAME_W))
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
@@ -204,8 +225,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     set_value(w, key, t);
                 }
             };
-            view().flex_row().items_center().gap_1p5().child(
-                view().w(px(size::NAME_W)).child(
+            view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(
+                view().w(px(size::NAME_W)).flex_shrink(1.0).min_w(px(0.0)).child(
                     field()
                         .w_full()
                         .label(d.label)
@@ -219,6 +240,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             )
         }
         Kind::Path { default } => view()
+            .flex_shrink(1.0)
+            .min_w(px(0.0))
             .flex_row()
             .items_center()
             .gap_1p5()
@@ -228,6 +251,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                     SharedString::from(if v.is_empty() { default.to_string() } else { v })
                 })
                 .w(px(size::NAME_W))
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
                 .truncate()
                 .text_xs()
                 .text_color(theme().fg_2())
@@ -250,7 +275,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .size(SegSize::Small)
             .on_change(move |id| set_value(w, key, id)),
     };
-    let mut side = view().flex_none().flex_row().items_center().gap_1p5();
+    let mut side = view().flex_shrink(1.0).min_w(px(0.0)).max_w(relative(1.0)).flex_row().items_center().gap_1p5().test_id(&format!("set-{key}-control"));
     if RESETTABLE.contains(&key) {
         let tip = copy::default_text(d);
         // The slot keeps its room; the button is there only while the value is not the default.
@@ -263,8 +288,12 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     }
     view()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap_5()
+        // Wrapped under the text, the control keeps the right edge it has beside it.
+        .justify_end()
+        .gap_x_5()
+        .gap_y_2()
         .py(px(ROW_PY))
         .pl(px(if prefs::switch_parent(key).is_some() { INDENT } else { 0.0 }))
         .border_t(px(1.0))

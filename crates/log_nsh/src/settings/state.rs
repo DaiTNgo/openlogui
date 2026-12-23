@@ -24,6 +24,8 @@ pub struct SettingsState {
     pub(in crate::settings) key_note: Signal<String>,
     pub(in crate::settings) recorder: ElementRef,
     pub(in crate::settings) keys_field: ElementRef,
+    /// The Settings tab's width as last laid out; infinite before that (the wide form).
+    pub(in crate::settings) width: Signal<f32>,
     /// The Data Font's list (`font_ui`).
     pub(in crate::settings) font: crate::settings::font_picker::FontState,
 }
@@ -65,6 +67,7 @@ impl SettingsState {
             key_note: signal(String::new()),
             recorder: element_ref(),
             keys_field: element_ref(),
+            width: signal(f32::INFINITY),
             font: crate::settings::font_picker::FontState::new(),
         }
     }
