@@ -4,7 +4,9 @@
 //! only loaded and the Index Cache is never turned on.
 
 mod devices;
+mod follow;
 mod logs;
+mod patterns;
 mod query;
 mod roots;
 mod tools;
@@ -18,7 +20,10 @@ pub async fn serve(roots: Roots, devices: bool) -> Result<(), Box<dyn std::error
     if devices {
         tools.allow_devices();
     }
+    let logs = tools.logs();
     let service = tools.serve(rmcp::transport::stdio()).await?;
-    service.waiting().await?;
+    let ended = service.waiting().await;
+    logs.stop_following();
+    ended?;
     Ok(())
 }

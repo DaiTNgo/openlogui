@@ -2,7 +2,9 @@
 //! instructions stay under 6,000 characters together (`tests/stdio.rs`).
 
 use crate::devices::{DeviceAsk, Devices};
+use crate::follow;
 use crate::logs::{self, Log, Logs, OpenAsk};
+use crate::patterns;
 use crate::query::{self, Page, Pick};
 use crate::roots::Roots;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -28,6 +30,8 @@ const COUNT_DESC: &str = "Count rows instead of reading them. Continuation Lines
 const CLOSE_DESC: &str = "Close an open log.";
 const LIST_DESC: &str = "Files in `dir` of a saved Device, newest first. Without `device`: the Devices you may use.";
 const NO_DEVICES: &str = "Devices are not read: the user adds --devices to the arguments log_mcp starts with";
+const WAIT_DESC: &str = "Wait for new matching rows of a followed log, up to timeout_s. Gives the next cursor; no line comes twice.";
+const PATTERNS_DESC: &str = "Message patterns of a log (∅: a varying part) with count, level, first and last time. Its id is `pattern` in read and search.";
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
@@ -51,6 +55,30 @@ pub struct OpenArgs {
     pub template: Option<String>,
     /// auto (default), time or file.
     pub order: Option<String>,
+    /// Keep reading; gives a cursor for wait.
+    #[serde(default)]
+    pub follow: bool,
+}
+
+/// `read`'s arguments (documented there) with the cursor.
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+#[serde(deny_unknown_fields)]
+pub struct WaitArgs {
+    pub log: u64,
+    /// From open or wait.
+    pub cursor: String,
+    pub query: Option<String>,
+    #[serde(default)]
+    pub regex: bool,
+    #[serde(rename = "where")]
+    pub where_: Option<Map<String, Value>>,
+    pub columns: Option<Vec<String>>,
+    pub limit: Option<usize>,
+    pub fold: Option<String>,
+    pub max_chars: Option<usize>,
+    /// Default 30, max 50.
+    pub timeout_s: Option<u64>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -82,6 +110,8 @@ pub struct ReadArgs {
     /// Give stack traces too, whole, under their first line.
     #[serde(default)]
     pub with_block: bool,
+    /// An id from patterns.
+    pub pattern: Option<u64>,
 }
 
 /// `read`'s arguments (documented there) with the query.
@@ -107,6 +137,7 @@ pub struct SearchArgs {
     pub max_chars: Option<usize>,
     #[serde(default)]
     pub with_block: bool,
+    pub pattern: Option<u64>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -141,6 +172,24 @@ pub struct CloseArgs {
 pub struct ListArgs {
     pub device: Option<String>,
     pub dir: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+#[serde(deny_unknown_fields)]
+pub struct PatternsArgs {
+    pub log: u64,
+    #[serde(rename = "where")]
+    pub where_: Option<Map<String, Value>>,
+    pub time_from: Option<String>,
+    pub time_to: Option<String>,
+    /// count (default), level, first or last.
+    pub sort: Option<String>,
+    pub find: Option<String>,
+    /// Only those new since then, e.g. -15m.
+    pub since: Option<String>,
+    /// Default 20.
     pub limit: Option<usize>,
 }
 
@@ -268,9 +317,40 @@ impl Tools {
         Ok(format!("log {id}: {said}"))
     }
 
+    async fn follow_log(&self, ctx: RequestContext<RoleServer>, ask: OpenAsk) -> Result<String, String> {
+        self.logs.room()?;
+        let roots = self.roots.clone();
+        let (log, said) = heavy(ctx.ct.cancelled(), None, move |stop| follow::open(&roots, ask, stop)).await?;
+        let id = self.logs.add(log)?;
+        Ok(format!("log {id}: {said}"))
+    }
+
+    async fn waited(&self, ctx: RequestContext<RoleServer>, log: u64, cursor: String, pick: Pick, page: Page, timeout: Duration) -> Result<String, String> {
+        let log = self.logs.get(log)?;
+        if log.follower().is_none() {
+            return Err("this log is not followed: open it again with follow".into());
+        }
+        // No DEADLINE: `timeout` is the limit of a wait.
+        heavy(ctx.ct.cancelled(), None, move |stop| match log.follower() {
+            Some(f) => follow::wait(f, &cursor, &pick, &page, timeout, stop),
+            None => Err("this log is not followed".into()),
+        })
+        .await
+    }
+
+    /// The open logs, to end what follows them when the client goes.
+    pub(crate) fn logs(&self) -> Arc<Logs> {
+        self.logs.clone()
+    }
+
     async fn counted(&self, ctx: RequestContext<RoleServer>, log: u64, pick: Pick, by: Vec<String>, limit: Option<usize>) -> Result<String, String> {
         let log = self.logs.get(log)?;
         heavy(ctx.ct.cancelled(), Some(DEADLINE), move |stop| query::count(&log, &pick, &by, limit, stop)).await
+    }
+
+    async fn mined(&self, ctx: RequestContext<RoleServer>, log: u64, pick: Pick, ask: patterns::Ask) -> Result<String, String> {
+        let log = self.logs.get(log)?;
+        heavy(ctx.ct.cancelled(), Some(DEADLINE), move |stop| patterns::patterns(&log, &pick, &ask, stop)).await
     }
 }
 
@@ -282,27 +362,42 @@ impl Tools {
             return answer(self.open_device(ctx, a).await);
         }
         let ask = OpenAsk { paths: a.paths, log_format: a.log_format, template: a.template, order: a.order };
-        answer(self.open_log(ctx, ask).await)
+        answer(if a.follow { self.follow_log(ctx, ask).await } else { self.open_log(ctx, ask).await })
+    }
+
+    #[tool(description = WAIT_DESC)]
+    async fn wait(&self, Parameters(a): Parameters<WaitArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        let pick = Pick { where_: a.where_, query: a.query, regex: a.regex, ..Pick::default() };
+        let page = Page { limit: a.limit, columns: a.columns, fold: a.fold, max_chars: a.max_chars, ..Page::default() };
+        let timeout = Duration::from_secs(a.timeout_s.unwrap_or(follow::DEFAULT_TIMEOUT_S).min(follow::MAX_TIMEOUT_S));
+        answer(self.waited(ctx, a.log, a.cursor, pick, page, timeout).await)
     }
 
     #[tool(description = READ_DESC)]
     async fn read(&self, Parameters(a): Parameters<ReadArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: None, regex: false };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: None, regex: false, pattern: a.pattern };
         let page = Page { from: a.from, last: a.last, before: a.before, limit: a.limit, columns: a.columns, format: a.format, fold: a.fold, max_chars: a.max_chars, with_block: a.with_block };
         answer(self.rows(ctx, a.log, pick, page, false).await)
     }
 
     #[tool(description = SEARCH_DESC)]
     async fn search(&self, Parameters(a): Parameters<SearchArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: Some(a.query), regex: a.regex };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: Some(a.query), regex: a.regex, pattern: a.pattern };
         let page = Page { from: a.from, last: a.last, before: a.before, limit: a.limit, columns: a.columns, format: a.format, fold: a.fold, max_chars: a.max_chars, with_block: a.with_block };
         answer(self.rows(ctx, a.log, pick, page, true).await)
     }
 
     #[tool(description = COUNT_DESC)]
     async fn count(&self, Parameters(a): Parameters<CountArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: a.query, regex: a.regex };
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, query: a.query, regex: a.regex, pattern: None };
         answer(self.counted(ctx, a.log, pick, a.by.unwrap_or_default(), a.limit).await)
+    }
+
+    #[tool(description = PATTERNS_DESC)]
+    async fn patterns(&self, Parameters(a): Parameters<PatternsArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        let pick = Pick { where_: a.where_, time_from: a.time_from, time_to: a.time_to, ..Pick::default() };
+        let ask = patterns::Ask { sort: a.sort, find: a.find, since: a.since, limit: a.limit };
+        answer(self.mined(ctx, a.log, pick, ask).await)
     }
 
     #[tool(description = CLOSE_DESC)]

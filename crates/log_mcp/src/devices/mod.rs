@@ -389,6 +389,7 @@ impl Devices {
         }
         said.push("followed: new lines are added as they come".into());
         said.extend(view.notes);
+        said.push(format!("cursor: {}", follower.cursor()));
         Ok(Opened { follower, gate, said: said.join("\n") })
     }
 

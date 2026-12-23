@@ -1,6 +1,8 @@
 //! The open logs: opening them (formats, a template given in the call), their
 //! ids, and noticing that a file changed since.
 
+use crate::follow::Follower;
+use crate::patterns::Kept;
 use crate::roots::Roots;
 use log_core::log_format::{FormatChoice, LogFormat, compile_template, preview_format};
 use log_core::remote::Gate;
@@ -17,8 +19,8 @@ use std::time::SystemTime;
 pub const MAX_OPEN: usize = 8;
 /// How much of each end of a file is kept to tell that it was replaced.
 const EDGE: u64 = 4096;
-const TEMPLATE_ID: &str = "log_mcp-template";
-const EXAMPLE: &str = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
+pub(crate) const TEMPLATE_ID: &str = "log_mcp-template";
+pub(crate) const EXAMPLE: &str = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
 
 /// The columns every log has; the others of a log are its Detected Fields.
 const FIXED: [&str; 7] = ["timestamp", "level", "module", "message", "source", "log_name", "stream"];
@@ -103,16 +105,39 @@ pub struct Log {
     space: Arc<Space>,
     fields: Vec<String>,
     stamps: Vec<Stamp>,
+    /// A followed log: its rows come from here, the three above are not used.
+    follower: Option<Arc<Follower>>,
+    /// The Scan of `patterns`, kept so its ids hold.
+    pub(crate) patterns: Kept,
 }
 
 impl Log {
     /// The rows now. An error when they cannot be trusted any more.
     pub fn view(&self) -> Result<View, String> {
+        if let Some(follower) = &self.follower {
+            return Ok(follower.view());
+        }
         let mut notes = Vec::new();
         for stamp in &self.stamps {
             notes.extend(stamp.check()?);
         }
         Ok(View { space: self.space.clone(), fields: self.fields.clone(), notes })
+    }
+
+    pub fn followed(follower: Arc<Follower>) -> Log {
+        let view = follower.view();
+        Log { space: view.space, fields: view.fields, stamps: Vec::new(), follower: Some(follower), patterns: Kept::default() }
+    }
+
+    pub fn follower(&self) -> Option<&Follower> {
+        self.follower.as_deref()
+    }
+
+    /// Ends its thread and any `wait` on it.
+    fn stop_following(&self) {
+        if let Some(follower) = &self.follower {
+            follower.stop();
+        }
     }
 }
 
@@ -159,7 +184,13 @@ impl Logs {
     }
 
     pub fn close(&self, id: u64) -> Result<(), String> {
-        self.open.lock().unwrap().1.remove(&id).map(drop).ok_or_else(|| format!("there is no open log {id}"))
+        self.gates.lock().unwrap().remove(&id);
+        self.open.lock().unwrap().1.remove(&id).map(|log| log.stop_following()).ok_or_else(|| format!("there is no open log {id}"))
+    }
+
+    /// The client has gone: a `wait` still running would hold the server up.
+    pub fn stop_following(&self) {
+        self.open.lock().unwrap().1.values().for_each(|log| log.stop_following());
     }
 }
 
@@ -172,7 +203,7 @@ pub struct OpenAsk {
 }
 
 /// Text from a log or a file name, with nothing that could make a line of its own.
-fn clean(s: &str, max: usize) -> String {
+pub(crate) fn clean(s: &str, max: usize) -> String {
     let mut out: String = s.chars().take(max).map(|c| if c.is_control() { ' ' } else { c }).collect();
     if s.chars().nth(max).is_some() {
         out.push('…');
@@ -181,7 +212,7 @@ fn clean(s: &str, max: usize) -> String {
 }
 
 /// The first lines of each file that are neither empty nor indented.
-fn sample(paths: &[PathBuf]) -> Vec<String> {
+pub(crate) fn sample(paths: &[PathBuf]) -> Vec<String> {
     let mut out = Vec::new();
     for path in paths {
         let mut head = Vec::new();
@@ -206,7 +237,7 @@ fn sample(paths: &[PathBuf]) -> Vec<String> {
 
 /// What `open` says about a template: how many sampled lines it reads and up
 /// to 3 it does not. A template that does not compile or reads none is an error.
-fn check_template(template: &str, paths: &[PathBuf]) -> Result<String, String> {
+pub(crate) fn check_template(template: &str, paths: &[PathBuf]) -> Result<String, String> {
     let compiled = compile_template(template).map_err(|e| {
         let part = template.get(e.span.clone()).unwrap_or_default();
         format!("template: {} (bytes {}..{}: `{part}`)", e.message, e.span.start, e.span.end)
@@ -234,7 +265,7 @@ fn check_template(template: &str, paths: &[PathBuf]) -> Result<String, String> {
 }
 
 /// The Detected Fields of `space`: the Log Format's and those found in the lines.
-fn detected_fields(space: &Space) -> Vec<String> {
+pub(crate) fn detected_fields(space: &Space) -> Vec<String> {
     let mut out = space.reading.fields.clone();
     space.with_rows(|_, index| out.extend(index.columns_in_use().map(|c| c.key.clone())));
     let mut seen = std::collections::HashSet::new();
@@ -255,7 +286,7 @@ fn span_of(space: &Space) -> Option<(String, String)> {
 }
 
 /// Each column with its most frequent values.
-fn columns_text(space: &Space, fields: &[String]) -> Vec<String> {
+pub(crate) fn columns_text(space: &Space, fields: &[String]) -> Vec<String> {
     let mut keys = vec!["level".to_string(), "module".to_string()];
     if space.is_merged() {
         keys.push("source".to_string());
@@ -358,5 +389,5 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
     lines.extend(said);
     lines.push("columns (most frequent values):".into());
     lines.extend(columns_text(&space, &fields));
-    Ok((Log { space: Arc::new(space), fields, stamps }, lines.join("\n")))
+    Ok((Log { space: Arc::new(space), fields, stamps, follower: None, patterns: Kept::default() }, lines.join("\n")))
 }

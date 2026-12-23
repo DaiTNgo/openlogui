@@ -22,8 +22,9 @@ use log_core::filter::FilterPass;
 use log_core::pattern::counts::{SPARK, Walk};
 use log_core::pattern::drain::PatternId;
 use log_core::pattern::list::{self, Item, Narrow, Sort};
+use log_core::pattern::of_space::{own_time, read_since, sources_of};
 use log_core::pattern::recount::{self, Refresher};
-use log_core::pattern::scan::{LineSource, PatternLine, PatternScan, Progress};
+use log_core::pattern::scan::{LineSource, PatternScan, Progress};
 use log_core::pattern::template::Template;
 use log_core::pattern::table::{PatternRows, PatternTable};
 use log_core::pattern::values::{ValueTally, Values};
@@ -34,7 +35,6 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
 use std::cell::{Cell, RefCell};
-use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -74,29 +74,6 @@ impl<T> std::ops::Deref for ByPtr<T> {
     fn deref(&self) -> &T {
         &self.0
     }
-}
-
-/// A file with no lines read (not found, or not read yet).
-struct NoLines;
-
-impl LineSource for NoLines {
-    fn lines(&self) -> usize {
-        0
-    }
-
-    fn read(&self, _: Range<usize>) -> Result<Vec<Option<PatternLine>>, String> {
-        Ok(Vec::new())
-    }
-}
-
-/// The files of a Log Space, as the Scan reads them: in the Log Space's file order.
-fn sources_of(space: &crate::spaces::timeline::Space) -> Vec<Arc<dyn LineSource>> {
-    (0..space.files.len())
-        .map(|i| match space.file_parsed(i).and_then(|p| p.indexed.clone()) {
-            Some(f) => f as Arc<dyn LineSource>,
-            None => Arc::new(NoLines) as Arc<dyn LineSource>,
-        })
-        .collect()
 }
 
 /// One file as the table has read it: its Live key (uid and the place of its
@@ -216,33 +193,6 @@ fn focus_rows(w: Ws, sp: &SharedSpace) -> Option<Arc<RowSet>> {
         (None, true) => Some(s_rows),
         (None, false) => None,
     }
-}
-
-/// The time (seconds) of the nearest row with a time of its own at or before
-/// (`back`) or after `row`: a Continuation Line has none.
-fn own_time(space: &crate::spaces::timeline::Space, mut row: usize, back: bool) -> Option<f64> {
-    for _ in 0..2000 {
-        match space.row_time(row)? {
-            (Some(us), _) => return Some(us as f64 / 1e6),
-            (None, _) => {}
-        }
-        row = if back { row.checked_sub(1)? } else { row + 1 };
-    }
-    None
-}
-
-/// What the New since field reads as: a time in any form the Filter's Time
-/// fields read (`10:05`, `-15m` back from the newest line, a date), on the
-/// log's own clock. `None` when it cannot be read.
-fn read_since(typed: &str, space: &crate::spaces::timeline::Space) -> Option<f64> {
-    let n = space.len();
-    if n == 0 {
-        return None;
-    }
-    let newest = own_time(space, n - 1, true);
-    let anchor = own_time(space, 0, false).map_or(0.0, |t| (t / 86400.0).floor() * 86400.0);
-    let resolved = crate::filter::compute::resolve(typed, newest);
-    log_core::filter::parse_time_bound(&resolved, anchor).ok().flatten()
 }
 
 /// A time (seconds) as the field takes it back.
