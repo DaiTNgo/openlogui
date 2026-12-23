@@ -35,6 +35,7 @@ pub(crate) mod held;
 mod logcat_edit;
 pub(crate) use logcat_edit::overlay as logcat_overlay;
 mod new_lines;
+mod kept;
 pub(crate) mod picker;
 pub(crate) mod open_picker;
 mod sources;

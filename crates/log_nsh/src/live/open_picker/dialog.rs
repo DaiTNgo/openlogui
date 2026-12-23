@@ -38,7 +38,8 @@ pub(super) fn picker_dialog(w: Ws) -> View {
         .test_id("picker")
         .on_press(|| {})
         .child(field_bar(w))
-        .child(scroll().flex_1().min_h(px(0.0)).child(picker_list(w)))
+        // Under the list, the Variables of the Device typed: not made again as the list is.
+        .child(scroll().flex_1().min_h(px(0.0)).child(view().child(picker_list(w)).child(crate::live::kept::variables(w))))
         .child(options_panel(w))
         .child(picker_foot(w))
 }

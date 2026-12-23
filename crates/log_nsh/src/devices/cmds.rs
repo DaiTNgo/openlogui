@@ -23,7 +23,7 @@ use crate::command::ctx::Ctx;
 use log_core::device::{Device, Kind, SignIn, Store};
 use crate::command::Level;
 use crate::command::Command;
-use nsh_core::prelude::{blocking, spawn};
+use nsh_core::prelude::{blocking, spawn, untracked};
 use crate::ws::{Page, Ws};
 use serde_json::{Value, json};
 
@@ -286,6 +286,23 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
         }
     }
     Ok(())
+}
+
+/// The Open picker keeps a Default Log or a Device Variable of `name`: saved at once, and put on
+/// its Settings' unsaved draft too, so that draft's Save does not undo it.
+pub(crate) fn keep_on_device(w: Ws, name: &str, change: impl Fn(&mut Device)) {
+    let Some(mut d) = untracked(|| w.dev.get(name)) else { return };
+    change(&mut d);
+    if let Err(e) = save_device(w, name, &d, false) {
+        return w.say(e);
+    }
+    if w.dev.drafts.with_untracked(|m| m.contains_key(name)) {
+        w.dev.drafts.update(|m| {
+            if let Some(d) = m.get_mut(name) {
+                change(d);
+            }
+        });
+    }
 }
 
 /// Quick Connect…: `address` (`user@host[:port][:/path]`) is saved as a

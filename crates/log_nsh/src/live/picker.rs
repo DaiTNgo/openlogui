@@ -28,8 +28,11 @@ pub struct PkState {
     pub ticks: Signal<Vec<String>>,
     /// The folder listed: Device, folder, and what it holds (`None`: being read).
     pub listing: Signal<Option<(String, String, Option<Result<Vec<FileEntry>, String>>)>>,
-    /// The Device the Default Logs were ticked for.
-    seeded: Signal<String>,
+    /// The Device the Default Logs were ticked for, and the folder listed for it alone (kept as
+    /// its Default Logs change).
+    seeded: Signal<(String, String)>,
+    /// The Default Logs the chosen Device had when it was chosen (`kept::group`).
+    pub(super) kept: Signal<(String, Vec<String>)>,
     /// The Device the picker started connecting (once: after a failure it
     /// waits for Try again).
     tried: Signal<String>,
@@ -37,14 +40,15 @@ pub struct PkState {
 
 impl PkState {
     pub fn new() -> Self {
-        PkState { into: signal(None), into_menu: signal(false), ticks: signal(Vec::new()), listing: signal(None), seeded: signal(String::new()), tried: signal(String::new()) }
+        PkState { into: signal(None), into_menu: signal(false), ticks: signal(Vec::new()), listing: signal(None), seeded: signal(Default::default()), kept: signal(Default::default()), tried: signal(String::new()) }
     }
 
     pub fn reset(self) {
         self.into.set(None);
         self.into_menu.set(false);
         self.ticks.set(Vec::new());
-        self.seeded.set(String::new());
+        self.seeded.set(Default::default());
+        self.kept.set(Default::default());
         self.tried.set(String::new());
     }
 }
@@ -89,7 +93,7 @@ fn device_of(t: &Typed) -> &str {
 }
 
 /// The Device's Default Logs (folders end with `/`).
-fn default_logs(d: &Device) -> Vec<String> {
+pub(super) fn default_logs(d: &Device) -> Vec<String> {
     d.default_logs.split([',', ' ']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }
 
@@ -102,13 +106,14 @@ fn dir_for(d: &Device, t: &Typed) -> String {
 }
 
 /// A rotated file (`app.log.1`) or an archive (`.gz`): not ticked by a Default Logs folder.
-fn rotated_or_archive(name: &str) -> bool {
+pub(super) fn rotated_or_archive(name: &str) -> bool {
     name.rsplit('.').next().is_some_and(|ext| ext.chars().all(|c| c.is_ascii_digit()) || ext == "gz" || ext == "zip")
 }
 
 /// Lists the folder for what is typed, and ticks the Default Logs when only a Device is typed.
 pub fn install(w: Ws) {
     let pk = w.live.pk;
+    let devices = crate::live::kept::devices_but_kept(w);
     effect(move || {
         if !w.pk.open().get() {
             return;
@@ -118,7 +123,15 @@ pub fn install(w: Ws) {
             return;
         }
         let Some(t) = parse(&q) else { return };
-        let Some(d) = w.dev.get(device_of(&t)) else { return };
+        // Keeping a Default Log or a Variable does not list again: the Device is read whole,
+        // and watched without them.
+        devices.with(|_| ());
+        let Some(d) = untracked(|| w.dev.get(device_of(&t))) else { return };
+        untracked(|| {
+            if pk.kept.with(|(n, _)| *n != d.name) {
+                pk.kept.set((d.name.clone(), default_logs(&d)));
+            }
+        });
         // A Device with no Device Files (a Browser) lists nothing: its tabs are read from its own tab.
         if !d.kind.has_files() {
             return;
@@ -139,7 +152,10 @@ pub fn install(w: Ws) {
         if matches!(t, Typed::Command(..)) {
             return;
         }
-        let dir = dir_for(&d, &t);
+        let dir = match (&t, untracked(|| pk.seeded.get())) {
+            (Typed::Device(_), (n, home)) if n == d.name => home,
+            _ => dir_for(&d, &t),
+        };
         untracked(|| {
             // Another Device: the ticks were its.
             if pk.listing.with(|l| l.as_ref().is_some_and(|(n, _, _)| *n != d.name)) {
@@ -149,7 +165,7 @@ pub fn install(w: Ws) {
                 return;
             }
             pk.listing.set(Some((d.name.clone(), dir.clone(), None)));
-            let seed = matches!(t, Typed::Device(_)) && pk.seeded.get() != d.name;
+            let seed = matches!(t, Typed::Device(_)) && pk.seeded.get().0 != d.name;
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
@@ -173,7 +189,7 @@ pub fn install(w: Ws) {
                             }
                         }
                         pk.ticks.set(t);
-                        pk.seeded.set(d.name.clone());
+                        pk.seeded.set((d.name.clone(), dir.clone()));
                     }
                     pk.listing.set(Some((d.name.clone(), dir, Some(r))));
                 })
@@ -587,8 +603,9 @@ fn list_note(t: String, tone: NoteTone) -> View {
 /// connecting, then what it asks (a password, a key's passphrase, a one-time
 /// code, a host key to trust), answered here; or why it failed, with Try
 /// again. None once it is connected.
-fn connecting(w: Ws, name: &str) -> Option<View> {
-    let d = w.dev.get(name)?;
+fn connecting(w: Ws, d: Device) -> Option<View> {
+    let name = d.name.clone();
+    let name = name.as_str();
     let n = name.to_string();
     // The card is part of the list's `dynamic`: it reads the Device's state through a memo of
     // just what it decides on, so a write to another part of `w.dev.rt` (a transfer chunk, a
@@ -647,9 +664,11 @@ pub fn body(w: Ws) -> View {
     let q = w.pk.q().get();
     let Some(t) = parse(&q) else { return view() };
     let name = device_of(&t).to_string();
-    let Some(_) = w.dev.get(&name) else {
+    let devices = crate::live::kept::devices_but_kept(w);
+    let device = devices.with(|l| l.iter().find(|d| d.name == name).cloned());
+    let Some(device) = device else {
         // Not a saved Device: the ones whose names start so.
-        let all = w.dev.list().get();
+        let all = devices.get();
         let like: Vec<Device> = all.into_iter().filter(|d| d.name.starts_with(&name)).collect();
         if like.is_empty() || name.contains('@') {
             return list_note(format!("No Device called {name}. Add it in the Devices dock (Add Device… or Quick Connect), then type its name here."), NoteTone::Muted);
@@ -669,10 +688,13 @@ pub fn body(w: Ws) -> View {
         return v;
     };
     // An ADB Device: its Logcat (Device Files come later), or a command.
-    if let Some(d) = w.dev.get(&name).filter(|d| d.kind == device::Kind::Adb && !matches!(t, Typed::Command(..))) {
+    if let Some(d) = Some(&device).filter(|d| d.kind == device::Kind::Adb && !matches!(t, Typed::Command(..))) {
         let spec = d.logcat();
+        // Its Default Logs are not followed from here; those it has can be taken out.
+        let kept = pk.kept.with(|(n, l)| *n == name && !l.is_empty()).then(|| crate::live::kept::group(w, &name, false));
         return view()
             .py_1()
+            .child(kept.unwrap_or_else(view))
             .child(crate::live::open_picker::head(format!("{name} · ADB")))
             .child(
                 list_row("pk-logcat")
@@ -690,7 +712,7 @@ pub fn body(w: Ws) -> View {
                 None => list_note(format!("Follow reads its Logcat with its defaults (its Settings), Advanced: {}. {name}$ <command> follows a command.", spec.advanced.summary().replace('\n', ", ")), NoteTone::Muted),
             });
     }
-    if let Some(v) = connecting(w, &name) {
+    if let Some(v) = connecting(w, device) {
         return v;
     }
     if let Typed::Command(_, c) = &t {
@@ -701,9 +723,8 @@ pub fn body(w: Ws) -> View {
     }
     let glob = matches!(&t, Typed::Path(_, p) if device::is_glob(p));
     let listing = pk.listing.get();
-    let Some((n, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return list_note(format!("Reading {name}…"), NoteTone::Hint) };
-    let _ = n;
-    let mut v = view().py_1();
+    let Some((_, dir, r)) = listing.filter(|(n, _, _)| *n == name) else { return list_note(format!("Reading {name}…"), NoteTone::Hint) };
+    let mut v = view().py_1().child(crate::live::kept::group(w, &name, true));
     // The folder listed, always, with the `..` row: typing a pattern moves no row (ticket 20).
     v = v.child(crate::live::open_picker::head(format!("{name}:{dir}")));
     if let Some(up) = crate::live::open_picker::up_row(w) {
@@ -765,7 +786,8 @@ pub fn body(w: Ws) -> View {
             checkbox(format!("Follow {}", e.name), &test_id).checked(on).label(content).row(RowSize::Large).tinted().on_change(move |_| flip())
         };
         // No tag on the row: a dimmed archive says why when the pointer is on it.
-        v = v.child(if archive { row.tooltip(crate::kit::overlay::tip("An archive: Copy whole reads it, Follow cannot")) } else { row });
+        let row = if archive { row.tooltip(crate::kit::overlay::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
+        v = v.child(crate::live::kept::with_pin(row, crate::live::kept::file_pin(w, &name, &dir, &e.name)));
     }
     v
 }

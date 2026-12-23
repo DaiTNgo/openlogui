@@ -54,6 +54,7 @@ mod open_a_copy_again;
 mod open_files;
 mod open_files_into;
 mod open_picker;
+mod open_picker_kept;
 mod remote_copy_reload;
 mod source_file_set_format;
 mod source_file_shown_alone;
