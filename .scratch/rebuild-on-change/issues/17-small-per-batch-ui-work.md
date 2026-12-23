@@ -1,6 +1,6 @@
 # 17: Smaller work on the UI thread per batch
 
-Status: needs-triage
+Status: needs-triage (code done for 4 of 5 rows, not tested; the Filter columns row is still open)
 
 Found by reading the code (2026-12-23). None is likely to be the lag alone; each runs about 6 times a second on a busy Log Space.
 
@@ -13,3 +13,18 @@ Found by reading the code (2026-12-23). None is likely to be the lag alone; each
 | `inspector/band.rs` `process_band`, `time_band` | Read `file` / `Info`, so the current line is parsed and the bands made again per batch | Key on `w.build` and a memo of the process name / last Break |
 
 **Done when:** each row taken has a count of runs in a test: none in a batch that changes nothing it shows.
+
+## Comments
+
+**2026-12-23, code done, not tested** (no cargo command was run).
+
+- `live/ui.rs` `top_break`: draws from a memo (`tops_of`) of what the strips say.
+- `spaces/show.rs` `put_loaded`: changes the one entry with `update_entries`.
+- `shell/start_spaces.rs`: the saving wakes on a change to what is saved of the Log Spaces (`SpaceEntry::same_saved`: every field but the lines, the Scope included) and on the shown view (`shown_key`), not on `w.spaces` / `w.file`. `filter.shown` (the Filter panel's columns, saved) is now tracked too: before, only a later batch or quit wrote it. Quit still calls `save_now`.
+  - Changed behaviour to know: a write of `spaces.json` that fails (full disk) was tried again with the next batch; now at the next change or at quit.
+- `inspector/band.rs`: both bands keyed on `w.build`, the selected line and a memo of the last Break / the process name.
+- Test: `tests/perf/live_batch_ui_work.rs`, counts in `diagnostics::probe`.
+
+**Left:** the `view/filter_run.rs` Filter columns row (another session edits that file).
+
+**To check:** `cargo nextest run --test perf live_batch_ui_work`, and `log_space_persistence`, `inspector`, `time_deltas`, the `live` tests. The test does not cover a Logcat process band that shows, nor an Extended Break (its count of lines held changes with every batch, so it is made again each time, as before).

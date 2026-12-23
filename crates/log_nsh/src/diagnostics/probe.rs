@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 #[cfg(any(test, feature = "testing"))]
 pub use counts::{Counts, take, take_exports};
 #[cfg(any(test, feature = "testing"))]
-pub(crate) use counts::{focus_row, main_row, ruler_marks, ruler_matches};
+pub(crate) use counts::{focus_row, main_row, ran, ruler_marks, ruler_matches};
 
 static ON: AtomicBool = AtomicBool::new(false);
 static ROW_NS: AtomicU64 = AtomicU64::new(0);
@@ -114,6 +114,15 @@ mod counts {
         /// A row's text tokenized for Syntax Color (`ParsedRow::message_syntax`,
         /// `line_syntax`: the Main View's and the Focus Pane's rows).
         pub row_syntax: usize,
+        /// Times the Breaks above the rows were made (`live::ui::top_break`).
+        pub top_break_builds: usize,
+        /// Times the whole list of Log Spaces was put in place (`spaces::set_entries`).
+        pub list_sets: usize,
+        /// Times every Log Space was made into `spaces.json`'s text (`save_now`).
+        pub saves_made: usize,
+        /// Times the Inspector's Time band and process band were made.
+        pub time_band_builds: usize,
+        pub process_band_builds: usize,
     }
 
     struct Thread {
@@ -152,6 +161,11 @@ mod counts {
             all.ruler_matches += c.ruler_matches;
             all.ruler_mark_builds += c.ruler_mark_builds;
             all.ruler_match_builds += c.ruler_match_builds;
+            all.top_break_builds += c.top_break_builds;
+            all.list_sets += c.list_sets;
+            all.saves_made += c.saves_made;
+            all.time_band_builds += c.time_band_builds;
+            all.process_band_builds += c.process_band_builds;
         }
         all
     }
@@ -167,6 +181,14 @@ mod counts {
         here(|t| {
             t.draws = true;
             t.counts.focus_rows.push(n);
+        });
+    }
+
+    /// One run of what `count` counts, on this thread.
+    pub(crate) fn ran(count: fn(&mut Counts) -> &mut usize) {
+        here(|t| {
+            t.draws = true;
+            *count(&mut t.counts) += 1;
         });
     }
 
