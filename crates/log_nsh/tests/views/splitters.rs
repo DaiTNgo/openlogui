@@ -176,3 +176,29 @@ fn a_window_too_narrow_for_both_docks_shows_the_one_opened_last() {
     assert_eq!(docks(&app), (false, true));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_long_log_space_name_stays_inside_its_row() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_long_name_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    // 60 characters.
+    let name = format!("{}.log", "payments-checkout-".repeat(4).chars().take(56).collect::<String>());
+    assert_eq!(name.len(), 60);
+    let log = root.join(&name);
+    std::fs::write(&log, LOG).unwrap();
+    // SAFETY: set before the engine starts, behind `serial`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(log));
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(720.0), height: Points(700.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 1500);
+    let span = |id: String| app.screen().layout(&id).unwrap().unwrap_or_else(|| panic!("{id} not on screen")).bounds;
+    let (text, dock) = (span(format!("id:sidebar >> text:{name}")), span("id:left-dock".to_string()));
+    assert!(text.origin.x.0 + text.size.width.0 <= dock.origin.x.0 + dock.size.width.0, "{text:?} in {dock:?}");
+    let _ = std::fs::remove_dir_all(root);
+}

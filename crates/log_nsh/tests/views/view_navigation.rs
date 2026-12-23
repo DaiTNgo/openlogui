@@ -85,6 +85,9 @@ fn moves_by_landmarks_and_marks_time_gaps() {
 
     // ---- Time Gaps: line 2 (+12.4 s), none on 3, none on the stack trace, line 8 (+20.0 s).
     assert!(shows(&app, "gap-2") && has(&app, "+12.4 s"), "{:?}", texts(&app));
+    let span = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds;
+    let (label, gutter) = (span(&app, "id:gap-label-2"), span(&app, "id:gutter-2"));
+    assert!(label.origin.x.0 >= gutter.origin.x.0 + gutter.size.width.0 - 0.5, "the label is clear of the line number: {label:?} {gutter:?}");
     assert!(!shows(&app, "gap-1") && !shows(&app, "gap-3") && !shows(&app, "gap-4"), "under the threshold");
     for n in 5..=7 {
         assert!(!shows(&app, &format!("gap-{n}")), "a Continuation Line has none: {n}");
