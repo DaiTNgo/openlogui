@@ -1,0 +1,21 @@
+# 02: Settings and Keymap rows draw text over text
+
+**Type:** AFK. **Status:** needs-triage. **Blocked by:** None. Same rows as 08.
+
+No finding at 1280. The worst place in the app at 720 (`shots/keymap-720.png`, `shots/settings-720.png`).
+
+| Where | Seen |
+|---|---|
+| `settings/keymap_page.rs` ~128-150 | 720: name, id, shortcut and "Default" on top of each other in every row; the "Shortcut" and "Source" heads are pushed out. 960: up to 150 pt overlap in every row |
+| `settings/row.rs:93-94` label + place | No truncate; the control is `flex_none`. 960: Download folder, ADB program, adb server port run over by 97-137, Data Font by 15. 720: nearly every row |
+| `settings/row.rs` help | Cut in mid-sentence after two lines at 720 |
+| `mcp/settings_block.rs` ~38 | URL has `truncate()` but no `min_w(0)`/shrink: 119 over "Copy connection config" at 720, 10 at 960 |
+
+**Do**
+- Keymap: the id gives way first, then the name shrinks with "…" and a tooltip; `KEYS_W` and `SOURCE_W` stay; the head uses the same columns as the rows.
+- Settings row: the place gives way first, then the label shrinks. When the page is narrower than label + control, the control goes under the text, for the whole page and not row by row.
+- `NAV_W` 216 becomes a compact form when the page is narrow.
+- MCP URL shrinks with "…"; the button does not.
+
+- [ ] No overlap or overflow on any Settings page or Keymap at 720 and 960
+- [ ] 1280 looks as it does now
