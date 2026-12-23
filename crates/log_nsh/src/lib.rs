@@ -277,6 +277,9 @@ pub fn App() -> impl IntoElement {
             Center::Start => untracked(|| shell::start_page(w)),
             Center::Log => untracked(|| log_view()),
         }));
+        // A window too narrow for both docks draws only the one opened last.
+        let left_on = computed(move || bottom::docks_shown(w).0);
+        let right_hidden = computed(move || bottom::docks_hidden(w).1);
         view()
             .flex_1()
             .relative()
@@ -292,7 +295,7 @@ pub fn App() -> impl IntoElement {
                         view()
                             .flex_1()
                             .min_w(px(0.0))
-                            .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || w.left.get().is_some(), move || shell::left_dock::left_dock(w))).child(center))
+                            .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || left_on.get(), move || shell::left_dock::left_dock(w))).child(center))
                             // Each tab has its own status bar and right dock: a Device tab's are its own.
                             .child(dynamic(move || match devices::shown(w) {
                                 Some(n) => untracked(|| devices::tab::status_bar(w, n, shell::status_bar::toast_view(w).into_element())),
@@ -301,8 +304,8 @@ pub fn App() -> impl IntoElement {
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(devices::right_dock(w, n, move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false))))),
-                        None => untracked(|| view().flex_none().flex_row().child(shell::right_dock::right_dock(w))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(when(move || !right_hidden.get(), move || devices::right_dock(w, n.clone(), move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false)))))),
+                        None => untracked(|| view().flex_none().flex_row().child(when(move || !right_hidden.get(), move || shell::right_dock::right_dock(w)))),
                     })),
             )
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.

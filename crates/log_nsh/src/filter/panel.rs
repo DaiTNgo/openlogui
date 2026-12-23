@@ -275,7 +275,7 @@ fn values(w: Ws, key: String) -> View {
 pub(crate) fn filter_chip(w: Ws, compact: Memo<bool>) -> AnyElement {
     let Ws { filter: fh, side, panel, .. } = w;
     dynamic(move || {
-        if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter) {
+        if fh.active(w) == 0 || (side.get() && panel.get() == Panel::Filter && !w.dock_hidden.get().1) {
             return view();
         }
         let desc = fh.describe(w);

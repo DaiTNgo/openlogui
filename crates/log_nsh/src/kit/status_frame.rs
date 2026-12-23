@@ -22,13 +22,16 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     id: &'static str,
     open: Signal<Option<P>>,
     panels: [P; 3],
+    // The dock is asked for and not on screen: no button is on, and a press shows it.
+    hidden: impl Fn() -> bool + Copy + 'static,
     width: BarWidth,
     left: Option<View>,
     note: impl IntoElement,
     right: Option<View>,
 ) -> nsh_base::ToolbarElement {
     let dock = |p: P, path: nsh_icon::Icon, label: &'static str, id: &'static str| {
-        dock_btn(path, label, id, move || open.get() == Some(p)).on_press(move || open.set(if open.get() == Some(p) { None } else { Some(p) }))
+        let shows = move || open.get() == Some(p) && !hidden();
+        dock_btn(path, label, id, shows).on_press(move || open.set(if shows() { None } else { Some(p) }))
     };
     let [spaces, devices, commands] = panels;
     let mut bar = small_toolbar(true)

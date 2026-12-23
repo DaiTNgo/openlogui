@@ -71,6 +71,8 @@ pub fn center(w: Ws, name: String) -> View {
             if !devs.get(&n).is_some_and(|d| d.kind.has_files()) {
                 return;
             }
+            // Hidden by a narrow window, ⌘⌥B shows the dock; it does not switch it off.
+            let yields = w.dock_hidden.get().1;
             devs.update(&n, |rt| match f {
                 1 => {
                     rt.dock = true;
@@ -80,8 +82,11 @@ pub fn center(w: Ws, name: String) -> View {
                     rt.dock = true;
                     rt.panel = DPanel::Transfers;
                 }
-                _ => rt.dock = !rt.dock,
+                _ => rt.dock = yields || !rt.dock,
             });
+            if devs.rt_with(&n, |rt| rt.dock) {
+                w.dock_front.set(Dock::Right);
+            }
         });
     }
     // Files follows the Shell's folder.
@@ -455,7 +460,8 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         let settings = vw == DView::Settings;
         let mut v = view().flex_row().items_center().gap_1p5();
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.
-        let transfers_shown = dock_on && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
+        let yields = w.dock_hidden.get().1;
+        let transfers_shown = dock_on && !yields && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
         if running > 0 && !transfers_shown {
             let n2 = n.clone();
             let said = format!("↑↓ {}", plural(running, "transfer"));
@@ -469,16 +475,20 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
                     rt.dock = true;
                     rt.panel = DPanel::Transfers;
                     rt.view = DView::Shell;
-                })
+                });
+                w.dock_front.set(Dock::Right);
             }));
         }
         // In the corner where the dock's own hide button sits while it shows.
-        if !dock_on && !settings && d.supported() && d.kind.has_files() {
+        if (!dock_on || yields) && !settings && d.supported() && d.kind.has_files() {
             let n4 = n.clone();
-            v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || devs.update(&n4, |rt| rt.dock = true)));
+            v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || {
+                devs.update(&n4, |rt| rt.dock = true);
+                w.dock_front.set(Dock::Right);
+            }));
         }
         v
     });
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
 }
