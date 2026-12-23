@@ -24,7 +24,7 @@ use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
-use nsh_core::{TouchEvent, TouchPhase};
+use nsh_core::Cursor;
 use nsh_core::keymap::When;
 use crate::kit::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
@@ -368,33 +368,31 @@ fn toggle_max(w: Ws) {
 /// `v` drags the panel as `what` says, unless it is Maximized; the place is kept once it is let go.
 fn grip(w: Ws, v: View, what: Grip) -> View {
     let t = w.live.terminal;
-    // Where the pointer went down, and the panel's rectangle then.
-    let held: Cell<Option<(f32, f32, Rect)>> = Cell::new(None);
-    let moved = Cell::new(false);
-    v.on_touch(move |e: &TouchEvent| {
-        let Some(p) = e.points.first() else { return };
-        let (x, y) = (p.page.x.0, p.page.y.0);
-        match e.phase {
-            TouchPhase::Start => {
-                let now = t.place.get_untracked();
-                moved.set(false);
-                held.set((!now.max).then(|| (x, y, now.rect(surface(), t.top.get_untracked()))));
+    // The place when it was taken, and the rectangle drawn for it.
+    let taken: Rc<Cell<(Place, Rect)>> = Rc::default();
+    let (on_start, on_move) = (taken.clone(), taken.clone());
+    let pointer = match what {
+        Grip::Move => Cursor::Grabbing,
+        Grip::Left => Cursor::NeswResize,
+        Grip::Right => Cursor::NwseResize,
+    };
+    Drag::new(
+        pointer,
+        move || {
+            let now = t.place.get_untracked();
+            on_start.set((now, now.rect(surface(), t.top.get_untracked())));
+            !now.max
+        },
+        move |dx, dy| t.place.update(|p| p.free = Some(place::dragged(what, on_move.get().1, dx, dy, surface()))),
+        move |kept| {
+            if kept {
+                t.place.get_untracked().save();
+            } else if t.place.get_untracked() != taken.get().0 {
+                t.place.set(taken.get().0);
             }
-            TouchPhase::Move => {
-                let Some((x0, y0, from)) = held.get() else { return };
-                // A press that does not move leaves the panel at its first place.
-                if x != x0 || y != y0 || moved.get() {
-                    moved.set(true);
-                    t.place.update(|pl| pl.free = Some(place::dragged(what, from, x - x0, y - y0, surface())));
-                }
-            }
-            TouchPhase::End | TouchPhase::Cancel => {
-                if held.take().is_some() && moved.get() {
-                    t.place.get_untracked().save();
-                }
-            }
-        }
-    })
+        },
+    )
+    .on(v)
 }
 
 /// A bottom corner of the panel: it resizes it.

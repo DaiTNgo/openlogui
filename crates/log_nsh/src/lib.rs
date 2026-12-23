@@ -128,6 +128,7 @@ pub fn App() -> impl IntoElement {
             untracked(|| kit::bars::install(&p));
         }
     });
+    kit::install_drags();
     view::columns::install(w);
     let look = view::grid::look_key(w);
 
@@ -162,10 +163,6 @@ pub fn App() -> impl IntoElement {
     // The commands' shortcuts (⌘K, ⌘O, ⌃G, ⌘I, ...) are bound by the
     // Command Palette's registry: `palette::palette_keys` below.
     on_key("escape", move |_| {
-        // A Column Resize Handle held: Esc only lets go of it, nothing is set.
-        if view::columns::cancel() {
-            return;
-        }
         if devices::add_dialog::escape_over(w) {
         } else if w.dev.adding().with_untracked(|a| a.is_some()) {
             // With no field focused the dialog's own Esc is not asked: this handler hears it first.
@@ -309,8 +306,7 @@ pub fn App() -> impl IntoElement {
                     })),
             )
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.
-            .child(bottom::grab_cursor(w))
-            .child(view::columns::cursor_overlay())
+            .child(kit::drag_cursor())
             .child(shell::bottom_view::windows(w))
             .child(live::open_picker::picker_overlay(w))
             .child(compare::picker::overlay(w))

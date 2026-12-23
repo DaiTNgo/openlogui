@@ -6,8 +6,8 @@ use crate::kit::colors;
 use crate::kit::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
 use crate::bottom::{
-    DropKind, FpTab, Grab, KINDS, MoveTo, Rect, Slot, absent_text, active, bottom_splitter, bottom_touch, cols, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, focus_part, hide, id_of, idx, in_sight, key_of,
-    lift, move_to, name_of, no_split_cols, open_in, open_on, place_items, present, presence, share_widths, slot, splitter,
+    DropKind, FpTab, KINDS, MoveTo, Rect, Slot, absent_text, active, bottom_h, bottom_splitter, bottom_touch, cols, column_splitter, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, focus_part, hide, id_of, idx, in_sight, key_of,
+    lift, move_to, name_of, no_split_cols, open_in, open_on, place_items, present, presence, slot,
 };
 use crate::ws::*;
 use nsh_core::element::desktop::MenuItem;
@@ -526,7 +526,7 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
         view()
             .flex_none()
             .relative()
-            .h(move || px(w.bottom.layout().with(|l| l.bottom_h)))
+            .h(move || px(bottom_h(w)))
             .bg(move || if split.get() { theme().well() } else { theme().background })
             .p(move || px(if split.get() { GAP } else { 0.0 }))
             .border_t(px(1.0))
@@ -585,13 +585,7 @@ fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
     if last {
         return v;
     }
-    let splitter = splitter(w, "Drag to resize the column; double-click to give every column the same width", &format!("col-splitter-{c}"), move || Grab::Split(c, w.bottom.layout().with_untracked(|l| l.width(c))), move |g| matches!(g, Grab::Split(o, _) if o == c))
-        .on_press(move |e: &PressEvent| {
-            if e.clicks == 2 {
-                share_widths(w);
-            }
-        });
-    v.child(splitter.right(px(-GAP)))
+    v.child(column_splitter(w, c).right(px(-GAP)))
 }
 
 /// Where a drop would put the dragged group, while the drag is over such a
@@ -722,7 +716,7 @@ pub fn windows(w: Ws) -> impl IntoElement {
                 .on_open_change(move |_| move_to(w, k, MoveTo::First))
                 .content(move || {
                     // Built again for a new Theme, like the main window.
-                    view().flex_1().child(dynamic(move || {
+                    view().flex_1().relative().child(dynamic(move || {
                         crate::kit::tokens::track();
                         untracked(move || {
                             let v = view().flex_1().bg(theme().background).text_color(theme().foreground).test_id(&format!("window-{}", id_of(k)));
@@ -733,6 +727,7 @@ pub fn windows(w: Ws) -> impl IntoElement {
                                 .child(when(move || !present(w, k), move || empty_state(absent_text(k), NoteTone::Hint, &format!("window-{}-none", id_of(k)), vec![])))
                         })
                     }))
+                    .child(drag_cursor())
                 }),
         );
     }

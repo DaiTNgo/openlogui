@@ -71,6 +71,7 @@ mod shell_two_phase_start;
 mod shipped_row_ids;
 mod smoke;
 mod spaces_sidebar;
+mod splitters;
 mod status_bar_tiers;
 mod syntax_kept;
 mod tab_signs;

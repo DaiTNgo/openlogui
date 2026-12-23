@@ -27,7 +27,7 @@ nsh-base components are headless: no look of their own, but focus, arrow keys, d
 |---|---|
 | Sidebar tree (Log Spaces, files), Remote browse picker | `Tree` has one `selected`, no ticks, no drag source/target on rows |
 | Bottom View (ADR-0034) | `DockArea` is a free pane tree; no "row of equal columns, a group dropped on a column joins it", no long-press lift |
-| Column Header resize (`col_resize.rs`) | `ResizeHandle` resizes live; the decided UX is a guide line and the width on release |
+| Column Header resize (`view/columns.rs`) | `ResizeHandle` resizes live; the decided UX is a guide line and the width on release |
 | Column splitters of the Bottom View | `ResizeHandle` has no double-press event (needed for "equal widths") |
 | Log grid | `DataTable` cells hold number/bool/text: no per-cell spans (Syntax Color, Value Colors), selection is rows/columns/cells, not Line Selection; resize is live |
 
@@ -42,3 +42,9 @@ Kept by hand in a feature, because it is a row with its own content or a drawing
 ## Amendment 2026-12-22: a kit component is set by props only
 
 The kit holds the style. A screen sets a component's props and says only where it stands (`flex_1`, `flex_none`, `flex_grow`, `flex_shrink`, `min_w(px(0.0))`, `max_w`, `w_full`, `self_*`, margins, `absolute` and its sides, `overflow_hidden`, `truncate`); it sets no size, padding, color, corner or font on it. A missing variant is a new prop. `tests/views/props_only.rs` counts the style calls left per file (a count can only go down); a one-off says why with `// style-ok: reason`. `row_btn`, `pressable`, `btn_face` and `bare_field` are raw parts, not components.
+
+## Amendment 2026-12-23: one drag behind every resize handle
+
+Every handle that resizes something (the docks' inner edges, the Bottom View's top edge and columns, the Column Header, the Traces tab's splitters, the Log Terminal's title bar and corners) is a `kit::Drag`; those on `nsh_base::ResizeHandle` feed it too. The drag owns when it starts, whether it moved, the pointer over the window, Esc, a drag the system takes over, and a handle that goes away while held: in each of the last three nothing is kept. A feature says only what is taken, what a move changes and how it ends.
+
+What is kept is what the user set; what is drawn fits the window (`Layout::docks_in`, `Layout::height_in`): in a small window the right dock gives way first, then the left, and a bigger window gives the sizes back.
