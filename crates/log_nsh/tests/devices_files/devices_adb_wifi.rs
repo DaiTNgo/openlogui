@@ -101,7 +101,7 @@ fn adb_over_wifi() {
     until(&mut app, "the address fields", |a| shows(a, "id:set-host") && shows(a, "id:set-port"));
     assert!(has_part(&app, "This Device connects to: Any emulator"), "the switch changes nothing: {:?}", texts(&app));
     app.type_text("id:set-host", "192.168.1.30").unwrap();
-    until(&mut app, "the unencrypted note on 5555", |a| shows(a, "id:set-adb-tcpip-note") && has_part(a, "Port 5555 is the one `adb tcpip` opens. That channel is not encrypted; Android 11 and newer can pair instead."));
+    until(&mut app, "the unencrypted note on 5555", |a| shows(a, "id:set-adb-tcpip-note") && has_part(a, "Not encrypted. On Android 11 and newer, pair instead."));
     app.clear("id:set-port").unwrap();
     app.type_text("id:set-port", "40123").unwrap();
     until(&mut app, "no note on a paired port", |a| !shows(a, "id:set-adb-tcpip-note"));

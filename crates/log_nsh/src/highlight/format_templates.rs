@@ -22,6 +22,7 @@ use crate::formats;
 use log_core::hl_template::{FormatKey, Template, TemplateId};
 use log_core::hl_template_store as store;
 use crate::kit::*;
+use crate::kit::overlay::tip_wrapped;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use nsh_core::element::ElementRef;
@@ -189,8 +190,11 @@ fn section(w: Ws, put: crate::highlight::of_view::Put, key: FormatKey, format_na
         for t in &list {
             col = col.child(template_row(w, put, &key, &format_name, t, default == Some(t.id), counts.get(&t.id).copied().unwrap_or(0)));
         }
+        let fixed = "A rule cannot be added, edited, recolored, reordered or removed here.";
         col.child(
-            note("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”. A rule cannot be added, edited, recolored, reordered or removed here.", NoteTone::Hint)
+            note("Rules change only from a Log Space: edit its Highlights, then choose “Save to template”.", NoteTone::Hint)
+                .accessibility_description(fixed)
+                .tooltip(tip_wrapped(fixed))
                 .mt_2()
                 .test_id(&format!("templates-note-{}", key.as_str())),
         )

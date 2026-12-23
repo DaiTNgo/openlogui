@@ -44,6 +44,7 @@ use super::form::save;
 use super::form::space_name;
 use super::form::users;
 use crate::kit::*;
+use crate::kit::overlay::tip_wrapped;
 use crate::kit::Appearance;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -363,12 +364,14 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 .sized(FieldSize::Large)
                 .error_when(move || compile_template(&g3().template).is_err())
                 .label("Template")
+                .accessibility_description(TEMPLATE_ABOUT)
+                .tooltip(tip_wrapped(TEMPLATE_ABOUT))
                 .value(move || g4().template)
                 .on_change(move |t: &str| edit(w, &pt, |d| d.template = t.to_string()))
                 .test_id("format-template"),
         )
         .child(dynamic(move || template_line(&g5().template)))
-        .child(note("Write %{TOKEN:field} for each part; everything else is matched as written, and a space matches one or more spaces. Fields named timestamp, level, module and message fill the fixed columns; any other field becomes a column of its own.", NoteTone::Hint).mt_1p5())
+        .child(note("Write %{TOKEN:field} for each part. timestamp, level, module and message fill the fixed columns.", NoteTone::Hint).mt_1p5())
         .child(dynamic({
             let g = get.clone();
             move || fields_and_preview(w, &g(), files_now.get(), Part::Fields)
@@ -565,7 +568,9 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
         }
         box_ = box_.child(row);
     }
-    out.child(box_).child(note("A line the template does not match is read by Auto-detect; continuation lines go with the line above. Saving re-reads the open files that use the format.", NoteTone::Hint).mt_1p5())
+    let unmatched = "A line the template does not match is read by Auto-detect; continuation lines go with the line above.";
+    let under = note("Saving re-reads the open files that use this format.", NoteTone::Hint).mt_1p5().accessibility_description(unmatched).tooltip(tip_wrapped(unmatched));
+    out.child(box_).child(under)
 }
 
 /// "sample from api-prod › app.log": another open file this Log Format reads.
@@ -637,15 +642,14 @@ fn custom_token(w: Ws, page: String) -> View {
             )
     };
     // The form opens above the link: the box grows upward from the window's
-    // bottom, so the link and its note stay where they are (ticket 22).
+    // bottom, so the link stays where it is (ticket 22).
     view()
         .px_3()
         .py_2p5()
         .border_t(px(1.0))
         .border_color(theme().line_soft())
         .child(when(move || c.get().is_some(), form))
-        .child(view().flex_row().child(link_btn("+ Custom token (name + regex)…", "custom-token").on_press(move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))))
-        .child(note("Regex lives only here, to say which stretch of a line a field takes.", NoteTone::Hint).mt_1())
+        .child(view().flex_row().child(link_btn("+ Custom token (name + regex)…", "custom-token").long_tip("Regex lives only here, to say which stretch of a line a field takes.").on_press(move || c.set(if c.get_untracked().is_some() { None } else { Some(Default::default()) }))))
 }
 
 /// The right side: templates to start from, then the Format Tokens (a click adds one at the end).

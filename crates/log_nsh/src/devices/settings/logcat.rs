@@ -1,7 +1,7 @@
 //! Device Settings: the Logcat defaults (buffers and Advanced). The app is chosen where the Logcat is viewed.
 
 use crate::devices::settings::REVEAL_WAIT_MS;
-use crate::devices::settings::section_help;
+use crate::devices::settings::section;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
@@ -53,7 +53,8 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
                     .checked(on)
                     .label(mono(b).text_xs().text_color(theme().fg_2()))
                     .row(RowSize::Small)
-                    .on_change(move |_| flip()),
+                    .on_change(move |_| flip())
+                    .tooltip(crate::kit::overlay::tip_wrapped("A new Logcat of this Device starts with the ticked buffers and the Advanced options.")),
             );
         }
         row
@@ -95,7 +96,7 @@ pub(super) fn logcat_defaults(v: View, w: Ws, n: &str) -> View {
             edit(w, &nc, move |d| d.logcat_advanced = a);
         },
     );
-    v.child(section_help("Logcat", "The buffers and options a new Logcat of this Device starts with.").element_ref(&at).test_id("set-adb-logcat"))
+    v.child(section("Logcat").element_ref(&at).test_id("set-adb-logcat"))
         .child(ticks)
         .child(view().pt_1p5().child(advanced))
 }

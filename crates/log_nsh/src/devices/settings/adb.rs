@@ -1,6 +1,5 @@
 //! Device Settings: ADB devices, Enter by hand, Wi-Fi switch.
 
-use crate::devices::settings::SWITCH_ENCRYPTED;
 use super::adb_server::adb_fix;
 use crate::devices::settings::beside;
 use crate::devices::settings::devices_title;
@@ -77,8 +76,9 @@ pub(super) fn adb_entered_by(d: &Device) -> Option<By> {
     }
 }
 
-/// Under Address and Port: what port 5555 means (the one `adb tcpip` opens).
-pub const TCPIP_NOTE: &str = "Port 5555 is the one `adb tcpip` opens. That channel is not encrypted; Android 11 and newer can pair instead.";
+/// Under Address and Port of port 5555 (the one `adb tcpip` opens), and over Switch to Wi-Fi (which
+/// opens it): said once.
+pub const TCPIP_NOTE: &str = "Not encrypted. On Android 11 and newer, pair instead.";
 
 /// Whether Device Settings says [`TCPIP_NOTE`] for this port.
 pub fn tcpip_note_shown(d: &Device) -> bool {
@@ -264,8 +264,9 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                         .child(note("The port is the one Wireless debugging shows under its address, not the pairing port.", NoteTone::Hint).mt_1p5())
                         .child(dynamic({
                             let name = name.clone();
+                            // Switch to Wi-Fi says it itself while it is offered.
                             move || match draft(w, &name) {
-                                Some(d) if tcpip_note_shown(&d) => view().pt_1p5().test_id("set-adb-tcpip-note").child(note(TCPIP_NOTE, NoteTone::Hint)),
+                                Some(d) if tcpip_note_shown(&d) && !connected_over_usb(w, &name) => view().pt_1p5().test_id("set-adb-tcpip-note").child(note(TCPIP_NOTE, NoteTone::Hint)),
                                 _ => view(),
                             }
                         })),
@@ -349,15 +350,9 @@ pub(super) fn wifi_switch_section(v: View, w: Ws, n: &str, by: Signal<By>, hand:
             return view();
         }
         let (n2, n3) = (name.clone(), name.clone());
-        let newer = log_core::device::remote()
-            .adb_info(&w.dev.get(&name).unwrap_or_else(|| Device::new(&name, Kind::Adb)))
-            .is_some_and(|i| i.android.split('.').next().and_then(|m| m.trim().parse::<u32>().ok()).is_some_and(|m| m >= 11));
-        let mut col = view().gap_1p5().pt_2p5().test_id("set-adb-wifi").child(note("Switch to Wi-Fi puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.", NoteTone::Hint));
-        if newer {
-            col = col.child(note(SWITCH_ENCRYPTED, NoteTone::Hint).test_id("set-adb-wifi-encrypted"));
-        }
+        let col = view().gap_1p5().pt_2p5().test_id("set-adb-wifi").child(note(TCPIP_NOTE, NoteTone::Hint));
         col.child(view().pt_1p5().child(beside(
-            view().flex_row().child(btn("Switch to Wi-Fi", "set-adb-wifi-go").on_press(move || {
+            view().flex_row().child(btn("Switch to Wi-Fi", "set-adb-wifi-go").long_tip("Puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug the cable. Works on any Android version.").on_press(move || {
                 let n4 = n3.clone();
                 run_switch(w, &n2, switched, false, move |sw| {
                     edit(w, &n4, move |d| {

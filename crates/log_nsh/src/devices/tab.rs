@@ -216,8 +216,7 @@ fn reads(w: Ws, name: String) -> View {
         dialog_card(size::DIALOG_MD)
             .test_id("dev-reads")
             .child(dialog_title(format!("{name} · {}", kind.label())))
-            .child(note("What to read is chosen here: the tab has no Shell and no Files.", NoteTone::Muted))
-            .child(view().flex_row().child(btn("Settings", "dev-open-settings").on_press(move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
+            .child(view().flex_row().child(btn("Settings", "dev-open-settings").long_tip("What to read is chosen here: the tab has no Shell and no Files.").on_press(move || w.dev.update(&n, |rt| rt.view = DView::Settings)))),
     )
 }
 

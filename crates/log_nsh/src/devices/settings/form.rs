@@ -159,7 +159,7 @@ pub(in crate::devices) fn port_of(s: &str) -> u16 {
 }
 
 /// A section's heading, with a form-index anchor. It has no grey line under it: a line is added only where it tells the user
-/// something they would otherwise get wrong ([`section_help`]).
+/// something they would otherwise get wrong.
 pub(super) fn section(title: &str) -> View {
     section_with(title, None)
 }

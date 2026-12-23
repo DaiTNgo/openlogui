@@ -3,7 +3,6 @@
 
 use crate::devices::settings::TAG_INPUT_W;
 use crate::devices::settings::section;
-use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::kit::Appearance;
@@ -113,7 +112,7 @@ const ASKED_NAME_CHARS: usize = 40;
 pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
     let ask = signal(false);
     let n5 = n.to_string();
-    v.child(section_help("Remove", "Log Spaces that read from this device keep the lines they already have.")).child(dynamic(move || {
+    v.child(section("Remove")).child(dynamic(move || {
         let n = n5.clone();
         if ask.get() {
             view()
@@ -121,7 +120,7 @@ pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
                 .flex_wrap()
                 .gap_2()
                 .items_center()
-                .child(note(format!("Delete {}? This cannot be undone.", cut_middle(&n, ASKED_NAME_CHARS)), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(n.clone())))
+                .child(note(format!("Delete {}? This cannot be undone. Log Spaces keep the lines they have.", cut_middle(&n, ASKED_NAME_CHARS)), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(n.clone())))
                 .child(btn("Delete", "set-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || crate::devices::remove(w, &n)))
                 .child(btn("Cancel", "set-delete-cancel").on_press(move || ask.set(false)))
         } else {

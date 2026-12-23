@@ -57,6 +57,8 @@ const TITLE_W: f32 = 190.0;
 fn title_box() -> View {
     view().w(px(TITLE_W)).flex_shrink(1.0).min_w(px(VAR_W))
 }
+/// What the Script field's tooltip says of a script.
+const SCRIPT_ABOUT: &str = "Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. A Device Variable of a {name}'s name fills it.";
 /// The form's measure: a line of script reads in one go.
 const FORM_MAX_W: f32 = 760.0;
 /// The form's side and bottom padding, wider than `sp::SECTION` so it sits in from the tab's edge.
@@ -285,6 +287,8 @@ fn edit_body(w: Ws, page: String) -> View {
                     .mt_2p5()
                     .placeholder("Type the shell lines it runs, e.g. journalctl -u {service} -n 50")
                     .label("Script")
+                    .accessibility_description(SCRIPT_ABOUT)
+                    .tooltip(tip_wrapped(SCRIPT_ABOUT))
                     .value(script)
                     .on_change(move |s: &str| {
                         script.set(s.to_string());
@@ -293,7 +297,7 @@ fn edit_body(w: Ws, page: String) -> View {
                     })
                     .test_id("cmd-script"),
             )
-            .child(note("Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. Write {name} for a value that changes: typed when it runs, unless the Device has a Device Variable of that name.", NoteTone::Hint).mt_1p5())
+            .child(note("Write {name} for a value typed when it runs.", NoteTone::Hint).mt_1p5())
             .child(dynamic(move || shell_warnings(&script.get())))
             .child(dynamic(move || vars_view(&untracked(|| draft(w, &pq)).map(|d| d.name).unwrap_or_default(), &script.get(), &w.dev.list().get())))
             .child(run_rules(w, pr));
@@ -360,8 +364,12 @@ fn run_rules(w: Ws, page: String) -> View {
                         .tooltip(tip(k.help().to_string())),
                 );
             }
-            let hint = if types.is_empty() { "None ticked: every type that runs commands" } else { "Not offered on a Device of another type" };
-            out = out.child(row).child(note(hint, NoteTone::Hint).mt_1p5());
+            // Its room is kept once a type is ticked, so the rows under it stay.
+            let mut hint = view().min_h(px(size::NOTE_LINE_H)).mt_1p5();
+            if types.is_empty() {
+                hint = hint.child(note("None ticked: every type that runs commands", NoteTone::Hint));
+            }
+            out = out.child(row.accessibility_description("A ticked command is not offered on a Device of another type")).child(hint);
             above = true;
         }
         let p = page.clone();
@@ -558,7 +566,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
     popover_card(PICK_W).mx_4().mt_2p5().test_id("cmd-pick").child(m)
 }
 
-/// The values the command takes, asked before it runs: Enter runs, Esc cancels.
+/// The values the command takes, asked before it runs: Enter runs, Esc cancels (not said: a common key).
 fn ask_values(w: Ws, page: &str) -> View {
     let Some(d) = untracked(|| draft(w, page)) else { return view() };
     let Some(c) = current(w, &d) else { return view() };
@@ -604,7 +612,6 @@ fn ask_values(w: Ws, page: &str) -> View {
             ),
         )
         .child(btn("Run", "cmd-res-args-run").primary(true).on_press(move || run::submit_args(w, &p2, &typed.get_untracked())))
-        .child(note_line("Esc cancels", NoteTone::Hint))
         .child(if elsewhere.is_empty() { view() } else { view().pr_2().test_id("cmd-res-ask-elsewhere").child(note_line(elsewhere, NoteTone::Hint)) })
 }
 
