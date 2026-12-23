@@ -123,6 +123,8 @@ fn logcat(tag: &str) -> (Headless, f32, PathBuf) {
     app.press("id:pk-android-follow-R58N12").unwrap();
     until(&mut app, "following", |a| shows(a, "cell-level-1") && shows(a, "live-pause"));
     settle(&mut app, 300);
+    // The pointer over the cell is what the menu takes its value from.
+    app.hover("id:cell-level-1").unwrap();
     app.right_click("id:cell-level-1").unwrap();
     settle(&mut app, 150);
     let hide = app.menu().unwrap_or_default().into_iter().map(|e| e.label).find(|l| l.starts_with("Hide level")).expect("Hide level");
@@ -215,9 +217,11 @@ fn typed_text_and_focus_survive_a_tier_change() {
     // Escape closes it; the text waits; the icon and Ctrl+G open it again.
     app.press_key("escape").unwrap();
     until(&mut app, "closed", |a| shows(a, "go-to-time-open"));
-    typed(&app);
+    // The closed field takes no input, so its text is read once it opens.
+    assert_eq!(app.screen().input_text("id:search"), Ok(Some("tile")));
     app.press("id:go-to-time-open").unwrap();
     until(&mut app, "opened by the icon", |a| !shows(a, "go-to-time-open"));
+    typed(&app);
     set_bar(&mut app, &mut window, LEAST);
     let (bar, field) = (whole(&app, "viewbar"), whole(&app, "go-to-time"));
     assert!(field.0 >= bar.0 && field.1 <= bar.1 + 0.5, "the open field leaves the bar: {field:?} {bar:?}");

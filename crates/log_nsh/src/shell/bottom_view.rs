@@ -466,7 +466,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
 /// The head of a part's own window: its box, then the place icon and ×
 /// (Inspector, Terminal) or Back to a tab.
 fn head(w: Ws, k: FpTab) -> View {
-    let mut h = strip().gap_1p5().child(group_tabs(w, k));
+    let h = strip().gap_1p5().child(group_tabs(w, k));
     let buttons = view().flex_row().items_center().gap_0p5().self_center().mb(px(-sp::SM));
     let buttons = if matches!(k, FpTab::Inspector | FpTab::Terminal | FpTab::Otel) {
         // The places menu, and × that hides the part.

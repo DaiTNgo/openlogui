@@ -632,8 +632,8 @@ fn the_mcp_server_off_shows_a_hint_and_no_copy() {
     assert_eq!(checked(&app, "id:set-mcpControl"), Some(Checked::False), "still off");
     // The permissions are set in one step under the server.
     let left = |id: &str| bounds(&app, id).origin.x.0;
-    assert_eq!(left("set-mcpControl-name"), left("set-mcpDevices-name"));
-    assert!(left("set-mcpControl-name") > left("set-mcpServer-name"));
+    assert_eq!(left("set-mcpControl-label"), left("set-mcpDevices-label"));
+    assert!(left("set-mcpControl-label") > left("set-mcpServer-label"));
 }
 
 #[test]
@@ -886,7 +886,7 @@ fn rows_fit(app: &mut Headless, width: f32, stacked: bool) {
         settle(app, 300);
         for &(key, control) in rows {
             let at = format!("{key} at {width}");
-            let (row, info, side, name, place) = (format!("row-{key}"), format!("set-{key}-info"), format!("set-{key}-control"), format!("set-{key}-name"), format!("set-{key}-place"));
+            let (row, info, side, name, place) = (format!("row-{key}"), format!("set-{key}-info"), format!("set-{key}-control"), format!("set-{key}-label"), format!("set-{key}-place"));
             assert!(right(app, &row) <= width + 0.5, "{at}: the row is past the window");
             // A row with no place has none to check.
             let placed = there(app, &format!("id:{place}"));
@@ -946,11 +946,20 @@ fn the_keymap_columns_never_lie_over_each_other() {
         for id in ["app.settings", "search.prev_match"] {
             let [name, cmd, keys, source] = ["name", "id", "keys", "source"].map(|part| format!("key-{id}-{part}"));
             assert!(right(&app, &name) <= left(&app, &cmd) + 0.5, "{width} {id}: the id is over the name");
-            assert!(right(&app, &cmd) <= left(&app, &keys) + 0.5, "{width} {id}: the shortcut is over the id");
+            let side_by_side = width > 1000.0;
+            if side_by_side {
+                assert!(right(&app, &cmd) <= left(&app, &keys) + 0.5, "{width} {id}: the shortcut is over the id");
+            } else {
+                assert!(top(&app, &keys) >= bottom(&app, &name) - 0.5, "{width} {id}: the shortcut is under the name");
+            }
             assert!(right(&app, &keys) <= left(&app, &source) + 0.5, "{width} {id}: the source is over the shortcut");
             assert!(right(&app, &source) <= width + 0.5, "{width} {id}: the source is past the window");
-            assert_eq!(left(&app, "keys-head-shortcut"), left(&app, &keys), "{width}: the head's columns are the rows'");
-            assert_eq!(left(&app, "keys-head-source"), left(&app, &source), "{width}");
+            if side_by_side {
+                assert_eq!(left(&app, "keys-head-shortcut"), left(&app, &keys), "{width}: the head's columns are the rows'");
+                assert_eq!(left(&app, "keys-head-source"), left(&app, &source), "{width}");
+            } else {
+                assert!(!there(&app, "id:keys-head-shortcut"), "{width}: one column, one head");
+            }
         }
     }
 }

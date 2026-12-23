@@ -72,7 +72,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 .flex_shrink(1.0)
                 .min_w(px(0.0))
                 .tooltip(tip_wrapped(d.help))
-                .child(ui(d.label).truncate().text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-name"))),
+                .child(ui(d.label).truncate().text_sm().font_weight(FontWeight::MEDIUM).opacity(dim).test_id(&format!("set-{key}-label"))),
         );
     let place_text = move || {
         if place.is_empty() {

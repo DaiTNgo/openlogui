@@ -345,6 +345,7 @@ fn headings() -> Group {
             item(&["section_head"], "A heading with an action at its end.", "", || wide().child(section_head("Port forwards", Some(link_btn("Add", "h1").on_press(|| {}))))),
             item(&["cap"], "A small muted caption: a group of a list, a column.", "", || view().child(cap("Fields"))),
             item(&["panel_head"], "A dock panel: name, summary, action.", "", || wide().child(panel_head("Filter", "2 columns", Some(link_btn("Clear all", "h2").on_press(|| {}))))),
+            item(&["panel_head_hinted"], "panel_head whose name has a tooltip that says more.", "", || wide().child(panel_head_hinted("Filter", "Narrows only the Focus below.", "h3", "2 columns", None))),
             item(&["labelled"], "A label over its control.", "", || wide().flex_row().child(labelled("Name", field().words().label("Name")))),
             item(&["labelled_row"], "A label left of its control.", "", || wide().child(labelled_row("Name", size::NAME_SM_W / 2.0, field().words().label("Name")))),
         ],

@@ -267,7 +267,7 @@ fn adb_devices_in_the_dock() {
     fake.adb_found(Err("adb was not found.".to_string()));
     until(&mut app, "the fix is a link", |a| shows(a, "id:set-adb-settings-link"));
     app.press("id:set-adb-settings-link").unwrap();
-    until(&mut app, "Settings › Devices", |a| has_part(a, "How the app reaches and uses a Device, and the adb server."));
+    until(&mut app, "Settings › Devices", |a| shows(a, "id:row-adbProgram"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Device)]));
     app.press("id:dev-pixel").unwrap();
     until(&mut app, "back on the Device", |a| shows(a, "id:dev-gear"));

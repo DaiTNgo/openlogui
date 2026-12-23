@@ -312,6 +312,9 @@ fn origin_note(w: Ws, page: String, apply: Apply) -> View {
     }))
 }
 
+/// The rest of how a template is read: the tooltip of its field, and what a screen reader says of it.
+const TEMPLATE_ABOUT: &str = "Everything outside %{…} is matched as written, and a space matches one or more spaces. A field with any other name becomes a column of its own.";
+
 fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View {
     let (pn, pg, pt) = (page.clone(), page.clone(), page.clone());
     let (g1, g2, g3, g4, g5, g6) = (get.clone(), get.clone(), get.clone(), get.clone(), get.clone(), get.clone());

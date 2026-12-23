@@ -25,13 +25,13 @@ const PAGE_PB: f32 = 48.0;
 const NAV_W: f32 = 216.0;
 /// A Settings tab narrower than this has the page list and the page's margins
 /// in their compact form.
-const COMPACT_W: f32 = 600.0; // token-ok: a tier threshold
+const COMPACT_W: f32 = size::PAGE_COMPACT_BELOW;
 const NAV_COMPACT_W: f32 = 150.0;
 const PAGE_COMPACT_PX: f32 = 16.0;
 /// A page whose column is narrower than this puts every row's control under
 /// its text: under it, a name and the widest control (a path, "Choose…", ↺)
 /// no longer fit side by side.
-const STACK_BELOW: f32 = 520.0; // token-ok: a tier threshold
+const STACK_BELOW: f32 = size::ROWS_STACK_BELOW;
 /// A row's room above and below; the room above a group's caption.
 pub(crate) const ROW_PY: f32 = 13.0;
 const GROUP_PT: f32 = 18.0;

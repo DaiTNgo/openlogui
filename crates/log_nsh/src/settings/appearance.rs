@@ -377,7 +377,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                 let row = overlay_row(format!("theme-{id}"), ui(it.name), it.variant, on_row, press);
                 v = v.child(row.label(label).child(overlay_tag(it.note)).child(overlay_tag(it.from)));
             }
-            v.child(note(THEME_LICENSE, NoteTone::Hint).px_2().pt_2().test_id("theme-license"))
+            v.child(view().px_2().pt_2().child(note(THEME_LICENSE, NoteTone::Hint).test_id("theme-license")))
         });
         let field = bare_field()
             .placeholder("Select a theme…")

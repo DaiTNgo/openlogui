@@ -784,7 +784,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     };
     let green = set.as_ref().is_some_and(|s| s.kind == SetKind::Project);
     let set_name = ui(set_label.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(if green { theme().ok_text() } else { theme().fg_2() });
-    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip_wrapped(format!("{set_label}: the Set decides which Projects this command is in")));
+    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip_wrapped(format!("{set_label}: the Set decides which Projects this command is in"))).max_w(px(size::NAME_SM_W));
     // The Set button opens the Set menu (`Menu`: arrow keys, Return, Escape, a press outside closes it); the
     // draft keeps whether it is open, as before. A command that cannot change has the button alone.
     let set_box = if ro {
@@ -828,6 +828,7 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
     view()
         // From its content's width, so that the name beside it gives way too when the head is narrow.
         .flex_grow(1.0)
+        .flex_shrink(1.0)
         .min_w(px(0.0))
         .flex_row()
         .items_center()

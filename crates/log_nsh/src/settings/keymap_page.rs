@@ -13,6 +13,7 @@ use crate::kit::tokens::AppTheme;
 use crate::settings::KEYS_W;
 use crate::settings::SOURCE_W;
 use crate::settings::record;
+use crate::settings::page::stacked;
 
 // ----- Keymap ---------------------------------------------------------------
 
@@ -43,6 +44,8 @@ pub(crate) fn start_recording(w: Ws, c: Command) {
 
 pub(crate) fn keymap_page(w: Ws) -> View {
     let s = w.set;
+    // As the rows of the other pages: in a narrow page the Shortcut and its Source go under the name.
+    let stacked = stacked(w);
     let head = |t: &'static str| ui(t).text_xs().text_color(theme().faint());
     view()
         .child(
@@ -87,10 +90,15 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                 .border_b(px(1.0))
                 .border_color(theme().line_soft())
                 .test_id("keys-head")
-                // The same three columns as the rows.
+                // The same three columns as the rows; stacked rows have one.
                 .child(view().flex_1().min_w(px(0.0)).pr_2().child(head("Command").truncate().test_id("keys-head-command")))
-                .child(head("Shortcut").w(px(KEYS_W)).flex_none().test_id("keys-head-shortcut"))
-                .child(head("Source").w(px(SOURCE_W)).flex_none().test_id("keys-head-source")),
+                .child(when(move || !stacked.get(), move || {
+                    view()
+                        .flex_none()
+                        .flex_row()
+                        .child(head("Shortcut").w(px(KEYS_W)).flex_none().test_id("keys-head-shortcut"))
+                        .child(head("Source").w(px(SOURCE_W)).flex_none().test_id("keys-head-source"))
+                })),
         )
         .child(dynamic(move || {
             let km = s.keymap.get();
@@ -115,6 +123,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                 list = list.child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .px_2()
                         .py_1p5()
@@ -134,7 +143,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
                         .child(
                             view()
                                 .flex_1()
-                                .min_w(px(0.0))
+                                .min_w(move || if stacked.get() { Length::from(relative(1.0)) } else { Length::from(px(0.0)) })
                                 .flex_row()
                                 .items_center()
                                 .gap_1p5()
