@@ -9,9 +9,8 @@
 use crate::view::grid::{self, COL_GUTTER, FLOOR};
 use crate::kit::*;
 use crate::ws::*;
-use nsh_core::keymap::When;
 use nsh_core::prelude::*;
-use nsh_core::{TouchEvent, TouchPhase};
+use nsh_core::Cursor;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -46,13 +45,12 @@ impl Pane {
     }
 }
 
-/// A handle held: the column, its width and where the pointer was when it was
-/// taken, and where the column starts in the content of its view.
+/// A handle held: the column, its width when it was taken, and where the
+/// column starts in the content of its view.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Resize {
     pub key: String,
     pub start_w: f32,
-    pub x0: f32,
     pub left: f32,
     pub pane: Pane,
 }
@@ -159,15 +157,9 @@ pub(crate) fn auto_fit_one(w: Ws, key: &str) {
     settled(w);
 }
 
-/// Esc while a handle is held: it lets go and nothing is set. Whether there was one.
-pub(crate) fn cancel() -> bool {
-    let s = state();
-    if s.resize.with_untracked(|r| r.is_some()) {
-        s.resize.set(None);
-        true
-    } else {
-        false
-    }
+/// An Auto-fit while a handle is held: letting go of it sets nothing.
+fn cancel() {
+    state().resize.set(None);
 }
 
 /// Where column `key` starts in the content of its view: past the Gutter and the columns before it.
@@ -182,36 +174,36 @@ fn left_of(w: Ws, key: &str) -> f32 {
     x
 }
 
-fn touch(w: Ws, pane: Pane, key: &str, e: &TouchEvent) {
-    let Some(p) = e.points.first() else { return };
-    let x = p.page.x.0;
+/// The drag of column `key`'s handle in `pane`. Only the guide moves: no width
+/// is set and no row drawn again until it is let go.
+fn drag(w: Ws, pane: Pane, key: &str) -> Drag {
+    let key = key.to_string();
     let s = state();
-    match e.phase {
-        TouchPhase::Start => {
-            let start_w = grid::column_width(w, key);
+    Drag::new(
+        Cursor::ColResize,
+        move || {
+            let start_w = grid::column_width(w, &key);
             s.guide_w.set(start_w);
-            s.resize.set(Some(Resize { key: key.to_string(), start_w, x0: x, left: left_of(w, key), pane }));
-        }
-        // Only the guide moves: no width is set, no row drawn again.
-        TouchPhase::Move => {
-            let Some((start_w, x0)) = s.resize.with_untracked(|r| r.as_ref().map(|r| (r.start_w, r.x0))) else { return };
-            let now = (start_w + x - x0).max(FLOOR);
+            s.resize.set(Some(Resize { key: key.clone(), start_w, left: left_of(w, &key), pane }));
+            true
+        },
+        move |dx, _| {
+            let Some(start_w) = s.resize.with_untracked(|r| r.as_ref().map(|r| r.start_w)) else { return };
+            let now = (start_w + dx).max(FLOOR);
             if s.guide_w.get_untracked() != now {
                 s.guide_w.set(now);
             }
-        }
-        // Let go: the width, once. (None: Esc cancelled it, or a double click took it.)
-        TouchPhase::End => {
+        },
+        move |kept| {
             let Some(r) = s.resize.get_untracked() else { return };
             s.resize.set(None);
             let now = s.guide_w.get_untracked();
-            if (now - r.start_w).abs() >= MOVED {
+            if kept && (now - r.start_w).abs() >= MOVED {
                 grid::set_width(w, &r.key, now);
                 settled(w);
             }
-        }
-        TouchPhase::Cancel => s.resize.set(None),
-    }
+        },
+    )
 }
 
 /// The handle of column `key` in the Column Header `id` ("columns" or
@@ -219,17 +211,12 @@ fn touch(w: Ws, pane: Pane, key: &str, e: &TouchEvent) {
 /// `<id>-resize-<key>`, with a thin line in its middle that shows under the
 /// pointer and while held. A double click fits the column.
 pub(crate) fn handle(w: Ws, id: &str, key: &str) -> View {
-    let pane = Pane::of_header(id);
-    let held = {
-        let key = key.to_string();
-        move || state().resize.with(|r| r.as_ref().is_some_and(|r| r.pane == pane && r.key == key))
-    };
-    let (k_touch, k_press) = (key.to_string(), key.to_string());
-    strip(held)
+    let k_press = key.to_string();
+    drag(w, Pane::of_header(id), key)
+        .strip()
         .right(px(0.0))
         .label("Drag to resize the column; double-click to fit it to its longest value")
         .test_id(&format!("{id}-resize-{key}"))
-        .on_touch(move |e: &TouchEvent| touch(w, pane, &k_touch, e))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
                 auto_fit_one(w, &k_press);
@@ -250,19 +237,5 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
             size::COL_HEADER_H + sp::SM,
             move || s.guide_w.get(),
         )
-    })
-}
-
-/// While a handle is held, its col-resize pointer over the whole window (the
-/// pointer runs ahead of the guide, off the strip).
-pub(crate) fn cursor_overlay() -> impl IntoElement {
-    let s = state();
-    when(move || s.resize.with(|r| r.is_some()), move || {
-        // Esc lets go of the handle even when a field has the focus (the Search's, say).
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| {
-            cancel();
-        });
-        view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).cursor(Cursor::ColResize).test_id("col-resize-cursor")
     })
 }

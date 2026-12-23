@@ -45,9 +45,8 @@ pub struct Bottom {
     pub(super) meas_ready: Signal<u32>,
     /// The group last pressed in or opened: its column is the one the user works in (see `active`).
     pub(in crate::bottom) focused: Signal<FpTab>,
-    pub(in crate::bottom) grab: Signal<Option<(Grab, f32, f32)>>,
-    /// How small and how big the held splitter may make what it moves.
-    pub(in crate::bottom) room: Signal<(f32, f32)>,
+    /// The splitter held, if one is.
+    pub(in crate::bottom) grab: Signal<Option<Grab>>,
     /// The Log Space shown showed the Bottom View by itself already, or the
     /// user showed or hid it with ⌘J or the status bar: it does not show by
     /// itself again (kept with the Log Space for the session).
@@ -190,7 +189,6 @@ impl Bottom {
             meas_ready: signal(0),
             focused: signal(FpTab::Focus),
             grab: signal(None),
-            room: signal((0.0, f32::MAX)),
             auto_done: signal(false),
             seen: signal((false, 0)),
             restoring: signal(false),

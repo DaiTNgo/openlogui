@@ -6,9 +6,7 @@ use crate::otel::traces::Tab;
 use crate::otel::traces::Widths;
 use crate::otel::traces::drag_range;
 use crate::otel::traces::dragged;
-use nsh_core::TouchEvent;
-use nsh_core::TouchPhase;
-use nsh_core::keymap::When;
+use nsh_core::Cursor;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -17,7 +15,7 @@ use nsh_core::prelude::*;
 
 /// The config file the widths are kept in, for the whole app.
 pub(super) const WIDTHS_FILE: &str = "otel_tab.tsv";
-/// A splitter's strip: the Column Header handle's (`col_resize::strip`).
+/// A splitter's strip: the Column Header handle's (`kit::strip`).
 pub(super) const SPLIT_W: f32 = crate::kit::HANDLE_W;
 /// A width less than this away from the one shown is not a change (a click).
 pub(super) const MOVED: f32 = 0.5;
@@ -46,13 +44,11 @@ impl Fitted {
     }
 }
 
-/// A splitter held: which, the width it had and where the pointer took it,
-/// and how far it may go.
+/// A splitter held: which, the width it had, and how far it may go.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) struct Drag {
+pub(super) struct Held {
     pub(super) split: Split,
     pub(super) start: f32,
-    pub(super) x0: f32,
     pub(super) range: (f32, f32),
 }
 
@@ -66,70 +62,55 @@ pub(super) fn split_x(tab: Tab, s: Split, v: f32) -> f32 {
     }
 }
 
-pub(super) fn split_touch(w: Ws, tab: Tab, s: Split, e: &TouchEvent) {
-    let Some(p) = e.points.first() else { return };
-    let x = p.page.x.0;
-    match e.phase {
-        TouchPhase::Start => {
+/// The drag of splitter `s`. Only the guide moves: no width is set and no row
+/// drawn again until it is let go.
+fn drag(w: Ws, tab: Tab, s: Split) -> Drag {
+    Drag::new(
+        Cursor::ColResize,
+        move || {
             let f = tab.fitted.get_untracked();
             let start = f.width(s);
             tab.guide.set(start);
-            tab.drag.set(Some(Drag { split: s, start, x0: x, range: drag_range(s, tab.avail.get_untracked(), &f) }));
-        }
-        // Only the guide moves: no width is set, no row drawn again.
-        TouchPhase::Move => {
-            let Some(d) = tab.drag.get_untracked() else { return };
-            let now = dragged(s, d.start, x - d.x0, d.range);
+            tab.held.set(Some(Held { split: s, start, range: drag_range(s, tab.avail.get_untracked(), &f) }));
+            true
+        },
+        move |dx, _| {
+            let Some(h) = tab.held.get_untracked() else { return };
+            let now = dragged(s, h.start, dx, h.range);
             if tab.guide.get_untracked() != now {
                 tab.guide.set(now);
             }
-        }
-        // Let go: the width, once. (None: Esc cancelled it.)
-        TouchPhase::End => {
-            let Some(d) = tab.drag.get_untracked() else { return };
-            tab.drag.set(None);
+        },
+        move |kept| {
+            // The whole tab may be gone, its signals with it.
+            let Some(h) = tab.held.try_get().flatten() else { return };
+            tab.held.set(None);
             let now = tab.guide.get_untracked();
-            if (now - d.start).abs() >= MOVED {
+            if kept && (now - h.start).abs() >= MOVED {
                 set_width(w, s, now);
             }
-        }
-        TouchPhase::Cancel => tab.drag.set(None),
-    }
+        },
+    )
 }
 
 pub(super) fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) -> View {
-    let held = move || tab.drag.with(|d| d.is_some_and(|d| d.split == s));
-    crate::kit::strip(held)
+    drag(w, tab, s)
+        .strip()
         .left(move || Length::from(px(split_x(tab, s, tab.fitted.get().width(s)) - SPLIT_W / 2.0)))
         .label(label)
         .test_id(id)
-        .on_touch(move |e: &TouchEvent| split_touch(w, tab, s, e))
         .on_press(move |e: &PressEvent| {
             if e.clicks == 2 {
-                tab.drag.set(None);
                 set_width(w, s, Widths::default().get(s));
             }
         })
 }
 
 /// While a splitter is held: the guide line where its part would end, with
-/// the width it stands for, and its resize pointer over the whole row. Esc
-/// lets go and nothing changes.
+/// the width it stands for.
 pub(super) fn guide(tab: Tab) -> impl IntoElement {
-    when(move || tab.drag.with(|d| d.is_some()), move || {
-        let s = tab.drag.with_untracked(|d| d.map_or(Split::List, |d| d.split));
-        let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", always, move |_| {
-            tab.drag.set(None);
-        });
-        let line = crate::kit::guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get());
-        view()
-            .absolute()
-            .left(px(0.0))
-            .right(px(0.0))
-            .top(px(0.0))
-            .bottom(px(0.0))
-            .cursor(Cursor::ColResize)
-            .child(line)
+    when(move || tab.held.with(|h| h.is_some()), move || {
+        let s = tab.held.with_untracked(|h| h.map_or(Split::List, |h| h.split));
+        guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get())
     })
 }

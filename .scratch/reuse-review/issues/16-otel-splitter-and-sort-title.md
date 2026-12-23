@@ -13,3 +13,4 @@
 - Done (not built): `col_resize::strip` (handle strip + hover line) and `col_resize::guide_line` (guide + "N px" label) are now shared by the Column Header and the Otel Tab splitters; the touch state machines stay per target (their positions and ranges differ). `kit::sort_title` (generic over the sort signal) and `kit::titles_row` replace both copies.
 - `bottom/dnd.rs::splitter` is NOT unused: `bottom/view.rs:636` (column splitters, double-press = equal widths, ADR-0047 exception) calls it. Left in place.
 - [ ] Left open: build + tests; screenshot of an Otel splitter drag (guide line and label unchanged) and the sort titles in Patterns and Otel tabs.
+- 2026-12-23: the touch state machines are one too now: `kit::Drag` (`kit/resize.rs`, ADR-0047 amendment 2026-12-23), for the Column Header, the Otel splitters, the docks, the Bottom View and the Log Terminal.

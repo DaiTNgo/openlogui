@@ -17,7 +17,7 @@
 use super::layout::FpTab;
 use super::layout::KINDS;
 use super::layout::idx;
-use super::layout::{Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MAX_SPLIT_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
+use super::layout::{BETWEEN_DOCKS_W, Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
 use crate::bottom::cols;
 use crate::bottom::focus_part;
 use crate::bottom::open_in;
@@ -41,25 +41,61 @@ pub struct Rect {
 
 /// The status bar under the Bottom View (hit geometry): the shared token.
 const STATUS_H: f32 = size::SMALL_BAR_H;
-/// A splitter's strip, wide enough to take, and the line in its middle that
-/// shows under the pointer: one of a kind (no visible box of the scale).
-const SPLITTER_W: f32 = 6.0;
-const SPLITTER_LINE: f32 = 2.0;
-/// What a splitter leaves: the log view above the Bottom View (with the bars
-/// over it), the log view between the docks.
+/// What the Bottom View leaves the log view above it, with the bars over it.
 const ABOVE_KEEP_H: f32 = 220.0;
-const BETWEEN_DOCKS_W: f32 = 360.0;
 /// The gap between two columns (`shell::bottom_view::GAP`).
 const COL_GAP: f32 = sp::SM;
 
-/// What a held splitter moves, and its size when it was taken.
+/// What a splitter moves.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Grab {
-    Bottom(f32),
-    /// Column `c` (its right edge) and its width.
-    Split(usize, f32),
-    /// The left dock (true) or the right one, and its width.
-    Dock(bool, f32),
+enum Part {
+    /// The Bottom View's top edge.
+    Bottom,
+    /// The right edge of this column.
+    Column(usize),
+    /// The inner edge of the left dock (true) or the right one.
+    Dock(bool),
+}
+
+impl Part {
+    fn size(self, l: &Layout) -> f32 {
+        match self {
+            Part::Bottom => l.bottom_h,
+            Part::Column(c) => l.widths[c],
+            Part::Dock(true) => l.left_w,
+            Part::Dock(false) => l.right_w,
+        }
+    }
+
+    fn set_size(self, l: &mut Layout, v: f32) {
+        match self {
+            Part::Bottom => l.bottom_h = v,
+            Part::Column(c) => l.widths[c] = v,
+            Part::Dock(true) => l.left_w = v,
+            Part::Dock(false) => l.right_w = v,
+        }
+    }
+
+    /// How much bigger it gets as the pointer goes (`dx`, `dy`) further: what
+    /// lies right of or under its edge grows the other way.
+    fn grows(self, dx: f32, dy: f32) -> f32 {
+        match self {
+            Part::Bottom => -dy,
+            Part::Column(_) | Part::Dock(true) => dx,
+            Part::Dock(false) => -dx,
+        }
+    }
+}
+
+/// A splitter held: the layout as it was kept, the sizes as they were drawn
+/// (a small window shows less than is kept), and how small and how big the
+/// part may get.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(in crate::bottom) struct Grab {
+    part: Part,
+    kept: Layout,
+    drawn: Layout,
+    room: (f32, f32),
 }
 
 // ----- measuring ----------------------------------------------------------------------
@@ -162,8 +198,8 @@ fn view_rect(w: Ws) -> Rect {
         Some(b) => b,
         None => {
             let (ww, wh) = surface();
-            let h = w.bottom.layout.with(|l| l.bottom_h);
-            let right = ww - if w.side.get() { w.bottom.layout.with(|l| l.right_w) } else { 0.0 };
+            let h = bottom_h(w);
+            let right = ww - if w.side.get() { dock_w(w, false) } else { 0.0 };
             Rect { x: 0.0, y: wh - STATUS_H - h, w: right, h }
         }
     }
@@ -482,53 +518,73 @@ pub(crate) fn bottom_touch(w: Ws, e: &TouchEvent) {
 
 // ----- splitters ----------------------------------------------------------------------
 
-fn grab_touch(w: Ws, start: Grab, e: &TouchEvent) {
-    let Some(p) = e.points.first() else { return };
-    let (x, y) = (p.page.x.0, p.page.y.0);
-    match e.phase {
-        TouchPhase::Start => begin(w, start, x, y),
-        TouchPhase::Move => {
-            let Some((what, x0, y0)) = w.bottom.grab.get_untracked() else { return };
-            move_by(w, what, x - x0, y - y0);
-        }
-        TouchPhase::End | TouchPhase::Cancel => w.bottom.grab.set(None),
-    }
+/// The room the window has for the Bottom View.
+fn bottom_room() -> f32 {
+    surface().1 - STATUS_H - ABOVE_KEEP_H
 }
 
-/// A splitter is taken at (`x`, `y`): what it moves, and the room it has.
-fn begin(w: Ws, start: Grab, x: f32, y: f32) {
-    w.bottom.grab.set(Some((start, x, y)));
-    w.bottom.room.set(untracked(|| room(w, start)));
-    if let Grab::Split(c, _) = start {
-        fit_split(w, c);
-    }
+/// The Bottom View's height, as drawn in this window.
+pub(crate) fn bottom_h(w: Ws) -> f32 {
+    w.bottom.layout.with(|l| l.height_in(bottom_room()))
 }
 
-/// The held splitter moved by (`dx`, `dy`) since it was taken: the size it
-/// moves, kept within the room it has.
-fn move_by(w: Ws, what: Grab, dx: f32, dy: f32) {
-    let (lo, hi) = w.bottom.room.get_untracked();
-    w.bottom.layout.update(|l| match what {
-        Grab::Bottom(h) => l.bottom_h = (h - dy).clamp(lo, hi),
-        Grab::Split(c, sw) => l.widths[c] = (sw + dx).clamp(lo, hi),
-        Grab::Dock(true, dw) => l.left_w = (dw + dx).clamp(lo, hi),
-        Grab::Dock(false, dw) => l.right_w = (dw - dx).clamp(lo, hi),
-    });
-}
-
-/// How small and how big what `g` moves may be, from the window: the log
-/// view keeps some room above the Bottom View and between the docks. A
-/// column gets its room once measured (`fit_split`).
-fn room(w: Ws, g: Grab) -> (f32, f32) {
-    let (ww, wh) = surface();
-    let l = w.bottom.layout.get_untracked();
-    let (lo, hi) = match g {
-        Grab::Bottom(_) => (MIN_BOTTOM_H, (wh - STATUS_H - ABOVE_KEEP_H).min(MAX_BOTTOM_H)),
-        Grab::Split(c, _) => (l.min_col_width(c, presence(w)), MAX_SPLIT_W),
-        Grab::Dock(true, _) => (MIN_LEFT_DOCK_W, (ww - BETWEEN_DOCKS_W - if w.side.get_untracked() { l.right_w } else { 0.0 }).min(MAX_LEFT_DOCK_W)),
-        Grab::Dock(false, _) => (MIN_RIGHT_DOCK_W, (ww - BETWEEN_DOCKS_W - if w.left.get_untracked().is_some() { l.left_w } else { 0.0 }).min(MAX_RIGHT_DOCK_W)),
+/// Which docks show: the left, and the right one of the tab shown (a Device tab has its own).
+fn docks_shown(w: Ws) -> (bool, bool) {
+    let right = match crate::devices::shown(w) {
+        Some(n) => crate::devices::right_dock_shows(w, &n),
+        None => w.side.get(),
     };
-    (lo, hi.max(lo))
+    (w.left.get().is_some(), right)
+}
+
+/// The width of the left dock (`left`) or the right one, as drawn in this window.
+pub fn dock_w(w: Ws, left: bool) -> f32 {
+    let (l, r) = docks_shown(w);
+    let (lw, rw) = w.bottom.layout.with(|lay| lay.docks_in(surface().0, l, r));
+    if left { lw } else { rw }
+}
+
+/// The splitter of `part` is taken now: what it starts from and its room.
+fn grab(w: Ws, part: Part) -> Grab {
+    let kept = w.bottom.layout.get();
+    let mut drawn = kept;
+    let room = match part {
+        Part::Bottom => {
+            drawn.bottom_h = bottom_h(w);
+            (MIN_BOTTOM_H, bottom_room().min(MAX_BOTTOM_H))
+        }
+        Part::Dock(left) => {
+            let (l, r) = docks_shown(w);
+            (drawn.left_w, drawn.right_w) = (dock_w(w, true), dock_w(w, false));
+            let between = surface().0 - BETWEEN_DOCKS_W;
+            if left {
+                (MIN_LEFT_DOCK_W, (between - if r { drawn.right_w } else { 0.0 }).min(MAX_LEFT_DOCK_W))
+            } else {
+                (MIN_RIGHT_DOCK_W, (between - if l { drawn.left_w } else { 0.0 }).min(MAX_RIGHT_DOCK_W))
+            }
+        }
+        Part::Column(c) => column_room(w, c, &mut drawn),
+    };
+    Grab { part, kept, drawn, room: (room.0, room.1.max(room.0)) }
+}
+
+/// Column `c` is taken: every column but the last starts as wide as it shows
+/// (none is squeezed by the row, so the edge stays under the pointer), and `c`
+/// gets the room the others and the last column leave.
+fn column_room(w: Ws, c: usize, drawn: &mut Layout) -> (f32, f32) {
+    let present = presence(w);
+    let shown: Vec<usize> = cols(w).into_iter().map(|d| d.0).collect();
+    let least = drawn.min_col_width(c, present);
+    let Some((&last, before)) = shown.split_last() else { return (least, least) };
+    let at = w.bottom.col_at.get();
+    for &o in before {
+        if let Some(r) = at[o] {
+            drawn.widths[o] = r.w.max(drawn.min_col_width(o, present));
+        }
+    }
+    let others: f32 = before.iter().filter(|&&o| o != c).map(|&o| drawn.widths[o]).sum();
+    let gaps = COL_GAP * (shown.len() as f32 + 1.0);
+    (least, split_max(view_rect(w).w - gaps, others, drawn.min_col_width(last, present), least))
 }
 
 /// The widest a column may be: the Bottom View less the other columns (as
@@ -537,124 +593,84 @@ pub fn split_max(view_w: f32, others: f32, keep: f32, min: f32) -> f32 {
     (view_w - others - keep).max(min)
 }
 
-/// Column `c` is taken by its splitter: every column but the last is
-/// measured and kept as wide as it shows (none is squeezed by the row, so
-/// the edge stays under the pointer), and `c` gets the room the others and
-/// the last column leave.
-fn fit_split(w: Ws, c: usize) {
+/// The drag of the splitter of `part`: the part follows the pointer within its
+/// room, and has its size back when the drag is not kept.
+fn drag(w: Ws, part: Part) -> Drag {
     let b = w.bottom;
-    let drawn: Vec<usize> = untracked(|| cols(w)).into_iter().map(|d| d.0).collect();
-    let Some(&last) = drawn.last() else { return };
-    let present = untracked(|| presence(w));
-    let l0 = b.layout.get_untracked();
-    let keep = l0.min_col_width(last, present);
-    let lo = l0.min_col_width(c, present);
-    w.root.run(|| {
-        spawn(async move {
-            let Some(v) = b.view_ref.measure().await else { return };
-            let mut got = Vec::new();
-            for &o in drawn.iter().filter(|&&o| o != last) {
-                let Some(m) = b.col_refs[o].measure().await else { return };
-                got.push((o, m.frame.size.width.0));
-            }
-            let Some((Grab::Split(_, _), x0, y0)) = b.grab.get_untracked() else { return };
-            let gaps = COL_GAP * (drawn.len() as f32 + 1.0);
-            let others: f32 = got.iter().filter(|&&(o, _)| o != c).map(|x| x.1).sum();
-            let hi = split_max(v.frame.size.width.0 - gaps, others, keep, lo);
-            let now = got.iter().find(|x| x.0 == c).map_or(lo, |x| x.1).clamp(lo, hi);
+    Drag::new(
+        if part == Part::Bottom { Cursor::RowResize } else { Cursor::ColResize },
+        move || {
+            b.grab.set(Some(untracked(|| grab(w, part))));
+            true
+        },
+        move |dx, dy| {
+            let Some(g) = b.grab.get_untracked() else { return };
+            let size = (g.part.size(&g.drawn) + g.part.grows(dx, dy)).clamp(g.room.0, g.room.1);
             b.layout.update(|l| {
-                for &(o, ow) in &got {
-                    l.widths[o] = ow.max(l.min_col_width(o, present));
-                }
-                l.widths[c] = now;
+                *l = l.with_sizes_of(&g.drawn);
+                g.part.set_size(l, size);
             });
-            b.room.set((lo, hi));
-            b.grab.set(Some((Grab::Split(c, now), x0, y0)));
+        },
+        move |kept| {
+            let Some(g) = b.grab.get_untracked() else { return };
+            if !kept && b.layout.with_untracked(|l| *l != l.with_sizes_of(&g.kept)) {
+                b.layout.update(|l| *l = l.with_sizes_of(&g.kept));
+            }
+            b.grab.set(None);
+        },
+    )
+}
+
+/// The splitter on column `c`'s right edge; the caller places it. A double
+/// click gives every column the same width. (By hand: `nsh_base::resize_handle`
+/// hears no double press, ADR-0047.)
+pub(crate) fn column_splitter(w: Ws, c: usize) -> View {
+    drag(w, Part::Column(c))
+        .strip()
+        .label("Drag to resize the column; double-click to give every column the same width")
+        .test_id(&format!("col-splitter-{c}"))
+        .on_press(move |e: &PressEvent| {
+            if e.clicks == 2 {
+                share_widths(w);
+            }
         })
-    });
-}
-
-/// Whether the splitter that moves what `is` matches is held.
-fn held(w: Ws, is: impl Fn(Grab) -> bool) -> bool {
-    w.bottom.grab.with(|g| g.is_some_and(|(what, ..)| is(what)))
-}
-
-/// A column splitter: a strip wide enough to take, with a thin line in its middle
-/// that shows under the pointer and while held; `start` is what it moves,
-/// taken when it is pressed.
-pub(crate) fn splitter(w: Ws, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> View {
-    let hover = signal(false);
-    let v = view().absolute().cursor(Cursor::ColResize).top(px(0.0)).bottom(px(0.0)).w(px(SPLITTER_W));
-    let inset = (SPLITTER_W - SPLITTER_LINE) / 2.0;
-    let line = view().absolute().bg(move || if hover.get() || held(w, &is) { theme().primary } else { AdaptiveColor::TRANSPARENT });
-    let line = line.top(px(0.0)).bottom(px(0.0)).left(px(inset)).w(px(SPLITTER_LINE));
-    v.label(label)
-        .test_id(id)
-        .on_mouse_enter(move |_: &MouseEvent| hover.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hover.set(false))
-        .on_touch(move |e: &TouchEvent| grab_touch(w, start(), e))
-        .child(line)
 }
 
 /// A splitter on `nsh_base::resize_handle` (the docks' inner edges, the Bottom
-/// View's top edge): the handle owns the band, the cursor and the drag; what
-/// a drag moves is the same `begin` / `move_by` the touch splitters use, so
-/// the room, the held-grab cursor and keeping the layout once let go are
-/// shared. `start` is what it moves, taken when the drag starts; `edge` is
-/// the edge of its container the band hugs.
-fn handle_splitter(w: Ws, rows: bool, edge: HandleEdge, label: &'static str, id: &str, start: impl Fn() -> Grab + 'static, is: impl Fn(Grab) -> bool + 'static) -> impl IntoElement {
+/// View's top edge): the handle owns the band, the cursor and the pointer; the
+/// drag is the same as every other. `edge` is the edge of its container the
+/// band hugs.
+fn edge_splitter(w: Ws, part: Part, edge: HandleEdge, label: &'static str, id: &str) -> impl IntoElement {
+    let rows = part == Part::Bottom;
     let hover = signal(false);
-    let inset = SPLITTER_LINE;
-    let line = view().bg(move || if hover.get() || held(w, &is) { theme().primary } else { AdaptiveColor::TRANSPARENT }).test_id(id);
-    let line = if rows { line.h(px(inset)) } else { line.w(px(inset)) };
-    let held_what = std::rc::Rc::new(std::cell::Cell::new(None::<Grab>));
-    let (on_start, on_move, on_end) = (held_what.clone(), held_what.clone(), held_what);
+    let drag = drag(w, part);
+    let (lit, on_start, on_move, on_end) = (drag.clone(), drag.clone(), drag.clone(), drag.clone());
+    let line = view().bg(move || if hover.get() || lit.held() { theme().primary } else { AdaptiveColor::TRANSPARENT }).test_id(id).child(drag.esc());
+    let line = if rows { line.h(px(HANDLE_LINE)) } else { line.w(px(HANDLE_LINE)) };
     nsh_base::resize_handle()
         .axis(if rows { Axis::Vertical } else { Axis::Horizontal })
         .edge(edge)
         .accessibility_label(label)
-        .on_drag_start(move || {
-            let what = start();
-            on_start.set(Some(what));
-            begin(w, what, 0.0, 0.0);
-        })
-        .on_drag_move(move |by: &Points| {
-            if let Some(what) = on_move.get() {
-                if rows { move_by(w, what, 0.0, by.0) } else { move_by(w, what, by.0, 0.0) }
-            }
-        })
-        .on_drag_end(move |_: &Points| {
-            on_end.set(None);
-            w.bottom.grab.set(None);
-        })
+        .on_drag_start(move || on_start.begin())
+        .on_drag_move(move |by: &Points| if rows { on_move.step(0.0, by.0) } else { on_move.step(by.0, 0.0) })
+        .on_drag_end(move |_: &Points| on_end.finish(true))
         .on_state_change(move |s: &ResizeHandleState| hover.set(*s == ResizeHandleState::Hovered))
         .child(line)
 }
 
 /// The splitter on the Bottom View's top edge.
 pub(crate) fn bottom_splitter(w: Ws) -> impl IntoElement {
-    handle_splitter(w, true, HandleEdge::Leading, "Drag to resize the Bottom View", "bv-splitter", move || Grab::Bottom(w.bottom.layout.with_untracked(|l| l.bottom_h)), |g| matches!(g, Grab::Bottom(_)))
-}
-
-/// While a splitter is held, keep its resize cursor over the whole window.
-pub fn grab_cursor(w: Ws) -> impl IntoElement {
-    when(move || w.bottom.grab.with(|g| g.is_some()), move || {
-        let rows = w.bottom.grab.with_untracked(|g| matches!(g, Some((Grab::Bottom(_), ..))));
-        let cursor = if rows { Cursor::RowResize } else { Cursor::ColResize };
-        view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).cursor(cursor).test_id("grab-cursor")
-    })
+    edge_splitter(w, Part::Bottom, HandleEdge::Leading, "Drag to resize the Bottom View", "bv-splitter")
 }
 
 /// The splitter on the inner edge of the left dock (`left`) or the right one.
 pub fn dock_splitter(w: Ws, left: bool) -> impl IntoElement {
-    let (label, id) = if left { ("Drag to resize the left dock", "left-dock-splitter") } else { ("Drag to resize the right dock", "right-dock-splitter") };
-    let edge = if left { HandleEdge::Trailing } else { HandleEdge::Leading };
-    handle_splitter(w, false, edge, label, id, move || Grab::Dock(left, w.bottom.layout.with_untracked(|l| if left { l.left_w } else { l.right_w })), move |g| matches!(g, Grab::Dock(l, _) if l == left))
-}
-
-/// The width of the left dock (`left`) or the right one.
-pub fn dock_w(w: Ws, left: bool) -> f32 {
-    w.bottom.layout.with(|l| if left { l.left_w } else { l.right_w })
+    let (edge, label, id) = if left {
+        (HandleEdge::Trailing, "Drag to resize the left dock", "left-dock-splitter")
+    } else {
+        (HandleEdge::Leading, "Drag to resize the right dock", "right-dock-splitter")
+    };
+    edge_splitter(w, Part::Dock(left), edge, label, id)
 }
 
 #[cfg(test)]

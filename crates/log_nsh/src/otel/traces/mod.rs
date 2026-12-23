@@ -34,7 +34,7 @@ pub use body::body;
 pub use widths::load_widths;
 pub use detail::say_no_telemetry;
 use state::{ByPtr, INDENT, POLL, Pane, Tab, Visible, progress_none};
-use widths::{Drag, guide, splitter};
+use widths::{Held, guide, splitter};
 use link::{go_to_line, link_from_main_view, nudge, poll, unfold_to};
 pub(crate) use link::jump_to;
 use list::{head, trace_list};

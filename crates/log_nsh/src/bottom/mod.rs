@@ -51,7 +51,7 @@
 mod dnd;
 mod layout;
 
-pub(crate) use dnd::{DropKind, Grab, Rect, bottom_splitter, bottom_touch, dock_splitter, dock_w, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, grab_cursor, lift, no_split_cols, share_widths, splitter};
+pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols};
 pub(crate) use layout::{FpTab, KINDS, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;
@@ -86,6 +86,9 @@ pub fn install(w: Ws) {
     effect(move || {
         let _ = w.focus_open.get();
         let _ = w.bottom.layout.get();
+        // A window of another size, or a dock shown or hidden, moves it.
+        let _ = nsh_core::element::window();
+        let _ = (w.left.get().is_some(), w.side.get());
         // The columns drawn change too when a group comes or goes (the
         // Terminal on another Log Space): measured again, a press is
         // never weighed against a column that is not there any more.
