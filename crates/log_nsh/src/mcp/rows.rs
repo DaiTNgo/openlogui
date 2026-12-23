@@ -355,7 +355,7 @@ fn table(envelope: &Value, o: &row_text::Output, last: Option<usize>) -> String 
 /// What a Focus Tab lists, taken on the UI thread: its Log Space, the lines
 /// listed before its Find, its Find (text, regex) when the Find Filter
 /// narrows, and why it lists none.
-type TakenTab = (Arc<Space>, Arc<Vec<usize>>, Option<(String, bool)>, Option<String>);
+type TakenTab = (Arc<Space>, crate::focus::tabs::ForReader, Option<(String, bool)>);
 
 /// The lines of Focus Tab `number` of the View `target` names.
 async fn take_focus_tab(ui: &WsHandle, target: Option<String>, group: Option<String>, number: u32) -> Result<TakenTab, String> {
@@ -370,12 +370,9 @@ async fn take_focus_tab(ui: &WsHandle, target: Option<String>, group: Option<Str
         // The tab on screen keeps its open Focus Tab's Find in the pane's signals.
         let tabs = if w.shown.get_untracked() == on.view { crate::focus::tabs::kept_tabs(w).0 } else { v.focus_tabs.get_untracked() };
         let tab = tabs.iter().find(|x| x.number == number).ok_or_else(|| format!("there is no Focus Tab {number}; there are {:?}", tabs.iter().map(|x| x.number).collect::<Vec<_>>()))?;
-        let l = v.listed.get_untracked();
-        if l.space != sp.key() {
-            return Err("The lines of this Focus Tab are still being worked out: call again in a moment".into());
-        }
+        let lines = crate::focus::tabs::for_reader(w, v.into()).ok_or("The lines of this Focus Tab are still being worked out: call again in a moment")?;
         let find = tab.narrows().then(|| (tab.find.clone(), tab.find_regex));
-        Ok((sp.space, l.rows.clone(), find, l.notice.clone()))
+        Ok((sp.space, lines, find))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -387,8 +384,9 @@ async fn read_focus_tab(ui: &WsHandle, a: ReadRows, number: u32) -> Result<Value
         return Err("`focus_tab` goes with `target` only, not with `space` or `filtered`".into());
     }
     let mut shape = Shape::of(a.columns.as_deref(), a.format.as_deref(), a.fold.as_deref(), a.max_chars)?;
-    let (space, listed, find, notice) = take_focus_tab(ui, a.target, a.group, number).await?;
+    let (space, lines, find) = take_focus_tab(ui, a.target, a.group, number).await?;
     tokio::task::spawn_blocking(move || -> Result<Value, String> {
+        let (listed, notice) = lines.read(&space);
         if let Some(s) = &mut shape {
             s.check(&space)?;
         }
