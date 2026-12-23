@@ -167,7 +167,7 @@ const END_H: f32 = sp::XXS + 1.0;
 
 /// A head's height: its top and bottom borders and one row, or two.
 fn head_h(narrow: bool) -> f32 {
-    1.0 + size::FIELD_H + if narrow { size::ROW_H } else { 0.0 } + 1.0
+    1.0 + size::FIELD_H + if narrow { 2.0 * size::ROW_H } else { 0.0 } + 1.0
 }
 
 fn row_h(row: &Row) -> f32 {
@@ -302,9 +302,9 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
     }
     parts.retain(|(t, _, _)| !t.is_empty());
     let gaps = sp::MD * parts.len().saturating_sub(1) as f32;
-    // A place cannot take more than the room beside the number (narrow) or
-    // 60 % of the head (wide, where the note takes the rest): its file is cut first.
-    let room = if narrow { inner_r - after_number } else { (inner_r - after_number) * 0.6 };
+    // A place cannot take more than its own row (narrow) or 60 % of the head
+    // (wide, where the note takes the rest): its file is cut first.
+    let room = if narrow { inner_r - inner_l } else { (inner_r - after_number) * 0.6 };
     let others: f32 = parts.iter().skip(1).map(|(t, f, _)| measure(f, t)).sum::<f32>() + gaps;
     if let Some(first) = parts.first_mut() {
         if measure(&first.1, &first.0) + others > room {
@@ -313,21 +313,22 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
     }
     let widths: Vec<f32> = parts.iter().map(|(t, f, _)| measure(f, t)).collect();
     let place_w = widths.iter().sum::<f32>() + gaps;
-    let mut x = inner_r - place_w;
+    // Narrow: a row of its own under the number's.
+    let (mut x, place_y) = if narrow { (inner_l, top + size::FIELD_H + size::ROW_H / 2.0) } else { (inner_r - place_w, mid) };
     for ((text, font, color), w) in parts.into_iter().zip(widths) {
-        ops.push(Op::Text { x, y: mid, text, font, color, right: false, alpha: 1.0 });
+        ops.push(Op::Text { x, y: place_y, text, font, color, right: false, alpha: 1.0 });
         x += w + sp::MD;
     }
 
-    // The note: one row with the rest, or a row of its own under the head's.
+    // The note: one row with the rest, or a row of its own under the place's.
     let note_font = font_css(FontWeight::NORMAL, false, font::TEXT_XS, SANS);
-    let (note_x, note_y, note_r) = if narrow { (cx + 1.0 + NOTE_INSET, top + size::FIELD_H + size::ROW_H / 2.0, inner_r) } else { (after_number, mid, inner_r - place_w - sp::MD) };
+    let (note_x, note_y, note_r) = if narrow { (cx + 1.0 + NOTE_INSET, top + size::FIELD_H + size::ROW_H * 1.5, inner_r) } else { (after_number, mid, inner_r - place_w - sp::MD) };
     if !h.note.is_empty() && note_r > note_x {
         ops.push(Op::Clip { x: note_x, y: note_y - size::FIELD_H / 2.0, w: note_r - note_x, h: size::FIELD_H });
         ops.push(Op::Text { x: note_x, y: note_y, text: h.note.to_string(), font: note_font, color: pal.fg(), right: false, alpha: 1.0 });
         ops.push(Op::Unclip);
     }
-    let bottom = top + size::FIELD_H + if narrow { size::ROW_H } else { 0.0 };
+    let bottom = top + size::FIELD_H + if narrow { 2.0 * size::ROW_H } else { 0.0 };
     ops.push(Op::Rule { x1: cx + 1.0, x2: cx + cw - 1.0, y: bottom, color: pal.line_soft() });
 }
 
@@ -480,11 +481,14 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_head_takes_two_rows_with_the_note_under_it() {
+    fn a_narrow_head_takes_three_rows_with_the_place_and_the_note_under_the_number() {
         let rows = vec![head(1, "why"), line(1, 1, "a"), (1, Row::End)];
         let wide = &pictures(&rows, 700.0, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0];
         let narrow = &pictures(&rows, 500.0, &mono, &Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT))[0];
-        assert_eq!(narrow.height - wide.height, size::ROW_H);
+        assert_eq!(narrow.height - wide.height, 2.0 * size::ROW_H);
+        let place_y = |p: &Picture| p.ops.iter().find_map(|o| if let Op::Text { x, y, text, .. } = o { (text == "api.log").then_some((*x, *y)) } else { None }).unwrap();
+        assert_eq!(place_y(narrow).0, sp::XL + 1.0 + sp::MD, "the place starts its row");
+        assert!(place_y(narrow).1 > place_y(wide).1);
         let note_x = |p: &Picture| p.ops.iter().find_map(|o| if let Op::Text { x, text, .. } = o { (text == "why").then_some(*x) } else { None });
         assert_eq!(note_x(narrow), Some(sp::XL + 1.0 + NOTE_INSET));
     }

@@ -22,6 +22,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use super::levels::Levels;
+use super::peaks::Peaks;
 use super::space::Reading;
 use super::space::Space;
 use super::space::SpaceFile;
@@ -254,11 +255,14 @@ impl Space {
         let parsed = logs.into_iter().zip(&files).map(|(l, sf)| (l.file_id, sf.parsed.clone())).collect();
         let alone = files.iter().map(|_| OnceLock::new()).collect();
         let lineage = LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut out = Self { name, files, view, parsed, index, stats: Stats::default(), buckets, labels, alone, alone_formats, levels: Levels::default(), lineage, widest: 0, reading, order, skew: Skew::default() };
+        let mut out = Self { name, files, view, parsed, index, stats: Stats::default(), buckets, labels, alone, alone_formats, levels: Levels::default(), lineage, ancestors: Arc::default(), peaks: Peaks::default(), widest: 0, reading, order, skew: Skew::default() };
         let (mut levels, mut skew) = (Levels::default(), Skew::default());
         out.stats = out.count(0, Stats::default(), &mut levels, &mut skew);
         out.levels = levels;
         out.skew = skew;
+        let mut peaks = Peaks::default();
+        out.track_peaks(&mut peaks);
+        out.peaks = peaks;
         out.widest = out.widest_from(&[]);
         out
     }

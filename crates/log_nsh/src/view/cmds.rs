@@ -310,7 +310,7 @@ pub fn clear_filter(cx: &Ctx) -> Result<Value, String> {
 /// What Scope: Set Values takes.
 pub const SCOPE_SET: &[Arg] = &[
     COLUMN,
-    Arg::optional("hide", ArgKind::Texts, "Values of the column whose lines are not kept from now on (the lines held stay until Drop them now)."),
+    Arg::optional("hide", ArgKind::Texts, "Values of the column whose lines are not kept from now on (the lines held stay until dropped in the Scope panel)."),
     Arg::optional("show", ArgKind::Texts, "Values of the column to keep: a line is kept only when it holds one of the shown values."),
     Arg::optional("off", ArgKind::Texts, "Values of the column that no longer show nor hide."),
 ];

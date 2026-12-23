@@ -15,6 +15,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -89,7 +94,7 @@ fn the_bottom_view_shows_when_it_is_needed() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    until(&mut app, "payment read", |a| has(a, "5 lines"));
+    until(&mut app, "payment read", |a| bar_says(a, "5 lines"));
 
     // Opened: the Main View has the whole middle; the status bar's button is there.
     assert!(!bottom(&app) && shows(&app, "id:bottom-view"), "{:?}", texts(&app));
@@ -109,7 +114,7 @@ fn the_bottom_view_shows_when_it_is_needed() {
 
     // A second Log Space opens hidden; ⌘J shows it with no Search and no Filter.
     open(&mut app, &auth);
-    until(&mut app, "auth read", |a| has(a, "3 lines"));
+    until(&mut app, "auth read", |a| bar_says(a, "3 lines"));
     assert!(!bottom(&app), "{:?}", texts(&app));
     assert!(!shows(&app, "id:filter-clear-all") && app.screen().input_text("id:search") == Ok(Some("")), "{:?}", texts(&app));
     app.press_key("mod+j").unwrap();
@@ -118,11 +123,11 @@ fn the_bottom_view_shows_when_it_is_needed() {
 
     // Each Log Space keeps whether it shows while switching tabs.
     app.press("id:tab-1").unwrap();
-    until(&mut app, "payment again", |a| has(a, "2 of 5") || has(a, "5 lines") || app_search_is(a, "billing"));
+    until(&mut app, "payment again", |a| has(a, "2 of 5") || bar_says(a, "5 lines") || app_search_is(a, "billing"));
     settle(&mut app, 200);
     assert!(!bottom(&app), "payment's is hidden: {:?}", texts(&app));
     app.press("id:tab-2").unwrap();
-    until(&mut app, "auth again", |a| has(a, "3 lines"));
+    until(&mut app, "auth again", |a| bar_says(a, "3 lines"));
     assert!(bottom(&app), "auth's still shows: {:?}", texts(&app));
 
     // ⌘I opens the hidden Bottom View on the Inspector.
@@ -138,7 +143,7 @@ fn the_bottom_view_shows_when_it_is_needed() {
     app.press("id:close-tab-1").unwrap();
     settle(&mut app, 200);
     app.press("id:space-1").unwrap();
-    until(&mut app, "payment opened again", |a| has(a, "5 lines") && shows(a, "id:filter-clear-all"));
+    until(&mut app, "payment opened again", |a| bar_says(a, "5 lines") && shows(a, "id:filter-clear-all"));
     settle(&mut app, 500);
     assert!(!bottom(&app), "the Filter put back: {:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "Search is not kept");

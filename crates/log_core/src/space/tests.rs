@@ -405,10 +405,15 @@ fn new_lines_are_added_at_the_end_without_a_rebuild() {
     assert_eq!(msgs, vec!["api one", "gw two", "gw three", "api four"]);
     assert_eq!((t.stats.errors, t.stats.warns), (1, 1));
     assert_eq!(t.row_of(0, 1), Some(3));
-    // A line older than the last row: only a build from scratch places it.
+    // A line older than the last row is merged in where a build from scratch puts it: a file's
+    // lines keep their order, so it goes after "gw three", above the later "api four".
     b_src.append(b"2026-12-08 10:00:00.000 INFO gw early\n");
     b.indexed.as_ref().unwrap().extend().unwrap();
-    assert!(t.appended(&[2, 2]).is_none());
+    let u = t.appended(&[2, 2]).expect("merged");
+    assert_eq!(messages(&u), vec!["api one", "gw two", "gw three", "gw early", "api four"]);
+    assert_ne!(u.lineage(), t.lineage(), "a row moved");
+    assert_eq!(u.rows_shared_with(t.lineage()), Some(3));
+    assert_eq!(u.rows_shared_with(s.lineage()), Some(3));
 }
 
 #[test]
@@ -641,7 +646,9 @@ fn received_adds_a_lagging_device_at_the_end_with_no_clock_offset() {
     let time = Space::of_read("t".into(), files(0), Reading::default(), 4, 2);
     // b's next line is older than the last row (a one).
     grow(&b_src, &b, "2026-12-08 10:00:01.500 INFO gw b two\n");
-    assert!(time.appended(&[1, 1]).is_none(), "by time it sorts before the last row: a build from scratch");
+    let merged = time.appended(&[1, 1]).expect("by time it goes above the last row: merged in");
+    assert_eq!(messages(&merged), vec!["gw b one", "gw b two", "api a one"]);
+    assert_eq!(merged.rows_shared_with(time.lineage()), Some(1));
     let t = s.appended_in(&[1, 1], RowOrder::Received).expect("Received adds it at the end");
     assert_eq!(messages(&t), vec!["gw b one", "api a one", "gw b two"]);
     assert_eq!((t.lineage(), t.row_order(), t.at(2)), (s.lineage(), RowOrder::Received, Some((1, 1))));
@@ -753,4 +760,139 @@ fn the_files_listed_in_another_order_are_followed_by_file_order_and_keep_their_p
     assert_eq!(messages(&open(RowOrder::File, &[1, 1])), ["api a1", "api a2", "gw b1", "gw b2"].map(String::from).to_vec());
     // By time the listing only breaks ties, so these rows do not move.
     assert_eq!(messages(&open(RowOrder::Time, &[1, 0])), ["gw b1", "api a1", "gw b2", "api a2"].map(String::from).to_vec());
+}
+
+/// Small random numbers, the same each run.
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+/// `n` lines of a file whose clock is at `clock` (ms after 10:00): times in steps of 100 ms (so
+/// files share them), some going back, some lines with stack traces under them. A line with no
+/// time first continues the file's last timed line, also one of an earlier batch.
+fn some_lines(rng: &mut Rng, file: usize, clock: &mut u64, n: u64) -> String {
+    let mut text = String::new();
+    if n > 0 && rng.below(5) == 0 {
+        text.push_str("    at Late.boom(Late.java:1)\n");
+    }
+    for _ in 0..n {
+        *clock += rng.below(3) * 100;
+        let at = clock.saturating_sub(if rng.below(8) == 0 { 400 } else { 0 });
+        let level = ["INFO", "ERROR", "WARN", "DEBUG"][rng.below(4) as usize];
+        let what = if rng.below(3) == 0 { "boom" } else { "fine" };
+        text.push_str(&format!("2026-12-08 10:{:02}:{:02}.{:03} {level} api f{file} {what} {}\n", at / 60_000 % 60, at / 1000 % 60, at % 1000, rng.below(9)));
+        if rng.below(6) == 0 {
+            text.push_str("    at Frame.one(F.java:1)\n    at Frame.boom(F.java:2)\n");
+        }
+    }
+    text
+}
+
+/// What a view reads of `s` by row.
+#[allow(clippy::type_complexity)]
+fn by_row(s: &Space) -> Vec<(Option<(usize, usize)>, u8, Option<(Option<i64>, bool)>, Option<f64>)> {
+    let ts: Vec<Option<f64>> = s.with_rows(|_, idx| (0..s.len()).map(|r| idx.effective_timestamp(r)).collect());
+    (0..s.len()).map(|r| (s.at(r), s.level_at(r), s.row_time(r), ts[r])).collect()
+}
+
+#[test]
+fn late_batches_of_several_files_equal_a_build_from_scratch() {
+    use crate::filter::{FilterPass, FilterState};
+    use std::sync::atomic::AtomicBool;
+    for seed in 1..=6u64 {
+        let mut rng = Rng(seed * 0x9E37_79B9 + 1);
+        // Files 0 to 2 write at once, file 1 some 300 ms late and file 2 with a Clock Offset;
+        // file 3 has no time at all.
+        let mut clocks = [1_000u64, 700, 1_000];
+        let mut held = Vec::new();
+        for f in 0..3 {
+            let first = format!("2026-12-08 10:00:0{}.000 INFO api f{f} fine start\n", if f == 1 { 0 } else { 1 });
+            held.push(growing(&first));
+        }
+        held.push(growing("plain words\n"));
+        let files: Vec<SpaceFile> = held
+            .iter()
+            .enumerate()
+            .map(|(f, (_, p))| SpaceFile::read(format!("f{f}.log"), format!("h:/f{f}").into(), p.clone()).with_clock_offset_ms(if f == 2 { -200 } else { 0 }))
+            .collect();
+        let mut s = Space::of_read("live".into(), files, Reading::default(), 16, 4);
+
+        let go = AtomicBool::new(false);
+        let mut filter = FilterState::default();
+        filter.add_custom("message", "boom");
+        let found = |l: &str| l.contains("boom");
+        let mut passing = FilterPass::from(s.with_rows(|rows, idx| filter.evaluate_since(idx, rows, 0, &go)).unwrap());
+        let mut matches = s.scan_rows(0..s.len(), &go, &|_, _| {}, &found).unwrap();
+        let mut merged = 0;
+        for batch in 0..60 {
+            let had: Vec<usize> = held.iter().map(|(_, p)| p.len()).collect();
+            for f in 0..3 {
+                let n = rng.below(5);
+                let text = some_lines(&mut rng, f, &mut clocks[f], n);
+                if !text.is_empty() {
+                    grow(&held[f].0, &held[f].1, &text);
+                }
+            }
+            if rng.below(7) == 0 {
+                grow(&held[3].0, &held[3].1, "more plain words boom\n");
+            }
+            if held.iter().map(|(_, p)| p.len()).eq(had.iter().copied()) {
+                continue;
+            }
+            let next = s.appended(&had).expect("few rows to merge");
+            let files: Vec<SpaceFile> = s.files.iter().map(SpaceFile::again).collect();
+            let fresh = Space::of_read("live".into(), files, Reading::default(), 16, 4);
+            let at = format!("seed {seed} batch {batch}");
+            assert_eq!(by_row(&next), by_row(&fresh), "{at}");
+            assert_eq!(next.stats, fresh.stats, "{at}");
+            assert_eq!(next.level_prefix(next.len()), fresh.level_prefix(fresh.len()), "{at}");
+            assert!(next.peaks.rows == fresh.peaks.rows && next.peaks.files == fresh.peaks.files, "{at}");
+            assert_eq!(column_counts(&next), column_counts(&fresh), "{at}");
+            assert_eq!(next.widest_message(), fresh.widest_message(), "{at}");
+
+            // What is shared with the build before is the same, row by row.
+            let same = next.rows_shared_with(s.lineage()).expect("merged from it").min(s.len());
+            assert_eq!(by_row(&next)[..same].iter().map(|r| r.0).collect::<Vec<_>>(), by_row(&s)[..same].iter().map(|r| r.0).collect::<Vec<_>>(), "{at}");
+            if next.lineage() != s.lineage() {
+                merged += 1;
+            }
+
+            // The Filter and a Search go on from the rows that stand.
+            let tail = next.with_rows(|rows, idx| filter.evaluate_since(idx, rows, same, &go)).unwrap();
+            passing = passing.grown(same, &tail).expect("a set is kept");
+            let full = next.with_rows(|rows, idx| filter.evaluate_since(idx, rows, 0, &go)).unwrap();
+            assert_eq!(passing, FilterPass::from(full), "{at}");
+            matches.truncate_from_row(same);
+            matches.union_with(&next.scan_rows(same..next.len(), &go, &|_, _| {}, &found).unwrap());
+            assert_eq!(matches.to_vec(), next.scan_rows(0..next.len(), &go, &|_, _| {}, &found).unwrap().to_vec(), "{at}");
+            s = next;
+        }
+        assert!(merged > 5, "seed {seed}: the batches were late only {merged} times");
+    }
+}
+
+#[test]
+fn a_merge_of_most_rows_or_of_lines_that_just_got_a_time_is_built_again() {
+    let line = |s: usize, m: usize| format!("2026-12-08 10:{m:02}:{:02}.000 INFO api row {s}\n", s % 60);
+    let many: String = (0..4_000).map(|i| line(i, 1 + i / 100)).collect();
+    let (_, a) = growing(&many);
+    let (b_src, b) = growing("2026-12-08 10:00:00.000 INFO api b\n");
+    let (c_src, c) = growing("no time yet\n");
+    let files = vec![SpaceFile::read("a".into(), "h:/a".into(), a), SpaceFile::read("b".into(), "h:/b".into(), b.clone()), SpaceFile::read("c".into(), "h:/c".into(), c.clone())];
+    let s = Space::of_read("live".into(), files, Reading::default(), 4, 2);
+    // Older than all 4,000 rows of a.
+    grow(&b_src, &b, "2026-12-08 10:00:01.000 INFO api b old\n");
+    assert!(s.appended(&[4_000, 1, 1]).is_none(), "more than a quarter of the rows");
+    let (_, b) = growing("2026-12-08 10:59:00.000 INFO api b\n");
+    let files = vec![SpaceFile::read("b".into(), "h:/b".into(), b), SpaceFile::read("c".into(), "h:/c".into(), c.clone())];
+    let s = Space::of_read("live".into(), files, Reading::default(), 4, 2);
+    grow(&c_src, &c, "2026-12-08 10:00:00.000 INFO api c timed\n");
+    assert!(s.appended(&[1, 1]).is_none(), "the line before took its time: it moves");
 }

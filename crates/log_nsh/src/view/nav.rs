@@ -8,7 +8,7 @@
 //! status bar says so (no wrap).
 //!
 //! A Time Gap is a thin rule along the top edge of a row, with a label such
-//! as "+12.4 s" starting in the gutter, when the line comes more than the
+//! as "+12.4 s" just right of the gutter, when the line comes more than the
 //! Time Gap setting after the nearest line above it with a time of its own
 //! (not a Late Line, which has no mark and is not measured from).
 //! It is worked out while the row is drawn, from the Line Index: nothing is
@@ -19,6 +19,7 @@ use nsh_base::theme;
 use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;
 use crate::kit::*;
+use crate::view::grid::COL_GUTTER;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
@@ -174,7 +175,8 @@ pub fn row_gap(sp: &SharedSpace, n: usize, time: &str, threshold_s: u64) -> Opti
 }
 
 /// The Time Gap mark: a 1 px rule along the row's top edge and its label
-/// over it, starting in the gutter (it may run into the TIMESTAMP cell).
+/// over it, starting where the gutter ends, so it never covers a line number.
+/// It covers the start of the TIMESTAMP cell (the date).
 pub fn gap_mark(label: String, n: usize) -> View {
     view()
         .absolute()
@@ -189,9 +191,10 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .child(
             view()
                 .absolute()
-                .left_4()
+                .left(px(COL_GUTTER))
                 .top(px(0.0))
                 .px_1()
+                .test_id(&format!("gap-label-{}", n + 1))
                 .bg(theme().background)
                 .pointer_events(PointerEvents::None)
                 .child(text(label).font_family(sans()).text_xs().line_height(px(font::TEXT_XS)).text_color(theme().faint())),

@@ -23,6 +23,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting payment service\n\
 2026-12-08 10:00:05.000 INFO api timeout talking to cache\n\
 2026-12-08 10:00:06.000 ERROR billing code 503 from upstream\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -33,7 +38,7 @@ fn has(app: &Headless, t: &str) -> bool {
 
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..60 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         app.wait(Duration::from_millis(50)).unwrap();
@@ -102,7 +107,7 @@ fn read_rows_and_search_rows() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
-    assert!(has(&app, "6 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "{:?}", texts(&app));
     let id = off_ui(&mut app, testing::shown_space()).expect("a log tab shows");
     let name = path.file_name().unwrap().to_str().unwrap().to_string();
 

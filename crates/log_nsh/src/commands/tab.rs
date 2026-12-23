@@ -45,7 +45,7 @@ use crate::kit::*;
 use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::tokens::Palette;
-use crate::kit::overlay::{menu_choice_row, menu_popup_style, menu_sep, tip};
+use crate::kit::overlay::{menu_choice_row, menu_popup_style, menu_sep, tip, tip_wrapped};
 use nsh_base::{MenuEvent, menu};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
@@ -53,6 +53,12 @@ use nsh_core::keymap::When;
 
 /// The Name field in the head: room for about 20 characters of `/name` at the title size.
 const TITLE_W: f32 = 190.0;
+/// The head's name: [`TITLE_W`], giving way in a narrow window.
+fn title_box() -> View {
+    view().w(px(TITLE_W)).flex_shrink(1.0).min_w(px(VAR_W))
+}
+/// What the Script field's tooltip says of a script.
+const SCRIPT_ABOUT: &str = "Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. A Device Variable of a {name}'s name fills it.";
 /// The form's measure: a line of script reads in one go.
 const FORM_MAX_W: f32 = 760.0;
 /// The form's side and bottom padding, wider than `sp::SECTION` so it sits in from the tab's edge.
@@ -179,10 +185,10 @@ pub fn page(w: Ws, name: String) -> View {
     let page = name.clone();
     let p1 = page.clone();
     let name_field: View = if ro {
-        view().w(px(TITLE_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
+        title_box().child(mono(format!("/{name}")).flex_shrink(1.0).min_w(px(0.0)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()).tooltip(tip_wrapped(format!("/{name}"))))
     } else {
         let (p2, p3, p4) = (page.clone(), page.clone(), page.clone());
-        view().w(px(TITLE_W)).child(field()
+        title_box().child(field()
             .sized(FieldSize::Large)
             .title()
             .w_full()
@@ -281,6 +287,8 @@ fn edit_body(w: Ws, page: String) -> View {
                     .mt_2p5()
                     .placeholder("Type the shell lines it runs, e.g. journalctl -u {service} -n 50")
                     .label("Script")
+                    .accessibility_description(SCRIPT_ABOUT)
+                    .tooltip(tip_wrapped(SCRIPT_ABOUT))
                     .value(script)
                     .on_change(move |s: &str| {
                         script.set(s.to_string());
@@ -289,7 +297,7 @@ fn edit_body(w: Ws, page: String) -> View {
                     })
                     .test_id("cmd-script"),
             )
-            .child(note("Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. Write {name} for a value that changes: typed when it runs, unless the Device has a Device Variable of that name.", NoteTone::Hint).mt_1p5())
+            .child(note("Write {name} for a value typed when it runs.", NoteTone::Hint).mt_1p5())
             .child(dynamic(move || shell_warnings(&script.get())))
             .child(dynamic(move || vars_view(&untracked(|| draft(w, &pq)).map(|d| d.name).unwrap_or_default(), &script.get(), &w.dev.list().get())))
             .child(run_rules(w, pr));
@@ -356,8 +364,12 @@ fn run_rules(w: Ws, page: String) -> View {
                         .tooltip(tip(k.help().to_string())),
                 );
             }
-            let hint = if types.is_empty() { "None ticked: every type that runs commands" } else { "Not offered on a Device of another type" };
-            out = out.child(row).child(note(hint, NoteTone::Hint).mt_1p5());
+            // Its room is kept once a type is ticked, so the rows under it stay.
+            let mut hint = view().min_h(px(size::NOTE_LINE_H)).mt_1p5();
+            if types.is_empty() {
+                hint = hint.child(note("None ticked: every type that runs commands", NoteTone::Hint));
+            }
+            out = out.child(row.accessibility_description("A ticked command is not offered on a Device of another type")).child(hint);
             above = true;
         }
         let p = page.clone();
@@ -554,7 +566,7 @@ fn run_on(w: Ws, page: &str, runs: bool) -> View {
     popover_card(PICK_W).mx_4().mt_2p5().test_id("cmd-pick").child(m)
 }
 
-/// The values the command takes, asked before it runs: Enter runs, Esc cancels.
+/// The values the command takes, asked before it runs: Enter runs, Esc cancels (not said: a common key).
 fn ask_values(w: Ws, page: &str) -> View {
     let Some(d) = untracked(|| draft(w, page)) else { return view() };
     let Some(c) = current(w, &d) else { return view() };
@@ -600,7 +612,6 @@ fn ask_values(w: Ws, page: &str) -> View {
             ),
         )
         .child(btn("Run", "cmd-res-args-run").primary(true).on_press(move || run::submit_args(w, &p2, &typed.get_untracked())))
-        .child(note_line("Esc cancels", NoteTone::Hint))
         .child(if elsewhere.is_empty() { view() } else { view().pr_2().test_id("cmd-res-ask-elsewhere").child(note_line(elsewhere, NoteTone::Hint)) })
 }
 
@@ -772,15 +783,15 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         },
     };
     let green = set.as_ref().is_some_and(|s| s.kind == SetKind::Project);
-    let set_name = ui(set_label).text_color(if green { theme().ok_text() } else { theme().fg_2() });
-    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip("The Set decides which Projects this command is in".to_string()));
+    let set_name = ui(set_label.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(if green { theme().ok_text() } else { theme().fg_2() });
+    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip_wrapped(format!("{set_label}: the Set decides which Projects this command is in"))).max_w(px(size::NAME_SM_W));
     // The Set button opens the Set menu (`Menu`: arrow keys, Return, Escape, a press outside closes it); the
     // draft keeps whether it is open, as before. A command that cannot change has the button alone.
     let set_box = if ro {
-        view().relative().child(set_btn)
+        view().relative().flex_shrink(1.0).min_w(px(0.0)).child(set_btn)
     } else {
         let is_open = d.set_open;
-        view().relative().child(set_menu(w, c, set.as_ref(), set_btn, is_open, p3.clone()))
+        view().relative().flex_shrink(1.0).min_w(px(0.0)).child(set_menu(w, c, set.as_ref(), set_btn, is_open, p3.clone()))
     };
     let try_tip = match &why {
         Some(y) => y.clone(),
@@ -815,7 +826,10 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             .on_press(move || run::run_here(w, &pr, false))
     };
     view()
-        .flex_1()
+        // From its content's width, so that the name beside it gives way too when the head is narrow.
+        .flex_grow(1.0)
+        .flex_shrink(1.0)
+        .min_w(px(0.0))
         .flex_row()
         .items_center()
         .gap_2p5()
@@ -824,10 +838,11 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         // A bad name is said here, beside the name, in place of where it is
         // saved: in the head, so the form below does not move (ticket 24, row 1).
         .child(if d.bad.is_empty() {
-            note_line(saved, NoteTone::Hint).test_id("cmd-saved")
+            // Cut first of the head, whole on hover: the buttons keep their places in the window.
+            note_line(saved.clone(), NoteTone::Hint).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(saved)).test_id("cmd-saved")
         } else {
             let bad = format!("{} · the name stays /{}", d.bad, d.name);
-            note_line(bad.clone(), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip(bad)).test_id("cmd-bad")
+            note_line(bad.clone(), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(bad)).test_id("cmd-bad")
         })
         .child(spacer())
         .child(run_btn)

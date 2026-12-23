@@ -1,4 +1,4 @@
-//! The width tiers of a status bar (ADR-0050): a bar's items give way by the bar's own width.
+//! The width tiers of a status bar and of the view bar (ADR-0050): a bar's items give way by the bar's own width.
 //! The thresholds are here and nowhere else.
 
 use nsh_core::prelude::*;
@@ -45,7 +45,8 @@ impl BarWidth {
         Self { width, tier, noted }
     }
 
-    pub(super) fn set(self, width: f32) {
+    /// The bar's own width, from its `on_layout`.
+    pub(crate) fn measured(self, width: f32) {
         self.width.set(width);
     }
 

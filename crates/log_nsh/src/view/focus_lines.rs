@@ -40,9 +40,11 @@ pub(crate) fn focus_tab(w: Ws) -> View {
         .relative()
         .child(crate::marks::bookmarks::target_strip(w, "fp-target-strip"))
         .child(find_bar)
+        // The rows and, over them, why there are none.
         // The Main View's frame: the header and the rows scroll sideways together,
         // as wide as its (the same columns, as wide); the bar shows while scrolling.
         .child(
+            view().flex_1().min_h(px(0.0)).relative().child(
             super::grid::frame(
                 w,
                 FrameIds { hscroll: "fp-hscroll", columns: "fp-columns", hbar: "fp-hbar", hbar_label: "Scroll the pane sideways", rows: None, pane: super::columns::Pane::Bottom },
@@ -53,8 +55,9 @@ pub(crate) fn focus_tab(w: Ws) -> View {
             )
             // The vertical bar of the Main View's look (no ruler beside the rows here).
             .child(super::grid::vbar_over(w.fp.list(), "fp-vbar", "Scroll lines")),
+            )
+            .child(when(move || empty_text(w).is_some(), move || empty_notice(w))),
         )
-        .child(when(move || empty_text(w).is_some(), move || empty_notice(w)))
 }
 
 /// The Find bar's height: one of a kind (the field, `size::FIELD_H` like
@@ -65,22 +68,27 @@ const FIND_BAR_H: f32 = 36.0;
 /// leaves the text some room beside them.
 const FIND_FIELD_MAX_W: f32 = 360.0;
 const FIND_FIELD_MIN_W: f32 = 180.0;
-/// Where the empty tab's notice sits below the Find bar: one of a kind.
-const NOTICE_TOP: f32 = 70.0;
+/// Where the empty tab's notice sits below the top of the rows (under the column header): one of a kind.
+const NOTICE_TOP: f32 = 34.0;
+/// Room the count keeps: it never wraps to a line of its own as it ticks (one of a kind).
+const COUNT_MIN_W: f32 = 80.0;
 
 /// The Find bar: the field (↑ ↓ inside it, as in Search), Find Filter, then
 /// the count. The count is last, outside the field: it changes width as it
 /// ticks ("41 finds", "1 of 41", "10 of 41"), so inside, before the arrows,
-/// it would move them under the pointer.
+/// it would move them under the pointer. In a narrow column Search Highlight,
+/// with its words, and the count go to a second line.
 fn find_bar(w: Ws) -> View {
     let fp = w.fp;
     view()
-        .h(px(FIND_BAR_H))
+        .min_h(px(FIND_BAR_H))
         .flex_none()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap_1()
         .px_2p5()
+        .py_1()
         .border_b(px(1.0))
         .border_color(theme().line_soft())
         .child(find_field(w))
@@ -94,7 +102,7 @@ fn find_bar(w: Ws) -> View {
         )
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(crate::settings::setting_control(w, search_highlight_def(), Lucide::Highlighter, "fp-search-highlight"))
-        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
+        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_1().min_w(px(COUNT_MIN_W)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open
@@ -116,7 +124,7 @@ fn find_field(w: Ws) -> View {
     let field_input = input()
         .font_family(crate::kit::mono_family())
         .text_sm()
-        .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
+        .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find — && || \" \"".to_string() })
         .label("Find in Focus Tab")
         .value(fp.find_binding())
         .on_change(move |s: &str| fp.type_find(s.to_string()))

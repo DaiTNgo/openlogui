@@ -299,6 +299,6 @@ impl From<TabView> for crate::filter::compute::ViewFilter {
 
 impl From<TabView> for crate::focus::tabs::FocusView {
     fn from(v: TabView) -> Self {
-        Self { id: v.id, owner: v.owner, file: v.file, found: v.found, passing: v.passing, pending: v.pending, listed: v.listed, list_seq: v.runs.list_seq, focus_tabs: v.focus_tabs, focus_active: v.focus_active }
+        Self { id: v.id, owner: v.owner, file: v.file, found: v.found, passing: v.passing, pending: v.pending, filter: v.filter, time_from: v.time_from, time_to: v.time_to, pass_seq: v.runs.pass_seq, listed: v.listed, list_seq: v.runs.list_seq, focus_tabs: v.focus_tabs, focus_active: v.focus_active }
     }
 }

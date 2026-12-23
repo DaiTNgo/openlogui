@@ -34,8 +34,9 @@ fn server_state(w: Ws) -> View {
                     .flex_row()
                     .items_center()
                     .gap_1p5()
-                    .child(ui("Server:").text_sm().font_weight(FontWeight::MEDIUM))
-                    .child(mono(format!("http://127.0.0.1:{port}/mcp")).truncate().selectable(true).text_xs().test_id("mcp-server-url")),
+                    .child(ui("Server:").flex_none().text_sm().font_weight(FontWeight::MEDIUM))
+                    // The address gives way; the button does not.
+                    .child(mono(format!("http://127.0.0.1:{port}/mcp")).truncate().flex_shrink(1.0).min_w(px(0.0)).selectable(true).text_xs().test_id("mcp-server-url")),
             )
             .child(btn("Copy connection config", "mcp-copy-config").on_press(move || {
                 if let Some(config) = status::connect_config(w) {

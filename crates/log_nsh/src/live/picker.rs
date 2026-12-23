@@ -11,7 +11,7 @@ use crate::devices::Conn;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths::{Recent, Verb};
-use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, sentence, tok};
+use crate::files::picker::{Since, foot, go_button, opt, opt_off, options_button, orow, name_tok, name_word, sentence, tok, word};
 use crate::files::picker::{Choice, Pick};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -902,15 +902,15 @@ fn footer_sentence(w: Ws) -> View {
     let parts = if n == 0 {
         Vec::new()
     } else if copy {
-        vec![tok(w, "Copy whole", "how", "pk-how", "pk-how-menu", how), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("from").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on), view().child(ui("into a new Static Log Space").text_xs().text_color(theme().fg_2()))]
+        vec![tok(w, "Copy whole", "how", "pk-how", "pk-how-menu", how), name_word(what_text), word("from"), name_tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on), word("into a new Static Log Space")]
     } else {
-        let mut v = vec![tok(w, "Follow", "how", "pk-how", "pk-how-menu", how), view().child(ui(what_text).truncate().text_xs().text_color(theme().foreground)), view().child(ui("on").text_xs().text_color(theme().fg_2())), tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on)];
+        let mut v = vec![tok(w, "Follow", "how", "pk-how", "pk-how-menu", how), name_word(what_text), word("on"), name_tok(w, device.clone(), "on", "pk-on", "pk-on-menu", on)];
         if !cmd {
-            v.push(view().child(ui("from").text_xs().text_color(theme().fg_2())));
+            v.push(word("from"));
             v.push(tok(w, since.label(&at), "from", "pk-from", "pk-from-menu", from));
         }
-        v.push(view().child(ui("in").text_xs().text_color(theme().fg_2())));
-        v.push(tok(w, into_text(w, &device), "into", "pk-live-into", "pk-live-into-menu", into));
+        v.push(word("in"));
+        v.push(name_tok(w, into_text(w, &device), "into", "pk-live-into", "pk-live-into-menu", into));
         v
     };
     sentence(parts)
@@ -1043,7 +1043,7 @@ fn into_row(w: Ws) -> impl IntoElement {
             return orow("Into", view().child(ui("a new Static Log Space").text_xs().text_color(theme().fg_2())));
         }
         let mut items = vec![segment(None, "New Log Space", "pk-live-into-seg-new")];
-        items.extend(super::spaces(w).into_iter().take(3).map(|(id, name)| segment(Some(id), name, format!("pk-live-into-seg-{id}"))));
+        items.extend(super::spaces(w).into_iter().take(3).map(|(id, name)| segment(Some(id), cut_middle(&name, crate::live::open_picker::INTO_SEG_CHARS), format!("pk-live-into-seg-{id}"))));
         orow("Into", segments("Into", items).size(SegSize::Small).value(move || pk.into.get()).on_change(move |id| pk.into.set(id)))
     })
 }

@@ -15,6 +15,11 @@ use nsh_testing::{DragOptions, Headless};
 use std::io::Write;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -80,18 +85,21 @@ fn moves_by_landmarks_and_marks_time_gaps() {
     settle(&mut app, 1500);
 
     // ---- A Static Log Space opens at line 1, with no current line.
-    assert!(has(&app, "30 lines"), "no current line: {:?}", texts(&app));
+    assert!(bar_says(&app, "30 lines"), "no current line: {:?}", texts(&app));
     assert!(shows(&app, "row-0") && has(&app, "api first"), "line 1 on top: {:?}", texts(&app));
 
     // ---- Time Gaps: line 2 (+12.4 s), none on 3, none on the stack trace, line 8 (+20.0 s).
     assert!(shows(&app, "gap-2") && has(&app, "+12.4 s"), "{:?}", texts(&app));
+    let span = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds;
+    let (label, gutter) = (span(&app, "id:gap-label-2"), span(&app, "id:gutter-2"));
+    assert!(label.origin.x.0 >= gutter.origin.x.0 + gutter.size.width.0 - 0.5, "the label is clear of the line number: {label:?} {gutter:?}");
     assert!(!shows(&app, "gap-1") && !shows(&app, "gap-3") && !shows(&app, "gap-4"), "under the threshold");
     for n in 5..=7 {
         assert!(!shows(&app, &format!("gap-{n}")), "a Continuation Line has none: {n}");
     }
     assert!(shows(&app, "gap-8") && has(&app, "+20.0 s"), "measured past the stack trace: {:?}", texts(&app));
     assert!(!shows(&app, "gap-9"));
-    assert!(has(&app, "30 lines"), "a mark is no row");
+    assert!(bar_says(&app, "30 lines"), "a mark is no row");
     let h = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds.size.height;
     assert_eq!(h(&app, "id:row-1"), h(&app, "id:row-2"), "a row with a mark is as tall as one without");
 

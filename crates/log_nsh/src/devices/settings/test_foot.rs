@@ -132,11 +132,13 @@ pub(in crate::devices) fn test_and_status(w: Ws, key: &str, error_id: &'static s
         .items_center()
         .gap_2p5()
         .child(button)
-        .child(view().flex_1().min_w(px(0.0)).test_id("set-test-result").child(status))
+        .child(view().flex_1().min_w(px(0.0)).overflow_hidden().test_id("set-test-result").child(status))
 }
 
 fn status_line(said: String, tone: NoteTone, more: Option<View>) -> View {
-    let v = view().flex_row().items_center().gap_2().min_w(px(0.0)).child(view().min_w(px(0.0)).child(note_line(said, tone)));
+    // The words give way before Revert and Save: cut, whole on hover.
+    let words = note_line(said.clone(), tone).flex_shrink(1.0).min_w(px(0.0)).tooltip(crate::kit::overlay::tip_wrapped(said));
+    let v = view().flex_row().items_center().gap_2().min_w(px(0.0)).child(view().flex_shrink(1.0).min_w(px(0.0)).child(words));
     match more {
         Some(m) => v.child(view().flex_none().child(m)),
         None => v,

@@ -345,6 +345,7 @@ fn headings() -> Group {
             item(&["section_head"], "A heading with an action at its end.", "", || wide().child(section_head("Port forwards", Some(link_btn("Add", "h1").on_press(|| {}))))),
             item(&["cap"], "A small muted caption: a group of a list, a column.", "", || view().child(cap("Fields"))),
             item(&["panel_head"], "A dock panel: name, summary, action.", "", || wide().child(panel_head("Filter", "2 columns", Some(link_btn("Clear all", "h2").on_press(|| {}))))),
+            item(&["panel_head_hinted"], "panel_head whose name has a tooltip that says more.", "", || wide().child(panel_head_hinted("Filter", "Narrows only the Focus below.", "h3", "2 columns", None))),
             item(&["labelled"], "A label over its control.", "", || wide().flex_row().child(labelled("Name", field().words().label("Name")))),
             item(&["labelled_row"], "A label left of its control.", "", || wide().child(labelled_row("Name", size::NAME_SM_W / 2.0, field().words().label("Name")))),
         ],
@@ -421,7 +422,7 @@ fn bars_and_rows() -> Group {
                 let left = view().child(ui("Shrinks"));
                 let width = BarWidth::new(computed(|| false));
                 let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
-                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], width, Some(left), ui("Note"), Some(right)))
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, width, Some(left), ui("Note"), Some(right)))
             }),
             item(&["bar_state", "bar_mark"], "The compact forms of a status bar's items: a state as dot and text or the dot alone, a status as its icon.", "", || {
                 let full = computed(|| false);

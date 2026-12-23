@@ -33,6 +33,11 @@ const C: &str = "/var/log/c/c.log";
 const D: &str = "/var/log/d/d.log";
 const CMD: &str = "kubectl logs -f worker";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -131,7 +136,7 @@ fn follow(app: &mut Headless, device: &str, path: &str, shown: &str) -> u64 {
     open_on(app, &format!("{device}:{path}"));
     until(app, "typed file", |a| has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(app, "following", |a| has(a, &format!("Live · {device}")) && has(a, shown));
+    until(app, "following", |a| has(a, &format!("Live · {device}")) && bar_says(a, &shown));
     newest_tab(app)
 }
 
@@ -266,7 +271,7 @@ fn agent_tabs_read_when_called_or_on_watch() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-2", |a| has(a, "3 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following prod-2", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
     let a = newest_tab(&app);
     let b = follow(&mut app, "prod-3", DB, "2 lines");
     choose(&mut app, a);
@@ -327,7 +332,7 @@ fn agent_tabs_read_when_called_or_on_watch() {
     app.press("id:live-watch").unwrap();
     settle(&mut app, 150);
     choose(&mut app, a);
-    until(&mut app, "app.log shows", |a| has(a, "3 lines"));
+    until(&mut app, "app.log shows", |a| bar_says(a, "3 lines"));
     app.press("id:live-watch").unwrap();
     settle(&mut app, 150);
     let state = c.call(&mut app, "get_state", json!({})).unwrap();
@@ -357,7 +362,7 @@ fn agent_tabs_read_when_called_or_on_watch() {
     open_on(&mut app, &format!("prod-2$ {CMD}"));
     until(&mut app, "command", |a| has(a, CMD) && !has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "command space", |a| has(a, "Live · prod-2") && has(a, "0 lines"));
+    until(&mut app, "command space", |a| has(a, "Live · prod-2") && bar_says(a, "0 lines"));
     let cmd = newest_tab(&app);
     let t = c.call(&mut app, "open_tab", json!({ "group": code, "space": cmd })).unwrap();
     let tc = t["tab"].as_str().unwrap().to_string();

@@ -115,7 +115,10 @@ pub async fn seen(view: Option<u32>) -> Seen {
                 Some(FilterPass::Rows(r)) => Some(r.to_vec()),
                 _ => None,
             }),
-            listed: v.listed.with_untracked(|l| l.rows.to_vec()),
+            listed: match (v.file.get_untracked(), crate::focus::tabs::for_reader(w, v.into())) {
+                (Some(f), Some(lines)) => lines.read(&f.space).0.to_vec(),
+                _ => Vec::new(),
+            },
             selected: v.selected.get_untracked(),
         }
     })

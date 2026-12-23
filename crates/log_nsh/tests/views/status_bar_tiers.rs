@@ -29,6 +29,11 @@ const MEDIUM: (f32, &str) = (720.0, "Medium");
 const NARROW: (f32, &str) = (560.0, "Narrow");
 const TIGHT: (f32, &str) = (480.0, "Tight");
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -173,7 +178,7 @@ fn live_space(tag: &str) -> (Headless, f32, PathBuf) {
     app.press("id:pk-lhow-follow").unwrap();
     settle(&mut app, 100);
     app.press("id:pk-open").unwrap();
-    until(&mut app, "following", |a| shows(a, "live-following") && texts(a).iter().any(|t| t == "4 lines"));
+    until(&mut app, "following", |a| shows(a, "live-following") && bar_says(a, "4 lines"));
     (app, window, root)
 }
 
@@ -199,14 +204,7 @@ fn log_bar_at(tier: (f32, &str), live: bool) {
     let wide = full || tier.1 == "Medium";
     if full { &mut shown } else { &mut gone }.push("delta");
     if wide { &mut shown } else { &mut gone }.push("log-format");
-    if live {
-        shown.extend(["live-following", "follow-slot"]);
-        // Inside the slot, not beside it.
-        shown.retain(|id| *id != "live-following");
-        whole(&app, "live-following");
-    } else {
-        gone.push("follow-slot");
-    }
+    if live { &mut shown } else { &mut gone }.push("live-following");
     check(&app, "statusbar", at, &shown, &gone);
 
     // A compact item says what its full form says.
@@ -215,7 +213,8 @@ fn log_bar_at(tier: (f32, &str), live: bool) {
         assert_eq!(name(&app, "live-following"), f, "{at}");
     }
     let info = if tier.1 == "Tight" { "2" } else { "2 lines" };
-    assert_eq!(name(&app, "info"), info, "{at}: \"lines\" goes only under Narrow");
+    assert_eq!(name(&app, "info"), "2 lines", "{at}: said in full at every tier");
+    assert!(texts(&app).iter().any(|t| t == info), "{at}: \"lines\" goes only under Narrow: {:?}", texts(&app));
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -277,7 +276,7 @@ fn log_bar_note_button_is_never_cut() {
         until(&mut app, "the note and the chip", |a| shows(a, "undo") && shows(a, "dock-right"));
         set_bar(&mut app, "statusbar", &mut window, tier);
         let mut shown = LOG_KEPT.to_vec();
-        shown.extend(["info", "follow-slot", "toast"]);
+        shown.extend(["live-following", "toast"]);
         // Under Narrow the note's buttons, the counts and the right end take the room: the left
         // region is cut from its far end, the Filter chip and the state with it (`status_frame`).
         if tier.1 != TIGHT.1 {
@@ -297,7 +296,7 @@ fn ticks_and_a_line_selection_move_nothing() {
     let (mut app, mut window, root) = live_space("still");
     filtered_and_dock_hidden(&mut app);
     set_bar(&mut app, "statusbar", &mut window, FULL);
-    let still = ["dock-spaces", "errors", "warnings", "filter-chip", "live-state", "follow-slot", "log-format", "bottom-view", "dock-right"];
+    let still = ["dock-spaces", "errors", "warnings", "filter-chip", "live-state", "live-following", "log-format", "bottom-view", "dock-right"];
     let boxes = |app: &Headless| still.map(|id| (id, whole(app, id).0, whole(app, id).2));
     let before = boxes(&app);
 
@@ -305,7 +304,7 @@ fn ticks_and_a_line_selection_move_nothing() {
     let mut file = std::fs::OpenOptions::new().append(true).open(root.join("here.log")).unwrap();
     let more: String = (10..19).map(|s| format!("2026-12-08 10:00:{s}.000 INFO api more\n")).collect();
     write!(file, "{more}2026-12-08 10:00:30.000 ERROR billing gave up\n").unwrap();
-    until(&mut app, "counted", |a| texts(a).iter().any(|t| t == "14 lines") && a.screen().count("id:errors >> text:2").unwrap_or(0) > 0);
+    until(&mut app, "counted", |a| bar_says(a, "14 lines") && a.screen().count("id:errors >> text:2").unwrap_or(0) > 0);
     assert_eq!(boxes(&app), before, "a tick moved something");
 
     select_two_lines(&mut app);
@@ -464,7 +463,7 @@ fn a_long_reconnect_text_is_cut() {
     let natural = whole(&app, "live-state").2;
     set_bar(&mut app, "statusbar", &mut window, MEDIUM);
     let mut shown = LOG_KEPT.to_vec();
-    shown.extend(["live-state", "info", "follow-slot", "log-format"]);
+    shown.extend(["live-state", "log-format"]);
     check(&app, "statusbar", "Medium", &shown, &["delta"]);
     let cut = whole(&app, "live-state").2;
     assert!(cut < natural, "the text is not cut: {cut} of {natural}");

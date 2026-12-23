@@ -19,6 +19,11 @@ const LOG: &str = "\
 2026-12-08 10:00:03.000 WARN db payment slow
 ";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -76,7 +81,7 @@ fn text_selected_in_a_cell_is_copied_marked_and_highlighted() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "3 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "{:?}", texts(&app));
 
     // ---- The Main View: LEVEL, then MESSAGE.
     // A narrow cell: from its middle, the first part of its text.

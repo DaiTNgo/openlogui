@@ -13,6 +13,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -101,7 +106,7 @@ fn a_note_typed_twice_across_a_reread_and_remove_with_undo_keep_the_bookmark_and
 
     // "pay" (two files, 3 lines) with a Bookmark on its second row and a first Note.
     open(&mut app, &format!("{}/*.log", root.join("pay").display()));
-    until(&mut app, "pay", |a| has(a, "3 lines") && shows(a, "id:tab-1"));
+    until(&mut app, "pay", |a| bar_says(a, "3 lines") && shows(a, "id:tab-1"));
     if !shows(&app, "id:fp-bookmarks") {
         app.press_key("mod+shift+b").unwrap();
         settle(&mut app, 200);

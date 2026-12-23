@@ -33,6 +33,12 @@ impl NoteTone {
 }
 
 /// A line of small text that wraps.
+///
+/// A grey line is added only where it tells the user something they would otherwise get wrong. It stays
+/// only if it says (1) what is lost, sent, stored or exposed and cannot be seen another way, (2) a syntax
+/// nobody can guess, (3) in an empty place, the next step, or (4) a state now. It goes if it repeats the
+/// title or label, says what a control shows by itself, or lists common keys. It is one sentence and is
+/// never cut: it wraps (a [`note_line`] that can be cut has a `tip_wrapped`).
 pub(crate) fn note(t: impl IntoReactive<SharedString>, tone: NoteTone) -> Text {
     text(t).font_family(sans()).text_xs().text_color(tone.color())
 }
@@ -111,6 +117,7 @@ pub(crate) fn message_bar(intent: MessageIntent, t: impl IntoReactive<SharedStri
 /// The text of a place with nothing in it, and what can be done, centered in what is left.
 /// `id` is the text's test id.
 pub(crate) fn empty_state(t: impl IntoReactive<SharedString>, tone: NoteTone, id: &str, buttons: Vec<View>) -> View {
-    let v = view().flex_1().items_center().justify_center().p_3().gap_2().child(note(t, tone).test_id(id));
+    // The words take the whole width, so that they wrap in a narrow column instead of being cut.
+    let v = view().flex_1().items_center().justify_center().p_3().gap_2().child(note(t, tone).w_full().text_center().test_id(id));
     if buttons.is_empty() { v } else { v.child(view().flex_row().gap_1p5().children(buttons)) }
 }

@@ -17,6 +17,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting\n\
 2026-12-08 10:00:05.000 WARN cache miss\n\
 2026-12-08 10:00:09.000 ERROR billing charge failed\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -56,7 +61,7 @@ fn opens_filters_runs_remembers_and_closes() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "4 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "4 lines"), "{:?}", texts(&app));
 
     // ⌘K opens it, empty, with every command and no Recently used yet.
     app.press_key("mod+k").unwrap();

@@ -48,6 +48,11 @@ about = "Sign a test user in"
 run = "./scripts/login.sh {1}"
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -161,7 +166,7 @@ fn terminal_commands_shell_and_shortcuts() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "2 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "2 lines"), "{:?}", texts(&app));
 
     // A static file has no Terminal: ⌃` opens nothing, a Terminal Command's shortcut neither.
     app.press_key("ctrl+`").unwrap();
@@ -180,7 +185,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.type_text("id:pk-input", "prod-2:/var/log/api/api.log").unwrap();
     settle(&mut app, 250);
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "live", |a| has(a, "2 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "live", |a| bar_says(a, "2 lines") && has(a, "Live · prod-2"));
 
     // ⌃` opens it as a tab of the Bottom View; no first line of hints.
     assert!(!shows(&app, "id:terminal"));
@@ -404,7 +409,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.choose_menu_item("Split Right").unwrap();
     until(&mut app, "on the right", |a| shows(a, "id:bv-col-1 >> id:terminal"));
     app.press("id:tab-1").unwrap();
-    until(&mut app, "the static file", |a| has(a, "2 lines"));
+    until(&mut app, "the static file", |a| bar_says(a, "2 lines"));
     // Its Bottom View is its own: hidden there until ⌘J; shown, no Terminal half.
     assert!(!shows(&app, "id:focus"), "{:?}", texts(&app));
     app.press_key("mod+j").unwrap();

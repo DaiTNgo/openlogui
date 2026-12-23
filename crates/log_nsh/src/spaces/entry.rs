@@ -538,28 +538,40 @@ impl PartialEq for SpaceEntry {
             (None, None) => true,
             _ => false,
         };
-        same_loaded
-            && self.id == o.id
-            && self.name == o.name
-            && self.kind == o.kind
-            && self.sources == o.sources
-            && self.names == o.names
-            && self.file_order == o.file_order
-            && self.view == o.view
-            && self.part_views == o.part_views
-            && self.highlights == o.highlights
-            && self.bookmarks == o.bookmarks
-            && self.format == o.format
-            && self.file_formats == o.file_formats
-            && self.live_file_formats == o.live_file_formats
-            && self.file_formats_kept == o.file_formats_kept
-            && self.made_by == o.made_by
-            && self.clock_offsets == o.clock_offsets
-            && self.raw_time == o.raw_time
-            && self.row_order == o.row_order
-            && self.rotation_numbering == o.rotation_numbering
-            && self.compare_start == o.compare_start
-            && self.name_by_hand == o.name_by_hand
+        same_loaded && self.same_fields(o)
+    }
+}
+
+impl SpaceEntry {
+    /// Whether `spaces.json` would hold the same for `self` as for `o`: their lines are not saved.
+    pub(crate) fn same_saved(&self, o: &Self) -> bool {
+        self.same_fields(o) && self.scope == o.scope
+    }
+
+    /// Every field but `loaded` and `scope`. Taken apart so a new field is not left out.
+    fn same_fields(&self, o: &Self) -> bool {
+        let SpaceEntry { id, name, kind, sources, names, file_order, view, part_views, highlights, bookmarks, format, file_formats, live_file_formats, file_formats_kept, made_by, clock_offsets, raw_time, row_order, rotation_numbering, compare_start, scope: _, name_by_hand, loaded: _ } = self;
+        *id == o.id
+            && *name == o.name
+            && *kind == o.kind
+            && *sources == o.sources
+            && *names == o.names
+            && *file_order == o.file_order
+            && *view == o.view
+            && *part_views == o.part_views
+            && *highlights == o.highlights
+            && *bookmarks == o.bookmarks
+            && *format == o.format
+            && *file_formats == o.file_formats
+            && *live_file_formats == o.live_file_formats
+            && *file_formats_kept == o.file_formats_kept
+            && *made_by == o.made_by
+            && *clock_offsets == o.clock_offsets
+            && *raw_time == o.raw_time
+            && *row_order == o.row_order
+            && *rotation_numbering == o.rotation_numbering
+            && *compare_start == o.compare_start
+            && *name_by_hand == o.name_by_hand
     }
 }
 

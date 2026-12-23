@@ -373,7 +373,8 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
 /// ⋯ in the log tab's top bar ("2 of 3" beside it while a source is unticked):
 /// its menu opens the Sources panel under it, or adds a source. Only while the
 /// tab is a Live Log Space: the room is kept on every tab (it is empty on a Static one).
-pub fn more_button(w: Ws) -> View {
+/// While `icons` there is no room for the count: ⋯ is in the accent and its name says it.
+pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
     let st = w.live.sources;
     // A Terminal Log Space has its own button; ⋯ shows beside it once it follows files too.
     let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
@@ -382,7 +383,7 @@ pub fn more_button(w: Ws) -> View {
         let terminal = super::terminal_panel::is_here(w);
         more_room(w, super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1)
     });
-    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(room.get()))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
@@ -395,7 +396,7 @@ pub fn more_button(w: Ws) -> View {
             .size(BtnSize::Medium)
             .popup(move || st.open.get());
         if let Some(c) = count {
-            more = more.badge(c).box_size(size::BTN).width(MORE_W);
+            more = if icons.get() { more.icon_color(theme().primary) } else { more.badge(c).box_size(size::BTN).width(MORE_W) };
         }
         view().flex_row().child(more.on_press(move || more_menu(w)))
     }))

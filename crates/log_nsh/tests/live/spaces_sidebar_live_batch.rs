@@ -15,6 +15,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -92,7 +97,7 @@ fn a_live_batch_keeps_the_sidebar_rows() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "20 lines"));
+    until(&mut app, "following", |a| bar_says(a, "20 lines"));
     let live = (2..64).find(|n| shows(&app, &format!("space-{n}-connected"))).expect("a connected Live Log Space");
     let dot = format!("id:space-{live}-connected");
 
@@ -106,7 +111,7 @@ fn a_live_batch_keeps_the_sidebar_rows() {
         let from = 20 + batch * 3;
         fake.grow(APP, &(from..from + 3).map(line).collect::<String>());
         let total = format!("{} lines", from + 3);
-        until(&mut app, "the batch shown", |a| has(a, &total));
+        until(&mut app, "the batch shown", |a| bar_says(a, &total));
         settle(&mut app, 300);
         assert_eq!(app.screen().id("id:row-more-1-space").unwrap(), more_before, "batch {batch}: the Static row's ⋯ is kept");
         assert_eq!(app.screen().id(&dot).unwrap(), dot_before, "batch {batch}: the Live row's dot is kept");

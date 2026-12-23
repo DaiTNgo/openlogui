@@ -5,7 +5,7 @@
 //! The Settings tab: a left list of pages with "Search settings" on top, and
 //! on the right the page (or every setting the search finds, each with its
 //! page). A row has the setting's name, where it applies, one sentence of
-//! help, ↺ back to the default, and its control: a switch, a number with its
+//! help where the name does not say it, ↺ back to the default, and its control: a switch, a number with its
 //! unit, or a row of choices. Changes apply at once and are kept in the
 //! config folder (`prefs`). Keymap lists every Command with its Shortcuts
 //! (`log_core::keymap`); Log Formats lists the library with Edit…; Plugins
@@ -34,6 +34,6 @@ pub(crate) use formats_page::formats_page;
 pub(crate) use inline::{flip, is_on, setting_control};
 pub(crate) use jump::{follow_jump, keymap_command};
 pub(crate) use keymap_page::{glyphs, keymap_page, start_recording};
-pub(crate) use page::{KEYS_W, NUMBER_W, ROW_PY, SOURCE_W, UNIT_W, settings_page};
+pub(crate) use page::{KEYS_W, NUMBER_W, ROW_PY, SOURCE_W, UNIT_W, settings_page, stacked};
 pub(crate) use row::row;
 pub(crate) use state::SettingsState;

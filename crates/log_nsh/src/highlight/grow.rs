@@ -1,6 +1,6 @@
 //! The paints of the rows grow by the batch (ticket 08 of `rebuild-on-change`): when the View's
 //! memory (`filter::worked`) says "grown from N", the paints of rows `..N` stand and only the rows
-//! from `N` are painted, to go after them. A row's paint reads that row and its Parent Line above
+//! from `N` are painted, to go after them (paints past `N`, of rows that moved, are dropped). A row's paint reads that row and its Parent Line above
 //! it (a Continuation Line takes its column values from there; no rule reads across lines), never a
 //! row below, so rows added at the end cannot change an old row's paint.
 
@@ -11,10 +11,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 /// The bytes of the paints of last time, when they are the ones rows `..from` of Log Space `space`
-/// stand on: they cover exactly `from` rows, for this Log Space, with these rules' colors and ids.
+/// stand on: they cover those rows or more, for this Log Space, with these rules' colors and ids.
 pub(crate) fn kept(prev: Option<&Paints>, space: u64, from: usize, colors: &[u32], ids: &[u64]) -> Option<Vec<u8>> {
     let p = prev?;
-    (p.space == space && p.rows.len() == from && p.colors == colors && p.ids == ids).then(|| p.rows.as_ref().clone())
+    (p.space == space && p.rows.len() >= from && p.colors == colors && p.ids == ids).then(|| p.rows[..from].to_vec())
 }
 
 /// The paints of all rows of `rows`: those of rows `..kept.len()` as they were, and the rows after
@@ -152,9 +152,23 @@ mod tests {
         assert_eq!(kept(Some(&prev), 1, 3, &[7, 8], &[1, 2]), Some(vec![0, 1, 0]));
         assert_eq!(kept(None, 1, 3, &[7, 8], &[1, 2]), None);
         assert_eq!(kept(Some(&prev), 2, 3, &[7, 8], &[1, 2]), None, "another Log Space");
-        assert_eq!(kept(Some(&prev), 1, 2, &[7, 8], &[1, 2]), None, "not the rows the memory covers");
+        assert_eq!(kept(Some(&prev), 1, 2, &[7, 8], &[1, 2]), Some(vec![0, 1]), "the rows from 2 on moved");
+        assert_eq!(kept(Some(&prev), 1, 4, &[7, 8], &[1, 2]), None, "fewer than the memory covers");
         assert_eq!(kept(Some(&prev), 1, 3, &[7, 9], &[1, 2]), None, "a rule's color changed");
         assert_eq!(kept(Some(&prev), 1, 3, &[7, 8], &[1, 3]), None, "another rule");
+    }
+
+    #[test]
+    fn rows_merged_in_above_the_end_paint_what_one_full_paint_does() {
+        // The rows of before: the first 8 lines without line 5 and 6, which come late.
+        let lines = log();
+        let before = Lines { entries: lines.entries[..5].iter().chain(&lines.entries[7..]).cloned().collect(), cont: lines.cont[..5].iter().chain(&lines.cont[7..]).copied().collect() };
+        let (colors, ids): (Vec<u32>, Vec<u64>) = rules().iter().map(|r| (r.color, r.id)).unzip();
+        let prev = Paints { space: 1, seq: 1, base: 1, rows: Arc::new(all(&before)), colors: colors.clone(), ids: ids.clone() };
+        // Rows ..5 stand.
+        let k = kept(Some(&prev), 1, 5, &colors, &ids).unwrap();
+        let grown = paint_grown(&rules(), &lines, None, k, &AtomicBool::new(false)).unwrap();
+        assert_eq!(*grown, all(&lines));
     }
 
     #[test]

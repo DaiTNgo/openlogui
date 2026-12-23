@@ -16,6 +16,11 @@ use nsh_testing::{DragOptions, Headless};
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -34,7 +39,7 @@ fn shows(app: &Headless, sel: &str) -> bool {
 
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..60 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         app.wait(Duration::from_millis(50)).unwrap();
@@ -93,16 +98,16 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     // "pay" (two files) and its File View of db.log in a tab of its own; "jobs"; "worker",
     // whose tab is closed; "auth", shown, with a Search.
     open(&mut app, &root.join("pay/*.log").display().to_string());
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     app.press("id:space-1-file-1").unwrap();
     app.wait(Duration::from_millis(500)).unwrap();
     let file_view = texts(&app);
     open(&mut app, &root.join("jobs.log").display().to_string());
-    wait_for_text(&mut app, "6 lines");
+    wait_for_text(&mut app, "label:6 lines");
     open(&mut app, &root.join("worker.log").display().to_string());
-    wait_for_text(&mut app, "4 lines");
+    wait_for_text(&mut app, "label:4 lines");
     open(&mut app, &root.join("auth.log").display().to_string());
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     app.press("id:close-tab-3").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
     app.type_text("id:search", "login").unwrap();
@@ -113,16 +118,16 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     app.wait(Duration::from_millis(200)).unwrap();
     // To "jobs" and back: "auth" keeps its Search in the session; "jobs" has none.
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "6 lines");
+    wait_for_text(&mut app, "label:6 lines");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
     app.press("id:tab-4").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("login")), "{:?}", texts(&app));
     // Its tab closed and opened again from the sidebar: no Search, its Filter still there.
     app.press("id:close-tab-4").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
     app.press("id:space-4").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     app.wait(Duration::from_millis(300)).unwrap();
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
     app.type_text("id:search", "login").unwrap();
@@ -143,7 +148,7 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
 
     // Restart: the same sidebar and tabs; "auth" shows, read, with no Search.
     let mut app = start();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
     assert!(saved(&cfg)["spaces"][3]["view"].get("filter").is_some(), "the Filter came back");
     for id in 1..=4 {
@@ -155,16 +160,16 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     // "jobs" was not read at start: lines added now show when its tab opens.
     std::fs::write(root.join("jobs.log"), lines(7, "jobs")).unwrap();
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "7 lines");
+    wait_for_text(&mut app, "label:7 lines");
     assert_eq!(app.screen().input_text("id:search"), Ok(Some("")), "{:?}", texts(&app));
     // "pay"'s File View of db.log comes back as its own tab.
     app.press("id:tab-1-1").unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
     assert_eq!(texts(&app).iter().filter(|t| t.contains("lines")).collect::<Vec<_>>(), file_view.iter().filter(|t| t.contains("lines")).collect::<Vec<_>>(), "{:?}", texts(&app));
-    assert!(!has(&app, "5 lines"), "{:?}", texts(&app));
+    assert!(!bar_says(&app, "5 lines"), "{:?}", texts(&app));
     // A column width set by hand in "auth" (a drag of MODULE's handle, 80 px wider): kept in its own Log Space only.
     app.press("id:tab-4").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     app.wait(Duration::from_millis(300)).unwrap();
     let width = |app: &Headless, id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds.size.width.0;
     let auto = width(&app, "columns-head-module");
@@ -174,22 +179,22 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     let set = width(&app, "columns-head-module");
     assert!((set - auto - 80.0).abs() < 2.0, "MODULE is 80 px wider: {auto} → {set}");
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "7 lines");
+    wait_for_text(&mut app, "label:7 lines");
     app.wait(Duration::from_millis(300)).unwrap();
     assert!((width(&app, "columns-head-module") - auto).abs() < 2.0, "\"jobs\" keeps Auto-fit: {} against {auto}", width(&app, "columns-head-module"));
     app.press("id:tab-4").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     // Written within half a second of the last change.
     app.wait(Duration::from_millis(900)).unwrap();
     drop(app);
 
     // Restart: "auth" shows again with its MODULE as wide as it was set, "jobs" is Auto-fit.
     let mut app = start();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     app.wait(Duration::from_millis(500)).unwrap();
     assert!((width(&app, "columns-head-module") - set).abs() < 1.0, "the width of MODULE comes back: {} against {set}", width(&app, "columns-head-module"));
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "7 lines");
+    wait_for_text(&mut app, "label:7 lines");
     app.wait(Duration::from_millis(300)).unwrap();
     assert!((width(&app, "columns-head-module") - auto).abs() < 2.0, "\"jobs\" is still Auto-fit: {} against {auto}", width(&app, "columns-head-module"));
     app.wait(Duration::from_millis(700)).unwrap();

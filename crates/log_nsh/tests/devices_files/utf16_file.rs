@@ -10,6 +10,11 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -29,7 +34,7 @@ fn settle(app: &mut Headless, ms: u64) {
 /// Waits until `t` shows (files are read off the UI thread).
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..60 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         settle(app, 50);
@@ -71,12 +76,12 @@ fn a_utf16_file_says_it_is_utf16_and_has_no_lines() {
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
     for _ in 0..60 {
-        if has(&app, "1 line") || has(&app, "1 lines") {
+        if bar_says(&app, "1 line") || bar_says(&app, "1 lines") {
             break;
         }
         settle(&mut app, 50);
     }
-    assert!(has(&app, "1 line") || has(&app, "1 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "1 line") || bar_says(&app, "1 lines"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:utf16-2"), "{:?}", texts(&app));
 
     drop(app);

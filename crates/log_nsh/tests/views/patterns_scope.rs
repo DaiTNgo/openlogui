@@ -12,6 +12,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn log_text() -> String {
     let mut s = String::new();
     let mut at = 0;
@@ -54,7 +59,7 @@ fn start(log: &Path) -> Headless {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "8 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "8 lines"), "{:?}", texts(&app));
     app
 }
 
@@ -83,8 +88,8 @@ fn hide_pattern_writes_the_scope() {
     settle(&mut app, 150);
     app.choose_menu_item("Hide pattern").unwrap();
     settle(&mut app, 1800);
-    assert!(has(&app, "5 lines"), "the Main View keeps 5 of 8 lines: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t.starts_with("Scope · 1 hidden")), "the Scope chip counts it: {:?}", texts(&app));
+    assert!(bar_says(&app, "5 lines"), "the Main View keeps 5 of 8 lines: {:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t.starts_with("Scope · 1")), "the Scope chip counts it: {:?}", texts(&app));
     app.clear("id:patterns-find").unwrap();
     settle(&mut app, 600);
     assert!(shows(&app, "id:patterns-row-1") && !shows(&app, "id:patterns-row-2"), "two patterns are left: {:?}", texts(&app));
@@ -104,7 +109,7 @@ fn hide_pattern_writes_the_scope() {
     // One Undo step takes the condition away and the lines come back.
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1800);
-    assert!(has(&app, "8 lines") && !shows(&app, "id:scope-pattern-0") && !shows(&app, "id:patterns-hidden"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "8 lines") && !shows(&app, "id:scope-pattern-0") && !shows(&app, "id:patterns-hidden"), "{:?}", texts(&app));
     assert!(shows(&app, "id:patterns-row-2"), "the three patterns are back: {:?}", texts(&app));
 
     // Hide again, then Show again from the Scope card.
@@ -114,8 +119,8 @@ fn hide_pattern_writes_the_scope() {
     settle(&mut app, 150);
     app.choose_menu_item("Hide pattern").unwrap();
     settle(&mut app, 1800);
-    assert!(has(&app, "6 lines") && shows(&app, "id:scope-pattern-0"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines") && shows(&app, "id:scope-pattern-0"), "{:?}", texts(&app));
     app.press("id:scope-pattern-remove-0").unwrap();
     settle(&mut app, 1800);
-    assert!(has(&app, "8 lines") && !shows(&app, "id:scope-pattern-0"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "8 lines") && !shows(&app, "id:scope-pattern-0"), "{:?}", texts(&app));
 }

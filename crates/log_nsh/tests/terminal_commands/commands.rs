@@ -71,6 +71,11 @@ args = "[n]"
 run = "echo recent {n}"
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -499,11 +504,11 @@ fn commands_run_from_where_they_are_managed() {
     const SET_WHY: &str = "solo runs only on stg-1: not on prod-2";
     app.type_text("id:term-input", "/telnet").unwrap();
     settle(&mut app, 150);
-    assert!(shows(&app, "id:term-slash") && shows(&app, "id:term-cmd-telnetonly") && shows(&app, &format!("label:{TELNET_WHY}")), "{:?}", texts(&app));
+    assert!(shows(&app, "id:term-slash") && shows(&app, "id:term-cmd-telnetonly") && bar_says(&app, &TELNET_WHY), "{:?}", texts(&app));
     app.clear("id:term-input").unwrap();
     app.type_text("id:term-input", "/sdisk").unwrap();
     settle(&mut app, 150);
-    assert!(shows(&app, "id:term-cmd-sdisk") && shows(&app, &format!("label:{SET_WHY}")), "{:?}", texts(&app));
+    assert!(shows(&app, "id:term-cmd-sdisk") && bar_says(&app, &SET_WHY), "{:?}", texts(&app));
     app.clear("id:term-input").unwrap();
     app.type_text("id:term-input", "/pdisk").unwrap();
     settle(&mut app, 150);

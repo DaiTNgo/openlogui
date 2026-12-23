@@ -19,6 +19,11 @@ const BY_FREQUENCY: [&str; 5] = ["api", "db", "auth", "web", "job"];
 /// `svc` has more values than the old cut of the Scope list.
 const SERVICES: usize = 250;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -102,7 +107,7 @@ fn start(name: &str) -> (Headless, PathBuf) {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    wait_until(&mut app, "read", |a| has(a, "500 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "500 lines"));
     (app, root)
 }
 
@@ -179,11 +184,11 @@ fn scope_values_are_the_same_list() {
     // Hide auth (two presses: Show, then Hide): its lines go, its row stays where it was.
     let before = places(&app, "s");
     app.press("id:sval-module-auth").unwrap();
-    wait_until(&mut app, "only auth kept", |a| has(a, "90 lines"));
+    wait_until(&mut app, "only auth kept", |a| bar_says(a, "90 lines"));
     settle(&mut app, 500);
     assert_eq!(places(&app, "s"), before, "Show moves no row: {:?}", texts(&app));
     app.press("id:sval-module-auth").unwrap();
-    wait_until(&mut app, "auth not kept", |a| has(a, "410 lines"));
+    wait_until(&mut app, "auth not kept", |a| bar_says(a, "410 lines"));
     settle(&mut app, 500);
     assert_eq!(places(&app, "s"), before, "Hide moves no row: {:?}", texts(&app));
     no_label(&app, "s");
@@ -201,7 +206,7 @@ fn scope_values_are_the_same_list() {
 
     // It can be turned off from here: the lines come back.
     app.press("id:sval-module-auth").unwrap();
-    wait_until(&mut app, "off", |a| has(a, "500 lines"));
+    wait_until(&mut app, "off", |a| bar_says(a, "500 lines"));
     settle(&mut app, 500);
 
     // Three ticks in a row (job Show, web Hide, auth Show) on a sorted list: no row moves, no label comes,
@@ -212,7 +217,7 @@ fn scope_values_are_the_same_list() {
     let before = places(&app, "s");
     for (id, lines) in [("job", "25 lines"), ("web", "85 lines"), ("web", "25 lines"), ("auth", "115 lines")] {
         app.press(&format!("id:sval-module-{id}")).unwrap();
-        wait_until(&mut app, lines, |a| has(a, lines));
+        wait_until(&mut app, lines, |a| bar_says(a, &lines));
         settle(&mut app, 500);
         assert_eq!(places(&app, "s"), before, "after a press on {id}: {:?}", texts(&app));
         no_label(&app, "s");

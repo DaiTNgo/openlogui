@@ -25,6 +25,11 @@ use std::time::Duration;
 
 // Merged by time, one line each: 1 ASCII (and a MESSAGE 700 wide, to scroll
 // sideways), 2 CJK, 3 Arabic, 4 emoji, 5 a long dotted name, 6 ASCII again.
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn api1() -> String {
     format!(
         "\
@@ -218,7 +223,7 @@ fn columns_start_at_the_same_place_on_every_row_whatever_the_text() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    wait_until(&mut app, "read", |a| has(a, "3 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "3 lines"));
 
     // The second file joins the Log Space: SOURCE shows, so the columns are TIMESTAMP, SOURCE, LEVEL, MODULE, MESSAGE.
     app.right_click("id:space-1").unwrap();
@@ -228,7 +233,7 @@ fn columns_start_at_the_same_place_on_every_row_whatever_the_text() {
     app.type_text("id:pk-input", &second.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "two files", |a| has(a, "6 lines") && shows(a, "columns-head-source") && shows(a, "cell-module-6"));
+    wait_until(&mut app, "two files", |a| bar_says(a, "6 lines") && shows(a, "columns-head-source") && shows(a, "cell-module-6"));
     // The values are in their cells.
     for t in ["日本語", "مرحبا", "api", "worker"] {
         assert!(has(&app, t), "{t} is a MODULE: {:?}", texts(&app));

@@ -13,6 +13,11 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -62,7 +67,7 @@ fn header_and_rows_scroll_sideways_with_bars_to_drag() {
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
-    wait_until(&mut app, "read", |a| texts(a).iter().any(|t| t == "200 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "200 lines"));
 
     // No column is pinned.
     assert!(shows(&app, "columns-head-time"));

@@ -58,6 +58,8 @@ const ROW: f32 = size::ROW_H;
 /// The widest a row's name gets before the faint text after it takes the
 /// rest. One of a kind.
 const NAME_MAX_W: f32 = 150.0;
+/// A name longer than this may be cut in a row, so its tooltip starts with it.
+const NAME_TIP_CHARS: usize = 18;
 /// How far a file's row is in: past the space row's lead and chevron, and a
 /// step more, so its icon sits under the space's name.
 const FILE_INDENT: f32 = sp::SM + size::ICON_LG + sp::SM;
@@ -277,7 +279,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         };
         let one_missing = !many && files.first().is_some_and(|f| f.missing);
         let one_utf16 = !many && files.first().is_some_and(|f| f.utf16);
-        let mut row = row_of(glyph, e.name, e.state, on, one_missing.then_some(id_missing(id, None)), one_utf16.then_some(id_utf16(id, None)));
+        let mut row = row_of(glyph, e.name, e.state, on, one_missing.then_some(id_missing(id, None)), one_utf16.then_some(id_utf16(id, None)), false);
         // No tab open: its name is fainter.
         if !e.open_tab {
             row = row.opacity(alpha::DISABLED);
@@ -289,7 +291,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .min_w(px(0.0))
             .cursor_pointer()
             .test_id(&format!("space-{id}"))
-            .tooltip(tip(e.tooltip))
+            .tooltip(tip(named_tip(&preview_name, e.tooltip)))
             .drag_value(DragValue::new(SpaceDrag(id)))
             .drag_preview(space_preview(glyph, preview_name))
             .on_press(move || {
@@ -306,7 +308,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         }
         // A one-file space whose lines have no time of their own: its flag.
         if arrival_here {
-            outer = outer.child(arrival_flag(id, None));
+            outer = outer.child(arrival_flag(w, id, None));
         }
         let mut block = view()
             .relative()
@@ -346,12 +348,12 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
                 let file_row = row_ground(view().h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
-                    row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))))
+                    row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))), true)
                         .flex_1()
                         .min_w(px(0.0))
                         .cursor_pointer()
                         .test_id(&format!("space-{id}-file-{i}"))
-                        .tooltip(tip(f.tooltip))
+                        .tooltip(tip(named_tip(&preview_name, f.tooltip)))
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
@@ -414,7 +416,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 } else {
                     file_row
                 };
-                let file_row = if f.arrival { file_row.child(arrival_flag(id, Some(i))) } else { file_row };
+                let file_row = if f.arrival { file_row.child(arrival_flag(w, id, Some(i))) } else { file_row };
                 block = block.child(hovered(w, file_row.child(more(w, (id, Some(i)), Target::File(id, i), None)), (id, Some(i))));
             }
         }
@@ -435,18 +437,31 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
 pub(crate) const ARRIVAL_TIP: &str = "These lines have no time of their own: each shows the time the app read it. That is accurate to about 250 ms, because the file is checked that often, and a whole batch read together gets one time.";
 
 /// The "Arrival time" flag of a file (`i`) or a one-file space whose lines have no time of their own.
-fn arrival_flag(id: u64, i: Option<usize>) -> View {
+/// In a dock narrower than its first width it is an icon, so the name keeps its room.
+fn arrival_flag(w: Ws, id: u64, i: Option<usize>) -> View {
     let test_id = match i {
         Some(i) => format!("arrival-{id}-{i}"),
         None => format!("arrival-{id}"),
     };
+    let narrow = computed(move || crate::bottom::dock_w(w, true) < crate::bottom::LEFT_DOCK_W);
     view()
         .flex_none()
         .pr_1()
         .label("Arrival time")
         .tooltip(tip(ARRIVAL_TIP.to_string()))
         .test_id(&test_id)
-        .child(ui("Arrival time").text_xs().text_color(theme().faint()).italic())
+        .child(dynamic(move || {
+            if narrow.get() {
+                view().child(icon(Lucide::Clock, size::ICON_XS).text_color(theme().faint()))
+            } else {
+                view().child(ui("Arrival time").text_xs().text_color(theme().faint()).italic())
+            }
+        }))
+}
+
+/// `tooltip` with the row's name first, where the row may cut it.
+fn named_tip(name: &str, tooltip: String) -> String {
+    if name.chars().count() > NAME_TIP_CHARS { format!("{name}\n{tooltip}") } else { tooltip }
 }
 
 /// The mark of a Log Space an agent made, its name in the tooltip.
@@ -483,11 +498,15 @@ fn id_utf16(id: u64, file: Option<usize>) -> String {
 /// place of the faint text. `utf16` (its test id): the file starts with a
 /// UTF-16 byte order mark and has no lines, "This file is UTF-16" stands
 /// there (the row's tooltip says how to write it as UTF-8).
-fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>) -> View {
+/// The name gives way, ending in "…"; a file's Device (`device`) gets its
+/// room first, up to half the row.
+#[allow(clippy::too_many_arguments)]
+fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: Option<String>, utf16: Option<String>, device: bool) -> View {
     let sub = match (missing, utf16) {
         (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(theme().destructive).test_id(&tid),
         (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(theme().warn_text()).test_id(&tid),
-        (None, None) => ui(sub).flex_1().truncate().text_xs().text_color(theme().ghost()),
+        (None, None) if device => ui(sub).flex_none().max_w(percentage(0.5)).truncate().text_xs().text_color(theme().ghost()),
+        (None, None) => ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()),
     };
     view()
         .h(px(size::ROW_H))
@@ -497,7 +516,7 @@ fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: O
         .pl_1()
         .pr_2()
         .child(icon(glyph, size::ICON).text_color(if on { theme().primary } else { theme().muted_foreground }))
-        .child(ui(name).max_w(px(NAME_MAX_W)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
+        .child(ui(name).flex_shrink(1.0).min_w(px(0.0)).max_w(px(NAME_MAX_W)).truncate().text_color(if on { theme().primary } else { theme().foreground }))
         .child(sub)
 }
 

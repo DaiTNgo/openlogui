@@ -247,10 +247,11 @@ pub fn overlay(w: Ws) -> impl IntoElement {
         let blocked = computed(move || f.url.get().trim().is_empty() || f.busy.get());
         let card = dialog_card(size::DIALOG_LG)
             .label("Follow a browser")
+            .accessibility_description("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. It runs no script in any tab.")
             .test_id("fb-dialog")
             .on_press(|| {})
             .child(dialog_title("Follow a browser"))
-            .child(note("The console of a web app in Chrome or Edge, in a Live Log Space: errors, console calls and the browser’s own messages. The app opens the browser on its own profile; it runs no script in any tab.", NoteTone::Muted))
+            .child(note("The app opens the browser on its own profile.", NoteTone::Muted))
             .child(cap("URL of the app"))
             .child(entry("URL of the app", "fb-url", "localhost:3000", f.url, url_change, true))
             .child(cap("URL Pattern (every tab it matches is read, also tabs opened later)"))

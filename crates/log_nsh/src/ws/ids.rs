@@ -5,6 +5,13 @@ use nsh_core::prelude::*;
 
 use super::Ws;
 
+/// One of the two docks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Dock {
+    Left,
+    Right,
+}
+
 /// Which panel the left dock shows (the three icons at the left of the status bar).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LeftPanel {

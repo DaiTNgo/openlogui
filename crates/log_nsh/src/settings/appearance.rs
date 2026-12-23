@@ -39,6 +39,8 @@ const THEME_W: f32 = 480.0; // token-ok: the theme list's own width
 /// Settings › Appearance: the Theme control's width, whatever the name, and the notes' room above.
 const CONTROL_W: f32 = size::NAME_W;
 const NOTES_TOP: f32 = 18.0; // token-ok: room between the rows and the notes
+/// The notice MIT asks for, at the end of the theme list (the full text: `log_core/assets/themes/LICENSES`).
+const THEME_LICENSE: &str = "Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.";
 
 /// The Theme state: one field of `Ws`.
 #[derive(Clone, Copy)]
@@ -375,7 +377,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                 let row = overlay_row(format!("theme-{id}"), ui(it.name), it.variant, on_row, press);
                 v = v.child(row.label(label).child(overlay_tag(it.note)).child(overlay_tag(it.from)));
             }
-            v
+            v.child(view().px_2().pt_2().child(note(THEME_LICENSE, NoteTone::Hint).test_id("theme-license")))
         });
         let field = bare_field()
             .placeholder("Select a theme…")
@@ -447,7 +449,7 @@ pub fn notes(w: Ws) -> View {
     for (name, file) in &c.shadowed {
         v = v.child(note(format!("“{name}” in {file} is hidden by the built-in theme of the same name."), NoteTone::Warn).test_id("theme-shadowed"));
     }
-    v.child(note("Bundled themes from Zed (One, Ayu, Gruvbox) are under the MIT license of their authors.", NoteTone::Hint))
+    v
 }
 
 #[cfg(test)]
