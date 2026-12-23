@@ -19,6 +19,7 @@ mod limits;
 mod probe;
 mod text;
 mod file;
+mod found_rows;
 mod space;
 #[cfg(test)]
 mod tests;

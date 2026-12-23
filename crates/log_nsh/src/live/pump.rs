@@ -240,7 +240,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
             let slept = SLEEPING_MARKS.with(|m| m.borrow_mut().remove(&id));
             let anchored = match &slept {
                 Some(a) => a.clone(),
-                None => anchor_bookmarks(w, id, &g),
+                // Only rows added: every Bookmark keeps its rows.
+                None if g.rows_move(&p) => anchor_bookmarks(w, id, &g),
+                None => Vec::new(),
             };
             crate::diagnostics::probe::hop("take_in: anchored");
             let built = g.commit(p);
