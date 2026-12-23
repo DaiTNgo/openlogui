@@ -204,7 +204,14 @@ impl FromIterator<usize> for RowSet {
 }
 
 impl From<Vec<usize>> for RowSet {
+    /// Rows already ascending (a Filter pass's) are built a container at a time; any other order
+    /// goes row by row.
     fn from(rows: Vec<usize>) -> Self {
+        if rows.windows(2).all(|w| w[0] < w[1]) && rows.last().is_none_or(|&r| u32::try_from(r).is_ok()) {
+            let len = rows.len();
+            let bits = RoaringBitmap::from_sorted_iter(rows.into_iter().map(|r| r as u32)).expect("rows are ascending");
+            return Self { bits, len };
+        }
         rows.into_iter().collect()
     }
 }
@@ -242,6 +249,47 @@ impl fmt::Debug for RowSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Not a gate: what a wide Filter's 1M rows cost to become a set (ticket 12).
+    /// `cargo test --release -p log_core --lib row_set::tests::wide_set_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn wide_set_cost() {
+        let rows: Vec<usize> = (0..1_000_000).filter(|i| i % 50 != 7).collect();
+        for _ in 0..3 {
+            let v = rows.clone();
+            let t = std::time::Instant::now();
+            let one_by_one: RowSet = v.iter().copied().collect();
+            let a = t.elapsed();
+            let t = std::time::Instant::now();
+            let fast = RowSet::from(v);
+            let b = t.elapsed();
+            let t = std::time::Instant::now();
+            let mut o = fast.clone();
+            o.optimize();
+            let c = t.elapsed();
+            println!("row by row {a:?}, from ascending {b:?}, optimize {c:?}");
+            assert!(one_by_one == fast);
+        }
+    }
+
+    /// Ascending rows built in bulk equal the same rows pushed one by one; other orders still work.
+    #[test]
+    fn from_vec_equals_row_by_row() {
+        for (seed, n, max) in [(1, 0, 10), (2, 1, 10), (3, 500, 100_000), (4, 40_000, 70_000), (5, 3000, 5_000_000)] {
+            let v = rows(seed, n, max);
+            let mut slow = RowSet::new();
+            for &r in &v {
+                slow.push(r);
+            }
+            let fast = RowSet::from(v.clone());
+            assert!(fast == slow && fast.len() == v.len() && fast == v);
+        }
+        let shuffled = vec![5usize, 3, 9, 3, 70_000];
+        let set = RowSet::from(shuffled);
+        assert_eq!(set.to_vec(), vec![3, 5, 9, 70_000]);
+        assert_eq!(set.len(), 4);
+    }
 
     /// A pseudo-random ascending list, `n` rows below `max`.
     fn rows(seed: u64, n: usize, max: usize) -> Vec<usize> {

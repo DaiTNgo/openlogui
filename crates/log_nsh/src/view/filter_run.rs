@@ -47,6 +47,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
     effect(move || {
         // A Filter changed again stops the run of the one before.
         let cancel = runs.pass.start();
+        crate::diagnostics::probe::mark("pass effect");
         if v.mirrored(w) {
             return;
         }
@@ -70,9 +71,12 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let answer = runs.pass_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
         let kept = passing.with_untracked(|p| p.as_ref().filter(|p| p.space == id).map(|p| Kept { rows: p.rows.clone(), anchor: p.anchor }));
         let grow = Grow::new(answer, &typed_from, &typed_to, kept);
+        crate::diagnostics::probe::mark("pass spawn");
         spawn(async move {
+            crate::diagnostics::probe::mark("pass task");
             let stop = cancel.clone();
             let Ok(Some((rows, covered, anchor))) = blocking(move || {
+                crate::diagnostics::probe::mark("pass blocking");
                 let n = space.len();
                 if !f.is_applied() {
                     return Some((FilterPass::All { rows: n }, n, 0.0));
@@ -96,10 +100,14 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             else {
                 return;
             };
+            crate::diagnostics::probe::mark("pass joined");
             // A run stopped since (a newer Filter, another Log Space) never writes, nor counts as work done.
             if compute::pass_commits(&cancel, runs.pass_seq.get_untracked(), seq) {
+                crate::diagnostics::probe::mark("pass committing");
                 runs.pass_done.update(|m| m.done(build, covered, inputs));
+                crate::diagnostics::probe::mark("pass done noted");
                 passing.set(Some(Passing::new(id, seq, rows).anchored(anchor)));
+                crate::diagnostics::probe::mark("pass set");
             }
         });
     });

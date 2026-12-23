@@ -202,7 +202,7 @@ mod counts {
 /// in `filter_run.rs`. Global (the runs are on worker threads); `testing`
 /// builds only, nothing in the app.
 #[cfg(feature = "testing")]
-pub use runs::{Runs, take_runs};
+pub use runs::{Runs, take_marks, take_runs};
 
 #[cfg(feature = "testing")]
 mod runs {
@@ -237,6 +237,19 @@ mod runs {
         pub builds_added_ns: usize,
         pub builds_scratch: usize,
         pub builds_scratch_ns: usize,
+    }
+
+    static MARKS: std::sync::Mutex<Vec<(&'static str, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+    /// A named point in time (ticket 12's timeline: where the time between a press and the first
+    /// commit goes); read by [`take_marks`].
+    pub(crate) fn mark(name: &'static str) {
+        MARKS.lock().unwrap_or_else(|e| e.into_inner()).push((name, std::time::Instant::now()));
+    }
+
+    /// The marks since the last call, in the order they were made.
+    pub fn take_marks() -> Vec<(&'static str, std::time::Instant)> {
+        std::mem::take(&mut *MARKS.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     static PAINT: [AtomicUsize; 7] = [const { AtomicUsize::new(0) }; 7];
@@ -297,6 +310,11 @@ mod runs {
 
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
+pub(crate) fn mark(_: &'static str) {}
+#[cfg(feature = "testing")]
+pub(crate) use runs::mark;
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
 pub(crate) fn paint_started() {}
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
@@ -309,3 +327,25 @@ pub(crate) fn paint_commit(_: bool) {}
 pub(crate) fn pass_commit(_: bool) {}
 #[cfg(feature = "testing")]
 pub(crate) use runs::{paint_commit, paint_ended, paint_started, pass_commit};
+
+/// Timestamps of the hops a Live batch takes from the pump to the UI thread (ticket 11 of
+/// `.scratch/rebuild-on-change`; `testing` builds only, nothing in the app): [`hop`] notes the
+/// time and a name, [`take_hops`] gives them back with the times as ms since the first one.
+#[cfg(feature = "testing")]
+mod hops {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static HOPS: Mutex<Vec<(Instant, String)>> = Mutex::new(Vec::new());
+    pub fn hop(name: &str) {
+        HOPS.lock().unwrap_or_else(|e| e.into_inner()).push((Instant::now(), name.to_string()));
+    }
+    /// The hops since the last call, as (the `Instant` of each, its name).
+    pub fn take_hops() -> Vec<(Instant, String)> {
+        std::mem::take(&mut *HOPS.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+#[cfg(feature = "testing")]
+pub use hops::{hop, take_hops};
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn hop(_: &str) {}
