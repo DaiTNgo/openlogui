@@ -137,6 +137,7 @@ pub(super) fn save(w: Ws, name: &str) -> Result<(), String> {
     let from = w.dev.adding.with_untracked(|a| a.as_ref().and_then(|a| a.from.clone()));
     match super::cmds::save_device_from(w, ADDING, &d, false, from.as_deref()) {
         Ok(()) => {
+            settings::keep_secret(w, &d.name);
             close(w);
             // The dock's filter would hide the new row: it goes.
             let q = w.dev.q.get_untracked();

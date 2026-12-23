@@ -11,11 +11,15 @@ use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
+use log_core::device::SignIn;
+use super::form::REVEAL_WAIT_MS;
 use nsh_base::theme;
 use super::form::draft;
 use super::super::browser::{self, Note};
 use super::super::{TestAsk, Tested};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use nsh_core::element::element_ref;
 
 /// The Test button's width, the same while it reads Test or Stop.
 const TEST_W: f32 = 56.0; // token-ok: wide enough for "Test" and "Stop"
@@ -27,17 +31,25 @@ const DETAILS_W: f32 = 360.0; // token-ok: the popover's own measure
 struct TestReplies {
     key: Option<tokio::sync::oneshot::Sender<bool>>,
     secret: Option<tokio::sync::oneshot::Sender<Option<Vec<String>>>>,
+    /// What this run answered to each question (title, prompt): held only while it runs, to show
+    /// again an answer that was not taken.
+    answered: HashMap<(String, String), String>,
+    /// The password or passphrase ticked "Keep it in the Keychain".
+    keep: Option<String>,
 }
 
 thread_local! {
     static REPLIES: RefCell<TestReplies> = RefCell::new(TestReplies::default());
     static RUNS: Cell<u64> = const { Cell::new(0) };
+    /// A ticked secret whose Test signed in, with the draft it tried, until that is what is saved.
+    static KEPT: RefCell<Option<(Device, String)>> = const { RefCell::new(None) };
 }
 
 /// Drops the Test there is: a running one is abandoned (its question, if any, is answered Cancel
 /// by the dropped sender, and what it still says is not shown).
 pub(in crate::devices) fn reset(w: Ws) {
     REPLIES.with(|r| *r.borrow_mut() = TestReplies::default());
+    KEPT.with(|k| k.borrow_mut().take());
     w.dev.test_ask.set(None);
     w.dev.test_details.set(false);
     w.dev.test.set(None);
@@ -152,7 +164,7 @@ fn next_step(words: &str) -> Option<&'static str> {
     } else if words.starts_with("Sign-in") {
         Some("Check the user and Sign in.")
     } else if words == "Host key changed" {
-        Some("If the server was reinstalled, remove its old key. Otherwise do not connect.")
+        Some("If the server was reinstalled, Test again and press Replace key. Otherwise do not connect.")
     } else if words == "Host key refused" {
         Some("Test again and trust the key if its fingerprint is right.")
     } else {
@@ -217,8 +229,8 @@ fn details_card(w: Ws, result: &Note) -> View {
     view().w(px(DETAILS_W)).child(v)
 }
 
-/// Answers the question there is: `Some` trusts the key or gives the secret, `None` refuses or
-/// cancels.
+/// Answers the question there is: `Some` trusts (or replaces) the key or gives the secret, `None`
+/// refuses or cancels.
 pub(in crate::devices) fn answer_question(w: Ws, answer: Option<String>) {
     let Some(ask) = w.dev.test_ask.get_untracked() else { return };
     REPLIES.with(|r| match ask {
@@ -227,8 +239,12 @@ pub(in crate::devices) fn answer_question(w: Ws, answer: Option<String>) {
                 let _ = tx.send(answer.is_some());
             }
         }
-        TestAsk::Secret { .. } => {
-            if let Some(tx) = r.borrow_mut().secret.take() {
+        TestAsk::Secret { title, prompt, .. } => {
+            let mut r = r.borrow_mut();
+            if let Some(a) = &answer {
+                r.answered.insert((title, prompt), a.clone());
+            }
+            if let Some(tx) = r.secret.take() {
                 let _ = tx.send(answer.map(|v| vec![v]));
             }
         }
@@ -236,45 +252,110 @@ pub(in crate::devices) fn answer_question(w: Ws, answer: Option<String>) {
     w.dev.test_ask.set(None);
 }
 
+/// [`answer_question`] with a password or passphrase, kept in the Keychain when `keep` is ticked.
+fn answer_secret(w: Ws, secret: String, keep: bool) {
+    REPLIES.with(|r| r.borrow_mut().keep = keep.then(|| secret.clone()));
+    answer_question(w, Some(secret));
+}
+
+/// Keeps the ticked secret once the saved Device `name` is what the Test signed in to; Test itself
+/// saves nothing, so until then it waits (for Add or Save).
+pub(in crate::devices) fn keep_secret(w: Ws, name: &str) {
+    let Some(saved) = w.dev.get(name) else { return };
+    let reach = |d: &Device| (d.host.trim().to_string(), d.port, d.user.trim().to_string(), d.sign_in, d.key_path.clone(), d.jump.clone());
+    let Some((_, secret)) = KEPT.with(|k| k.borrow_mut().take_if(|(tried, _)| reach(tried) == reach(&saved))) else { return };
+    if let Err(e) = log_core::device::remote().remember_secret(name, &secret) {
+        w.say(format!("Could not keep it in the Keychain: {e}"));
+    }
+}
+
 /// The dialog of a Test's question, over the form. Esc refuses or cancels.
 pub(crate) fn questions(w: Ws) -> impl IntoElement {
     when(move || w.dev.test_ask.with(|a| a.is_some()), move || {
         let card = dialog_card(size::DIALOG_MD).child(dynamic(move || match w.dev.test_ask.get() {
             None => view(),
-            Some(TestAsk::HostKey { at, fingerprint }) => view()
+            Some(TestAsk::HostKey { at, fingerprint, was: None }) => view()
                 .gap_2p5()
                 .test_id("set-test-hostkey")
                 .child(dialog_title("Trust this host?"))
                 .child(note(format!("{at} has not been seen before. Its key is {fingerprint}."), NoteTone::Warn))
                 .child(dialog_foot(vec![
                     btn("Refuse", "set-test-refuse").on_press(move || answer_question(w, None)),
-                    btn("Trust", "set-test-trust").primary(true).on_press(move || answer_question(w, Some(String::new()))),
+                    btn("Trust and continue", "set-test-trust").primary(true).on_press(move || answer_question(w, Some(String::new()))),
                 ])),
-            Some(TestAsk::Secret { title, prompt }) => {
-                let secret = signal(String::new());
+            Some(TestAsk::HostKey { at, fingerprint, was: Some(was) }) => {
                 view()
                     .gap_2p5()
-                    .test_id("set-test-ask")
-                    .child(dialog_title(title).whitespace_normal())
-                    .child(
-                        field()
-                            .masked(true)
-                            .label(prompt)
-                            .value(secret)
-                            .auto_focus(true)
-                            .on_change(move |s: &str| secret.set(s.to_string()))
-                            .on_submit(move |s: &str| answer_question(w, Some(s.to_string())))
-                            .test_id("set-test-secret"),
-                    )
-                    .child(note("Answers are never stored.", NoteTone::Hint))
+                    .test_id("set-test-hostkey-changed")
+                    .child(dialog_title("The host key changed"))
+                    .child(note(format!("{at} shows another key than the one you trusted. Someone may be between you and the server. Replace it only if you know the server got a new key."), NoteTone::Warn))
+                    .child(mono(format!("Trusted: {was}")).text_xs().text_color(theme().muted_foreground))
+                    .child(mono(format!("Now: {fingerprint}")).text_xs().text_color(theme().foreground))
                     .child(dialog_foot(vec![
-                        btn("Cancel", "set-test-secret-cancel").on_press(move || answer_question(w, None)),
-                        btn("Continue", "set-test-secret-go").primary(true).on_press(move || answer_question(w, Some(secret.get_untracked()))),
+                        // Refuse comes first, so the dialog's first focus and its Enter are Refuse.
+                        btn("Refuse", "set-test-refuse").primary(true).on_press(move || answer_question(w, None)),
+                        btn("Replace key", "set-test-replace").tone(BtnTone::Danger).on_press(move || answer_question(w, Some(String::new()))),
                     ]))
             }
+            Some(TestAsk::Secret { title, prompt, shown, again, keep }) => secret_question(w, title, prompt, shown, again, keep),
         }));
         dialog(DIALOG_TOP, Scrim::new().inert().backdrop_id("set-test-question-backdrop"), move || answer_question(w, None), card)
     })
+}
+
+/// A password, passphrase or code. One that was not taken is there again, selected.
+fn secret_question(w: Ws, title: String, prompt: String, shown: bool, again: Option<String>, keep: bool) -> View {
+    let refused = again.is_some();
+    let secret = signal(again.unwrap_or_default());
+    let ticked = signal(false);
+    let go = move || answer_secret(w, secret.get_untracked(), ticked.get_untracked());
+    let input = element_ref();
+    if refused {
+        let end = secret.get_untracked().encode_utf16().count() as u32;
+        set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || {
+            input.focus();
+            input.set_selection(0, end);
+        });
+    }
+    let mut v = view()
+        .gap_2p5()
+        .test_id("set-test-ask")
+        .child(dialog_title(title).whitespace_normal())
+        .child(
+            field()
+                .masked(!shown)
+                .label(prompt)
+                .value(secret)
+                .auto_focus(true)
+                .element_ref(&input)
+                .on_change(move |s: &str| secret.set(s.to_string()))
+                .on_submit(move |_: &str| go())
+                .test_id("set-test-secret"),
+        );
+    if refused {
+        v = v.child(note("That was not accepted. Try again.", NoteTone::Error).test_id("set-test-again"));
+    }
+    v = v.child(if keep {
+        view().child(
+            checkbox("Keep it in the Keychain", "set-test-keep")
+                .checked(ticked)
+                .label(ui("Keep it in the Keychain").text_color(theme().foreground))
+                .on_change(move |_| ticked.set(!ticked.get_untracked())),
+        )
+    } else {
+        view().child(note("Answers are never stored.", NoteTone::Hint))
+    });
+    v.child(dialog_foot(vec![
+        btn("Cancel", "set-test-secret-cancel").on_press(move || answer_question(w, None)),
+        btn("Continue", "set-test-secret-go").primary(true).on_press(go),
+    ]))
+}
+
+/// Asks about the host key of `server`: the draft's own (`own`, reached at `at`) or a Jump Server's.
+fn ask_key(w: Ws, own: &str, at: &str, server: String, fingerprint: String, was: Option<String>, reply: tokio::sync::oneshot::Sender<bool>) {
+    REPLIES.with(|r| r.borrow_mut().key = Some(reply));
+    let jump = (server != own).then(|| w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == server).map(|o| format!("Jump Server {server} ({}:{})", o.host, o.port)))).flatten();
+    w.dev.test_ask.set(Some(TestAsk::HostKey { at: jump.unwrap_or_else(|| at.to_string()), fingerprint, was }));
 }
 
 /// Runs Test on `d` (the draft of the form of `key`) off the UI thread. Its steps and its result
@@ -295,6 +376,8 @@ fn test_device(w: Ws, key: &str, d: Device) {
     // The name the draft itself asks under: another is a Jump Server's.
     let own = if d.name.trim().is_empty() { d.host.trim().to_string() } else { d.name.clone() };
     let ssh = d.kind == Kind::Ssh;
+    let sign_in = d.sign_in;
+    let (form, tried) = (key.to_string(), d.clone());
     let asked = std::rc::Rc::new(Cell::new(false));
     let was_asked = asked.clone();
     let started = nsh_core::time::now();
@@ -309,15 +392,24 @@ fn test_device(w: Ws, key: &str, d: Device) {
                     ConnEvent::Step(t) => say(w, run, Note::Working(t)),
                     ConnEvent::Ask { title, prompts, reply } => {
                         asked.set(true);
-                        REPLIES.with(|r| r.borrow_mut().secret = Some(reply));
-                        let prompt = prompts.first().map(|p| p.0.clone()).unwrap_or_else(|| "Answer".to_string());
-                        w.dev.test_ask.set(Some(TestAsk::Secret { title, prompt }));
+                        let (prompt, shown) = prompts.first().cloned().unwrap_or_else(|| ("Answer".to_string(), false));
+                        let again = REPLIES.with(|r| {
+                            let mut r = r.borrow_mut();
+                            r.secret = Some(reply);
+                            r.answered.get(&(title.clone(), prompt.clone())).cloned()
+                        });
+                        // Only the Device's own password or passphrase: never a code, a proxy's or a Jump Server's.
+                        let kept_way = (prompt == "Password" && sign_in == SignIn::Password) || (prompt == "Passphrase of the key" && sign_in == SignIn::Key);
+                        let keep = ssh && !shown && kept_way && title == format!("{own} asks for a {}", prompt.to_lowercase());
+                        w.dev.test_ask.set(Some(TestAsk::Secret { title, prompt, shown, again, keep }));
                     }
                     ConnEvent::HostKey { server, fingerprint, reply } => {
                         asked.set(true);
-                        REPLIES.with(|r| r.borrow_mut().key = Some(reply));
-                        let jump = (server != own).then(|| w.dev.list.with_untracked(|l| l.iter().find(|o| o.name == server).map(|o| format!("Jump Server {server} ({}:{})", o.host, o.port)))).flatten();
-                        w.dev.test_ask.set(Some(TestAsk::HostKey { at: jump.unwrap_or_else(|| at.clone()), fingerprint }));
+                        ask_key(w, &own, &at, server, fingerprint, None, reply);
+                    }
+                    ConnEvent::HostKeyChanged { server, was, fingerprint, reply } => {
+                        asked.set(true);
+                        ask_key(w, &own, &at, server, fingerprint, Some(was), reply);
                     }
                     ConnEvent::Ready(_) | ConnEvent::Failed(_) => {}
                 }
@@ -331,6 +423,18 @@ fn test_device(w: Ws, key: &str, d: Device) {
                 return;
             }
             w.dev.test_ask.set(None);
+            let ticked = REPLIES.with(|r| {
+                let mut r = r.borrow_mut();
+                r.answered.clear();
+                r.keep.take()
+            });
+            if let (true, Some(secret)) = (r.is_ok(), ticked) {
+                KEPT.with(|k| *k.borrow_mut() = Some((tried, secret)));
+                // A saved Device's Test keeps it now when the form says what is saved.
+                if !form.is_empty() {
+                    keep_secret(w, &form);
+                }
+            }
             say(w, run, match r {
                 // The time taken, unless some of it was the user's answering.
                 Ok(said) if ssh && !was_asked.get() => Note::Done(format!("{said} · {} ms", nsh_core::time::now().duration_since(started).as_millis())),

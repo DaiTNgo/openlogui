@@ -14,9 +14,14 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// A host key never seen before; the app asks the user and answers.
+/// A host key never seen before, or (in a Test) one that changed; the app asks
+/// the user and answers. A dropped `reply` refuses.
 pub struct HostKeyRequest {
     pub server_name: String,
+    /// `host:port`.
+    pub address: String,
+    /// The trusted fingerprint, when the key changed: `true` replaces it.
+    pub was: Option<String>,
     /// `SHA256:...`
     pub fingerprint: String,
     pub reply: tokio::sync::oneshot::Sender<bool>,
@@ -52,6 +57,8 @@ pub(super) struct ClientHandler {
     pub(super) server_name: String,
     pub(super) known: Arc<Mutex<KnownHosts>>,
     pub(super) prompts: async_channel::Sender<HostKeyRequest>,
+    /// A changed key is asked about (the user's Test); else it is refused outright.
+    pub(super) may_replace: bool,
     /// Why the key was refused, read after a failed connect.
     pub(super) refused: Arc<Mutex<Option<ConnectError>>>,
     /// The Remote Port Forward rules of the Server this hop is the target of: the destination
@@ -95,32 +102,32 @@ impl client::Handler for ClientHandler {
         };
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
         let status = self.known.lock().unwrap().check(&self.address, &fingerprint);
-        match status {
-            HostKeyStatus::Trusted => Ok(true),
-            HostKeyStatus::Changed { .. } => {
-                *self.refused.lock().unwrap() =
-                    Some(ConnectError::HostKeyChanged { address: self.address.clone() });
-                Ok(false)
-            }
-            HostKeyStatus::Unknown => {
-                let (reply, answer) = tokio::sync::oneshot::channel();
-                let request = HostKeyRequest {
-                    server_name: self.server_name.clone(),
-                    fingerprint: fingerprint.clone(),
-                    reply,
-                };
-                if self.prompts.send(request).await.is_err() {
+        let (was, no) = match status {
+            HostKeyStatus::Trusted => return Ok(true),
+            HostKeyStatus::Changed { trusted } => {
+                let no = ConnectError::HostKeyChanged { address: self.address.clone() };
+                if !self.may_replace {
+                    *self.refused.lock().unwrap() = Some(no);
                     return Ok(false);
                 }
-                if answer.await.unwrap_or(false) {
-                    self.known.lock().unwrap().trust(&self.address, &fingerprint);
-                    Ok(true)
-                } else {
-                    *self.refused.lock().unwrap() =
-                        Some(ConnectError::HostKeyRejected { address: self.address.clone() });
-                    Ok(false)
-                }
+                (Some(trusted), no)
             }
+            HostKeyStatus::Unknown => (None, ConnectError::HostKeyRejected { address: self.address.clone() }),
+        };
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let request = HostKeyRequest {
+            server_name: self.server_name.clone(),
+            address: self.address.clone(),
+            was,
+            fingerprint: fingerprint.clone(),
+            reply,
+        };
+        if self.prompts.send(request).await.is_ok() && answer.await.unwrap_or(false) {
+            self.known.lock().unwrap().trust(&self.address, &fingerprint);
+            Ok(true)
+        } else {
+            *self.refused.lock().unwrap() = Some(no);
+            Ok(false)
         }
     }
 }
@@ -318,6 +325,8 @@ impl RemoteHub {
                         return Err(required());
                     }
                     let Some(mut answers) = answer.await.ok().flatten() else { return Err(required()) };
+                    // Asked and answered: a refusal after this can be asked again.
+                    self.prompted.lock().unwrap().insert(server.id.clone(), true);
                     response = handle
                         .authenticate_keyboard_interactive_respond(answers.clone())
                         .await

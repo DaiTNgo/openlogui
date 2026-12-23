@@ -26,6 +26,8 @@ const SLACK: f32 = 24.0; // token-ok: a section's top margin, with room over
 const PIN_MS: u64 = 600; // token-ok: longer than the scroll a click makes
 /// The red mark of an entry with a wrong field.
 const DOT: f32 = size::DOT_SM;
+/// A section starting this close to the bottom of the view has its fields below the fold.
+const FIELD_ROOM: f32 = 80.0; // token-ok: a section's heading and its first field
 
 /// What the index lists: its label, the title of the section it scrolls to, where that one is among
 /// the sections the body made, and the group's heading when this entry starts a group that shows one.
@@ -71,6 +73,8 @@ struct Inner {
     pinned_until: Cell<Option<nsh_core::time::Instant>>,
     /// The section in view: its place among `anchors`.
     current: Signal<usize>,
+    /// How many sections (from the first) start above the fold.
+    above: Signal<usize>,
     /// Counts the bodies made: the index is made again after each.
     built: Signal<u32>,
 }
@@ -95,7 +99,7 @@ pub fn anchor(title: &str, v: View) -> View {
 impl Nav {
     /// A form whose body starts `inset` below the top of its scroll's content.
     pub fn new(inset: f32) -> Nav {
-        Nav(Rc::new(Inner { scroller: element_ref(), inset, anchors: RefCell::new(Vec::new()), at: Cell::new(0.0), view_h: Cell::new(0.0), content_h: Cell::new(0.0), pinned_until: Cell::new(None), current: signal(0), built: signal(0) }))
+        Nav(Rc::new(Inner { scroller: element_ref(), inset, anchors: RefCell::new(Vec::new()), at: Cell::new(0.0), view_h: Cell::new(0.0), content_h: Cell::new(0.0), pinned_until: Cell::new(None), current: signal(0), above: signal(usize::MAX), built: signal(0) }))
     }
 
     /// The scroll view the host puts the body in.
@@ -151,6 +155,7 @@ impl Nav {
     /// The section in view: the last whose top is at or above the top of the view; at the end of the
     /// body, the last section.
     fn refresh(&self) {
+        self.fold();
         if self.0.pinned_until.get().is_some_and(|until| nsh_core::time::now() < until) {
             return;
         }
@@ -162,6 +167,15 @@ impl Nav {
         drop(anchors);
         if self.0.current.get_untracked() != seen {
             self.0.current.set(seen);
+        }
+    }
+
+    fn fold(&self) {
+        let view_h = self.0.view_h.get();
+        let fold = self.0.at.get() + view_h - FIELD_ROOM;
+        let above = if view_h > 0.0 { self.0.anchors.borrow().iter().take_while(|a| self.0.inset + a.top < fold).count() } else { usize::MAX };
+        if self.0.above.get_untracked() != above {
+            self.0.above.set(above);
         }
     }
 
@@ -235,7 +249,7 @@ impl Nav {
 
 /// The entry `pos` of `listed`: its label, marked while it holds the section in view.
 fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefix: &str) -> View {
-    let (label, title, ..) = listed[pos];
+    let (label, title, section, _) = listed[pos];
     let on: Rc<dyn Fn() -> bool> = {
         let (nav, listed) = (nav.clone(), listed.clone());
         Rc::new(move || nav.marked(&listed) == Some(pos))
@@ -251,7 +265,7 @@ fn item(w: Ws, form: &str, nav: &Nav, listed: &Rc<Vec<Entry>>, pos: usize, prefi
         .on_press(move || go.go(title))
         .child(ui(label).text_xs().text_color(move || if on_text() { theme().primary } else { theme().muted_foreground }))
         .child(view().flex_1())
-        .child(red_mark(w, form, title, format!("{prefix}-{}-error", label.to_lowercase().replace(' ', "-"))))
+        .child(red_mark(w, form, title, nav.0.above, section, format!("{prefix}-{}-error", label.to_lowercase().replace(' ', "-"))))
 }
 
 /// The fields of the section `title` that a refusal can name.
@@ -266,11 +280,12 @@ fn section_fields(title: &str) -> &'static [&'static str] {
     }
 }
 
-/// The red dot at an entry's end while a field of its section is wrong.
-fn red_mark(w: Ws, form: &str, title: &'static str, id: String) -> impl IntoElement {
+/// The red dot at an entry's end while a field of its section is wrong and below the fold.
+fn red_mark(w: Ws, form: &str, title: &'static str, above: Signal<usize>, section: usize, id: String) -> impl IntoElement {
     let form = form.to_string();
     dynamic(move || {
-        let wrong = w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == form && section_fields(title).iter().any(|f| e.of(f).is_some())));
+        let below = section >= above.get();
+        let wrong = below && w.dev.form_error.with(|e| e.as_ref().is_some_and(|e| e.key == form && section_fields(title).iter().any(|f| e.of(f).is_some())));
         if wrong { view().size(px(DOT)).rounded_full().bg(theme().destructive).test_id(&id) } else { view() }
     })
 }

@@ -42,6 +42,9 @@ pub enum ConnEvent {
     /// A host key never seen before, of the Server `server` (the Device, or one of its Jump
     /// Servers): trust it?
     HostKey { server: String, fingerprint: String, reply: oneshot::Sender<bool> },
+    /// The host key of `server` is not the trusted one (`was`): `true` replaces it. Only a Test
+    /// asks this, and only the user's press may answer `true`.
+    HostKeyChanged { server: String, was: String, fingerprint: String, reply: oneshot::Sender<bool> },
     /// Connected, with the round trip in ms when measured.
     Ready(Option<u64>),
     Failed(String),
@@ -140,6 +143,12 @@ pub trait Remote: Send + Sync {
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         let _ = events;
         Err(format!("{} cannot be tested", d.name))
+    }
+    /// Keeps the password or passphrase of the saved Device `name` in the Keychain: the user
+    /// ticked "Keep it in the Keychain".
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        let _ = secret;
+        Err(format!("{name} keeps no password"))
     }
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String>;
     fn mkdir(&self, d: &Device, path: &str) -> Result<(), String>;
@@ -664,6 +673,9 @@ impl Remote for Router {
     }
     fn forwards_hold(&self, d: &Device) -> bool {
         self.of(d).forwards_hold(d)
+    }
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        self.ssh.remember_secret(name, secret)
     }
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         self.of(d).probe(d, events)

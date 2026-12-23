@@ -365,7 +365,8 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
                         seen.set(true);
                         let _ = reply.send(None);
                     }
-                    ConnEvent::HostKey { reply, .. } => {
+                    // An agent never trusts a key, and never replaces one.
+                    ConnEvent::HostKey { reply, .. } | ConnEvent::HostKeyChanged { reply, .. } => {
                         seen.set(true);
                         let _ = reply.send(false);
                     }

@@ -154,10 +154,11 @@ pub(crate) struct Tested {
 /// What a running Test asks, in a small dialog over the form.
 #[derive(Clone, PartialEq)]
 pub(crate) enum TestAsk {
-    /// A host key never seen: whose, and its fingerprint.
-    HostKey { at: String, fingerprint: String },
-    /// A password, passphrase or code (never kept).
-    Secret { title: String, prompt: String },
+    /// A host key never seen, or (`was`: the trusted one) a changed one: whose, and its fingerprint.
+    HostKey { at: String, fingerprint: String, was: Option<String> },
+    /// A password, passphrase or code. `again`: what was answered last time, which was not
+    /// taken. `keep`: it may be kept in the Keychain (the user ticks it).
+    Secret { title: String, prompt: String, shown: bool, again: Option<String>, keep: bool },
 }
 
 /// The "Name this Device" (Add) or "Rename Device" (Settings) dialog (`name_dialog`).

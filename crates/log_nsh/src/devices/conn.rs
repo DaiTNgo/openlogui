@@ -143,7 +143,7 @@ pub(super) fn stale_event(w: Ws, name: &str, ev: ConnEvent) -> bool {
         ConnEvent::Ask { reply, .. } => {
             let _ = reply.send(None);
         }
-        ConnEvent::HostKey { reply, .. } => {
+        ConnEvent::HostKey { reply, .. } | ConnEvent::HostKeyChanged { reply, .. } => {
             let _ = reply.send(false);
         }
         ConnEvent::Ready(_) => {
@@ -193,6 +193,11 @@ pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost
                 rt.conn = Conn::Connecting;
                 rt.host_key = Some(fingerprint);
             });
+            false
+        }
+        // Only a Test offers to replace a key; a connection refuses it.
+        ConnEvent::HostKeyChanged { reply, .. } => {
+            let _ = reply.send(false);
             false
         }
         ConnEvent::Ready(ms) => {

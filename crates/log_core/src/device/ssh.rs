@@ -85,9 +85,16 @@ impl SshRemote {
                     continue;
                 };
                 let (reply, answer) = oneshot::channel();
-                let _ = tx.send(ConnEvent::HostKey { server: req.server_name.clone(), fingerprint: req.fingerprint.clone(), reply });
+                let server = req.server_name.clone();
+                let fingerprint = req.fingerprint.clone();
+                let _ = tx.send(match req.was.clone() {
+                    None => ConnEvent::HostKey { server, fingerprint, reply },
+                    Some(was) => ConnEvent::HostKeyChanged { server, was, fingerprint, reply },
+                });
                 let ok = answer.blocking_recv().unwrap_or(false);
                 if ok {
+                    // Trusted here before the file is written, so it holds this key.
+                    known.lock().unwrap().trust(&req.address, &req.fingerprint);
                     let file = config_dir().join("known_hosts.json");
                     if let Err(e) = known.lock().unwrap().save_to(&file) {
                         log::warn!("save known hosts failed: known_hosts.json ({}): {}", file.display(), crate::fail::describe(&e));
@@ -407,6 +414,9 @@ impl Remote for SshRemote {
                     self.hub.provide_secret(server, &secret);
                     typed.push(server.id.clone());
                 }
+                // A code the Server refused after the agent signed: the whole sign-in again, so
+                // the code is asked again (with an agent there is no password to ask for).
+                Err(ConnectError::AuthFailed { .. }) if tries < 3 && d.sign_in == SignIn::Agent && self.hub.was_asked(&chain[target].id) => tries += 1,
                 Err(e) => {
                     let failed = steps.lock().unwrap().iter().rev().find(|s| s.result.is_err()).cloned();
                     // The words, then on a line of its own the error as it came (Details).
@@ -431,6 +441,17 @@ impl Remote for SshRemote {
             }
         }
         result.map(|()| format!("Signed in as {}", chain[target].user))
+    }
+
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        let mut store = Store::load();
+        let id = store.devices().into_iter().find(|d| d.name == name).and_then(|d| d.server_id).ok_or_else(|| format!("{name} is not a saved SSH Device"))?;
+        let mut server = store.servers.get(&id).cloned().ok_or_else(|| format!("{name} is not a saved SSH Device"))?;
+        server.remember_secret = true;
+        store.servers.save(server.clone()).map_err(|e| format!("{e:?}"))?;
+        store.save()?;
+        self.hub.provide_secret(&server, secret);
+        Ok(())
     }
 
     fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
