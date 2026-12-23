@@ -413,7 +413,7 @@ pub fn scope_chip_builds() -> usize {
 /// section of the right dock; nothing shows without conditions.
 /// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
 fn scope_chip(w: Ws) -> View {
-    // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
+    // It gives way to Search and the live buttons when the bar is short: its text is cut with "…", "Drop them now" stays whole.
     // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
     // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
     let state: Memo<Option<(u64, crate::live::scope::Chip)>> = computed(move || {
