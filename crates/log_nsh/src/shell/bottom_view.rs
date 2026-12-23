@@ -379,12 +379,11 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                             FpTab::Patterns => "Patterns — the kinds of message in this Log Space, and how often each comes".to_string(),
                             _ => format!("Inspector  {} — the current line exactly as stored", crate::kit::key_label("mod+i")),
                         };
-                        group.push(grip(w, k,
-                            tab(ui(name_of(k)), format!("bv-tab-{}", id_of(k)), in_group, lit, None)
-                                .label(tip)
-                                .on_press(move || open_on(w, k))
-                                .on_context_menu(move |e: &ContextMenuEvent| place_menu(w, k, e.page_position)),
-                        ));
+                        let t = tab(ui(name_of(k)), format!("bv-tab-{}", id_of(k)), in_group, lit, None)
+                            .label(tip)
+                            .on_press(move || open_on(w, k))
+                            .on_context_menu(move |e: &ContextMenuEvent| place_menu(w, k, e.page_position));
+                        group.push(grip(w, k, if k == FpTab::Terminal { terminal_tip(w, t) } else { t }));
                     }
                 }
                 v = v.child(group_box(w, k, group, Some(Rc::new(move || actions(w, k))), in_group, move || lit_part.get() == Some(k)).element_ref(&w.bottom.group_ref(k)));
@@ -425,12 +424,13 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
         let mut tabs: Vec<View> = Vec::new();
         match k {
             FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
-                tabs.push(tab(ui(name_of(k)), format!("{}-name", id_of(k)), true, lit, None).on_press(move || {
+                let t = tab(ui(name_of(k)), format!("{}-name", id_of(k)), true, lit, None).on_press(move || {
                     focus_part(w, k);
                     if k == FpTab::Terminal {
                         crate::live::console::focus(w);
                     }
-                }));
+                });
+                tabs.push(if k == FpTab::Terminal { terminal_tip(w, t) } else { t });
             }
             FpTab::Focus => {
                 let all = w.fp.tabs().get();
@@ -467,9 +467,6 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
 /// (Inspector, Terminal) or Back to a tab.
 fn head(w: Ws, k: FpTab) -> View {
     let mut h = strip().gap_1p5().child(group_tabs(w, k));
-    if k == FpTab::Terminal {
-        h = h.child(terminal_note(w).self_center().mb(px(-sp::SM)));
-    }
     let buttons = view().flex_row().items_center().gap_0p5().self_center().mb(px(-sp::SM));
     let buttons = if matches!(k, FpTab::Inspector | FpTab::Terminal | FpTab::Otel) {
         // The places menu, and × that hides the part.
@@ -483,20 +480,11 @@ fn head(w: Ws, k: FpTab) -> View {
     h.child(buttons)
 }
 
-/// Where the lines the Terminal causes show: "Lines it causes in api-prod
-/// show in the view above" in its own window.
-fn terminal_note(w: Ws) -> View {
-    view()
-        .flex_row()
-        .min_w(px(0.0))
-        .overflow_hidden()
-        .gap_1()
-        .ml_1p5()
-        .label("Lines a command causes show in this Log Space, in the view above")
-        .test_id("term-note")
-        .child(ui("Lines it causes in").text_xs().text_color(theme().faint()))
-        .child(ui(move || SharedString::from(crate::spaces::show::space_name(w))).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().fg_2()))
-        .child(ui("show in the view above").truncate().text_xs().text_color(theme().faint()))
+/// The Terminal's tab says where the lines it causes show: its tooltip (on hover and keyboard focus),
+/// read by screen readers after its name.
+fn terminal_tip(w: Ws, t: View) -> View {
+    let said = move || SharedString::from(format!("Lines it causes in {} show in the view above", crate::spaces::show::space_name(w)));
+    t.accessibility_description(said).tooltip(crate::kit::overlay::tip_wrapped(said))
 }
 
 /// The first size of a part's own window: one of a kind, room for a

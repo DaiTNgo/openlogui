@@ -197,7 +197,11 @@ fn scope_panel(w: Ws) -> View {
     });
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::live::scope::hint(w, id)).unwrap_or_default();
-        note_line(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint")
+        // Only where lines outside the Scope are lost for good (ADR-0040): no words, no line.
+        if text.is_empty() {
+            return view();
+        }
+        view().child(note(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint"))
     });
     let patterns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
@@ -332,7 +336,6 @@ fn scope_panel(w: Ws) -> View {
     }));
     view()
         .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(note_line("which lines are kept", NoteTone::Muted).mx_3().mt_1())
         .child(hint)
         .child(add)
         .child(drop)

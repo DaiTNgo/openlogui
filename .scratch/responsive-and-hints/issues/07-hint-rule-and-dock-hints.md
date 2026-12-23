@@ -1,6 +1,6 @@
 # 07: Hints: one rule, and the docks, Terminal and Bookmarks
 
-**Type:** AFK. **Status:** needs-triage. **Blocked by:** None.
+**Type:** AFK. **Status:** resolved. **Blocked by:** None.
 
 The rule is already written for the Device form (`devices/settings/form.rs`, over `section`): a grey line is added only where it tells the user something they would otherwise get wrong. It is not applied elsewhere.
 
@@ -27,7 +27,17 @@ It goes if it repeats the title or label, says what a control does that the cont
 
 Kept as they are: the Inspector's and the Bookmarks' empty text, the first page's drop line, "Answers are never stored.", "Enter runs · Esc cancels" / "Waiting for an answer" (says whether the keys answer now), "Save to template changes N other Log Spaces".
 
-- [ ] The rule in `docs/agents/add-a-feature.md` and over `kit::note`
-- [ ] The table above
-- [ ] `scope-hint` tests (`scope_menu.rs`, `view_settings.rs`) follow the new words
-- [ ] A `note_line` with a sentence that can be cut has a `tip_wrapped`, or is a `note`
+- [x] The rule in `docs/agents/add-a-feature.md` and over `kit::note`
+- [x] The table above
+- [x] `scope-hint` tests (`scope_menu.rs`, `view_settings.rs`) follow the new words
+- [x] A `note_line` with a sentence that can be cut has a `tip_wrapped`, or is a `note`
+
+## Comments
+
+2026-12-23. Done, not compiled or run (parallel sessions: code and commit only).
+
+- The `commands/tab.rs` "Esc cancels" row is left to the forms session (it owns that file).
+- The Filter's words are the tooltip of a focusable "Filter" head (new `kit::panel_head_hinted`; `panel_head` is unchanged). The Terminal's are the tooltip and accessibility description of the Terminal tab, in the Bottom View and in its own window.
+- `scope_hint` (`log_core`) is empty for a Log Space of files only. ADR-0040 and `CONTEXT.md` asked for an always-visible line under both headers: both are amended to match this ticket.
+- The Bookmarks target strip lies over the cards on purpose (`marks/bookmarks.rs`, `target_strip`: "It lies over what is there, out of the flow"). Its hint now takes only the room left over, so it gives way first.
+- No GUI test opens the Scope panel of a one-way source: its words are tested in `log_core`.

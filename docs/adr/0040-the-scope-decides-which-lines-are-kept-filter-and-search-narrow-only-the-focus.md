@@ -14,6 +14,8 @@ On 2026-12-19 the user set the model: the Main View is the overview of **what I 
 
 **Widening reads again what can be read again.** Local files, Local Live Files, archives and Remote Files are read again when the Scope widens; one-way streams (Logcat, Remote Command, Terminal Log Space, Browser Console) only keep new lines from then on. Narrowing drops held lines at once, with no confirmation; Undo restores the condition but not lines of one-way streams. Instead of asking, the Scope section and the Filter section each carry their own always-visible hint saying what they do.
 
+_Amended 2026-12-23 (ticket `responsive-and-hints/07`): the always-visible line stays only where lines are lost for good, under the Scope header of a Log Space with a one-way source. The Filter's words are the tooltip of its head; a Log Space of files only has no Scope line._
+
 **The Filter and Search narrow only the Focus, over kept lines.** They never narrow the Main View. The Filter's value lists come from kept lines.
 
 **Both are kept per Log Space across restarts.** Each Log Space (and File View) keeps its Scope and its Filter with the Time Range. This reverses ADR-0030's "the Filter is not kept": its worry, lines missing after a restart, came from a Filter that hid lines from the view; a Filter that only narrows the Focus hides nothing from the overview. Search is not kept: Search History, shared by the whole app, brings it back.
