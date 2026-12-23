@@ -165,5 +165,6 @@ navigate.next_marker|Navigate|Next Marker||Some(GoNextMarker)|true|false|true|Vi
 navigate.prev_marker|Navigate|Previous Marker||Some(GoPrevMarker)|true|false|true|View|0
 columns.set_width|Columns|Set Width||None|true|false|false|Window|2
 columns.auto_fit|Columns|Auto-fit||None|true|false|false|Window|1
+columns.move|Columns|Move||None|true|false|false|Window|2
 edit.undo|Edit|Undo||None|false|false|false|View|0
 status_bar.act|Status Bar|Note Button||None|false|false|false|View|0

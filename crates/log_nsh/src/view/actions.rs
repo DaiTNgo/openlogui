@@ -127,6 +127,45 @@ pub fn show_all_columns_in(w: Ws, v: TabView) -> usize {
     n
 }
 
+/// The keys of one part of Columns in View `v`, as it lists them: the Log Format's columns (and
+/// SOURCE; TIMESTAMP does not move), or (`detected`) the Detected Fields, most lines first.
+pub fn column_group(v: TabView, merged: bool, detected: bool) -> Vec<String> {
+    let fields = v.fmt_fields();
+    let c = v.cols.get_untracked();
+    if !detected {
+        return c.arranged(&fields, merged).iter().filter(|c| **c != ViewCol::Time).map(|c| c.key().to_string()).collect();
+    }
+    let keys = v.columns.with_untracked(|cols| detected_keys(cols, &fields));
+    let mut keys = keys;
+    c.arrange(&mut keys, |k| k.as_str());
+    keys
+}
+
+/// The Detected Fields of the lines, the one most lines hold first.
+pub fn detected_keys(cols: &[log_core::hl_rule::ColInfo], fields: &[String]) -> Vec<String> {
+    let mut keys: Vec<(&str, usize)> = cols.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.as_str(), c.lines)).collect();
+    keys.sort_by(|a, b| b.1.cmp(&a.1));
+    keys.into_iter().map(|(k, _)| k.to_string()).collect()
+}
+
+/// A column of Columns dragged (or moved by a Command) to place `to` of its part, in View `v`.
+/// Its name given back (None: not a column that moves). On screen, with an Undo.
+pub fn move_column_in(w: Ws, v: TabView, key: &str, to: usize) -> Option<String> {
+    let merged = v.merged();
+    let group = [false, true].into_iter().map(|d| column_group(v, merged, d)).find(|g| g.iter().any(|k| k == key))?;
+    let (before, det) = (v.cols.get_untracked(), v.det_cols.get_untracked());
+    let mut c = before.clone();
+    let name = Cols::listed(&v.fmt_fields(), true).into_iter().find(|c| c.key() == key).map_or_else(|| key.to_string(), |c| c.name());
+    if c.move_col(&group, key, to) {
+        v.cols.set(c);
+        if v.on_screen(w) {
+            let at = crate::spaces::show::view_key(w);
+            w.did(format!("Moved {name}"), crate::view::Undo::Cols { at, cols: before, det });
+        }
+    }
+    Some(name)
+}
+
 /// The window's own signals, seen as a View: the user's View (id 0),
 /// what the log tab shows. While an Agent Tab shows they mirror its View
 /// (see [`TabView`]); the user's view is then kept in its Log Space.

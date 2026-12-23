@@ -249,6 +249,11 @@ pub(crate) fn toggle_fit(w: Ws, key: &str) {
     if w.vw.cols.with_untracked(|c| c.manual(key).is_some()) {
         return auto_fit(w, Some(key));
     }
+    narrow(w, key);
+}
+
+/// An Auto column wider than its header, or one set by hand, as narrow as its header (by hand).
+pub(crate) fn narrow(w: Ws, key: &str) {
     let cols = untracked(|| crate::view::actions::view_cols(w));
     let Some(c) = cols.iter().find(|c| c.key() == key) else { return };
     let narrow = header_width(&c.name(), matches!(c, ViewCol::Detected(_))).max(FLOOR).ceil();

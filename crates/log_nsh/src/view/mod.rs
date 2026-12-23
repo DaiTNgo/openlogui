@@ -8,6 +8,7 @@ pub use undo::Undo;
 pub(crate) mod grid;
 pub use grid::ROW_H;
 pub(crate) mod columns;
+pub(crate) mod columns_panel;
 pub(crate) mod ruler;
 mod ruler_lens;
 pub(crate) use ruler_lens::Lens;

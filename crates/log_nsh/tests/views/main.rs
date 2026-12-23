@@ -22,6 +22,7 @@ mod cell_selection;
 mod column_resize;
 mod columns;
 mod columns_line_up;
+mod columns_panel;
 mod compare_runs_ui;
 mod diagnostics;
 mod error_log;

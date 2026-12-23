@@ -21,6 +21,7 @@ pub(crate) use cache::KEPT;
 pub(crate) use frame::{FrameIds, bar, content_width, frame, hbar_room, vbar_over};
 pub(crate) use gutter::{Gutter, GutterState, gutter, gutter_number};
 pub(crate) use header::column_header;
+pub(crate) use widths::narrow;
 pub use list::{ROW_H, row_h};
 pub(crate) use list::{ListKind, row_list};
 pub(crate) use row::{Look, PaneRow, look_key, parsed_row};
