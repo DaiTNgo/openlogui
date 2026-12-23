@@ -464,7 +464,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), compact_card().w(px(width)).test_id(id).child(rows))
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), compact_card().width(width).test_id(id).child(rows))
     }))
 }
 

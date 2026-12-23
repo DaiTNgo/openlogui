@@ -56,7 +56,7 @@ mod text;
 pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
 pub(crate) use buttons::{Appearance, Shape, link_btn, split_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, floating_card, popover_card};
-pub(crate) use cards::{accordion_card, compact_card, dialog_foot_bar};
+pub(crate) use cards::{CardLook, accordion_card, compact_card, dialog_foot_bar};
 pub(crate) use notes::{MessageIntent, message_bar};
 pub(crate) use shapes::{color_mark, drag_card, drop_line};
 pub(crate) use search_overlay::{OVERLAY_HEAD_H, overlay_card, overlay_field, overlay_foot, overlay_head, overlay_row, overlay_strip, overlay_tag};

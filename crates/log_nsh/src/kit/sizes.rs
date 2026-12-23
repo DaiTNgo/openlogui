@@ -113,6 +113,10 @@ pub(crate) mod size {
     pub const NAME_SM_W: f32 = 170.0;
     /// A line of `text_xs()` with its leading: the room a note keeps.
     pub const NOTE_LINE_H: f32 = 17.0;
+    /// The room a bar keeps for a labelled button that shows only at times (Copy as file, Terminal), so nothing
+    /// beside it shifts.
+    pub const COPY_BTN_W: f32 = 112.0;
+    pub const TERMINAL_BTN_W: f32 = 128.0;
     /// Dialog card widths: small, medium, large.
     pub const DIALOG_SM: f32 = 380.0;
     pub const DIALOG_MD: f32 = 420.0;

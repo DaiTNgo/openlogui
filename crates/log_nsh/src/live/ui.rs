@@ -17,9 +17,6 @@ use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// Copy as file's width: room for its icon and label.
-const COPY_W: f32 = 112.0; // token-ok: the Copy as file button's room
-
 /// Pause (Resume), Clear, Copy as file and ⋯, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
@@ -37,7 +34,7 @@ pub fn top_buttons(w: Ws) -> View {
             let terminal = super::terminal_panel::is_here(w);
             let (term_w, more_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
             let more_w = super::sources::more_room(w, more_w);
-            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + COPY_W + term_w + more_w))
+            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + size::COPY_BTN_W + term_w + more_w))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -78,7 +75,7 @@ pub fn top_buttons(w: Ws) -> View {
 /// Copy as file: the lines held, as a new Static Log Space.
 fn copy_button(w: Ws, paused: Memo<Option<bool>>) -> View {
     let live = computed(move || paused.get().is_some());
-    view().flex_none().w(px(COPY_W)).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().w(px(size::COPY_BTN_W)).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }

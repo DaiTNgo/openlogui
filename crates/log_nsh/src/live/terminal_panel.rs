@@ -36,8 +36,6 @@ thread_local! {
     static SCREEN: RefCell<Option<ComponentRef<Terminal>>> = const { RefCell::new(None) };
 }
 
-/// The button's width: as Sources' (the room is shared).
-pub const BUTTON_W: f32 = 128.0; // token-ok: the Terminal button's width
 /// The height of a row of the screen.
 const LINE_H: f32 = size::LINE_MONO;
 /// The blink.
@@ -93,8 +91,8 @@ impl Default for TerminalUi {
 pub fn button_rooms(terminal: bool, has_files: bool) -> (f32, f32) {
     match (terminal, has_files) {
         (false, _) => (0.0, size::BTN),
-        (true, false) => (BUTTON_W, 0.0),
-        (true, true) => (BUTTON_W, size::BTN),
+        (true, false) => (size::TERMINAL_BTN_W, 0.0),
+        (true, true) => (size::TERMINAL_BTN_W, size::BTN),
     }
 }
 
@@ -170,7 +168,7 @@ pub fn note_text(state: &TerminalState) -> Option<String> {
 pub fn button(w: Ws) -> View {
     let t = w.live.terminal;
     let here = computed(move || is_here(w));
-    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { BUTTON_W } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { size::TERMINAL_BTN_W } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
         if !here.get() {
             return view();
         }
