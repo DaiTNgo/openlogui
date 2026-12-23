@@ -1,9 +1,9 @@
 //! Device Settings: keepalive and port forward rules.
 
-use crate::devices::settings::draft_field;
 use crate::devices::settings::number_of;
 use crate::devices::settings::problems_of;
-use crate::devices::settings::section_help;
+use crate::devices::settings::draft_field_about;
+use crate::devices::settings::section;
 use crate::devices::settings::section_with;
 use crate::devices::settings::slot;
 use crate::devices::settings::target;
@@ -24,13 +24,13 @@ use super::fields::region;
 /// Keepalive (SSH): "Keepalive every N s" and "Lost after N missed", and what they make together.
 pub(super) fn keepalive(v: View, w: Ws, n: &str) -> View {
     let nl = n.to_string();
-    v.child(section_help("Keepalive", "ServerAliveInterval and ServerAliveCountMax in ~/.ssh/config."))
+    v.child(section("Keepalive"))
         .child(
             view()
                 .flex_row()
                 .gap_2p5()
-                .child(draft_field(w, n, "Keepalive every (s)", "set-keepalive", true, |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
-                .child(draft_field(w, n, "Lost after (missed)", "set-keepalive-missed", true, |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
+                .child(draft_field_about(w, n, "Keepalive every (s)", "set-keepalive", "ServerAliveInterval in ~/.ssh/config.", |d| d.keepalive_secs.to_string(), |d, s| d.keepalive_secs = number_of(s)))
+                .child(draft_field_about(w, n, "Lost after (missed)", "set-keepalive-missed", "ServerAliveCountMax in ~/.ssh/config.", |d| d.keepalive_missed.to_string(), |d, s| d.keepalive_missed = number_of(s))),
         )
         .child(view().test_id("set-keepalive-line").child(slot(w, n, &["set-keepalive", "set-keepalive-missed"], move || {
             Some((draft(w, &nl).map(|d| d.keepalive_line()).unwrap_or_default(), theme().hint(), None))
@@ -46,8 +46,8 @@ pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can
 /// app start).
 pub(super) fn port_forwards(v: View, w: Ws, n: &str) -> View {
     let k = n.to_string();
-    let add = btn("Add rule", "set-fwd-add").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
-    let help = note("Rules are switched on from the Device tab and are all off when the app starts. A rule that is on keeps the Device connected.", NoteTone::Hint);
+    let add = btn("Add rule", "set-fwd-add").long_tip("Switch a rule on from the Device tab. A rule that is on keeps the Device connected.").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
+    let help = note("All rules are off when the app starts.", NoteTone::Hint);
     let nl = n.to_string();
     let rules = computed(move || draft(w, &nl).map(|d| d.forwards.iter().enumerate().map(|(i, f)| (i, f.id.clone())).collect::<Vec<_>>()).unwrap_or_default());
     let nr = n.to_string();
@@ -112,13 +112,13 @@ fn listen_slot(w: Ws, name: &str, i: usize) -> View {
     };
     message_slot(&format!("set-fwd-{i}"), error, move || {
         let (exposed, remote) = draft(w, &nh).and_then(|d| d.forwards.get(i).map(|f| (f.is_exposed(), f.kind == ForwardKind::Remote))).unwrap_or_default();
-        Some(if exposed {
-            (EXPOSED_WARNING.to_string(), theme().warn_text(), None)
+        if exposed {
+            Some((EXPOSED_WARNING.to_string(), theme().warn_text(), None))
         } else if remote {
-            ("Listens on the server".to_string(), theme().hint(), None)
+            Some(("Listens on the server".to_string(), theme().hint(), None))
         } else {
-            ("This computer only".to_string(), theme().hint(), None)
-        })
+            None
+        }
     })
 }
 

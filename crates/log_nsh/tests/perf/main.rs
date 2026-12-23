@@ -18,6 +18,7 @@ mod column_resize_cost;
 mod filter_change_latency;
 mod column_resize_redraws;
 mod file_order_latency;
+mod live_batch_ui_work;
 mod live_keep_place_flood;
 mod live_row_redraws;
 mod row_redraws;

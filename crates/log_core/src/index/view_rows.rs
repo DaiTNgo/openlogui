@@ -88,6 +88,14 @@ impl ViewRows {
         Self::Merged(rows.into())
     }
 
+    /// Keeps the first `len` rows.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        match self {
+            Self::File { lines } => *lines = (*lines).min(len),
+            Self::Merged(rows) => rows.truncate(len),
+        }
+    }
+
     /// Add `more` after the rows. A File View stays its lines while they
     /// come in line order; rows out of it write its list out.
     pub fn extend(&mut self, more: Vec<u64>) {
@@ -111,9 +119,66 @@ impl ViewRows {
             Self::File { lines } => (file == 0 && line < *lines).then_some(line),
             Self::Merged(rows) => {
                 let want = pack(file, line);
-                rows.iter().position(|&r| r == want)
+                let at = rows.iter().position(|&r| r == want);
+                #[cfg(test)]
+                looked::add(at.map_or(rows.len(), |n| n + 1));
+                at
             }
         }
+    }
+
+    /// [`Self::row_of`] of each `(file, line)` of `wanted`, in one pass over
+    /// the rows from row `from` on (a line above `from` is not found). It
+    /// stops once every line is found. It does not go by the order of the
+    /// rows: a Row Order may put the lines of one file out of line order.
+    pub(crate) fn rows_of(&self, wanted: &[(usize, usize)], from: usize) -> Vec<Option<usize>> {
+        let rows = match self {
+            Self::File { lines } => return wanted.iter().map(|&(f, l)| (f == 0 && l >= from && l < *lines).then_some(l)).collect(),
+            Self::Merged(rows) => rows,
+        };
+        let mut out = vec![None; wanted.len()];
+        let mut sorted: Vec<(u64, usize)> = wanted.iter().enumerate().map(|(k, &(f, l))| (pack(f, l), k)).collect();
+        sorted.sort_unstable();
+        // A bit for each value of the low 16 bits wanted: most rows are told apart without a search.
+        let mut low = [0u64; 1024];
+        for &(w, _) in &sorted {
+            low[(w as u16 >> 6) as usize] |= 1 << (w & 63);
+        }
+        let mut left = sorted.len();
+        for n in from..rows.len() {
+            if left == 0 {
+                break;
+            }
+            let Some(&r) = rows.get(n) else { break };
+            #[cfg(test)]
+            looked::add(1);
+            if low[(r as u16 >> 6) as usize] & (1 << (r & 63)) == 0 {
+                continue;
+            }
+            let at = sorted.partition_point(|&(w, _)| w < r);
+            for &(_, k) in sorted[at..].iter().take_while(|&&(w, _)| w == r) {
+                out[k] = Some(n);
+                left -= 1;
+            }
+        }
+        out
+    }
+}
+
+/// Rows the lookups of this thread have looked at, for tests.
+#[cfg(test)]
+pub(crate) mod looked {
+    use std::cell::Cell;
+
+    thread_local!(static ROWS: Cell<usize> = const { Cell::new(0) });
+
+    pub(super) fn add(n: usize) {
+        ROWS.with(|r| r.set(r.get() + n));
+    }
+
+    /// The count since the last call.
+    pub(crate) fn take() -> usize {
+        ROWS.with(|r| r.replace(0))
     }
 }
 
@@ -483,6 +548,42 @@ mod tests {
 
     fn kept(cache: &mut RowCache, n: usize) -> bool {
         cache.get((1, 0, n)).is_some()
+    }
+
+    #[test]
+    fn rows_of_finds_what_a_scan_for_each_line_finds() {
+        // A small generator of numbers, the same on every run.
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n.max(1) as u64) as usize
+        };
+        for round in 0..40 {
+            let lines = [next(3000), next(3000), next(50)];
+            let mut rows: Vec<u64> = lines.iter().enumerate().flat_map(|(f, &n)| (0..n).map(move |l| pack(f, l))).collect();
+            // As a merge by time has them, then shuffled: the order of no Row Order is assumed.
+            if round % 2 == 0 {
+                rows.sort_by_key(|&r| (unpack(r).1, unpack(r).0));
+            } else {
+                for i in (1..rows.len()).rev() {
+                    rows.swap(i, next(i + 1));
+                }
+            }
+            for view in [ViewRows::Merged(rows.into()), ViewRows::File { lines: lines[0] }] {
+                // Lines held, lines not held, and the same line twice.
+                let mut wanted: Vec<(usize, usize)> = (0..next(60)).map(|_| (next(4), next(3100))).collect();
+                if let Some(&again) = wanted.first() {
+                    wanted.push(again);
+                }
+                let one_by_one: Vec<_> = wanted.iter().map(|&(f, l)| view.row_of(f, l)).collect();
+                assert_eq!(view.rows_of(&wanted, 0), one_by_one);
+                let from = next(view.len() + 1);
+                let after: Vec<_> = one_by_one.iter().map(|r| r.filter(|&r| r >= from)).collect();
+                assert_eq!(view.rows_of(&wanted, from), after);
+            }
+        }
     }
 
     #[test]

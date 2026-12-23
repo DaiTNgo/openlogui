@@ -225,6 +225,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
                             .size(BtnSize::Xs)
                             .icon_color(if pin_on { theme().primary_text() } else { theme().ghost() })
                             .in_row()
+                            .tip(if pin_on { "Unpin from above the prompt" } else { "Pin to keep this command above the prompt" })
                             .on_press(move || crate::commands::toggle_pin(w, &pin_name)),
                     )
                     .child(mono(if c.key.is_empty() { String::new() } else { key_label(&c.key) }).text_xs().text_color(theme().muted_foreground)),
@@ -241,23 +242,30 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
         .bottom(px(SLASH_LIST_BOTTOM))
         .test_id("term-slash")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
+        .child(slash_foot(w, server(w).map_or("no Device".to_string(), |d| d.name)))
+}
+
+/// The foot of the / list: the Device its commands run on (cut, whole in its tooltip), and the way to the dock.
+fn slash_foot(w: Ws, device: String) -> View {
+    let runs_on = format!("Runs on {device}");
+    view()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .px_2()
+        .pt_1p5()
+        .pb_1()
+        .mt_1()
+        .border_t(px(1.0))
+        .border_color(theme().line_soft())
         .child(
-        view()
-            .flex_row()
-            .gap_3()
-            .px_2()
-            .pt_1p5()
-            .pb_1()
-            .mt_1()
-            .border_t(px(1.0))
-            .border_color(theme().line_soft())
-            .child(note_line("↑↓ choose", NoteTone::Hint))
-            .child(note_line("Tab complete", NoteTone::Hint))
-            .child(note_line("Enter run", NoteTone::Hint))
-            .child(spacer())
-            .child(note_line(format!("Pin to keep a command above the prompt · runs on {}", server(w).map_or("no Device".to_string(), |d| d.name)), NoteTone::Hint))
-            .child(link_btn("Manage commands…", "term-manage").on_press(move || crate::commands::show_dock(w))),
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .tooltip(crate::kit::overlay::tip_wrapped(runs_on.clone()))
+                .child(note_line(runs_on, NoteTone::Hint).test_id("term-runs-on")),
         )
+        .child(link_btn("Manage commands…", "term-manage").on_press(move || crate::commands::show_dock(w)).flex_shrink_0())
 }
 
 /// The pinned commands, above the prompt: a click runs one (one that takes

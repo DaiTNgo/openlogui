@@ -26,6 +26,11 @@ const OTLP: &str = r#"{"resourceSpans":[{"resource":{"attributes":[{"key":"servi
 {"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"health"}}]},"scopeSpans":[{"scope":{"name":"http"},"spans":[{"traceId":"11111111111111111111111111111111","spanId":"2222222222222222","parentSpanId":"","name":"GET /health","kind":2,"startTimeUnixNano":"1765900001000000000","endTimeUnixNano":"1765900001005000000"}]}]}]}
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -79,7 +84,7 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(log.clone()));
     let mut app = start();
-    wait_until(&mut app, "read", |a| has(a, "3 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "3 lines"));
 
     // "Log Space có span": the group is there, a tab beside the others.
     app.press("id:bottom-view").unwrap();
@@ -167,7 +172,7 @@ fn a_plugin_not_installed_is_named_and_opens_settings_plugins(root: &std::path::
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(log));
     let mut app = start();
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
 
     // The group is there: the Log Format names a reader, and its file has a diagnostic.
     app.press("id:bottom-view").unwrap();

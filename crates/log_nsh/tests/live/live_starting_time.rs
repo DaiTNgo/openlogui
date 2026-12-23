@@ -55,7 +55,7 @@ fn app_log() -> String {
 /// The lines shown are exactly those from `from` on.
 fn shown_from(app: &Headless, from: &str) -> bool {
     let i = TIMES.iter().position(|t| *t == from).unwrap();
-    has(app, &format!("{} lines", TIMES.len() - i)) && TIMES[i..].iter().all(|t| has(app, &format!("api at {t}"))) && TIMES[..i].iter().all(|t| !has(app, &format!("api at {t}")))
+    app.screen().count(&format!("label:{} lines", TIMES.len() - i)).unwrap_or(0) > 0 && TIMES[i..].iter().all(|t| has(app, &format!("api at {t}"))) && TIMES[..i].iter().all(|t| !has(app, &format!("api at {t}")))
 }
 
 /// The sidebar row of the Log Space opened last.

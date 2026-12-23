@@ -31,6 +31,11 @@ const FORMATS: &str = r#"{"formats":[
 {"id":"fmt-worker","name":"worker","template":"%{TIMESTAMP:timestamp} [%{DATA:thread}] %{LEVEL:level} %{WORD:verb} %{GREEDY:message}","globs":["worker*.log"]}
 ]}"#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -113,7 +118,7 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(api.clone()));
     let mut app = start();
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
     app.press_key("mod+j").unwrap();
     settle(&mut app, 300);
 
@@ -142,7 +147,7 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     app.type_text("id:pk-input", &worker.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "two files", |a| has(a, "4 lines") && shows(a, "columns-head-source"));
+    wait_until(&mut app, "two files", |a| bar_says(a, "4 lines") && shows(a, "columns-head-source"));
     assert_eq!(heads(&app), v(&["time", "source", "pid", "module", "message"]), "LEVEL still off");
     // worker.log is read with "api", which matches none of its lines: marked in the sidebar.
     wait_until(&mut app, "worker marked", |a| shows(a, "mismatch-1-1"));
@@ -173,7 +178,7 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     app.right_click("id:space-1-file-0").unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Remove from Log Space").unwrap();
-    wait_until(&mut app, "one file", |a| has(a, "2 lines") && !shows(a, "columns-head-source"));
+    wait_until(&mut app, "one file", |a| bar_says(a, "2 lines") && !shows(a, "columns-head-source"));
     wait_until(&mut app, "worker's columns", |a| shows(a, "columns-head-thread"));
     assert_eq!(heads(&app), v(&["time", "thread", "verb", "message"]), "LEVEL still off; PID and MODULE gone");
     assert!(has(&app, "worker"), "the status bar names it: {:?}", texts(&app));
@@ -186,7 +191,7 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     app.type_text("id:pk-input", &api.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "two files again", |a| has(a, "4 lines") && shows(a, "columns-head-source"));
+    wait_until(&mut app, "two files again", |a| bar_says(a, "4 lines") && shows(a, "columns-head-source"));
     assert_eq!(heads(&app), v(&["time", "source", "thread", "verb", "message"]));
 
     // Its own format becomes "api", picked from the menu: every file read again with it; LEVEL is still off, PID and MODULE show.
@@ -204,7 +209,7 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     app.right_click(&format!("id:space-1-file-{worker_row}")).unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Open in new Log Space").unwrap();
-    wait_until(&mut app, "worker alone", |a| has(a, "2 lines") && shows(a, "columns-head-thread"));
+    wait_until(&mut app, "worker alone", |a| bar_says(a, "2 lines") && shows(a, "columns-head-thread"));
     // A new Log Space opens with its Bottom View hidden: ⌘J shows it.
     app.press_key("mod+j").unwrap();
     settle(&mut app, 200);

@@ -9,6 +9,7 @@ use crate::live::SourceCommand;
 use crate::live::SourceEvent;
 use crate::live::SourceHandle;
 use crate::live::SourceStatus;
+use crate::remote::cache::CheckpointSave;
 use crate::row_order::RowOrder;
 use crate::scope::ScopeTest;
 use crate::scope::SourceKind;
@@ -16,6 +17,8 @@ use std::collections::BTreeMap;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use super::file::ClearedText;
 use super::file::LiveFile;
 use super::file::Note;
@@ -32,6 +35,8 @@ pub struct LiveSpace {
     pub paused: Option<String>,
     pub limits: Limits,
     pub(super) built: Option<Arc<Space>>,
+    /// The rows of `built` found for Breaks ([`Self::break_rows`]).
+    pub(super) break_cache: std::sync::Mutex<super::found_rows::BreakRows>,
     /// Each file's line count when `built` was made.
     pub(super) had: Vec<usize>,
     /// Each file's `first` when `built` was made.
@@ -90,6 +95,28 @@ pub struct LiveSpace {
     /// A Dormant Tab's (decision 4): its files read nothing and hold no Line
     /// Index, their lines in their Remote Caches; chosen again, it wakes.
     pub dormant: bool,
+    /// `hidden` and `dormant` again, to read without the space's lock.
+    pub flags: Arc<SpaceFlags>,
+}
+
+/// What the UI asks of a Live Log Space at each tick, readable while a worker
+/// holds the space's lock. Set only by the space itself.
+#[derive(Debug, Default)]
+pub struct SpaceFlags {
+    hidden: AtomicBool,
+    dormant: AtomicBool,
+}
+
+impl SpaceFlags {
+    /// [`LiveSpace::hidden`].
+    pub fn hidden(&self) -> bool {
+        self.hidden.load(Ordering::Acquire)
+    }
+
+    /// [`LiveSpace::dormant`].
+    pub fn dormant(&self) -> bool {
+        self.dormant.load(Ordering::Acquire)
+    }
 }
 
 /// The largest Clock Offset of a place, in milliseconds (±1 hour).
@@ -207,7 +234,7 @@ pub const LINES_PER_PUMP: usize = 20_000;
 
 impl LiveSpace {
     pub fn new(name: String, limits: Limits) -> Self {
-        LiveSpace { name, files: Vec::new(), paused: None, limits, built: None, had: Vec::new(), built_first: Vec::new(), removed: Vec::new(), rebuild: true, format: None, source_formats: BTreeMap::new(), reading: Default::default(), version: 0, hidden: false, clock_offsets: BTreeMap::new(), raw_time: false, order: RowOrder::Received, listed: Vec::new(), arrived: VecDeque::new(), ticks: 0, dormant: false }
+        LiveSpace { name, files: Vec::new(), paused: None, limits, built: None, break_cache: Default::default(), had: Vec::new(), built_first: Vec::new(), removed: Vec::new(), rebuild: true, format: None, source_formats: BTreeMap::new(), reading: Default::default(), version: 0, hidden: false, clock_offsets: BTreeMap::new(), raw_time: false, order: RowOrder::Received, listed: Vec::new(), arrived: VecDeque::new(), ticks: 0, dormant: false, flags: Default::default() }
     }
 
     /// Works out the Log Format its files are read with, from how many it
@@ -519,6 +546,10 @@ impl LiveSpace {
             return false;
         }
         self.hidden = hidden;
+        self.flags.hidden.store(hidden, Ordering::Release);
+        if hidden {
+            self.save_checkpoints();
+        }
         let c = if hidden { SourceCommand::Pause } else { SourceCommand::Resume };
         for f in &self.files {
             f.send(c.clone());
@@ -548,6 +579,8 @@ impl LiveSpace {
         }
         self.dormant = true;
         self.hidden = false;
+        self.flags.dormant.store(true, Ordering::Release);
+        self.flags.hidden.store(false, Ordering::Release);
         self.built = None;
         self.had.clear();
         self.built_first.clear();
@@ -581,6 +614,7 @@ impl LiveSpace {
             f.wake(handle, fresh, window);
         }
         self.dormant = false;
+        self.flags.dormant.store(false, Ordering::Release);
         self.rebuild = true;
         self.version += 1;
     }
@@ -768,6 +802,20 @@ impl LiveSpace {
         if self.paused.is_none() {
             self.paused = Some(now());
         }
+        self.save_checkpoints();
+    }
+
+    /// Every file's last Checkpoint is written to its Remote Cache now.
+    fn save_checkpoints(&mut self) {
+        for f in &mut self.files {
+            f.save_checkpoint();
+        }
+    }
+
+    /// The Checkpoints due to be written (each about once a second), to write
+    /// after this space's lock is let go.
+    pub fn take_checkpoint_saves(&mut self) -> Vec<CheckpointSave> {
+        self.files.iter_mut().filter_map(|f| f.text.take_due_save()).collect()
     }
 
     /// Resume: what waited is applied by the next pump, in the order it came.
@@ -1175,7 +1223,8 @@ impl LiveSpace {
     /// The rows of the last build (or of file `part` alone) of those of
     /// `lines` still held, sorted: none once they all left.
     pub fn rows_held(&self, lines: &[(usize, i64)], part: Option<usize>) -> Vec<usize> {
-        let mut rows: Vec<usize> = lines.iter().filter_map(|&(i, seq)| self.row_held(i, seq, part)).collect();
+        let found = self.rows_held_of(lines, part);
+        let mut rows: Vec<usize> = lines.iter().filter_map(|l| found.get(l).copied()).collect();
         rows.sort_unstable();
         rows
     }
@@ -1184,14 +1233,16 @@ impl LiveSpace {
     /// file `i`, while it is held.
     pub fn row_held(&self, i: usize, seq: i64, part: Option<usize>) -> Option<usize> {
         let space = self.built.as_ref()?;
+        let line = self.line_held(i, seq)?;
+        if part.is_some() { Some(line) } else { space.row_of(i, line) }
+    }
+
+    /// The line in file `i` of line `seq`, while the last build holds it.
+    pub(super) fn line_held(&self, i: usize, seq: i64) -> Option<usize> {
         // As the last build holds it: a pump may have moved the file since
         // (on the worker), and its build is not taken in yet.
         let (first, had) = (*self.built_first.get(i)?, *self.had.get(i)?);
-        if seq < first || seq >= first + had as i64 {
-            return None;
-        }
-        let line = (seq - first) as usize;
-        if part.is_some() { Some(line) } else { space.row_of(i, line) }
+        (seq >= first && seq < first + had as i64).then(|| (seq - first) as usize)
     }
 
     /// Row `row` of the last build (or of file `part` alone, by its place
@@ -1226,20 +1277,6 @@ impl LiveSpace {
             }
         }
         Some(i)
-    }
-
-    /// The Breaks drawn above rows of `space` (built from this space), by row.
-    pub fn break_rows(&self, space: &Space) -> BTreeMap<usize, String> {
-        let mut out = BTreeMap::new();
-        for (i, f) in self.files.iter().enumerate() {
-            for (pos, text) in &f.breaks {
-                // A Break after the last line held waits for the next line.
-                if let Some(row) = space.row_of(i, *pos) {
-                    out.insert(row, text.clone());
-                }
-            }
-        }
-        out
     }
 
     /// The Breaks after the last row: the newest lines are still to come.

@@ -14,6 +14,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -82,7 +87,7 @@ fn an_old_remote_copy_moves_to_the_cache_folder_and_its_log_space_still_opens() 
 
     let mut app = start();
     open(&mut app, &old.display().to_string());
-    until(&mut app, "checkout", |a| has(a, "4 lines") && shows(a, "id:tab-1"));
+    until(&mut app, "checkout", |a| bar_says(a, "4 lines") && shows(a, "id:tab-1"));
     settle(&mut app, 900);
     // With the config variable alone, both folders are it: nothing moved.
     assert!(old.exists() && !cache.exists());
@@ -95,7 +100,7 @@ fn an_old_remote_copy_moves_to_the_cache_folder_and_its_log_space_still_opens() 
     unsafe { std::env::set_var("LOG_NSH_CACHE_DIR", &cache) };
     let new = cache.join("device-copies/web1/app/checkout.log");
     let mut app = start();
-    until(&mut app, "checkout read again", |a| has(a, "4 lines") && shows(a, "id:space-1") && shows(a, "id:tab-1"));
+    until(&mut app, "checkout read again", |a| bar_says(a, "4 lines") && shows(a, "id:space-1") && shows(a, "id:tab-1"));
     assert!(new.exists() && !old.exists() && !cfg.join("device-copies").exists(), "the copy moved");
     assert!(cfg.join("spaces.json").exists() && !cache.join("spaces.json").exists(), "the saved Log Spaces stay in the config folder");
 
@@ -104,7 +109,7 @@ fn an_old_remote_copy_moves_to_the_cache_folder_and_its_log_space_still_opens() 
     std::fs::create_dir_all(other.parent().unwrap()).unwrap();
     std::fs::write(&other, "2026-12-08 12:00:00.000 INFO jobs a\n2026-12-08 12:00:01.000 INFO jobs b\n").unwrap();
     open(&mut app, &other.display().to_string());
-    until(&mut app, "jobs", |a| has(a, "2 lines") && shows(a, "id:tab-2"));
+    until(&mut app, "jobs", |a| bar_says(a, "2 lines") && shows(a, "id:tab-2"));
     settle(&mut app, 900);
     let v = saved(&cfg);
     assert_eq!(v["spaces"][0]["sources"][0]["RemoteCopy"]["data_path"], new.display().to_string(), "the saved path followed: {v}");

@@ -53,6 +53,8 @@ pub fn schedule_save(w: Ws) {
 
 /// Writes `spaces.json` now, if it would change.
 pub fn save_now(w: Ws) {
+    #[cfg(any(test, feature = "testing"))]
+    crate::diagnostics::probe::ran(|c| &mut c.saves_made);
     let text = SpacesFile::now(w).to_json();
     if SAVER.with(|s| s.borrow().written == text) {
         return;

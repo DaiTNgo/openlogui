@@ -23,3 +23,5 @@ Replaces the first draft of this ticket (default + override per Log Space/Device
 ## Comments
 
 2026-12-22: implemented on branch `claude/settings-organization`; not compiled, not tested, not merged into main.
+
+2026-12-23 (user): the hint "All Log Spaces" and the link "Change in Settings" are dropped from inline controls; the tooltip says the value applies to all Log Spaces.

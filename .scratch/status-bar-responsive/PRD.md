@@ -31,3 +31,9 @@ The status bar of a Log Space and of a Device keeps empty slots (Follow slot 140
 01 shared frame · 02 width tiers mechanism · 03 Log Space bar · 04 Device bar · 05 note priority · 06 remove fixed slots · 07 window min size · 08 tests
 
 Closes rows 2, 5, 6 of `ui-tokens-layout-shift/issues/14`. Principle recorded in ADR-0050.
+
+## Changes after seeing it in the app (2026-12-23)
+
+- The total line count is not drawn, on Static and Live tabs alike; only a Line Selection shows (`12 of 84`, `12 lines · Δt …`). The total is still the label of the `info` item.
+- Follow has no reserved slot: it stands before the Log Format, so it grows into the gap.
+- The Device bar's gear stands after the address (`fa37ca73`).

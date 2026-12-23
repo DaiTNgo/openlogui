@@ -1,7 +1,7 @@
 //! Putting back the Log Spaces and tabs of the last run at start, and keeping `spaces.json` saved from then on.
 //! The window's start orchestrates the Log Space model (`spaces`) with Compare's tabs and Live's tabs on Watch.
 
-use crate::spaces::entry::{SpacesFile, save_now, schedule_save};
+use crate::spaces::entry::{SpaceEntry, SpacesFile, save_now, schedule_save};
 use crate::spaces::store;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
@@ -63,18 +63,36 @@ pub fn install(w: Ws, show_active: bool) {
         }
     };
     store::set_written(run, written);
+    // A Live batch writes `w.spaces` (each Log Space's lines are in its entry): only a
+    // change to what is saved of them wakes the saving.
+    let kept = std::cell::RefCell::new(Vec::<SpaceEntry>::new());
     effect(move || {
-        w.spaces.with(|_| ());
+        let changed = w.spaces.with(|now| {
+            let mut was = kept.borrow_mut();
+            let same = was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.same_saved(b));
+            if !same {
+                // Without the lines: holding them here would keep a closed Log Space's.
+                *was = now.iter().map(|e| SpaceEntry { loaded: None, ..e.clone() }).collect();
+            }
+            !same
+        });
+        if changed {
+            untracked(|| schedule_save(w));
+        }
+    });
+    effect(move || {
         // Bookmarks and their Notes: not in `w.spaces` until saved (kept_bookmarks `fold`).
         w.marks.kept().with(|_| ());
         w.tabs.with(|_| ());
         w.cmp.specs().with(|_| ());
-        w.file.with(|_| ());
+        // Which view is shown (not `w.file`: a Live batch writes it).
+        w.shown_key.get();
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)
         w.filter.filter().with(|_| ());
         w.hl.rules().with(|_| ());
         w.filter.time_from().with(|_| ());
         w.filter.time_to().with(|_| ());
+        w.filter.shown().with(|_| ());
         w.vw.cols().with(|_| ());
         w.vw.det_cols().with(|_| ());
         untracked(|| schedule_save(w));

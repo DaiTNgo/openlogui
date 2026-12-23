@@ -142,16 +142,23 @@ pub fn start(v: SearchView, w: Ws) {
             let new_len = sp.space.len();
             // The same Search over the same lines is still being scanned: let it end;
             // its commit runs this again for the rows added since.
-            if pending.get_untracked() && inflight.borrow().as_ref() == Some(&(sp.key(), lineage, c.source.clone())) {
+            // (A batch merged in above the end has another lineage but shares rows: that scan
+            // goes on too, and what moved is scanned again after it.)
+            if pending.get_untracked() && inflight.borrow().as_ref().is_some_and(|(k, lin, src)| *k == sp.key() && *src == c.source && sp.space.rows_shared_with(*lin).is_some()) {
                 return;
             }
             let append_from = last_done.borrow().as_ref().and_then(|(k, lin, old_len, src, prev_rows)| {
-                (*k == sp.key()
-                    && *lin == lineage
-                    && *src == c.source
-                    && new_len > *old_len
-                    && !pending.get_untracked())
-                .then(|| (*old_len, prev_rows.clone()))
+                if *k != sp.key() || *src != c.source || pending.get_untracked() {
+                    return None;
+                }
+                if *lin == lineage {
+                    return (new_len > *old_len).then(|| (*old_len, prev_rows.clone()));
+                }
+                // Rows moved: the Matches above them stand, the rest is scanned again.
+                let from = sp.space.rows_shared_with(*lin)?.min(*old_len);
+                let mut kept = RowSet::clone(prev_rows);
+                kept.truncate_from_row(from);
+                Some((from, Arc::new(kept)))
             });
             // The typed Search paints at once; its rows follow the scan.
             let mut m = found.get();
@@ -199,12 +206,24 @@ pub fn start(v: SearchView, w: Ws) {
                         crate::diagnostics::activity::record("search-run", format!("{} matches in {} rows", rows.len(), sp.space.len()));
                         let rows = Arc::new(rows);
                         *last_done_commit.borrow_mut() = Some((sp.key(), lineage, new_len, c.source.clone(), rows.clone()));
-                        found.set(Matches { space: sp.key(), compiled: Some(c), rows });
+                        // Rows merged in while it ran moved those below them: their Matches wait
+                        // for the next scan.
+                        let now = file.get_untracked().filter(|f| f.key() == key);
+                        let moved = now.as_ref().filter(|f| f.space.lineage() != lineage).and_then(|f| f.space.rows_shared_with(lineage));
+                        let shown = match moved {
+                            Some(n) => {
+                                let mut kept = RowSet::clone(&rows);
+                                kept.truncate_from_row(n);
+                                Arc::new(kept)
+                            }
+                            None => rows,
+                        };
+                        found.set(Matches { space: sp.key(), compiled: Some(c), rows: shown });
                         pending.set(false);
                         search_progress.set(None);
                         *inflight_commit.borrow_mut() = None;
-                        // Rows came while it ran (same lineage): scan only those now.
-                        if file.get_untracked().is_some_and(|f| f.key() == key && f.space.lineage() == lineage && f.space.len() > new_len) {
+                        // Rows came while it ran: scan only those now.
+                        if moved.is_some() || now.is_some_and(|f| f.space.lineage() == lineage && f.space.len() > new_len) {
                             again.update(|n| *n += 1);
                         }
                     },

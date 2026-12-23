@@ -27,8 +27,16 @@ use std::time::Duration;
 const APP: &str = "/var/log/api/app.log";
 const WORKER: &str = "/var/log/api/worker.log";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen().texts().into_iter().map(str::to_string).collect()
+    let mut v: Vec<String> = app.screen().texts().into_iter().map(str::to_string).collect();
+    // The status bar says its line count in a label, not in text.
+    v.extend(app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name));
+    v
 }
 
 fn has(app: &Headless, t: &str) -> bool {
@@ -141,7 +149,7 @@ fn the_line_in_view_stays_while_rows_move_under_it() {
     app.type_text("id:pk-input", "prod-2").unwrap();
     until(&mut app, "default logs ticked", |a| has(a, "app.log, worker.log"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "21 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "21 lines") && has(a, "Live · prod-2"));
     // The Bookmarks panel, open before anything is measured: `b` adds the Line Selection to a Bookmark.
     app.press_key("mod+shift+b").unwrap();
     settle(&mut app, 200);

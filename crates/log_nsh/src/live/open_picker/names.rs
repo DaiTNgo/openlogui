@@ -133,7 +133,7 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                     });
                     match note_w {
                         Some(nw) => view().w(px(nw)).flex_none().child(said),
-                        None => view().child(said),
+                        None => view().flex_shrink(1.0).min_w(px(0.0)).child(said),
                     }
                 })
         };

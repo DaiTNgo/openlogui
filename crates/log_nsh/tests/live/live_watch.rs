@@ -20,6 +20,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -96,7 +101,7 @@ fn follow_prod3(app: &mut Headless, path: &str, shown: &str) -> u64 {
     open_on(app, &format!("prod-3:{path}"));
     until(app, "typed file", |a| has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(app, "following", |a| has(a, "Live · prod-3") && has(a, shown));
+    until(app, "following", |a| has(a, "Live · prod-3") && bar_says(a, &shown));
     newest_tab(app)
 }
 
@@ -154,7 +159,7 @@ fn watch_and_the_warm_tab_budget() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-2", |a| has(a, "3 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following prod-2", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
     let a = newest_tab(&app);
     let b = follow_prod3(&mut app, DB, "2 lines");
     until(&mut app, "prod-2 Dormant", |_| fake.told(APP).contains(&SourceCommand::Close));
@@ -164,7 +169,7 @@ fn watch_and_the_warm_tab_budget() {
     let before = starts(&fake, APP);
     fake.grow(APP, &line(3, "INFO"));
     choose(&mut app, a);
-    until(&mut app, "prod-2 read again", |a| has(a, "4 lines") && has(a, "api line 3"));
+    until(&mut app, "prod-2 read again", |a| bar_says(a, "4 lines") && has(a, "api line 3"));
     assert_eq!(starts(&fake, APP), before, "read on from its Remote Cache, not started over");
     assert!(fake.resumed.lock().unwrap().iter().any(|(p, same)| p == APP && *same), "resumed from its checkpoint");
     until(&mut app, "prod-3 Dormant", |_| fake.told(DB).contains(&SourceCommand::Close));
@@ -188,7 +193,7 @@ fn watch_and_the_warm_tab_budget() {
     until(&mut app, "3 new ERRORs", |a| shows(a, "label:prod-2 — on Watch · 3 new ERRORs"));
     // Shown: its count goes; left again, it counts from there.
     choose(&mut app, a);
-    until(&mut app, "seen", |a| has(a, "8 lines") && shows(a, "label:prod-2 — on Watch"));
+    until(&mut app, "seen", |a| bar_says(a, "8 lines") && shows(a, "label:prod-2 — on Watch"));
     choose(&mut app, b);
     settle(&mut app, 200);
     assert!(shows(&app, "label:prod-2 — on Watch"), "nothing new yet: {:?}", texts(&app));
@@ -233,14 +238,14 @@ fn watch_and_the_warm_tab_budget() {
     app.type_text("id:pk-input", &here.display().to_string()).unwrap();
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
-    until(&mut app, "static", |a| has(a, "3 lines") && has(a, "api line 402"));
+    until(&mut app, "static", |a| bar_says(a, "3 lines") && has(a, "api line 402"));
     let s = newest_tab(&app);
     assert_eq!(watch_item(&mut app, s), None, "no Watch on a Static Log Space");
     assert!(!shows(&app, "id:live-watch"));
     choose(&mut app, d);
     settle(&mut app, 200);
     choose(&mut app, s);
-    until(&mut app, "static read again", |a| has(a, "3 lines") && has(a, "api line 402"));
+    until(&mut app, "static read again", |a| bar_says(a, "3 lines") && has(a, "api line 402"));
     // d.log shown at quit.
     choose(&mut app, d);
     settle(&mut app, 900);

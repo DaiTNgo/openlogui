@@ -17,6 +17,12 @@ impl Space {
         self.view.rows.row_of(file, line)
     }
 
+    /// [`Space::row_of`] of each `(file, line)` of `wanted`, in one pass over
+    /// the rows from row `from` on.
+    pub fn rows_of(&self, wanted: &[(usize, usize)], from: usize) -> Vec<Option<usize>> {
+        self.view.rows.rows_of(wanted, from)
+    }
+
     /// File `i` shown alone: its rows only, counted on their own, read from
     /// the file as it was read for this space (blocking the first time: the
     /// rows are counted). A one-file space is its own view of the file.

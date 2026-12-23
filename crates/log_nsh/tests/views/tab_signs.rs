@@ -19,6 +19,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -149,14 +154,14 @@ fn a_tab_shows_one_sign() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-2", |a| has(a, "3 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following prod-2", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
     let p2 = newest_tab(&app);
     until(&mut app, "the Live dot", |a| shows(a, &format!("id:tab-live-{p2}")));
     let asked = fake.stat_calls("prod-2");
     open_on(&mut app, &format!("prod-3:{DB}"));
     until(&mut app, "typed file", |a| has(a, "db.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following prod-3", |a| has(a, "2 lines") && has(a, "Live · prod-3"));
+    until(&mut app, "following prod-3", |a| bar_says(a, "2 lines") && has(a, "Live · prod-3"));
     let p3 = newest_tab(&app);
     assert_ne!(p2, p3);
     until(&mut app, "prod-2 left stops reading", |_| !fake.reading(APP));
@@ -184,7 +189,7 @@ fn a_tab_shows_one_sign() {
 
     // ---- Shown: the sign goes, the lines come in once, the Live dot shows.
     choose(&mut app, p2);
-    until(&mut app, "caught up", |a| has(a, "6 lines") && has(a, "api line 5"));
+    until(&mut app, "caught up", |a| bar_says(a, "6 lines") && has(a, "api line 5"));
     assert!(!new_lines(&app, p2));
     until(&mut app, "the Live dot again", |a| shows(a, &format!("id:tab-live-{p2}")));
 
@@ -233,7 +238,7 @@ fn a_tab_shows_one_sign() {
     open_on(&mut app, &format!("prod-2$ {CMD}"));
     until(&mut app, "command", |a| has(a, CMD) && !has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "command space", |a| has(a, "Live · prod-2") && has(a, "0 lines"));
+    until(&mut app, "command space", |a| has(a, "Live · prod-2") && bar_says(a, "0 lines"));
     let cmd = newest_tab(&app);
     until(&mut app, "the Watch eye of a Remote Command", |a| shows(a, &format!("id:tab-watch-{cmd}")));
     assert!(!shows(&app, &format!("id:tab-live-{cmd}")), "Watch beats the Live dot");

@@ -262,20 +262,6 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
         .bottom(px(SLASH_LIST_BOTTOM))
         .test_id("term-comp")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
-        .child(
-            view()
-                .flex_row()
-                .gap_3()
-                .px_2()
-                .pt_1p5()
-                .pb_1()
-                .mt_1()
-                .border_t(px(1.0))
-                .border_color(theme().line_soft())
-                .child(note_line("↑↓ choose", NoteTone::Hint))
-                .child(note_line("Tab or Enter take", NoteTone::Hint))
-                .child(note_line("Esc close", NoteTone::Hint)),
-        )
 }
 
 /// Enter: the picked command of the list (completed when it needs a value:

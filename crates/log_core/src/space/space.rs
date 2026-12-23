@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use super::levels::Levels;
+use super::peaks::Peaks;
 
 /// One file of a Log Space.
 pub struct SpaceFile {
@@ -95,9 +96,16 @@ pub struct Space {
     /// rows added at the end are counted without reading the others again.
     /// Shared with the build it was appended to (`appended`).
     pub(super) levels: Levels,
-    /// The same for every build made by `appended` from this one: they hold
-    /// the same rows at the same places, the later ones more at the end.
+    /// The same for every build made by `appended` from this one that moved
+    /// no row: they hold the same rows at the same places, the later ones
+    /// more at the end.
     pub(super) lineage: u64,
+    /// The lineages this one was merged from, the newest first, each with how
+    /// many of its first rows are still here at their places
+    /// ([`Space::rows_shared_with`]). At most [`ANCESTORS`].
+    pub(super) ancestors: Arc<Vec<(u64, usize)>>,
+    /// Where each row sorts, to place lines older than the last row.
+    pub(super) peaks: Peaks,
     /// The widest MESSAGE, in monospace columns (`widest_message`): found
     /// once when the space is made, off the UI thread.
     pub(super) widest: usize,
@@ -124,6 +132,10 @@ pub(super) const CLOCK_TRIES: usize = 64;
 
 /// How often a file read step by step ([`Space::alone_stepwise`]) shows what is read, at most.
 pub(super) const STEP_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// How many merges back a build still says what it shares with an older one.
+/// A reader further behind than that works every row out again.
+pub(super) const ANCESTORS: usize = 128;
 
 /// The next [`Space::lineage`].
 pub(super) static LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);

@@ -15,6 +15,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
 
 mod bookmark_lists;
 mod bookmarks;
+mod bottom_narrow;
 mod bottom_no_shift;
 mod bottom_view;
 mod bottom_view_shown;
@@ -76,9 +77,11 @@ mod status_bar_tiers;
 mod syntax_kept;
 mod tab_signs;
 mod tab_strip_reveal;
+mod text_fits;
 mod themes;
 mod time_deltas;
 mod value_lists;
+mod view_bar_tiers;
 mod view_navigation;
 mod view_settings;
 #[cfg(debug_assertions)]

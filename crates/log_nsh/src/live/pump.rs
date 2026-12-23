@@ -28,6 +28,7 @@ use super::state::SLEEPING_MARKS;
 use super::state::SPACES;
 use super::state::SYNC_TICKS;
 use super::state::Shared;
+use super::state::flags;
 use super::state::lock;
 use super::state::read_space;
 use super::state::shared;
@@ -99,6 +100,10 @@ pub(crate) fn settle_reads(w: Ws) -> Vec<u64> {
 /// are Paused, keeping where they stand and the connection), and its Live
 /// Globs stop looking for new files. Once.
 pub(super) fn hide(w: Ws, id: u64) {
+    // Asked at each tick: the lock is taken only to change it.
+    if flags(id).is_none_or(|f| f.hidden()) {
+        return;
+    }
     let Some(ls) = shared(id) else { return };
     if !lock(&ls).set_hidden(true) {
         return;
@@ -113,6 +118,9 @@ pub(super) fn hide(w: Ws, id: u64) {
 /// where they stopped (what was written meanwhile comes with the next
 /// pumps, nothing lost or twice), and its Live Globs look once at once.
 pub(super) fn wake(w: Ws, id: u64) {
+    if flags(id).is_none_or(|f| !f.hidden()) {
+        return;
+    }
     let Some(ls) = shared(id) else { return };
     if !lock(&ls).set_hidden(false) {
         return;
@@ -123,7 +131,7 @@ pub(super) fn wake(w: Ws, id: u64) {
 
 /// Whether the Live Log Space `id` reads nothing now (its tab was left).
 pub fn is_hidden(id: u64) -> bool {
-    read_space(id, |ls| ls.hidden).unwrap_or(false)
+    flags(id).is_some_and(|f| f.hidden())
 }
 
 /// Reads what the sources of space `id` sent, builds the space again if it
@@ -164,15 +172,20 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
                 // Locked only to pump and take what the build is made of: the
                 // build itself is made with the lock let go, so Pause, Clear,
                 // Close and the Terminal do not wait on it.
-                let (changed, plan, waits) = {
+                let (changed, plan, waits, saves) = {
                     let mut g = lock(&worker);
                     crate::diagnostics::probe::hop("worker: locked");
                     let changed = g.pump();
                     crate::diagnostics::probe::hop(if changed { "pump done (changed)" } else { "pump done (nothing)" });
                     let plan = g.plan();
                     crate::diagnostics::probe::hop(if plan.is_some() { "plan made" } else { "plan none" });
-                    (changed, plan, g.needs_ui())
+                    let saves = g.take_checkpoint_saves();
+                    (changed, plan, g.needs_ui(), saves)
                 };
+                // The Checkpoints go to disk with the lock let go.
+                for save in saves {
+                    save.write();
+                }
                 let prepared = plan.map(|p| p.build(RULER_BUCKETS, CONTENTS_LABELS));
                 crate::diagnostics::probe::hop("build done");
                 if let (Some(p), Some(i)) = (&prepared, part) {
@@ -227,7 +240,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
             let slept = SLEEPING_MARKS.with(|m| m.borrow_mut().remove(&id));
             let anchored = match &slept {
                 Some(a) => a.clone(),
-                None => anchor_bookmarks(w, id, &g),
+                // Only rows added: every Bookmark keeps its rows.
+                None if g.rows_move(&p) => anchor_bookmarks(w, id, &g),
+                None => Vec::new(),
             };
             crate::diagnostics::probe::hop("take_in: anchored");
             let built = g.commit(p);
@@ -300,7 +315,8 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
 /// the view to the oldest line held, and only the rows that came below the
 /// view count as new. (The list itself keeps the line in view where it is:
 /// its rows are keyed by the same key, `grid`.) A build that only added rows
-/// at the end (the same lineage) moves nothing.
+/// at the end (the same lineage) moves nothing, and one that merged lines in
+/// above the end moves no row before them (`rows_shared_with`).
 pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space) {
     let following = w.live.at_end.get_untracked();
     if before.lineage() == now.lineage() {
@@ -320,9 +336,11 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
     if asked.is_empty() {
         return;
     }
-    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
-    let rows = rows_now(now, keys);
-    let to = |r: usize| before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX);
+    // Rows ..same did not move; the others are looked for from there on.
+    let same = now.rows_shared_with(before.lineage()).unwrap_or(0).min(before.len());
+    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| r >= same).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
+    let rows = rows_from(now, same, keys);
+    let to = |r: usize| if r < same { Some(r) } else { before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX) };
     // The oldest line held, for a line that left.
     let oldest = (now.len() > 0).then_some(0);
     if let Some(r) = selected {
@@ -378,9 +396,14 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
 
 /// The row of `now` of each line in `keys` (`usize::MAX` for one it no
 /// longer holds): one pass over its rows.
-pub(super) fn rows_now(now: &crate::spaces::timeline::Space, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
+pub(super) fn rows_now(now: &crate::spaces::timeline::Space, keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
+    rows_from(now, 0, keys)
+}
+
+/// [`rows_now`] over the rows from `from` on.
+fn rows_from(now: &crate::spaces::timeline::Space, from: usize, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
     let mut left = keys.len();
-    for n in 0..now.len() {
+    for n in from..now.len() {
         if left == 0 {
             break;
         }

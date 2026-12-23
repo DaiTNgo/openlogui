@@ -1035,6 +1035,14 @@ impl LiveFile {
             .or_insert(text);
     }
 
+    /// Writes the last Checkpoint to its Remote Cache now, when the write of
+    /// it still waits for its time.
+    pub(super) fn save_checkpoint(&mut self) {
+        if let Err(e) = self.text.save_checkpoint() {
+            self.cache_failed(&e);
+        }
+    }
+
     /// Its Log Space goes Dormant (decision 4): its source closes and what
     /// it sent is dropped, the lines after the last Checkpoint go from the
     /// bottom of its Remote Cache (the next source sends them again), and
@@ -1067,6 +1075,7 @@ impl LiveFile {
                 Err(e) => self.cache_failed(&e),
             }
         }
+        self.save_checkpoint();
         self.since_checkpoint = 0;
         self.asleep = true;
         self.parsed = ParsedFile::empty();

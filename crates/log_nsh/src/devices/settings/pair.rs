@@ -10,9 +10,6 @@ use super::form::draft;
 use super::form::edit;
 use super::super::browser::Note;
 
-/// Where Switch to Wi-Fi says that pairing is the encrypted way (a phone with Android 11 or newer).
-pub const SWITCH_ENCRYPTED: &str = "This phone can pair instead (Pair with code or QR code above): that channel is encrypted.";
-
 /// What a pairing that worked says. When the connect address was found it fills Address and Port
 /// (and Enter by hand shows them); when not, the note says why if adb's mDNS is off.
 pub(super) fn paired_note(w: Ws, name: &str, by: Signal<By>, hand: Signal<bool>, paired: log_core::device::Paired) -> Note {

@@ -11,6 +11,8 @@ pub fn update_entries(w: Ws, f: impl FnOnce(&mut Vec<SpaceEntry>)) {
 
 /// Puts a whole list in place of the Log Spaces list.
 pub fn set_entries(w: Ws, v: Vec<SpaceEntry>) {
+    #[cfg(any(test, feature = "testing"))]
+    crate::diagnostics::probe::ran(|c| &mut c.list_sets);
     w.sp.entries.set(v);
 }
 

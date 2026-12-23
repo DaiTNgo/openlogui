@@ -1,6 +1,6 @@
 # 09: Device form, Log Format, command and dialog hints
 
-**Type:** AFK. **Status:** needs-triage. **Blocked by:** 07 (the rule).
+**Type:** AFK. **Status:** resolved. **Blocked by:** 07 (the rule).
 
 | Place | Now | Do |
 |---|---|---|
@@ -20,5 +20,17 @@
 
 Kept: passwords and Keychain, "Answers are never stored.", "The private key stays in the agent" (shorten to one sentence), telnet and `adb -a` warnings, "Saved as its own Device" (New Jump Server), "Opens the Device with that address, saving it when it is new." The good pattern is already in `connect.rs` `profile_about`: long text behind a link, closed.
 
-- [ ] The table above; screen readers still get removed help through the tooltip or `accessibility_description`
-- [ ] No row moves when a kept hint turns into an error (`message_slot`)
+- [x] The table above; screen readers still get removed help through the tooltip or `accessibility_description`
+- [x] No row moves when a kept hint turns into an error (`message_slot`)
+
+## Comments
+
+2026-12-23, implemented without cargo (parallel sessions): nothing is compiled or run; the ticks are by reading the code.
+- "The private key stays in the agent": no such text is in the code any more; nothing to shorten.
+- Kind help: `Segment::help` (new, additive) on the Connect with segments. Long button tooltips: `Btn::long_tip` (new, additive).
+- Wi-Fi: one note, "Not encrypted. On Android 11 and newer, pair instead.", over Switch to Wi-Fi; the port 5555 note under Address is not said again while that button is offered. `SWITCH_ENCRYPTED` is gone.
+- Port forward "This computer only": removed, its line's room stays; the Listen on address says it.
+- Connection Types: the line's room stays once a type is ticked.
+- Ticket 07's one row in `commands/tab.rs` ("Esc cancels" beside Run) is done here.
+
+2026-12-23, after the merge (`claude/resp-integration`): tests pass. `TEMPLATE_ABOUT`, the tooltip of the Template field, was missing and is written.

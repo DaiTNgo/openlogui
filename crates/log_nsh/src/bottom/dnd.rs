@@ -17,6 +17,7 @@
 use super::layout::FpTab;
 use super::layout::KINDS;
 use super::layout::idx;
+use super::layout::on_screen;
 use super::layout::{BETWEEN_DOCKS_W, Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
 use crate::bottom::cols;
 use crate::bottom::focus_part;
@@ -199,7 +200,7 @@ fn view_rect(w: Ws) -> Rect {
         None => {
             let (ww, wh) = surface();
             let h = bottom_h(w);
-            let right = ww - if w.side.get() { dock_w(w, false) } else { 0.0 };
+            let right = ww - if docks_shown(w).1 { dock_w(w, false) } else { 0.0 };
             Rect { x: 0.0, y: wh - STATUS_H - h, w: right, h }
         }
     }
@@ -528,13 +529,28 @@ pub(crate) fn bottom_h(w: Ws) -> f32 {
     w.bottom.layout.with(|l| l.height_in(bottom_room()))
 }
 
-/// Which docks show: the left, and the right one of the tab shown (a Device tab has its own).
-fn docks_shown(w: Ws) -> (bool, bool) {
+/// Which docks are asked for, room or not: the left one, and the right one of
+/// what the center shows (a Device tab has its own; the start page and the
+/// pages of `shell/right_dock.rs` have none).
+fn docks_asked(w: Ws) -> (bool, bool) {
     let right = match crate::devices::shown(w) {
         Some(n) => crate::devices::right_dock_shows(w, &n),
-        None => w.side.get(),
+        None => w.side.get() && !w.tabs.with(|v| v.is_empty()) && !w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))),
     };
     (w.left.get().is_some(), right)
+}
+
+/// Which docks are on screen.
+pub(crate) fn docks_shown(w: Ws) -> (bool, bool) {
+    let (left, right) = docks_asked(w);
+    on_screen(surface().0, left, right, w.dock_front.get())
+}
+
+/// Which docks are asked for and not on screen, (left, right): the window has
+/// no room for both, and the other was opened after. Their toggles show them.
+pub(crate) fn docks_hidden(w: Ws) -> (bool, bool) {
+    let (asked, shown) = (docks_asked(w), docks_shown(w));
+    (asked.0 && !shown.0, asked.1 && !shown.1)
 }
 
 /// The width of the left dock (`left`) or the right one, as drawn in this window.

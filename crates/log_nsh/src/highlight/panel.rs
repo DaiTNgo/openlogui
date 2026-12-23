@@ -566,7 +566,18 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
         .child(dynamic(move || {
             let rules = fh.rules.get();
             if rules.is_empty() {
-                return view().mt_2p5().mx_3p5().child(note("A Highlight Rule paints every row that matches it.", NoteTone::Hint));
+                // The next step, where the eye is: the head's New rule again.
+                let new_here = btn("New rule", "hl-new-empty")
+                    .size(BtnSize::Small)
+                    .tone(BtnTone::Accent)
+                    .icon(Lucide::Plus)
+                    .name("New Highlight Rule")
+                    .on_press(move || {
+                        fh.new_open.set(true);
+                        fh.new_err.set(String::new());
+                    })
+                    .self_start();
+                return view().mt_2p5().mx_3p5().gap_1p5().child(note("No rules yet.", NoteTone::Hint).test_id("hl-empty")).child(new_here);
             }
             // Built again when a rule starts or ends being edited or recolored,
             // not while its field is typed in.

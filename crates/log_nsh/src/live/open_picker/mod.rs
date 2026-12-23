@@ -29,7 +29,7 @@ pub(crate) use actions::{browse_mac, pk_go};
 pub(crate) use back::{go_up, up_row};
 pub(crate) use menu::open_menu;
 pub(crate) use into::{IntoNow, browsed, follow_dest, into_now, keep_recent, local_into, local_named, local_targets, suggested_base};
-pub(crate) use local::{go_local, head, is_archive_name, local_can, local_foot, local_list, local_options, open_local, row};
+pub(crate) use local::{INTO_SEG_CHARS, go_local, head, is_archive_name, local_can, local_foot, local_list, local_options, open_local, row};
 pub(crate) use names::names_panel;
 pub(crate) use quick::{is_quick, quick_foot, quick_go, quick_list};
 pub(crate) use start::{reopen, start_list};

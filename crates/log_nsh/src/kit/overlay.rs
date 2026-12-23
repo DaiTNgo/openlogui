@@ -159,6 +159,9 @@ pub(crate) fn menu_check_row(label: impl Into<SharedString>, on: impl Fn() -> bo
         .child(ui(label).flex_1().text_color(theme().foreground))
 }
 
+/// About the characters a choice's label holds before it may be cut in a menu.
+const MENU_LABEL_FITS: usize = 32;
+
 /// One choice of a menu (`MenuItemRadio`): a tick when `on` (its slot is always there), the label, then the hint.
 /// Off (`!enabled`) it is dimmed and cannot be chosen; the hint says why.
 pub(crate) fn menu_choice_row(label: impl Into<SharedString>, hint: impl Into<SharedString>, on: bool, enabled: bool, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
@@ -168,12 +171,17 @@ pub(crate) fn menu_choice_row(label: impl Into<SharedString>, hint: impl Into<Sh
     if on {
         tick = tick.child(icon(nsh_icon_lucide::Lucide::Check, size::ICON_SM).text_color(theme().primary));
     }
-    menu_item_base(label.clone(), id, go)
+    let mut name = ui(label.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(if enabled { theme().foreground } else { theme().ghost() });
+    // A label long enough to be cut: the whole of it on hover (screen readers have it as the item's name).
+    if label.chars().count() > MENU_LABEL_FITS {
+        name = name.tooltip(tip_wrapped(label.to_string()));
+    }
+    menu_item_base(label, id, go)
         .role(AccessibilityRole::MenuItemRadio)
         .checked(move || Some(on))
         .disabled(!enabled)
         .accessibility_description(hint.clone())
         .child(tick)
-        .child(ui(label).text_xs().text_color(if enabled { theme().foreground } else { theme().ghost() }))
-        .child(ui(hint).flex_1().truncate().text_xs().text_color(theme().faint()))
+        .child(name)
+        .child(ui(hint).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()))
 }
