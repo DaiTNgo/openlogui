@@ -2,6 +2,7 @@
 //! ids, and noticing that a file changed since.
 
 use crate::follow::Follower;
+use crate::patterns::Kept;
 use crate::roots::Roots;
 use log_core::log_format::{FormatChoice, LogFormat, compile_template, preview_format};
 use log_core::row_order::{RotationNumbering, RowOrder};
@@ -105,6 +106,8 @@ pub struct Log {
     stamps: Vec<Stamp>,
     /// A followed log: its rows come from here, the three above are not used.
     follower: Option<Arc<Follower>>,
+    /// The Scan of `patterns`, kept so its ids hold.
+    pub(crate) patterns: Kept,
 }
 
 impl Log {
@@ -122,7 +125,7 @@ impl Log {
 
     pub fn followed(follower: Arc<Follower>) -> Log {
         let view = follower.view();
-        Log { space: view.space, fields: view.fields, stamps: Vec::new(), follower: Some(follower) }
+        Log { space: view.space, fields: view.fields, stamps: Vec::new(), follower: Some(follower), patterns: Kept::default() }
     }
 
     pub fn follower(&self) -> Option<&Follower> {
@@ -371,5 +374,5 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
     lines.extend(said);
     lines.push("columns (most frequent values):".into());
     lines.extend(columns_text(&space, &fields));
-    Ok((Log { space: Arc::new(space), fields, stamps, follower: None }, lines.join("\n")))
+    Ok((Log { space: Arc::new(space), fields, stamps, follower: None, patterns: Kept::default() }, lines.join("\n")))
 }

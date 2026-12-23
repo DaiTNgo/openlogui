@@ -4,6 +4,7 @@
 
 mod follow;
 mod logs;
+mod patterns;
 mod query;
 mod roots;
 mod tools;
