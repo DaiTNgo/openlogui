@@ -41,3 +41,21 @@ Measured with `rate_cost_probe.rs` (copy it to `crates/log_nsh/tests/perf/rate_c
 18 The ruler makes thousands of Views a second again
 19 A Search that matches most lines costs two to five times more (largest part: 16)
 20 Every batch flushes the Remote Cache to disk, and the UI thread can wait for it
+
+### After 14-20 (2026-12-23, `claude/integ-rebuild-13-20`)
+
+`rate_cost_probe.rs` on main and on the branch, one after the other on the same machine (load 8-10, one run each). CPU of the whole process, ms per second:
+
+| Phase | Received, before | after | Time, one file 300 ms late, before | after |
+|---|---|---|---|---|
+| Plain | 94 | 122 | 340 | 162 |
+| Filter INFO | 162 | 107 | 507 | 195 |
+| Search `api` | 302 | 172 | 724 | 277 |
+| To the trim | 338 | 118 | 728 | 220 |
+
+- Time: builds from scratch 6.4 a second before, 0 after (0.1-0.2 with trims); rows the Filter tests 689,000 a second before, 1,200 after.
+- Ruler, Level lane: about 2,450 Views a second before, 370 after.
+- Search phase, Received, sampled for 4 s: the UI thread waited about 110 ms for the lock before, 0 after; the flush took 325 samples before, 11 after.
+- Received, plain, came out higher (94 to 122) in this one run. Earlier runs of the old code gave 90, 97 and 125, so it is within the noise seen; not looked into further.
+
+Left: 13; the Filter columns of 17; teach the Focus, the ruler and Bookmarks `Space::rows_shared_with`; the flush in a trim. In Time with a Filter the Level lane is still made about 13 times a second for a handful of Views: it seems to go blank and back as rows of the old build are read against the new one (not confirmed).

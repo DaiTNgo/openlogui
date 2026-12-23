@@ -1,6 +1,6 @@
 # 18: The ruler makes 2,000 to 5,000 Views a second again while Live
 
-Status: needs-triage
+Status: done (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`). Time to draw on a real screen not measured
 
 Found by reading the code, then measured (2026-12-23, `../rate_cost_probe.rs`). Row Order Received, the default, has this too.
 
@@ -15,3 +15,21 @@ Found by reading the code, then measured (2026-12-23, `../rate_cost_probe.rs`). 
 **Do:** make the lanes again at most about once a second while lines come in, and at once for what the user does (Filter, Search, a rule, a Marker, a resize). The ruler shows a whole log in some hundred pixels, so a second's delay is not seen. If that is not enough: keep the stripes and patch only their colors.
 
 **Done when:** the probe shows the lanes' Views per second no longer follow the batches, and a Search or Filter still shows on the ruler at once.
+
+## Comments
+
+**2026-12-23, code done, not tested** (no cargo command was run). **Drawing was not measured first, and is still not measured**: the share of the frame time that layout and drawing of the lanes take on a real screen is unknown.
+
+Done, in `view/grid/ruler_lanes.rs`:
+
+- Marker lane and `ruler_marker_hits`: made from a memo of the Markers' stretches, so a batch that moves none makes neither.
+- Level, Match and Highlight lanes (`paced`): made again at once when the user's choices change (another Log Space or File View, the ruler's height, Filter and Time Range, Search text, the Highlight Rules) and when the result that answers them first arrives (the Filter's rows, Search's, the paints' `base`), and when a lane was blank or goes blank (first lines, first Matches, Clear). Else at most once a second, the last steps by a timer.
+- Counts in `diagnostics::probe`: `ruler_highlight_builds`, `ruler_marker_builds`, `ruler_hit_builds`; the Level stripes have the test id `ruler-level`.
+- Only the Views are paced: the steps are still counted on every batch, as before.
+
+Known limits:
+
+- A change that is none of the choices above, with a lane not blank before and after (another Log Format, a narrower Scope), shows on the ruler up to 1 s later.
+- Paints made of all rows again on each batch (a rebuild: Row Order Time with a late line, a Live Window trim, tickets 14 and 13) do not defeat the pacing: only the first after a choice counts.
+
+**To check:** `cargo nextest run --test perf ruler_redraws live_batch_ui_work`, `--test views search level_counts ruler_lens`, `--test perf ruler_cost`. **To measure:** run `../rate_cost_probe.rs` again (Views per second should be at most the marked stretches once a second), and the share of the frame time on a real screen. If a second is not seldom enough: keep the stripes and patch their colors.

@@ -134,10 +134,13 @@ pub(crate) fn let_go_lines(w: Ws, id: u64) -> bool {
 /// there is none): it was read, read again, or a Live one grew. A Live one
 /// that starts on a Scope gives it back, for `live::scope::started` to apply (a Static one is read again here).
 pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<Started> {
-    let mut v = w.spaces.get_untracked();
+    // A new one's view is read from the window's signals: before the list is being changed.
+    let is_new = w.spaces.with_untracked(|v| !v.iter().any(|e| e.id == id));
+    let view = is_new.then(|| ViewState::for_new(w));
     // The Scope a Log Space starts on, when this reading gives it one (the ★ Saved Scope of its format).
     let mut started: Option<Started> = None;
-    match v.iter_mut().find(|e| e.id == id) {
+    // Changed in place: a Live batch changes one entry, so the others are not copied.
+    crate::spaces::update_entries(w, |v| match v.iter_mut().find(|e| e.id == id) {
         Some(e) => {
             let before = e.scope.clone();
             e.read_from(&space);
@@ -148,7 +151,8 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<
             }
         }
         None => {
-            let mut e = SpaceEntry::new(id, space.name.clone(), kind, ViewState::for_new(w));
+            let Some(view) = view else { return };
+            let mut e = SpaceEntry::new(id, space.name.clone(), kind, view);
             e.read_from(&space);
             // A copy made by Copy as one file keeps the order it was copied in (row-order).
             if kind == SpaceKind::Static && space.files.iter().any(|f| f.has_row_sources()) {
@@ -161,8 +165,7 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<
             }
             v.push(e);
         }
-    }
-    crate::spaces::set_entries(w, v);
+    });
     let s = started?;
     if s.live {
         return Some(s);

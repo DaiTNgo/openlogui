@@ -59,8 +59,11 @@ fn line_menu_selection_menu_and_copy() {
     let log: String = (1..=12).map(|i| line(i) + "\n").collect();
     let path = std::env::temp_dir().join(format!("log_nsh_menus_{}.log", std::process::id()));
     std::fs::File::create(&path).unwrap().write_all(log.as_bytes()).unwrap();
+    // A process id comes back: an earlier run's Bookmarks may be in its folder.
+    let cfg = std::env::temp_dir().join(format!("log_nsh_menus_cfg_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&cfg);
     // SAFETY: set before the engine starts, in this test binary's only test.
-    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", std::env::temp_dir().join(format!("log_nsh_menus_cfg_{}", std::process::id()))) };
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(path.clone()));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };

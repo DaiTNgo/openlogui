@@ -290,3 +290,77 @@ fn drop_bottom_cuts_across_segments() {
     let (chain, _) = cache.chain(log_core::index::HandleBudget::shared()).unwrap();
     assert_eq!(read_all(&chain), lines(0..20));
 }
+
+/// A Checkpoint a source said, after `server_end` bytes of its file.
+fn checkpoint(server_end: u64) -> Checkpoint {
+    Checkpoint { server_end, head_hash: Some(1), ..Checkpoint::default() }
+}
+
+/// The text of every segment file of `cache`, top to bottom.
+fn on_disk(cache: &RemoteCache) -> Vec<String> {
+    cache.segment_paths().iter().flat_map(|(_, p)| std::fs::read_to_string(p).unwrap().lines().map(str::to_string).collect::<Vec<_>>()).collect()
+}
+
+/// The app stopped between two saves: nothing more is written, and the lock goes.
+fn stop_without_saving(cache: RemoteCache) {
+    let dir = cache.dir().to_path_buf();
+    std::mem::forget(cache);
+    std::fs::remove_file(dir.join("lock")).unwrap();
+}
+
+#[test]
+fn a_cache_opened_with_an_older_checkpoint_is_cut_back_to_it() {
+    // Lines after the Checkpoint that `meta.json` names, and lines it does not
+    // name (in the last segment and in one started since).
+    let root = tempfile::tempdir().unwrap();
+    let dir = dir_for(root.path(), "srv-1", &target());
+    let mut cache = RemoteCache::open(&dir, "srv-1", target(), 10).unwrap();
+    cache.append(&refs(&lines(0..5))).unwrap();
+    cache.set_checkpoint(checkpoint(500)).unwrap();
+    cache.append(&refs(&lines(5..8))).unwrap();
+    cache.save().unwrap();
+    cache.append(&refs(&lines(8..14))).unwrap();
+    stop_without_saving(cache);
+    let mut cache = RemoteCache::open(&dir, "srv-1", target(), 10).unwrap();
+    assert_eq!(cache.lines(), 5);
+    assert_eq!(on_disk(&cache), lines(0..5));
+    assert_eq!(cache.checkpoint(), Some(&checkpoint(500)));
+    assert_eq!(cache.lens_of(0).len(), 5);
+    // The source reads on from the Checkpoint: each line once.
+    cache.append(&refs(&lines(5..14))).unwrap();
+    assert_eq!(on_disk(&cache), lines(0..14));
+}
+
+#[test]
+fn a_moved_checkpoint_is_written_about_once_a_second() {
+    use log_core::remote::cache::{CHECKPOINT_EVERY, read_meta};
+    use std::time::Instant;
+    let root = tempfile::tempdir().unwrap();
+    let dir = dir_for(root.path(), "srv-1", &target());
+    let mut cache = RemoteCache::open(&dir, "srv-1", target(), 10).unwrap();
+    cache.append(&refs(&lines(0..3))).unwrap();
+    let on_file = || read_meta(&dir).unwrap().generations[0].checkpoint.server_end;
+    cache.set_checkpoint(checkpoint(100)).unwrap();
+    assert_eq!(on_file(), 0, "not written with the batch");
+    assert!(cache.take_due_save_at(Instant::now()).is_none(), "not due yet");
+    let save = cache.take_due_save_at(Instant::now() + CHECKPOINT_EVERY).expect("due");
+    assert_eq!(on_file(), 0, "written only when asked");
+    save.write();
+    assert_eq!(on_file(), 100);
+    assert!(cache.take_due_save_at(Instant::now() + CHECKPOINT_EVERY * 3).is_none(), "nothing moved since");
+
+    // A save taken before a change of what is held is not written over it.
+    cache.set_checkpoint(checkpoint(200)).unwrap();
+    let old = cache.take_due_save_at(Instant::now() + CHECKPOINT_EVERY * 5).expect("due");
+    cache.begin_generation(1).unwrap();
+    old.write();
+    assert_eq!(read_meta(&dir).unwrap().generations.len(), 2);
+
+    // Written now when asked, and when the cache closes.
+    cache.set_checkpoint(checkpoint(300)).unwrap();
+    cache.save_checkpoint().unwrap();
+    assert_eq!(read_meta(&dir).unwrap().generations[1].checkpoint.server_end, 300);
+    cache.set_checkpoint(checkpoint(400)).unwrap();
+    drop(cache);
+    assert_eq!(read_meta(&dir).unwrap().generations[1].checkpoint.server_end, 400);
+}

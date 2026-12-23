@@ -4,8 +4,8 @@
 //! in the status bar, and the ⋯ menu's Live items.
 
 use nsh_icon_lucide::Lucide;
-use super::held::{grouped, Top};
-use super::{FileInfo, Info};
+use super::held::{grouped, Limits, Top};
+use super::Info;
 use crate::spaces::actions::{Item, Target};
 use log_core::device::Follow;
 use crate::kit::*;
@@ -144,9 +144,9 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
 /// Load more, with ▾ for another count than one step. Always the
 /// last of a Break's buttons, so it stays at the strip's right end whatever
 /// comes before it (ticket 17); while older lines are read it shows off.
-fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
-    let step = info.limits.step;
-    let full = info.limits.full;
+fn load_more_button(w: Ws, limits: Limits, enabled: bool) -> View {
+    let step = limits.step;
+    let full = limits.full;
     let action = btn(format!("Load more ({})", grouped(step)), "live-load-more").size(BtnSize::Small).primary(true).disabled(!enabled);
     split_btn(action, "Load more: choose how many lines", "live-load-more-menu").on_press(
         move || super::load_more(w, None),
@@ -168,8 +168,48 @@ fn load_more_button(w: Ws, info: &Info, enabled: bool) -> View {
     )
 }
 
+/// What the Break above a file's oldest line held is drawn from: only this
+/// part of its [`super::FileInfo`], which a batch mostly leaves as it was.
+#[derive(Clone, PartialEq)]
+struct TopSaid {
+    label: String,
+    device: String,
+    what: Follow,
+    top: Top,
+    /// The lines held, where the Break says the number (Extended); else 0.
+    held: usize,
+    /// Fewer lines held than the Live Window: older ones are still on the Device.
+    short: bool,
+}
+
+/// What the Breaks above the rows say (None: no merged Live view shows). A memo:
+/// `Info` changes with every batch (`held`, `errors`), the Breaks mostly do not.
+fn tops_of(w: Ws) -> Memo<Option<(Limits, Vec<TopSaid>)>> {
+    computed(move || {
+        let (id, None) = crate::spaces::show::view_key_tracked(w)? else { return None };
+        w.live.info.with(|m| {
+            m.get(&id).map(|info| {
+                let files = info
+                    .files
+                    .iter()
+                    .filter(|f| f.top != Top::Start)
+                    .map(|f| TopSaid {
+                        label: f.label.clone(),
+                        device: f.device.clone(),
+                        what: f.what.clone(),
+                        top: f.top.clone(),
+                        held: if f.top == Top::Extended { f.held } else { 0 },
+                        short: f.top == Top::Left && f.held < info.limits.window,
+                    })
+                    .collect();
+                (info.limits, files)
+            })
+        })
+    })
+}
+
 /// The Break above a file's oldest line held, for each file that has one.
-fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
+fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
     let label = f.label.clone();
     let device = f.device.clone();
     let remote_file = match &f.what {
@@ -190,24 +230,24 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
     };
     Some(match &f.top {
         Top::Start => return None,
-        Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
-        Top::Limit if adb => strip(format!("{label} · holds {} lines, the Full Read Limit; Open a copy or Download reads the whole file", grouped(info.limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
-        Top::Left if browser => strip(format!("{label} · older lines left the Live Window ({}) and are gone: a browser keeps none", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
-        Top::Left if f.held < info.limits.window => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info, true)]),
-        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(info.limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, info, true)]),
+        Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
+        Top::Limit if adb => strip(format!("{label} · holds {} lines, the Full Read Limit; Open a copy or Download reads the whole file", grouped(limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
+        Top::Left if browser => strip(format!("{label} · older lines left the Live Window ({}) and are gone: a browser keeps none", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
+        Top::Left if f.short => strip(format!("{label} · read from where the file ended when Live started; older lines are on {}", shown_device_here(&f.device)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, limits, true)]),
+        Top::Left => strip(format!("{label} · older lines left the window (Live Window {})", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![load_more_button(w, limits, true)]),
         Top::Loading { want, got } => strip(
             format!("{label} · reading {} older lines from {}… {} so far", grouped(*want), shown_device_here(&f.device), grouped(*got)),
             Lucide::ChevronsUp,
             false,
             "live-top",
-            vec![btn("Cancel", "live-load-cancel").size(BtnSize::Small).on_press(move || super::cancel_load(w)), load_more_button(w, info, false)],
+            vec![btn("Cancel", "live-load-cancel").size(BtnSize::Small).on_press(move || super::cancel_load(w)), load_more_button(w, limits, false)],
         ),
         Top::Extended => strip(
             format!("{label} · {} lines held, Extended — new lines no longer push these out", grouped(f.held)),
             Lucide::ArrowUpToLine,
             false,
             "live-top",
-            vec![btn("Back to Live Window", "live-back-window").size(BtnSize::Small).on_press(move || super::back_to_window(w)), load_more_button(w, info, true)],
+            vec![btn("Back to Live Window", "live-back-window").size(BtnSize::Small).on_press(move || super::back_to_window(w)), load_more_button(w, limits, true)],
         ),
         // The file of the oldest line held, which may be a Rotated File read
         // above the one followed; Load more reads on into the one before it.
@@ -216,9 +256,9 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
             Lucide::ArrowUpToLine,
             false,
             "live-top",
-            vec![load_more_button(w, info, true)],
+            vec![load_more_button(w, limits, true)],
         ),
-        Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(info.limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
+        Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
         Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), Lucide::Trash, false, "live-top", vec![]),
         Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), Lucide::Trash, false, "live-top", vec![]),
     })
@@ -226,13 +266,16 @@ fn top_strip(w: Ws, info: &Info, f: &FileInfo) -> Option<View> {
 
 /// The Breaks above the rows (the list's header): older lines, Load more, a cleared file.
 pub fn top_break(w: Ws) -> View {
+    let said = tops_of(w);
     view().flex_none().child(dynamic(move || {
-        let Some((_, None, info)) = super::shown(w) else {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.top_break_builds);
+        let Some((limits, files)) = said.get() else {
             return view();
         };
         let mut v = view().flex_none();
-        for f in &info.files {
-            if let Some(s) = top_strip(w, &info, f) {
+        for f in &files {
+            if let Some(s) = top_strip(w, limits, f) {
                 v = v.child(s);
             }
         }

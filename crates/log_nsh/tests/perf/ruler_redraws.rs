@@ -145,14 +145,48 @@ fn the_ruler_is_made_again_only_when_its_marks_change() {
         assert_eq!(app.screen().count("id:ruler-match").unwrap(), ticks);
     }
 
+    // A batch that changes nothing on them makes no Highlight lane, Marker lane or press area.
+    fake.grow(APP, "2026-12-08 10:59:58.000 INFO api line one more\n");
+    until(&mut app, "one more line", |a| lines_shown(a, ROWS + 10));
+    settle(&mut app, 1200);
+    log_nsh::diagnostics::probe::take();
+    fake.grow(APP, "2026-12-08 10:59:58.500 INFO api line and one more\n");
+    until(&mut app, "and one more", |a| lines_shown(a, ROWS + 11));
+    settle(&mut app, 1200);
+    let c = log_nsh::diagnostics::probe::take();
+    assert_eq!(c.ruler_mark_builds, 0, "no new error: marks made again");
+    assert_eq!(c.ruler_highlight_builds, 0, "no pinned rule: the Highlight lane made again");
+    assert_eq!(c.ruler_marker_builds, 0, "no Marker: the Marker lane made again");
+    assert_eq!(c.ruler_hit_builds, 0, "no Marker: the press areas made again");
+
     // A batch with an error at its end marks the last stretch: the Level marks are made again, once.
     log_nsh::diagnostics::probe::take();
     fake.grow(APP, "2026-12-08 10:59:59.000 ERROR api line boom\n");
-    until(&mut app, "the error shown", |a| lines_shown(a, ROWS + 10));
+    until(&mut app, "the error shown", |a| lines_shown(a, ROWS + 12));
     settle(&mut app, 600);
     let c = log_nsh::diagnostics::probe::take();
     assert_eq!(c.ruler_mark_builds, 1, "a new error: marks made {} times", c.ruler_mark_builds);
     assert_eq!(c.ruler_marks, 2, "the first stretch's error and the last's");
     assert!(c.ruler_match_builds <= 2, "a new error: Match ticks made {} times", c.ruler_match_builds);
+
+    // Errors in batches that follow each other: the lane waits, and the last
+    // batch still lands on it when the lines stop.
+    settle(&mut app, 1200);
+    log_nsh::diagnostics::probe::take();
+    let quiet: usize = 400;
+    for k in 0..6 {
+        let text: String = (0..quiet).map(|i| if i == quiet - 1 { format!("2026-12-08 11:00:{k:02}.000 ERROR api line boom {k}\n") } else { line(ROWS + i) }).collect();
+        fake.grow(APP, &text);
+        settle(&mut app, 100);
+    }
+    let end = ROWS + 12 + 6 * quiet;
+    until(&mut app, "the burst shown", |a| lines_shown(a, end));
+    settle(&mut app, 1500);
+    // The first line's error, the one above, and each batch's last line.
+    assert_eq!(app.screen().count("id:ruler-level").unwrap(), 8, "the last batch landed");
+    let c = log_nsh::diagnostics::probe::take();
+    assert!((1..=4).contains(&c.ruler_mark_builds), "six batches: marks made {} times", c.ruler_mark_builds);
+    settle(&mut app, 1500);
+    assert_eq!(log_nsh::diagnostics::probe::take().ruler_mark_builds, 0, "nothing left waiting");
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -51,15 +51,23 @@ pub(super) fn time_band(w: Ws) -> View {
             });
         });
     });
-    view().flex_none().child(dynamic(move || {
-        let (Some(build), Some(n)) = (w.build.get(), w.selected.get()) else { return view() };
-        let Some(sp) = w.file.get_untracked() else { return view() };
-        // Live: since the last Break above (Breaks are drawn on the merged view only).
-        let origin = match crate::live::shown(w) {
-            Some((_, None, info)) => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
+    // Live: since the last Break above (Breaks are drawn on the merged view only).
+    // A memo: a batch changes `Info`, mostly not the Break above the current line.
+    let origin = computed(move || {
+        let n = w.selected.get()?;
+        let (id, part) = crate::spaces::show::view_key_tracked(w)?;
+        Some(w.live.info().with(|m| match m.get(&id) {
+            Some(info) if part.is_none() => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
             Some(_) => Origin::Break(None),
             None => Origin::First,
-        };
+        }))
+    });
+    view().flex_none().child(dynamic(move || {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.time_band_builds);
+        // The rows up to the current one stay as they were while the Build does.
+        let (Some(build), Some(n), Some(origin)) = (w.build.get(), w.selected.get(), origin.get()) else { return view() };
+        let Some(sp) = w.file.get_untracked() else { return view() };
         let found = looked.with(|l| l.as_ref().filter(|(b, r, _)| *b == build && *r == n).map(|(_, _, l)| *l));
         let rows = band(&sp.space, n, origin, found);
         if rows.is_empty() {
@@ -77,14 +85,25 @@ pub(super) fn time_band(w: Ws) -> View {
 /// Time band. Said beside the line, never written into it (ADR-0007); nothing
 /// for a line of another source or of a process that is gone.
 pub(super) fn process_band(w: Ws) -> View {
-    view().flex_none().child(dynamic(move || {
-        let (Some(n), Some(sp)) = (w.selected.get(), w.file.get()) else { return view() };
-        let Some(r) = sp.space.parsed(n, 1).into_iter().next() else { return view() };
+    // The current line's Log Space, source and `pid`: read again for another line, not for a batch.
+    let line = computed(move || {
+        w.build.get()?;
+        let n = w.selected.get()?;
+        let sp = w.file.get_untracked()?;
+        let r = sp.space.parsed(n, 1).into_iter().next()?;
         let pid = r.field("pid").0.to_string();
-        if pid.is_empty() {
-            return view();
-        }
-        let Some(name) = w.live.info().with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
+        (!pid.is_empty()).then(|| (sp.id, r.source.to_string(), pid))
+    });
+    // What the band says: the `pid` and its process, as its source listed them last.
+    let said = computed(move || {
+        let (id, source, pid) = line.get()?;
+        let name = w.live.info().with(|m| m.get(&id).and_then(|i| crate::live::ui::process_name(i, &source, &pid)))?;
+        Some((pid, name))
+    });
+    view().flex_none().child(dynamic(move || {
+        #[cfg(any(test, feature = "testing"))]
+        crate::diagnostics::probe::ran(|c| &mut c.process_band_builds);
+        let Some((pid, name)) = said.get() else { return view() };
         let value = format!("{pid} · {name}");
         view()
             .flex_none()

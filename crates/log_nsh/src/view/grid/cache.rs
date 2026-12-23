@@ -23,8 +23,9 @@ pub(crate) const KEPT: usize = BLOCKS * BLOCK;
 /// Find, its lines do not; the Main View's place is its line.
 #[derive(Default)]
 pub(crate) struct Cache {
-    /// The build read: a Live batch keeps it (its lines are the same at the
-    /// same rows), a build from scratch not.
+    /// The build read: a Live batch that adds rows at the end keeps it (its
+    /// lines are the same at the same rows), one that merged lines in above
+    /// the end keeps the rows it shares, a build from scratch nothing.
     pub(crate) build: Build,
     /// Each line kept, parsed and as stored (`ParsedRow::raw`).
     pub(crate) lines: Vec<Kept>,
@@ -73,8 +74,12 @@ pub(crate) fn with_row_near<T>(cache: &Mutex<Cache>, sp: &SharedSpace, n: usize,
     }
     let mut c = cache.lock().unwrap();
     if c.build != sp.build() {
+        let same = (c.build.key == sp.key()).then(|| sp.space.rows_shared_with(c.build.lineage)).flatten();
+        match same {
+            Some(n) => c.lines.retain(|k| k.line < n),
+            None => c.lines.clear(),
+        }
         c.build = sp.build();
-        c.lines.clear();
     }
     c.tick += 1;
     let at = match c.find(n) {

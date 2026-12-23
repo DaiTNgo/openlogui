@@ -129,8 +129,7 @@ impl RowSet {
     }
 
     /// Drop rows from `row` on.
-    #[cfg(test)]
-    fn truncate_from_row(&mut self, row: usize) {
+    pub fn truncate_from_row(&mut self, row: usize) {
         if let Ok(r) = u32::try_from(row) {
             self.bits.remove_range(r..);
             self.len = self.bits.len() as usize;
