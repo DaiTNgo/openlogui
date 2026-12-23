@@ -166,9 +166,14 @@ pub(super) fn section(title: &str) -> View {
 
 /// [`section`] with a button at the end of the heading's line.
 pub(super) fn section_with(title: &str, action: Option<View>) -> View {
-    let v = view().gap_0p5().pt(px(SECTION_TOP)).pb_2().child(section_head(title.to_string(), action));
-    // The section index scrolls to it by its title.
-    crate::devices::form_index::anchor(title, v)
+    section_anchored(title, section_head(title.to_string(), action))
+}
+
+/// [`section`] whose heading `head` may change its words: the section index knows it by `key`.
+pub(super) fn section_anchored(key: &str, head: impl IntoElement) -> View {
+    let v = view().gap_0p5().pt(px(SECTION_TOP)).pb_2().child(head);
+    // The section index scrolls to it by its key.
+    crate::devices::form_index::anchor(key, v)
 }
 
 /// Device Settings, on a Device's tab: the section index at the left, the sections in a

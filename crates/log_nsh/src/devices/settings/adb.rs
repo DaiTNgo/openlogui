@@ -18,7 +18,7 @@ use super::form::draft;
 use super::form::edit;
 use super::form::form_shown;
 use super::form::port_of;
-use super::form::SECTION_TOP;
+use super::form::section_anchored;
 use super::super::form_index::ADB_DEVICE;
 use super::super::browser::Note;
 
@@ -83,6 +83,21 @@ pub fn tcpip_note_shown(d: &Device) -> bool {
     d.adb_any.is_none() && !d.host.trim().is_empty() && d.port == log_core::adb::tcpip::TCPIP_PORT
 }
 
+/// A row of the device list: a check when the form points at it, then its name. `what` is what
+/// pressing it uses, for its accessibility label.
+fn device_row(id: impl AsRef<str>, what: &str, name: String, on: bool, press: impl Fn() + 'static) -> View {
+    let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
+    let mark = if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark };
+    list_row(id)
+        .selected(on)
+        .rounded()
+        .face()
+        .label(format!("Use {what}"))
+        .on_press(press)
+        .child(mark)
+        .child(ui(name).text_color(if on { theme().primary } else { theme().foreground }))
+}
+
 /// The device block of the ADB form, everything that says which device: the devices adb sees with
 /// "Any USB device" and "Any emulator" as the last rows (what the form points at is marked), Pair
 /// with code…, Switch to Wi-Fi, Enter by hand (a serial or an address and port) and the line that
@@ -127,10 +142,6 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
     let name = n.to_string();
     let list = dynamic(move || {
         let (picked, picked_any) = (picked.get(), picked_any.get());
-        let mark = |on: bool| {
-            let mark = view().w(px(size::ICON)).h(px(size::ICON)).flex_none();
-            if on { mark.child(icon(Lucide::Check, size::ICON).text_color(theme().primary)) } else { mark }
-        };
         let mut col = view().gap_0p5().test_id("set-adb-found");
         match found.get() {
             None => col = col.child(note("Looking for devices…", NoteTone::Hint)),
@@ -147,27 +158,22 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let n = name.clone();
                     let (serial, model) = (f.serial.clone(), f.display_model());
                     let on = !picked.is_empty() && picked == serial;
+                    let press = move || {
+                        let (serial, model) = (serial.clone(), model.clone());
+                        edit(w, &n, move |d| {
+                            d.adb_serial = serial;
+                            d.host.clear();
+                            d.adb_any = None;
+                            // A Device not named yet takes the model's name.
+                            if d.name.trim().is_empty() {
+                                d.name = log_core::adb::devices::device_name_from_model(&model);
+                            }
+                        });
+                        by.set(By::Usb);
+                    };
+                    let what = format!("{} ({})", f.display_model(), f.serial);
                     col = col.child(
-                        list_row(format!("set-adb-found-{serial}"))
-                            .selected(on)
-                            .rounded()
-                            .face()
-                            .label(format!("Use {model} ({serial})"))
-                            .on_press(move || {
-                                let (serial, model) = (serial.clone(), model.clone());
-                                edit(w, &n, move |d| {
-                                    d.adb_serial = serial;
-                                    d.host.clear();
-                                    d.adb_any = None;
-                                    // A Device not named yet takes the model's name.
-                                    if d.name.trim().is_empty() {
-                                        d.name = log_core::adb::devices::device_name_from_model(&model);
-                                    }
-                                });
-                                by.set(By::Usb);
-                            })
-                            .child(mark(on))
-                            .child(ui(f.display_model()).text_color(if on { theme().primary } else { theme().foreground }))
+                        device_row(format!("set-adb-found-{}", f.serial), &what, f.display_model(), on, press)
                             .child(mono(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words())).text_xs().text_color(theme().faint())),
                     );
                 }
@@ -177,16 +183,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         for (any, id) in [(log_core::adb::Any::Usb, "set-adb-any-usb"), (log_core::adb::Any::Emulator, "set-adb-any-emulator")] {
             let n = name.clone();
             let on = picked_any == Some(any);
-            col = col.child(
-                list_row(id)
-                    .selected(on)
-                    .rounded()
-                    .face()
-                    .label(format!("Use {}", any.label()))
-                    .on_press(move || edit(w, &n, move |d| set_any(d, any)))
-                    .child(mark(on))
-                    .child(ui(any.label().to_string()).text_color(if on { theme().primary } else { theme().foreground })),
-            );
+            col = col.child(device_row(id, any.label(), any.label().to_string(), on, move || edit(w, &n, move |d| set_any(d, any))));
         }
         col
     });
@@ -276,7 +273,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         let name = n.to_string();
         dynamic(move || section_head(devices_title(&draft(w, &name).map(|d| d.adb_server).unwrap_or_default()), None))
     };
-    let v = v.child(crate::devices::form_index::anchor(ADB_DEVICE, view().gap_0p5().pt(px(SECTION_TOP)).pb_2().child(title))).child(list);
+    let v = v.child(section_anchored(ADB_DEVICE, title)).child(list);
     let v = pair_section(v, w, n, by, open);
     let v = wifi_switch_section(v, w, n, by, open);
     v.child(by_hand).child(summary)
