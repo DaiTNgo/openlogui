@@ -130,6 +130,17 @@ On a kit component write only props and placement (margins, `flex_1`, `w_full`, 
 
 Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 
+### Hints
+
+A grey line is added only where it tells the user something they would otherwise get wrong. It stays only if it says one of:
+
+1. what is lost, sent, stored or exposed, and it cannot be seen another way;
+2. a syntax nobody can guess (`{name}`, `%{TOKEN:field}`);
+3. in an empty place, the next step;
+4. a state now (`Set by ADB_SERVER_SOCKET`, `Not connected`).
+
+It goes if it repeats the title or label, says what a control does that the control shows by itself, or lists common keys (↑↓, Enter, Esc). A line that stays is one sentence and is never cut: it wraps (`note`; a `note_line` that can be cut has a `tip_wrapped`). Words that move to a tooltip sit on something the keyboard reaches.
+
 ## 7. `cmds.rs` and one line in `shell/registry.rs` (R4, R5)
 
 `cmds.rs` is thin: `commands() -> Vec<Command>` that call actions (`marks/cmds.rs:12`):

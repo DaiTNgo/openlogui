@@ -35,6 +35,8 @@ pub(crate) const GAP_ROW_H: f32 = size::LINE_XS;
 /// keep one width, so toggling the target moves nothing beside them.
 const TARGET_W: f32 = 92.0;
 const TARGET_W_NARROW: f32 = 64.0;
+/// What the target strip says of the two ways to add.
+const TARGET_HOW: &str = "— + in the gutter and B add here";
 
 /// "Adding to 2 · note — + in the gutter and B add here  Done  Esc", while a
 /// card's "+ Add lines" is on (over the top of the Main View's rows, of the
@@ -61,11 +63,18 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .border_color(theme().ring)
             .test_id(id)
             .child(icon(Lucide::Plus, size::ICON_SM).text_color(theme().primary))
-            .child(ui("Adding to").text_xs().text_color(theme().fg_2()))
-            .child(ui(move || SharedString::from(crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)).map_or(String::new(), |n| n.to_string()))).text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary))
-            .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).truncate().text_xs().text_color(theme().fg_2()))
-            .child(note_line("— + in the gutter and B add here", NoteTone::Hint))
-            .child(spacer())
+            .child(ui("Adding to").flex_none().text_xs().text_color(theme().fg_2()))
+            .child(ui(move || SharedString::from(crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)).map_or(String::new(), |n| n.to_string()))).flex_none().text_xs().font_weight(FontWeight::BOLD).text_color(theme().primary))
+            .child(ui(move || SharedString::from(note())).max_w(px(STRIP_NOTE_MAX_W)).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().fg_2()))
+            // The first to give way in a narrow column: it has only the room left over, and is cut there.
+            .child(
+                view()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .tooltip(crate::kit::overlay::tip_wrapped(TARGET_HOW))
+                    .child(note_line(TARGET_HOW, NoteTone::Hint).test_id(&format!("{id}-how"))),
+            )
             .child(btn("Done", format!("{id}-done")).size(BtnSize::Xs).primary(true).on_press(move || crate::marks::actions::end_target(w)))
             .child(key_hint("Esc"))
     })

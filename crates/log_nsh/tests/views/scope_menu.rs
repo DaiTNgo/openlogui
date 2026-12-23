@@ -75,7 +75,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     // The Scope section lists the condition.
     app.press("id:scope-chip").unwrap();
     settle(&mut app, 200);
-    assert!(app.screen().count("id:scope-hint").unwrap() == 1, "the hint shows: {:?}", texts(&app));
+    assert!(app.screen().count("id:scope-hint").unwrap() == 0, "a file is read again: no warning: {:?}", texts(&app));
 
     // ⌘Z: the Scope goes and the file is read again, with the line.
     app.press_key("mod+z").unwrap();

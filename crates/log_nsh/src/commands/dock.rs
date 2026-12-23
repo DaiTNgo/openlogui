@@ -80,7 +80,7 @@ fn head(w: Ws) -> View {
         .child(dynamic(move || {
             let n = count.get();
             if n <= FILTER_AT && empty.get() {
-                view().flex_1().child(note_line(format!("{n} commands · double-click runs one"), NoteTone::Muted).flex_1().test_id("cmds-count"))
+                view().flex_1().child(note_line(format!("{n} commands"), NoteTone::Muted).flex_1().test_id("cmds-count"))
             } else {
                 view().flex_1().min_w(px(0.0)).child(field()
                     .words()

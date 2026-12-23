@@ -81,9 +81,8 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
             .ml_1()
     });
     view()
-        .child(panel_head(Panel::Filter.label(), summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
-        // What the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(note_line(log_core::scope::FILTER_HINT, NoteTone::Hint).mx_3().mt_1p5().test_id("filter-hint"))
+        // The name says what the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
+        .child(panel_head_hinted(Panel::Filter.label(), log_core::scope::FILTER_HINT, "filter-head", summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         .child(
             view()
                 .mt_1()
