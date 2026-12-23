@@ -88,6 +88,14 @@ impl ViewRows {
         Self::Merged(rows.into())
     }
 
+    /// Keeps the first `len` rows.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        match self {
+            Self::File { lines } => *lines = (*lines).min(len),
+            Self::Merged(rows) => rows.truncate(len),
+        }
+    }
+
     /// Add `more` after the rows. A File View stays its lines while they
     /// come in line order; rows out of it write its list out.
     pub fn extend(&mut self, more: Vec<u64>) {

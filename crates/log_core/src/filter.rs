@@ -48,10 +48,7 @@ impl FilterPass {
         let Self::Rows(old) = self else { return None };
         let mut rows = RowSet::clone(old);
         // Only the rows before `from` stand; those from there on are the tail's.
-        if old.partition_point(from) < old.len() {
-            let keep: Vec<usize> = old.iter().take_while(|&r| r < from).collect();
-            rows = RowSet::from(keep);
-        }
+        rows.truncate_from_row(from);
         rows.union_with(tail);
         rows.optimize();
         Some(Self::from(rows))
