@@ -111,6 +111,10 @@ mod counts {
         /// Times the ruler's Error / Warn marks were made again, and its Match ticks.
         pub ruler_mark_builds: usize,
         pub ruler_match_builds: usize,
+        /// Times the ruler's Highlight lane, its Marker lane and its Marker press areas were made.
+        pub ruler_highlight_builds: usize,
+        pub ruler_marker_builds: usize,
+        pub ruler_hit_builds: usize,
         /// A row's text tokenized for Syntax Color (`ParsedRow::message_syntax`,
         /// `line_syntax`: the Main View's and the Focus Pane's rows).
         pub row_syntax: usize,
@@ -161,6 +165,9 @@ mod counts {
             all.ruler_matches += c.ruler_matches;
             all.ruler_mark_builds += c.ruler_mark_builds;
             all.ruler_match_builds += c.ruler_match_builds;
+            all.ruler_highlight_builds += c.ruler_highlight_builds;
+            all.ruler_marker_builds += c.ruler_marker_builds;
+            all.ruler_hit_builds += c.ruler_hit_builds;
             all.top_break_builds += c.top_break_builds;
             all.list_sets += c.list_sets;
             all.saves_made += c.saves_made;

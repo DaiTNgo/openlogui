@@ -1,7 +1,8 @@
 //! What a Live batch leaves alone of the smaller work on the UI thread
 //! (headless, `nsh-testing`, over a `FakeRemote`; `.scratch/rebuild-on-change`
 //! ticket 17): the Breaks above the rows, the list of Log Spaces, the saving
-//! of `spaces.json` and the Inspector's bands (`log_nsh::diagnostics::probe`).
+//! of `spaces.json`, the Inspector's bands and the ruler's Marker lane
+//! (`log_nsh::diagnostics::probe`; ticket 18).
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
@@ -67,7 +68,7 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
     seed(&root);
     let fake = FakeRemote::new();
     const APP: &str = "/var/log/api/app.log";
-    fake.put(APP, &(0..100).map(line).collect::<String>());
+    fake.put(APP, &(0..20).map(line).collect::<String>());
     device::set_remote(fake.clone() as Arc<dyn device::Remote>);
 
     log_nsh::set_open_path(None);
@@ -84,18 +85,18 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "100 lines") && shows(a, "row-99"));
+    until(&mut app, "following", |a| has(a, "20 lines") && shows(a, "row-19"));
 
     // The Inspector on a line, with its Time band.
     app.press_key("mod+i").unwrap();
     settle(&mut app, 200);
-    app.press("id:msg-100").unwrap();
+    app.press("id:msg-20").unwrap();
     until(&mut app, "the Time band", |a| shows(a, "time-band"));
     // Past the looks back (120 ms) and the gathered save (500 ms).
     settle(&mut app, 900);
 
     for batch in 0..3 {
-        let from = 100 + batch * 3;
+        let from = 20 + batch * 3;
         log_nsh::diagnostics::probe::take();
         fake.grow(APP, &(from..from + 3).map(line).collect::<String>());
         let total = format!("{} lines", from + 3);
@@ -109,12 +110,25 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
         assert_eq!(c.process_band_builds, 0, "batch {batch}: the process band");
     }
 
-    // What is saved still wakes the saving: a Marker.
+    // What is saved still wakes the saving: a Marker, here on the first line,
+    // whose stripe no batch moves.
+    app.press("id:msg-1").unwrap();
+    settle(&mut app, 900);
     log_nsh::diagnostics::probe::take();
     app.press_key("m").unwrap();
+    until(&mut app, "the Marker on the ruler", |a| shows(a, "ruler-marker"));
     settle(&mut app, 900);
     let c = log_nsh::diagnostics::probe::take();
     assert!(c.saves_made >= 1, "a Marker: spaces.json made {} times", c.saves_made);
+    assert!(c.ruler_marker_builds >= 1 && c.ruler_hit_builds >= 1, "a Marker: on the ruler at once");
+
+    fake.grow(APP, &(29..32).map(line).collect::<String>());
+    until(&mut app, "the batch shown", |a| has(a, "32 lines"));
+    settle(&mut app, 900);
+    let c = log_nsh::diagnostics::probe::take();
+    assert_eq!(c.ruler_marker_builds, 0, "a batch: the Marker lane");
+    assert_eq!(c.ruler_hit_builds, 0, "a batch: the Marker press areas");
+    assert_eq!(c.saves_made, 0, "a batch with a Marker: spaces.json made");
 
     // What a Break says still draws it: Clear.
     app.press("id:live-clear").unwrap();
