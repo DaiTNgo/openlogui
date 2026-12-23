@@ -37,7 +37,7 @@ thread_local! {
 }
 
 /// The button's width: as Sources' (the room is shared).
-pub const BUTTON_W: f32 = super::sources::BUTTON_W;
+pub const BUTTON_W: f32 = 128.0; // token-ok: the Terminal button's width
 /// The height of a row of the screen.
 const LINE_H: f32 = size::LINE_MONO;
 /// The blink.
@@ -92,9 +92,9 @@ impl Default for TerminalUi {
 /// follows files. Any other tab keeps Sources' room, as before.
 pub fn button_rooms(terminal: bool, has_files: bool) -> (f32, f32) {
     match (terminal, has_files) {
-        (false, _) => (0.0, super::sources::BUTTON_W),
+        (false, _) => (0.0, size::BTN),
         (true, false) => (BUTTON_W, 0.0),
-        (true, true) => (BUTTON_W, super::sources::BUTTON_W),
+        (true, true) => (BUTTON_W, size::BTN),
     }
 }
 
@@ -175,7 +175,8 @@ pub fn button(w: Ws) -> View {
             return view();
         }
         let alert = t.alert;
-        view().flex_row().child(
+        // At the right of its room: the bar's right edge while ⋯ is not beside it.
+        view().flex_row().justify_end().child(
             btn("Terminal", "live-terminal")
                 .appearance(crate::kit::Appearance::Subtle)
                 .size(BtnSize::Medium)

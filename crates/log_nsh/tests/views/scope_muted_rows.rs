@@ -98,11 +98,13 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.choose_menu_item("Hide level “INFO”").unwrap();
     until(&mut app, "the chip", |a| has(a, "Scope · 1 hidden") || texts(a).iter().any(|t| t.starts_with("Scope · 1 hidden")));
     settle(&mut app, 600);
-    // The chip gives way: "Drop them now" and Sources stay in the bar, not under the right dock.
+    // The chip gives way: "Drop them now" and ⋯ stays in the bar, not under the right dock.
     let right = |id: &str| app.screen().layout(id).unwrap().map(|l| l.bounds.origin.x.0 + l.bounds.size.width.0).unwrap_or(f32::MAX);
     let dock = app.screen().layout("id:right-dock").unwrap().unwrap().bounds.origin.x.0;
     assert!(right("id:scope-chip-drop") <= dock, "Drop them now ends at {} under the dock at {dock}", right("id:scope-chip-drop"));
-    assert!(right("id:live-sources") <= dock, "Sources ends at {} under the dock at {dock}", right("id:live-sources"));
+    assert!(right("id:live-more") <= dock, "⋯ ends at {} under the dock at {dock}", right("id:live-more"));
+    // The row is filled: ⋯ ends at the bar's padding.
+    assert!(right("id:viewbar") - right("id:live-more") <= 12.0, "room is left after ⋯: {} of {}", right("id:live-more"), right("id:viewbar"));
     // Its words are cut to it: they do not run over Go to time or "Drop them now".
     let left = |id: &str| app.screen().layout(id).unwrap().unwrap().bounds.origin.x.0;
     assert!(left("id:scope-chip-label") >= left("id:scope-chip") && right("id:scope-chip-label") <= left("id:scope-chip-drop"), "the chip's words run over what is beside it");
