@@ -419,6 +419,12 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .focusable(false)
                     .label(e.text.clone())
                     .on_mouse_enter(move |_: &MouseEvent| hover.set(Some(i)))
+                    // The pointer and the arrow keys light the same one row.
+                    .on_mouse_move(move |_: &MouseEvent| {
+                        if at.get_untracked() != i {
+                            at.set(i);
+                        }
+                    })
                     .on_mouse_leave(move |_: &MouseEvent| {
                         if hover.get_untracked() == Some(i) {
                             hover.set(None);
@@ -458,7 +464,7 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), popover_card(width).test_id(id).child(rows))
+        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), compact_card().w(px(width)).test_id(id).child(rows))
     }))
 }
 
