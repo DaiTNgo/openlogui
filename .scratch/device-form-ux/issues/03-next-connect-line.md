@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done — the line shows only while a change waits for a connect (cc83525b) [code read 2026-12-23, not built or tested]
 
 - [ ] Not shown for a Device that is not connected
 - [ ] Not shown for a connected Device with nothing changed

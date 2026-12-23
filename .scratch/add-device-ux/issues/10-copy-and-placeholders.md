@@ -1,6 +1,6 @@
 # 10: Copy and placeholders
 
-**Status:** needs-triage
+**Status:** done — meta lines dropped, placeholders, About the profile, greyed types say why (1431b04d) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

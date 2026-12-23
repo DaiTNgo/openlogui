@@ -1,6 +1,6 @@
 # 04: Empty gaps reserved for notes; orphan lines
 
-**Status:** needs-triage
+**Status:** done — results beside buttons, body edge fade (7e4c084c); the reserved Sign in pane is now intended (ssh-add-ux-review/12 rule 3), the asks line is tracked in ssh-add-ux-review/03 [code read 2026-12-23, not built or tested]
 
 ## What happens
 

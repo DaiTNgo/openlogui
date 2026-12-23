@@ -1,6 +1,6 @@
 # 01: ADB and Browser Devices save with nothing to reach; a bad port is silently 0 or 22
 
-**Status:** needs-triage
+**Status:** done — per-kind checks, port_of, field outlines (f3343e30) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

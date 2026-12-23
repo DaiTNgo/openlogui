@@ -1,6 +1,6 @@
 # 05: The section index lists the sections flat
 
-**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
+**Status:** done — index with group headings (4efa7f7f) [code read 2026-12-23, not built or tested]
 
 ## What to build
 

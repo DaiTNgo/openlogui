@@ -4,7 +4,7 @@
 
 **Blocked by:** None (needs branch `claude/adb-form-integ` in main first; shares the form and index with 01).
 
-**Status:** ready-for-agent
+**Status:** done — Open a browser under the address, Test in the foot (76664f6d) [code read 2026-12-23, not built or tested]
 
 - [ ] No "Test" or "Open a browser" section heading in the form
 - [ ] The foot's Test checks the debugging port typed, saved or not, and says the result

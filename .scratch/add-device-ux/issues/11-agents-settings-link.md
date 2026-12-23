@@ -1,6 +1,6 @@
 # 11: Agents: "Allow devices is off in Settings › Agents" is not a link
 
-**Status:** needs-triage
+**Status:** done — link in Device Settings, plain text in the Add dialog (db189cc0) [code read 2026-12-23, not built or tested]
 
 ## What happens (screenshot 6)
 

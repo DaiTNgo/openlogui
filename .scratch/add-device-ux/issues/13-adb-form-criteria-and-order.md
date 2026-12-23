@@ -1,6 +1,6 @@
 # 13: ADB form is still not arranged around "which device"
 
-**Status:** needs-triage
+**Status:** done — device section first and indexed, by-hand switch keeps values, Logcat Apps gone (9f83f237, b007c436) [code read 2026-12-23, not built or tested]
 
 Re-review 2026-12-22 at main 9213c872, code only (GUI not run). Supersedes the layout half of 07 and the earlier text of this ticket, which predates `.scratch/ssh-add-ux-review` (Test in the foot, name asked after Add, no Add and Connect, Default Logs and Variables out of the form).
 

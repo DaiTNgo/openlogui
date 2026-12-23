@@ -4,7 +4,7 @@
 
 **Blocked by:** None (needs branch `claude/adb-form-integ` in main first).
 
-**Status:** ready-for-agent
+**Status:** done — Android commands take the open Logcat's app, else ask (fe83ef19) [code read 2026-12-23, not built or tested]
 
 - [ ] With one app on the open Logcat, the command runs for it
 - [ ] With no app or several, the user is asked which one

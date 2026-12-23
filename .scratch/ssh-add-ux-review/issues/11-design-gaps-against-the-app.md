@@ -1,6 +1,6 @@
 # 11: The design canvas leaves out what the app already does
 
-**Status:** canvas updated 2026-12-21 (artboards 6–10); still to check in the app: the wording of failures (ticket 10), the Name in Edit (proposal in artboard 10), Esc order
+**Status:** done — Route, Port forwards, Name in Edit (Rename…), Esc order and failure wording are in the app (028fc133, e8536907); it was a canvas check, not app work [code read 2026-12-23, not built or tested]
 
 Found 2026-12-21 by comparing the canvas "Add Device SSH: layout, states and errors" with `settings/route.rs`, `jump_new.rs`, `forwards.rs`. The canvas must be fixed before it is used as the spec for 01, 07, 08, 10.
 
