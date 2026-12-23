@@ -3,17 +3,17 @@
 use super::*;
 use super::limits::backoff;
 use super::space::{CLOCK_OFFSET_MAX_MS, Plan};
-use crate::spaces::timeline::Space;
-use log_core::device::Follow;
-use log_core::index::indexing::IndexOptions;
-use log_core::live::source::EarlierFile;
-use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
-use log_core::row_order::RowOrder;
-use log_core::scope::SourceKind;
+use crate::space::Space;
+use crate::device::Follow;
+use crate::index::indexing::IndexOptions;
+use crate::live::source::EarlierFile;
+use crate::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use crate::row_order::RowOrder;
+use crate::scope::SourceKind;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
-use log_core::live::source::EarlierStart;
+use crate::live::source::EarlierStart;
 
 fn fake(window: usize) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
     let (tx, events) = async_channel::unbounded();
@@ -28,8 +28,8 @@ fn lines(from: usize, to: usize) -> Vec<String> {
 
 /// A file whose Scope hides tag `chatty`.
 fn scoped(window: usize) -> LiveFile {
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     let (_tx, events) = async_channel::unbounded();
     let (commands, _rx) = async_channel::unbounded();
     let options = IndexOptions { scope: Arc::new(scope.compile()), ..IndexOptions::default() };
@@ -81,8 +81,8 @@ fn a_scope_change_keeps_what_is_held_until_it_is_dropped() {
     }
     feed(&mut f, all.clone());
     f.breaks.insert(4, "rotated".into());
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     f.set_scope(Arc::new(scope.compile()));
     assert_eq!((f.held(), f.held_outside(), f.dropped()), (6, 3, 0));
     assert_eq!(held_text(&f), all);
@@ -116,8 +116,8 @@ fn rows_held_outside_the_scope_are_told_per_row() {
     let built = s.build(8, 2).unwrap();
     let outside = |sp: &Space| (0..sp.len()).map(|n| sp.outside_scope(n)).collect::<Vec<_>>();
     assert_eq!(outside(&built), vec![false; 4]);
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     assert_eq!(s.set_scope(Arc::new(scope.compile())), 2);
     // The same build tells it: a Scope change builds nothing again.
     assert_eq!(outside(&built), vec![false, true, true, false]);
@@ -130,7 +130,7 @@ fn rows_held_outside_the_scope_are_told_per_row() {
     s.set_scope(Arc::new(scope.compile()));
     assert_eq!(outside(&grown), vec![false; 5]);
     // Narrowed again, then dropped: none is outside any more.
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     s.set_scope(Arc::new(scope.compile()));
     assert_eq!(outside(&grown).iter().filter(|o| **o).count(), 2);
     assert_eq!(s.drop_outside(), 2);
@@ -142,8 +142,8 @@ fn rows_held_outside_the_scope_are_told_per_row() {
 fn a_trace_cut_by_a_scope_change_follows_its_parent() {
     let mut f = scoped(100);
     feed(&mut f, vec![tagged(1, "net", "a")]);
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "net", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "net", crate::filter::ValueState::Hide);
     f.set_scope(Arc::new(scope.compile()));
     // The new Scope hides `net`, but the group of line 1 was kept: its trace is.
     feed(&mut f, vec!["    at A.b".into(), tagged(2, "net", "b"), "    at C.d".into(), tagged(3, "db", "c")]);
@@ -162,8 +162,8 @@ fn a_space_keeps_held_lines_and_drops_them_on_request() {
     let mut s = LiveSpace::new("checkout".into(), Limits::default());
     s.add(api);
     s.add(wrk);
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     assert_eq!(s.source_kinds(), vec![SourceKind::RemoteFile]);
     assert_eq!(s.set_scope(Arc::new(scope.compile())), 2);
     assert_eq!(s.files.iter().map(LiveFile::held).collect::<Vec<_>>(), vec![2, 2]);
@@ -177,8 +177,8 @@ fn a_space_keeps_held_lines_and_drops_them_on_request() {
 /// Widening reads the files again under the new Scope; a stream only keeps new lines.
 #[test]
 fn widening_reads_files_again_and_streams_only_keep_new_lines() {
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     let hide = Arc::new(scope.compile());
     let mut file = scoped(100);
     file.name = "app.log".into();
@@ -218,8 +218,8 @@ fn widening_reads_files_again_and_streams_only_keep_new_lines() {
 /// those outside are counted, and "Drop them now" drops them.
 #[test]
 fn narrowing_holds_then_drops_in_a_stream_as_in_a_file() {
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     let hide = Arc::new(scope.compile());
     let (mut file, _tx, _rx) = fake(100);
     let (_tx2, events) = async_channel::unbounded();
@@ -598,8 +598,8 @@ fn paused_lines_the_scope_drops_do_not_wait_and_are_not_counted() {
     let (f, tx, _rx) = fake(100);
     let mut s = LiveSpace::new("prod-2".into(), Limits::default());
     s.add(f);
-    let mut scope = log_core::scope::Scope::default();
-    scope.set_value("module", "chatty", log_core::filter::ValueState::Hide);
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     s.set_scope(Arc::new(scope.compile()));
     s.pause();
     tx.try_send(SourceEvent::Append { lines: vec![tagged(1, "net", "a"), tagged(2, "chatty", "noise"), "    at A.b".into(), tagged(3, "db", "b")], bytes: vec![], streams: None, arrival_ms: None }).unwrap();
@@ -756,7 +756,7 @@ fn following_a_file_again_changes_nothing() {
     let (f, _tx, _rx) = fake(100);
     let mut s = LiveSpace::new("prod-2".into(), Limits::default());
     s.add(f);
-    s.format = Some(log_core::log_format::FormatChoice::AutoDetect);
+    s.format = Some(crate::log_format::FormatChoice::AutoDetect);
     let p = s.prepare(8, 2).unwrap();
     let version = s.version;
     // The same file again: it is followed here already, and nothing joins.
@@ -764,7 +764,7 @@ fn following_a_file_again_changes_nothing() {
     assert!(!s.follows("prod-3", &Follow::File("/var/log/app.log".into())));
     s.join(Vec::new(), true);
     assert_eq!(s.version, version, "the space is not changed");
-    assert_eq!(s.format, Some(log_core::log_format::FormatChoice::AutoDetect), "its Log Format stays");
+    assert_eq!(s.format, Some(crate::log_format::FormatChoice::AutoDetect), "its Log Format stays");
     assert!(s.commit(p).is_some(), "a build under way is still taken in");
     // Another file joins: the space changes.
     let (mut g, _tx2, _rx2) = fake(100);
@@ -779,7 +779,7 @@ fn following_a_file_again_changes_nothing() {
 
 #[test]
 fn a_source_files_log_format_is_kept_by_the_files_name_and_the_whole_space_ignores_it() {
-    use log_core::log_format::FormatChoice;
+    use crate::log_format::FormatChoice;
     let (f, _tx, _rx) = fake(100);
     let (mut g, _tx2, _rx2) = fake(100);
     g.what = Follow::File("/var/log/worker.log".into());
@@ -1242,79 +1242,6 @@ fn a_problem_shows_in_the_view_not_the_toast() {
     assert_eq!(s.files[0].breaks.len(), 1, "{:?}", s.files[0].breaks);
 }
 
-/// A file of a Device (`name` on `device`), its source's sender, and the commands it was told.
-fn on(device: &str, name: &str, path: &str) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
-    let (tx, events) = async_channel::unbounded();
-    let (commands, rx) = async_channel::unbounded();
-    let f = LiveFile::new(name.into(), device.into(), Follow::File(path.into()), SourceHandle { events, commands }, IndexOptions::default(), 100);
-    (f, tx, rx)
-}
-
-/// The user cancels the sign-in dialog: the file stays waiting for a
-/// sign-in, the menus offer Reconnect, and Reconnect asks again (without
-/// closing and opening the tab).
-#[test]
-fn reconnect_asks_again_after_the_sign_in_was_cancelled() {
-    use crate::live::{info_of, waits_to_reconnect};
-    let (api, tx, rx) = on("prod-1", "api", "/var/log/api/app.log");
-    let mut s = LiveSpace::new("api".into(), Limits::default());
-    s.add(api);
-    tx.try_send(SourceEvent::Status(SourceStatus::SignInRequired("prod-1".into()))).unwrap();
-    s.pump();
-    assert_eq!(s.take_sign_ins(), vec!["prod-1".to_string()], "asked once");
-    assert!(s.take_sign_ins().is_empty(), "not asked again by itself after Cancel");
-    assert!(waits_to_reconnect(&info_of(&s, None)), "the menus offer Reconnect");
-    s.retry();
-    assert!(matches!(rx.try_recv(), Ok(SourceCommand::Reconnect)));
-    assert_eq!(s.take_sign_ins(), vec!["prod-1".to_string()], "Reconnect asks again");
-}
-
-#[test]
-fn a_device_that_drops_leaves_the_files_of_another_device_reading() {
-    use crate::live::{device_states_of, info_of, lost_devices};
-    let (api, tx1, _r1) = on("prod-1", "api", "/var/log/api/app.log");
-    let (pay, tx2, _r2) = on("prod-2", "payment", "/srv/payment/app.log");
-    let pay_lines = |from: usize, to: usize| -> Vec<String> { (from..to).map(|i| format!("2026-12-08 10:00:{:02}.500 INFO payment line {i}", i % 60)).collect() };
-    let mut s = LiveSpace::new("checkout-prod".into(), Limits::default());
-    s.add(api);
-    s.add(pay);
-    tx1.try_send(SourceEvent::Tail { lines: lines(0, 2), generation: 0, bytes: vec![], end_offset: 0 }).unwrap();
-    tx1.try_send(SourceEvent::Status(SourceStatus::Live)).unwrap();
-    tx2.try_send(SourceEvent::Tail { lines: pay_lines(0, 2), generation: 0, bytes: vec![], end_offset: 0 }).unwrap();
-    tx2.try_send(SourceEvent::Status(SourceStatus::Live)).unwrap();
-    s.pump();
-    assert!(s.files.iter().all(|f| f.status == SourceStatus::Live && f.lost.is_none()));
-    // prod-2 drops (two tries fail); prod-1 keeps sending.
-    tx2.try_send(SourceEvent::Break { kind: BreakKind::Disconnected }).unwrap();
-    tx2.try_send(SourceEvent::Status(SourceStatus::Reconnecting)).unwrap();
-    tx2.try_send(SourceEvent::Status(SourceStatus::Reconnecting)).unwrap();
-    tx1.try_send(SourceEvent::Append { lines: lines(2, 4), bytes: vec![], streams: None, arrival_ms: None }).unwrap();
-    assert!(s.pump());
-    assert!(s.files[0].lost.is_none() && s.files[0].status == SourceStatus::Live, "prod-1 is not lost");
-    assert_eq!(s.files[0].held(), 4, "prod-1 read on while prod-2 was down");
-    assert_eq!(s.files[1].lost.as_ref().map(|l| l.tries), Some(2));
-    assert_eq!(s.files[1].status, SourceStatus::Reconnecting);
-    // Each Device has its own state; only prod-2 is reconnecting.
-    let info = info_of(&s, None);
-    assert!(super::super::waits_to_reconnect(&info), "a lost file: the menus offer Reconnect");
-    assert_eq!(device_states_of(&info), vec![("prod-1".to_string(), SourceStatus::Live), ("prod-2".to_string(), SourceStatus::Reconnecting)]);
-    assert_eq!(lost_devices(&info).iter().map(|(d, _, _)| d.as_str()).collect::<Vec<_>>(), vec!["prod-2"]);
-    assert!(s.files[0].breaks.is_empty(), "no Break for prod-1: {:?}", s.files[0].breaks);
-    // prod-2 is back: a Break above its next line, and only its own.
-    tx2.try_send(SourceEvent::Status(SourceStatus::Live)).unwrap();
-    tx2.try_send(SourceEvent::Append { lines: pay_lines(2, 3), bytes: vec![], streams: None, arrival_ms: None }).unwrap();
-    tx1.try_send(SourceEvent::Append { lines: lines(4, 5), bytes: vec![], streams: None, arrival_ms: None }).unwrap();
-    s.pump();
-    let sp = s.build(8, 2).unwrap();
-    let rows = s.break_rows(&sp);
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows.values().all(|t| t.starts_with("prod-2 · connection lost")), "{rows:?}");
-    assert!(s.files[0].breaks.is_empty());
-    let info = info_of(&s, None);
-    assert!(device_states_of(&info).iter().all(|(_, st)| *st == SourceStatus::Live));
-    assert!(lost_devices(&info).is_empty());
-}
-
 // ── Remote Cache (live-remote-cache 2.6) ─────────────────────────────
 
 /// A folder of its own under the temp folder, removed when dropped.
@@ -1337,8 +1264,8 @@ impl Drop for TempDir {
     }
 }
 
-fn file_target() -> log_core::remote::cache::CacheTarget {
-    log_core::remote::cache::CacheTarget::File { path: "prod-2\0/var/log/app.log".into() }
+fn file_target() -> crate::remote::cache::CacheTarget {
+    crate::remote::cache::CacheTarget::File { path: "prod-2\0/var/log/app.log".into() }
 }
 
 /// `fake(window)` keeping its lines in a Remote Cache under `root`.
@@ -1483,7 +1410,7 @@ fn cached_at(root: &std::path::Path, path: &str, dir: &str) -> (LiveFile, async_
     let (mut f, tx, rx) = fake(100);
     f.what = Follow::File(path.into());
     f.name = key_of_path(path);
-    let target = log_core::remote::cache::CacheTarget::File { path: format!("prod-2\0{path}") };
+    let target = crate::remote::cache::CacheTarget::File { path: format!("prod-2\0{path}") };
     let f = f.with_cache(&root.join("1").join(dir), target, "1", 10);
     (f, tx, rx)
 }
@@ -1520,7 +1447,7 @@ fn a_file_leaving_its_log_space_takes_its_remote_cache_with_it() {
     assert!(s.reread(0, SourceHandle { events, commands }));
     assert!(dir_a.is_dir());
     assert_eq!(s.files[0].held(), 0);
-    assert_eq!(log_core::remote::cache::read_meta(&dir_a).map(|m| m.generations.iter().map(|g| g.lines()).sum::<usize>()).unwrap_or(0), 0);
+    assert_eq!(crate::remote::cache::read_meta(&dir_a).map(|m| m.generations.iter().map(|g| g.lines()).sum::<usize>()).unwrap_or(0), 0);
 }
 
 #[test]
@@ -1551,7 +1478,7 @@ fn a_sleeping_space_keeps_its_lines_on_disk_and_reads_on_from_its_checkpoint() {
         let (_tx, events) = async_channel::unbounded();
         let (commands, _rx) = async_channel::unbounded();
         Ok(SourceHandle { events, commands })
-    });
+    }, || None);
     let resume = asked.expect("a resume point");
     assert_eq!(resume.server_end(), end);
     assert_eq!(resume.held_start(), Some(0), "held from the file's first byte");
@@ -1620,7 +1547,7 @@ fn probe_remote_cache() {
             let (_tx, events) = async_channel::unbounded();
             let (commands, _rx) = async_channel::unbounded();
             Ok(SourceHandle { events, commands })
-        });
+        }, || None);
         let woke = t.elapsed();
         let t = std::time::Instant::now();
         let built = s.build(64, 8).map(|b| b.len()).unwrap_or(0);
@@ -1637,14 +1564,14 @@ fn probe_remote_cache() {
 
 // ---- A Logcat with Advanced options (openspec logcat-advanced).
 
-fn logcat_fake(spec: log_core::device::LogcatSpec) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
+fn logcat_fake(spec: crate::device::LogcatSpec) -> (LiveFile, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
     let (tx, events) = async_channel::unbounded();
     let (commands, rx) = async_channel::unbounded();
     let f = LiveFile::new("logcat".into(), "pixel-7".into(), Follow::Logcat(spec), SourceHandle { events, commands }, IndexOptions::default(), 100);
     (f, tx, rx)
 }
 
-fn lost_and_back(spec: log_core::device::LogcatSpec) -> String {
+fn lost_and_back(spec: crate::device::LogcatSpec) -> String {
     let (f, tx, _rx) = logcat_fake(spec);
     let mut s = LiveSpace::new("pixel-7".into(), Limits::default());
     s.add(f);
@@ -1657,8 +1584,8 @@ fn lost_and_back(spec: log_core::device::LogcatSpec) -> String {
 
 #[test]
 fn a_logcat_with_no_dates_says_it_reads_from_now_on_after_a_lost_connection() {
-    use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
-    let with = |advanced| log_core::device::LogcatSpec { advanced, ..Default::default() };
+    use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+    let with = |advanced| crate::device::LogcatSpec { advanced, ..Default::default() };
     for advanced in [
         LogcatAdvanced { layout: LogcatLayout::Brief, ..Default::default() },
         LogcatAdvanced { layout: LogcatLayout::Raw, ..Default::default() },
@@ -1676,14 +1603,14 @@ fn a_logcat_with_no_dates_says_it_reads_from_now_on_after_a_lost_connection() {
 
 #[test]
 fn editing_a_logcat_leaves_a_break_with_what_it_reads_now() {
-    use log_core::adb::advanced::LogcatAdvanced;
-    let (f, tx, _rx) = logcat_fake(log_core::device::LogcatSpec::default());
+    use crate::adb::advanced::LogcatAdvanced;
+    let (f, tx, _rx) = logcat_fake(crate::device::LogcatSpec::default());
     let mut s = LiveSpace::new("pixel-7".into(), Limits::default());
     s.add(f);
     tx.try_send(SourceEvent::Append { lines: vec!["I/tag( 1): before".into()], bytes: vec![], streams: None, arrival_ms: None }).unwrap();
     s.pump();
     // Edit… gave the Logcat its new options; the source then says the command changed.
-    s.files[0].what = Follow::Logcat(log_core::device::LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() });
+    s.files[0].what = Follow::Logcat(crate::device::LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() });
     tx.try_send(SourceEvent::CommandChanged { from: "pixel-7:logcat".into(), to: "pixel-7:logcat · advanced".into() }).unwrap();
     assert!(s.pump());
     let text = s.files[0].breaks.get(&1).cloned().unwrap_or_default();
