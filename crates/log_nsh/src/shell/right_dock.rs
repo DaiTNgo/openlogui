@@ -346,7 +346,7 @@ fn scope_panel(w: Ws) -> View {
             .mt_1p5()
     }));
     view()
-        .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
+        .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
         .child(notice)
         .child(hint)
         .child(add)

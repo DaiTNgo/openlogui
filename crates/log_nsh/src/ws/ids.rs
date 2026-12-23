@@ -110,8 +110,8 @@ impl Panel {
     /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).
     pub fn tip(self) -> String {
         let (name, stroke) = match self {
-            Panel::Scope => ("Scope", "mod+alt+4"),
-            Panel::Filter => ("Filter", "mod+alt+1"),
+            Panel::Scope => ("Scope: lines kept, in every view", "mod+alt+4"),
+            Panel::Filter => ("Filter: Focus below only", "mod+alt+1"),
             Panel::Columns => ("Columns", "mod+alt+2"),
             Panel::Highlights => ("Highlights", "mod+alt+3"),
         };

@@ -6,6 +6,7 @@ use nsh_base::theme;
 use log_core::prefs::{Def, SetPage};
 use crate::ws::*;
 use nsh_core::prelude::*;
+use nsh_icon::Icon;
 use crate::kit::tokens::AppTheme;
 use crate::settings::copy;
 use crate::settings::formats_page;
@@ -125,7 +126,20 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
         }))
 }
 
-/// The left list: Search settings, then one button per page under its section.
+fn page_icon(p: SetPage) -> Icon {
+    match p {
+        SetPage::Appearance => Lucide::Palette,
+        SetPage::LogView => Lucide::Rows3,
+        SetPage::Files => Lucide::HardDrive,
+        SetPage::Devices => Lucide::Server,
+        SetPage::Agents => Lucide::Sparkles,
+        SetPage::Keymap => Lucide::Keyboard,
+        SetPage::Formats => Lucide::FileType,
+        SetPage::Plugins => Lucide::Puzzle,
+    }
+}
+
+/// The left list: Search settings, then one row per page, the libraries under a rule.
 fn nav(w: Ws, compact: Memo<bool>) -> View {
     let s = w.set;
     let mut list = view()
@@ -154,10 +168,13 @@ fn nav(w: Ws, compact: Memo<bool>) -> View {
     let mut section = None;
     for p in SetPage::ALL {
         if section != Some(p.section()) {
+            // A rule between the preferences and the libraries, no words.
+            if section.is_some() {
+                list = list.child(view().h(px(1.0)).mx_2p5().my_2().bg(theme().line_soft()).test_id("set-nav-rule"));
+            }
             section = Some(p.section());
-            let name = p.section().label();
-            list = list.child(cap(name).mx_2p5().mt_2().mb_1().test_id(&format!("set-nav-{}", name.to_lowercase())));
         }
+        let tint = move || if s.q.with(|q| q.trim().is_empty()) && s.page.get() == p { theme().primary_text() } else { theme().fg_2() };
         list = list.child(
             list_row(format!("set-page-{}", p.id()))
                 .selected(move || s.q.with(|q| q.trim().is_empty()) && s.page.get() == p)
@@ -168,11 +185,10 @@ fn nav(w: Ws, compact: Memo<bool>) -> View {
                     // Going to a page by hand drops the format a Log Space asked to see first.
                     w.tpl.focus.set(None);
                 })
-                .child(dynamic(move || {
-                    let on = s.q.with(|q| q.trim().is_empty()) && s.page.get() == p;
-                    // One weight chosen or not (ticket 25): the color and the ground say which.
-                    ui(p.label()).text_color(if on { theme().primary_text() } else { theme().fg_2() })
-                }))
+                // One weight chosen or not (ticket 25): the color and the ground say which.
+                // The narrow list keeps its room for the names.
+                .child(when(move || !compact.get(), move || icon(page_icon(p), size::ICON_SM).text_color(move || tint())))
+                .child(ui(p.label()).text_color(move || tint()))
         );
     }
     list
