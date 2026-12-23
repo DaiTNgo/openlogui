@@ -7,7 +7,7 @@
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
-use nsh_core::geometry::{Points, Size};
+use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
@@ -99,7 +99,8 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
         let from = 20 + batch * 3;
         log_nsh::diagnostics::probe::take();
         fake.grow(APP, &(from..from + 3).map(line).collect::<String>());
-        let total = format!("{} lines", from + 3);
+        // With a line selected the status bar says which of how many.
+        let total = format!("20 of {}", from + 3);
         until(&mut app, "the batch shown", |a| has(a, &total));
         settle(&mut app, 900);
         let c = log_nsh::diagnostics::probe::take();
@@ -114,6 +115,10 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
     // whose stripe no batch moves.
     app.press("id:msg-1").unwrap();
     settle(&mut app, 900);
+    // M marks the text selected: from the middle of the MESSAGE to its end.
+    let width = app.screen().layout("id:msg-1").unwrap().expect("line 1 shows").bounds.size.width.0;
+    app.drag("id:msg-1", point(Points(width / 2.0 + 20.0), Points(0.0)), Default::default()).unwrap();
+    settle(&mut app, 900);
     log_nsh::diagnostics::probe::take();
     app.press_key("m").unwrap();
     until(&mut app, "the Marker on the ruler", |a| shows(a, "ruler-marker"));
@@ -123,7 +128,7 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
     assert!(c.ruler_marker_builds >= 1 && c.ruler_hit_builds >= 1, "a Marker: on the ruler at once");
 
     fake.grow(APP, &(29..32).map(line).collect::<String>());
-    until(&mut app, "the batch shown", |a| has(a, "32 lines"));
+    until(&mut app, "the batch shown", |a| has(a, "1 of 32"));
     settle(&mut app, 900);
     let c = log_nsh::diagnostics::probe::take();
     assert_eq!(c.ruler_marker_builds, 0, "a batch: the Marker lane");
