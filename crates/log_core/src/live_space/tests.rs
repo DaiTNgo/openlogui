@@ -1747,3 +1747,78 @@ fn clear_on_a_log_terminal_can_be_put_back_below_what_was_written_since() {
     s2.add(f2);
     assert!(s2.text_to_keep().is_empty());
 }
+
+/// What a build says: each row's text, level and key, the rows a Filter passes, each column's values
+/// with their counts, the times and the counts.
+fn all_said(sp: &Space) -> String {
+    let rows: Vec<String> = sp.parsed(0, sp.len()).iter().enumerate().map(|(n, r)| format!("{} {:?} {:?}", r.message(), r.level_kind, sp.row_key(n))).collect();
+    let mut filter = crate::filter::FilterState::default();
+    filter.set_value("level", "error", crate::filter::ValueState::Show);
+    let said = sp.with_rows(|bound, idx| {
+        let passing = filter.evaluate(idx, bound).to_vec();
+        let columns: BTreeMap<String, String> = idx.columns_in_use().map(|c| (c.key.clone(), format!("{:?}", crate::hl_rule::ColInfo::of(c)))).collect();
+        format!("{rows:#?}\n{passing:?}\n{columns:#?}\n{:?}", idx.time_span())
+    });
+    format!("{said}\n{:?}", sp.stats)
+}
+
+/// After each trim of the Live Window (rebuild-on-change 13) the build says what a build over Line
+/// Indexes made from scratch says: lines in memory and in a Remote Cache, one file and two, in
+/// Received, Time and File order, in batches of random sizes, with Continuation Lines at some cuts
+/// and values that leave the window.
+#[test]
+fn a_trimmed_line_index_builds_what_one_from_scratch_builds() {
+    for (order, files, cached) in [
+        (RowOrder::Received, 1, false),
+        (RowOrder::Received, 2, true),
+        (RowOrder::Time, 1, true),
+        (RowOrder::Time, 2, false),
+        (RowOrder::File, 2, false),
+    ] {
+        let root = TempDir::new("trim");
+        let window = 60;
+        let mut s = LiveSpace::new("api".into(), Limits { window, step: 10, full: 1000 }).with_order(order);
+        let mut senders = Vec::new();
+        for i in 0..files {
+            let (mut f, tx, rx) = if cached { cached_fake(window, &root.0.join(i.to_string())) } else { fake(window) };
+            f.name = format!("app{i}.log");
+            f.what = Follow::File(format!("/var/log/app{i}.log"));
+            s.add(f);
+            senders.push((tx, rx, 0usize));
+        }
+        let mut seed = 7u64;
+        let mut random = move |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % n
+        };
+        let mut trims = 0;
+        for round in 0..40 {
+            for (i, (tx, _rx, next)) in senders.iter_mut().enumerate() {
+                let mut batch = Vec::new();
+                for _ in 0..random(25) {
+                    let at = *next;
+                    *next += 1;
+                    if random(6) == 0 {
+                        batch.push(format!("    at frame {at}"));
+                        continue;
+                    }
+                    let level = ["INFO", "WARN", "ERROR"][random(3) as usize];
+                    batch.push(format!("2026-12-08 10:{:02}:{:02}.{}{i}0 {level} [m{}] file {i} line {at}", at / 600, at / 10 % 60, at % 10, at / 40));
+                }
+                tx.try_send(SourceEvent::Append { lines: batch, bytes: vec![], streams: None, arrival_ms: None }).unwrap();
+            }
+            let firsts: Vec<i64> = s.files.iter().map(|f| f.first).collect();
+            s.pump();
+            trims += usize::from(s.files.iter().map(|f| f.first).ne(firsts));
+            let Some(built) = s.build(8, 2) else { continue };
+            let said = all_said(&built);
+            for f in &mut s.files {
+                f.parsed = LiveFile::index(f.text.source(), &f.options);
+            }
+            s.force_rebuild();
+            let scratch = s.build(8, 2).unwrap();
+            assert_eq!(said, all_said(&scratch), "{order:?}, {files} files, cached {cached}, round {round}");
+        }
+        assert!(trims > 3, "{order:?}, {files} files: {trims} trims");
+    }
+}

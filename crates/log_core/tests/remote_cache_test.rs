@@ -272,6 +272,45 @@ fn a_segment_held_open_while_cut_goes_later_and_reads_stay_right() {
     assert_eq!(read_all(&chain), lines(30..33));
 }
 
+/// The Live Window's trim writes nothing while the Log Space is locked: its save is handed out at
+/// once, and the files it left go only after that save is on disk. Stopped after any of those steps,
+/// the cache opens with every line the window holds, none twice.
+#[test]
+fn a_trim_stopped_between_its_steps_loses_or_repeats_no_line() {
+    // Steps done before the app stops: 0 the trim, 1 its save taken, 2 written, 3 files removed.
+    for steps in 0..=3 {
+        let root = tempfile::tempdir().unwrap();
+        let dir = dir_for(root.path(), "srv-1", &target());
+        let mut cache = RemoteCache::open(&dir, "srv-1", target(), 10).unwrap();
+        let text = lines(0..35);
+        let lens: Vec<u32> = text.iter().map(|l| l.len() as u32 + 1).collect();
+        cache.append_with(&refs(&text), &lens).unwrap();
+        cache.set_checkpoint(checkpoint(1000)).unwrap();
+        cache.save_checkpoint().unwrap();
+        let first = cache.segment_paths()[0].1.clone();
+        cache.drop_top_later(12).unwrap();
+        assert!(first.exists(), "the trim removes nothing");
+        if steps >= 1 {
+            let save = cache.take_due_save().expect("due at once");
+            assert!(first.exists());
+            if steps >= 2 {
+                save.write();
+                assert!(first.exists());
+            }
+        }
+        if steps >= 3 {
+            cache.retry_removals();
+            assert!(!first.exists());
+        }
+        stop_without_saving(cache);
+        let cache = RemoteCache::open(&dir, "srv-1", target(), 10).unwrap();
+        let (chain, _) = cache.chain(log_core::index::HandleBudget::shared()).unwrap();
+        // Before the save is on disk the lines that left come back; after, they are gone.
+        let want = if steps >= 2 { lines(12..35) } else { lines(0..35) };
+        assert_eq!(read_all(&chain), want, "stopped after {steps} steps");
+    }
+}
+
 /// Lines after the last Checkpoint are dropped from the bottom, and the
 /// cache reads on as before (live-remote-cache decision 5).
 #[test]

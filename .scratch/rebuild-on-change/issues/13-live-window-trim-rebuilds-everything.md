@@ -1,6 +1,6 @@
 # 13: A Live Window trim reads the whole file again and makes everything from scratch
 
-Status: needs-triage
+Status: steps a (Line Index keeps its lines) and b (trim's flush out of the lock) are written, not compiled or tested; step c (the answer "shifted") is designed below, not written
 
 Found by reading the code (2026-12-23). 01–10 made a batch that only *appends* cheap; a trim is the case they all fall back from, and a fast Log Space trims for as long as it runs.
 
@@ -25,3 +25,41 @@ Found by reading the code (2026-12-23). 01–10 made a batch that only *appends*
 3. A stopgap if 2 is large: more slack than 10 % makes trims rarer (each costs the same), for more memory.
 
 **Done when:** in a probe that streams past the Live Window, a trimming batch costs near an appending one; rows, Filter, paints and Matches equal a build from scratch after each trim.
+
+## Comments
+
+**2026-12-23, branch `claude/rebuild-13-trim-33365d`. Written only: nothing was compiled, tested or measured (parallel-session rule).** `scripts/check_layout.sh` passes.
+
+### Done
+
+**a. The Line Index loses its first lines** (`index/file.rs` `leaving` / `without_first`, `filter_index.rs` `drop_front` / `retime` / `compact`; used by `LiveFile::set` for `DropTop`). The lengths, the metadata and the columns are cut; only the lines that go are read again (for their values), and the two that hold the earliest and latest time.
+
+The file is still indexed whole when: the first line kept is a Continuation Line (its own level and values were never read as a line's own), the Scope left gaps in the source, or the source is not exactly the lines the index keeps (lines appended and not yet indexed).
+
+Differences from a build from scratch, all until the file is read again:
+- the widest value of a column (Auto-fit) does not shrink;
+- a column that overflowed (more than 1,000 values) stays so;
+- the fields keep the order they were first seen in, even when the line that made that order left.
+
+**b. A trim writes `meta.json` out of the lock** (`remote/cache.rs` `drop_top_later`). The trim changes `meta` in memory; the pump's `take_checkpoint_saves` hands it out at once, flushed, and writes it after the lock is let go (no change in `pump.rs`). The files the trim left are removed by a later pump, only once a flushed `meta.json` without them is on disk. While files wait, every save handed out is flushed. A stop before the save: the old `meta.json` with all its files, so lines that left the window come back; none is lost or read twice. A trim that empties no segment does not flush: it is saved with the next checkpoint.
+
+Still with the lock held in a trim: reading the segment that is cut in two (to find where the kept lines start), and the reading of the lines that go (a). Other changes of what is held (new Generation, prepend, Clear) still flush with the lock held.
+
+**Tests written:** `live_space/tests.rs` `a_trimmed_line_index_builds_what_one_from_scratch_builds` (random batches; one and two files; memory and Remote Cache; Received, Time, File), `index/file.rs` `an_index_without_its_first_lines_is_an_index_of_the_rest`, `tests/remote_cache_test.rs` `a_trim_stopped_between_its_steps_loses_or_repeats_no_line`. Paints and Matches are not compared: a trim still gives a new lineage, so they are worked out again as before.
+
+**To check:** `cargo test --lib live_space::`, `cargo test --lib index::file::`, `cargo test --lib filter_index`, `cargo test --test remote_cache_test` (in `log_core`).
+
+**To measure** (`../rate_cost_probe.rs`, two files past their Live Window): time in `pump` on a trimming tick against an appending one; no flush under the lock; `settle_reads` never waits.
+
+### Left: c, the answer "shifted" (design)
+
+Not written: it changes what a build answers in `log_core` and three per-row structures at once, and a wrong renumbering shows wrong rows with no error. It wants its own change with the tests run. After a and b, what a trim still costs is: the build from scratch (worker, about 30 ms at 100k rows), then, off the UI thread, the Filter over all rows, all paints, Search from row 0 after 100 ms, and on the UI thread the row cache and `keep_place`.
+
+1. **`log_core/live_space`: tell a trim apart.** A trim sets `trimmed`, not `rebuild`. `Plan` keeps the last build (`base`) when the only other change is new lines. The build stays from scratch.
+2. **After that build, find the shift** (`Plan::build`): walk the base's rows by `row_key`; a row whose place is below its file's `first` went (collect it, ascending); the others must be the new build's rows `0..m` in the same order. Give up (no shift) otherwise, and when the first line kept of a cut file is a Continuation Line or has no time of its own (those rows change parent, level or time). With one file in Received the rows gone are `0..k`; with several they are spread. In Time and File order a late line can break the order: then no shift.
+3. **`Space`** keeps `shift: Option<(u64 /* old lineage */, Arc<RowSet> /* old rows gone */, usize /* m */)>` and answers it only to `rows_shifted_from(lineage)`. `rows_shared_with` stays None for it, so a reader that does not ask starts over: the safe default.
+4. **`Shift::cut(&RowSet) -> RowSet`** (drop the gone, subtract from each the number gone below it) and `Shift::cut_vec` for the paints. Test both against a plain model.
+5. **Readers:** `filter/worked.rs` gets `Answer::Shifted`; `view/filter_run.rs` cuts the passing rows and tests from `m` (a relative Time Range still tests all, as now); `highlight/grow.rs` cuts the paints and paints from `m`, with a new `base`; `search/actions.rs` cuts `last_done` and scans from `m`, and cuts a scan under way before it shows (a second trim while it runs: start over); `view/grid/cache.rs` may simply empty; `live/pump.rs` `keep_place` can subtract instead of looking rows up. The ruler lanes, the Focus and `live/anchors.rs` keep starting over until they ask.
+6. **Tests:** after each trim, passing rows, paints and Matches cut by the shift, plus the rows from `m` worked out, equal those worked out from scratch; random batches, one and several files, the three Row Orders, Continuation Lines at the cut.
+
+Later, if the 30 ms build still shows: cut the last build (`Space::dropped`) instead of building again.

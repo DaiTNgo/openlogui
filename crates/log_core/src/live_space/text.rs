@@ -141,7 +141,7 @@ impl Text {
                             }
                         }
                     }
-                    Change::DropTop(k) => cache.drop_top(k)?,
+                    Change::DropTop(k) => cache.drop_top_later(k)?,
                     Change::Clear => cache.clear()?,
                 }
                 let (new, n) = Self::chain_of(cache)?;

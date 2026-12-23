@@ -153,6 +153,12 @@ pub struct RemoteCache {
     unsaved: bool,
     /// When `meta.json` was last written, or handed out to be written.
     saved_at: Instant,
+    /// Files and Generation folders a trim left, each with the number of the
+    /// first state of `meta` that no longer names it: removed once a state
+    /// that new is on disk, flushed ([`Self::drop_top_later`]).
+    after_flush: Vec<(u64, PathBuf)>,
+    /// A trim left files to remove: its save is due at once.
+    flush_due: bool,
     /// Numbers the states of `meta` written or handed out, in order.
     seq: u64,
     written: Arc<Mutex<Written>>,
@@ -166,6 +172,8 @@ pub struct RemoteCache {
 struct Written {
     /// The number of the state on disk.
     seq: u64,
+    /// The number of the newest state on disk that was flushed to it.
+    flushed: u64,
     /// Why a handed out save failed, not told yet.
     error: Option<io::Error>,
 }
@@ -174,6 +182,8 @@ struct Written {
 /// written after it is let go ([`RemoteCache::take_due_save`]).
 #[derive(Debug)]
 pub struct CheckpointSave {
+    /// Flush it to disk: files wait for it to be removed.
+    flush: bool,
     path: PathBuf,
     json: Vec<u8>,
     seq: u64,
@@ -181,16 +191,22 @@ pub struct CheckpointSave {
 }
 
 impl CheckpointSave {
-    /// Writes it whole and renamed, not flushed to disk: the lines are not
-    /// either. Nothing when a later state is written already. A failure is
+    /// Writes it whole and renamed, flushed to disk only when a trim's files
+    /// wait for it: the lines are not flushed either. Nothing when a later state is written already. A failure is
     /// told by the cache's next [`RemoteCache::set_checkpoint`].
     pub fn write(self) {
         let mut written = self.written.lock().unwrap_or_else(|e| e.into_inner());
         if self.seq <= written.seq {
             return;
         }
-        match crate::fs_util::write_whole_with(&self.path, |out| out.write_all(&self.json)) {
-            Ok(()) => written.seq = self.seq,
+        let done = if self.flush { crate::fs_util::write_atomic(&self.path, &self.json) } else { crate::fs_util::write_whole_with(&self.path, |out| out.write_all(&self.json)) };
+        match done {
+            Ok(()) => {
+                written.seq = self.seq;
+                if self.flush {
+                    written.flushed = self.seq;
+                }
+            }
             // The cache's folder is gone, with the cache.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => written.error = Some(e),
@@ -254,6 +270,8 @@ impl RemoteCache {
             meta,
             segment_lines: segment_lines.max(1),
             doomed: Vec::new(),
+            after_flush: Vec::new(),
+            flush_due: false,
             unsaved: false,
             saved_at: Instant::now(),
             seq: 0,
@@ -379,21 +397,26 @@ impl RemoteCache {
         let mut written = self.written.lock().unwrap_or_else(|e| e.into_inner());
         crate::fs_util::write_atomic(&self.dir.join(META_FILE), &json)?;
         written.seq = self.seq;
+        written.flushed = self.seq;
         drop(written);
         self.unsaved = false;
+        self.flush_due = false;
         self.saved_at = Instant::now();
+        self.reap();
         Ok(())
     }
 
     /// The moved Checkpoint to write, when the last write is
-    /// [`CHECKPOINT_EVERY`] old.
+    /// [`CHECKPOINT_EVERY`] old, or at once after a trim that left files
+    /// ([`Self::drop_top_later`]). Removes the files whose save is on disk.
     pub fn take_due_save(&mut self) -> Option<CheckpointSave> {
         self.take_due_save_at(Instant::now())
     }
 
     /// [`Self::take_due_save`] as of `now`.
     pub fn take_due_save_at(&mut self, now: Instant) -> Option<CheckpointSave> {
-        if now.saturating_duration_since(self.saved_at) < CHECKPOINT_EVERY {
+        self.reap();
+        if !self.flush_due && now.saturating_duration_since(self.saved_at) < CHECKPOINT_EVERY {
             return None;
         }
         self.take_save(now)
@@ -406,8 +429,11 @@ impl RemoteCache {
         let json = serde_json::to_vec_pretty(&self.meta).ok()?;
         self.seq += 1;
         self.unsaved = false;
+        self.flush_due = false;
         self.saved_at = now;
-        Some(CheckpointSave { path: self.dir.join(META_FILE), json, seq: self.seq, written: self.written.clone() })
+        // While files wait, every state handed out is flushed: a later one that was not could be what
+        // a power cut leaves, and it must not name a file removed since.
+        Some(CheckpointSave { flush: !self.after_flush.is_empty(), path: self.dir.join(META_FILE), json, seq: self.seq, written: self.written.clone() })
     }
 
     /// Writes a moved Checkpoint now, without waiting for its time: the cache
@@ -416,6 +442,7 @@ impl RemoteCache {
         if let Some(save) = self.take_save(Instant::now()) {
             save.write();
         }
+        self.reap();
         self.save_error()
     }
 
@@ -552,7 +579,51 @@ impl RemoteCache {
     /// Drop the oldest `count` lines held: the Live Window. A segment whose
     /// lines all left goes; one with some left is read from after them. An
     /// emptied earlier Generation goes too.
-    pub fn drop_top(&mut self, mut count: usize) -> io::Result<()> {
+    pub fn drop_top(&mut self, count: usize) -> io::Result<()> {
+        let gone = self.drop_top_held(count)?;
+        self.save()?;
+        self.remove_files(gone);
+        Ok(())
+    }
+
+    /// [`Self::drop_top`] without writing: for the Live Window's trim, which
+    /// runs with the Live Log Space locked. The next
+    /// [`Self::take_due_save`] hands the state out at once, flushed when
+    /// files go, and they are removed only after it is on disk. A crash
+    /// before then leaves the old `meta.json` with every file it names, so
+    /// lines that left the window come back, and none is lost or read twice.
+    pub fn drop_top_later(&mut self, count: usize) -> io::Result<()> {
+        let gone = self.drop_top_held(count)?;
+        self.unsaved = true;
+        if !gone.is_empty() {
+            self.flush_due = true;
+            let first_without = self.seq + 1;
+            self.after_flush.extend(gone.into_iter().map(|p| (first_without, p)));
+        }
+        Ok(())
+    }
+
+    /// Removes the files of a trim whose state is on disk. Does not wait for
+    /// a save being written.
+    fn reap(&mut self) {
+        let flushed = match self.written.try_lock() {
+            Ok(written) => written.flushed,
+            Err(_) => return,
+        };
+        let mut gone = Vec::new();
+        self.after_flush.retain(|(seq, path)| {
+            let due = *seq <= flushed;
+            if due {
+                gone.push(path.clone());
+            }
+            !due
+        });
+        self.remove_files(gone);
+    }
+
+    /// Takes the oldest `count` lines out of `meta`; the files and folders
+    /// left with none, still on disk.
+    fn drop_top_held(&mut self, mut count: usize) -> io::Result<Vec<PathBuf>> {
         let mut gone = Vec::new();
         while count > 0 {
             let Some(g) = self.meta.generations.first_mut() else { break };
@@ -594,9 +665,7 @@ impl RemoteCache {
         if let Some(g) = self.meta.generations.last_mut() {
             g.uncovered = g.uncovered.min(g.lines());
         }
-        self.save()?;
-        self.remove_files(gone);
-        Ok(())
+        Ok(gone)
     }
 
     /// Drop the newest `count` lines: lines received after the last
@@ -654,7 +723,9 @@ impl RemoteCache {
     /// line numbered after the last one dropped.
     pub fn clear(&mut self) -> io::Result<()> {
         let next = self.meta.generations.last().map(|g| (g.first_line_no + g.lines() as u64, g.checkpoint.clone()));
-        let gone: Vec<PathBuf> = std::mem::take(&mut self.meta.generations).iter().map(|g| self.dir.join(gen_name(g.id))).collect();
+        let mut gone: Vec<PathBuf> = std::mem::take(&mut self.meta.generations).iter().map(|g| self.dir.join(gen_name(g.id))).collect();
+        // What a trim left goes now too: a Generation started next may take the same paths.
+        gone.extend(std::mem::take(&mut self.after_flush).into_iter().map(|(_, p)| p));
         self.remove_files(gone);
         if let Some((first_line_no, checkpoint)) = next {
             self.begin_generation(first_line_no)?;
@@ -688,6 +759,7 @@ impl RemoteCache {
     /// Try again to remove the files dropped that a reader held open: call
     /// after the old Line Index let go of them (`ByteSource::release`).
     pub fn retry_removals(&mut self) {
+        self.reap();
         self.remove_files(Vec::new());
     }
 

@@ -462,6 +462,35 @@ impl ColumnIndex {
         self.row_ids.push(id);
     }
 
+    /// Forget the values no row has any more and number the others in the order the rows have them,
+    /// as a build of these rows alone does. A column that overflowed stays so.
+    fn compact(&mut self) {
+        if self.overflow {
+            return;
+        }
+        let mut to = vec![MISSING; self.values.len()];
+        let mut values = Vec::new();
+        for row in 0..self.row_ids.len() {
+            let Some(id) = self.row_ids.get(row).filter(|&id| id != MISSING) else { continue };
+            if to[id as usize] == MISSING {
+                to[id as usize] = values.len() as u16;
+                values.push(self.values[id as usize].clone());
+            }
+        }
+        for id in &mut self.row_ids.ids {
+            if *id != MISSING {
+                *id = to[*id as usize];
+            }
+        }
+        self.values = values;
+        self.folded_ids = self.values.iter().enumerate().map(|(i, v)| (v.folded.clone(), i as u16)).collect();
+        self.spellings.retain(|_, (id, n)| {
+            *id = to[*id as usize];
+            *n > 0 && *id != MISSING
+        });
+        self.finalize_display();
+    }
+
     /// Show each value in its most frequent spelling (ties: the smaller text).
     fn finalize_display(&mut self) {
         if self.overflow {
@@ -797,6 +826,47 @@ impl FilterIndex {
             self.min_entry = None;
             self.max_entry = None;
         }
+    }
+
+    /// Forget the first `removed.len()` rows, which are `removed`: what is left says what a build of
+    /// those rows alone says, but for an overflowed column, which stays so. The times are set apart
+    /// ([`Self::retime`]): the rows' own are not looked for here.
+    pub(crate) fn drop_front<R: Rows + ?Sized>(&mut self, removed: &R) {
+        let k = removed.len();
+        let dropped: Vec<usize> = (0..k).collect();
+        for col in self.columns.iter_mut().map(Arc::make_mut) {
+            col.drop_rows(&dropped, removed);
+            col.compact();
+        }
+        // A field no row has any more is no column.
+        let field_cols = &mut self.field_cols;
+        self.columns.retain(|c| {
+            let gone = c.field().is_some() && !c.overflow && c.values.is_empty();
+            if gone {
+                if let Some(name) = c.field() {
+                    field_cols.remove(&name);
+                }
+            }
+            !gone
+        });
+        self.parent_row = self.parent_row.saturating_sub(k);
+        self.rows -= k;
+        let ts = std::sync::Arc::make_mut(&mut self.effective_ts);
+        ts.drain(..k.min(ts.len()));
+        self.forget_counts(removed);
+    }
+
+    /// The times after [`Self::drop_front`]: the first row with a timestamp of its own (the rows
+    /// above it have none), and the earliest and latest timestamp with their text.
+    pub(crate) fn retime(&mut self, first: Option<usize>, span: Option<((f64, String), (f64, String))>) {
+        let ts = std::sync::Arc::make_mut(&mut self.effective_ts);
+        let untimed = first.unwrap_or(ts.len()).min(ts.len());
+        for t in &mut ts[..untimed] {
+            *t = f64::NAN;
+        }
+        self.first_ts = first.and_then(|r| ts.get(r).copied());
+        self.first_ts_row = first;
+        (self.min_entry, self.max_entry) = span.map_or((None, None), |(min, max)| (Some(min), Some(max)));
     }
 
     fn push_row(&mut self, entry: &LogEntry, source: Option<&str>) {
