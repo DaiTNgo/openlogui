@@ -249,8 +249,9 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
     let range = if hi != lo { format!(": {}–{}", grouped(lo), grouped(hi)) } else { format!(": {}", grouped(lo)) };
     let note = computed(move || marks.kept().with(|kept| kept.bookmarks.iter().find(|b| b.id == id).map(|b| b.note.clone()).unwrap_or_default()));
 
-    // One row while the card is wide enough; narrower, the note goes to a
-    // row of its own and the file, range and time are cut with "…".
+    // One row while the card is wide enough; narrower, the file, range and
+    // time go to a row of their own, and the note to one under it. The file
+    // is cut with "…"; the range and the time never are.
     let wide = signal(true);
     view()
         .border_b(px(1.0))
@@ -302,9 +303,16 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     .min_w(px(0.0))
                     .flex_shrink(1.0)
                     .overflow_hidden()
-                    .child(mono(file).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(theme().syn_ident()))
+                    .child(
+                        view()
+                            .flex_row()
+                            .min_w(px(0.0))
+                            .flex_shrink(1.0)
+                            .tooltip(crate::kit::overlay::tip_wrapped(file.clone()))
+                            .child(mono(file).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(theme().syn_ident()).test_id(&format!("bm-{k}-file"))),
+                    )
                     .child(mono(range).flex_shrink_0().text_xs().text_color(theme().muted_foreground).test_id(&format!("bm-{k}-range")))
-                    .child(mono(time).truncate().flex_shrink(1.0).min_w(px(0.0)).text_xs().text_color(theme().faint()).test_id(&format!("bm-{k}-time")));
+                    .child(mono(time).flex_shrink_0().text_xs().text_color(theme().faint()).test_id(&format!("bm-{k}-time")));
                 // Made by an agent: its name, small and faint, cut first.
                 let place = match by {
                     Some(agent) => place.child(
@@ -346,7 +354,8 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
                 } else {
                     view()
-                        .child(row().child(grip).child(number).child(place.flex_1()).child(target).child(remove))
+                        .child(row().child(grip).child(number).child(spacer()).child(target).child(remove))
+                        .child(view().h(px(size::ROW_H)).flex_row().items_center().px_2().child(place.flex_1()))
                         .child(view().h(px(size::ROW_H)).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
                 }
             })

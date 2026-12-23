@@ -85,6 +85,7 @@ pub(super) fn process_band(w: Ws) -> View {
             return view();
         }
         let Some(name) = w.live.info().with(|m| m.get(&sp.id).and_then(|i| crate::live::ui::process_name(i, &r.source, &pid))) else { return view() };
+        let value = format!("{pid} · {name}");
         view()
             .flex_none()
             .px_2()
@@ -96,11 +97,19 @@ pub(super) fn process_band(w: Ws) -> View {
             .child(
                 view()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
-                    .gap_3()
+                    .gap_x_3()
                     .px_1p5()
-                    .child(ui("Process").flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
-                    .child(mono(format!("{pid} · {name}")).text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
+                    .child(ui("Process").flex_grow(1.0).font_family(sans()).text_xs().text_color(theme().muted_foreground))
+                    .child(
+                        view()
+                            .flex_row()
+                            .min_w(px(0.0))
+                            .flex_shrink(1.0)
+                            .tooltip(crate::kit::overlay::tip_wrapped(value.clone()))
+                            .child(mono(value).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().fg_2()).test_id("process-band-value")),
+                    ),
             )
     }))
 }
@@ -109,15 +118,17 @@ pub(super) fn process_band(w: Ws) -> View {
 fn band_row(w: Ws, s: Since) -> View {
     let to = s.mark.row();
     let id = s.kind.test_id();
+    // Where the label and the value do not fit beside each other, the value goes under the label.
     let row = view()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap_3()
+        .gap_x_3()
         .px_1p5()
         .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_1().min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground))
+        .child(ui(s.label).flex_grow(1.0).min_w(px(0.0)).whitespace_normal().font_family(sans()).text_xs().text_color(theme().muted_foreground).test_id(&format!("{id}-label")))
         .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     match to {
         Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || crate::spaces::show::show_line(w, to)),

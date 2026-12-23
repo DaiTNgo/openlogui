@@ -117,6 +117,7 @@ pub(crate) fn message_bar(intent: MessageIntent, t: impl IntoReactive<SharedStri
 /// The text of a place with nothing in it, and what can be done, centered in what is left.
 /// `id` is the text's test id.
 pub(crate) fn empty_state(t: impl IntoReactive<SharedString>, tone: NoteTone, id: &str, buttons: Vec<View>) -> View {
-    let v = view().flex_1().items_center().justify_center().p_3().gap_2().child(note(t, tone).test_id(id));
+    // The words take the whole width, so that they wrap in a narrow column instead of being cut.
+    let v = view().flex_1().items_center().justify_center().p_3().gap_2().child(note(t, tone).w_full().text_center().test_id(id));
     if buttons.is_empty() { v } else { v.child(view().flex_row().gap_1p5().children(buttons)) }
 }

@@ -15,6 +15,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
 
 mod bookmark_lists;
 mod bookmarks;
+mod bottom_narrow;
 mod bottom_no_shift;
 mod bottom_view;
 mod bottom_view_shown;
