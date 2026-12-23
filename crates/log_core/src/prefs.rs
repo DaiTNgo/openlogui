@@ -29,15 +29,6 @@ pub enum Section {
     Libraries,
 }
 
-impl Section {
-    pub fn label(self) -> &'static str {
-        match self {
-            Section::Preferences => "Preferences",
-            Section::Libraries => "Libraries",
-        }
-    }
-}
-
 impl SetPage {
     pub const ALL: [SetPage; 8] = [SetPage::Appearance, SetPage::LogView, SetPage::Files, SetPage::Devices, SetPage::Agents, SetPage::Keymap, SetPage::Formats, SetPage::Plugins];
 

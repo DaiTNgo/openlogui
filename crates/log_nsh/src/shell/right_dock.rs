@@ -1,6 +1,5 @@
 //! The right dock: full height beside the center and the status bar, one panel at a time (Filter / Highlights / Columns).
 
-use log_core::view_cols::{Cols, ViewCol};
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
@@ -26,66 +25,27 @@ fn filter_up() -> crate::filter::panel::Up {
     crate::filter::panel::Up { shown: |w| crate::view::actions::shown_view(w).into(), column_gone: crate::view::actions::column_gone }
 }
 
+/// What the Columns panel gets from `live/`.
+fn columns_up() -> crate::view::columns_panel::Up {
+    crate::view::columns_panel::Up { format: crate::live::format_apply::space_format, choose_format: crate::live::format_apply::choose_shown_format }
+}
+
 pub fn right_dock(w: Ws) -> impl IntoElement {
     let Ws { side, panel, filter: fh, .. } = w;
-    let cols = w.vw.cols();
+    // The column whose width card is open (by key): here, so a width set does not close it.
+    let width_menu = signal(None::<String>);
     // `w.merged()` and `w.fmt_fields()` read `w.file`, which every Live batch
     // sets. As memos they tell the panels only when the answer changes, so a
     // batch does not make a panel's rows again (signal-placement 03).
     let merged = computed(move || crate::view::actions::merged(w));
-    let fmt = computed(move || crate::view::actions::fmt_fields(w));
     // No Log Space open: nothing to filter, so no dock (⌘⌥B's choice is kept for later).
     // Settings, a Log Format and a Command page have no right dock: it is not shown there, and shows again on a Log Space.
     let on_page = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
     when(move || side.get() && !w.tabs.with(|v| v.is_empty()) && !on_page.get(), move || {
         let body = dynamic(move || match panel.get() {
             Panel::Highlights => untracked(|| crate::highlight::panel::highlights_panel(w, hl_up())),
-            Panel::Columns => {
-                let c = cols.get();
-                let row = move |label: String, on: bool, key: String| {
-                    let k = key.clone();
-                    switch(label.clone(), format!("col-{key}"))
-                        .checked(on)
-                        .label(mono(label).flex_1().text_color(theme().foreground))
-                        .label_position(LabelPosition::Before)
-                        .row(RowSize::Medium)
-                        // The names line up with the Filter's column names.
-                        .indent(crate::filter::panel::NAME_X - sp::SM)
-                        // Switched here, SOURCE no longer follows Settings' Source Column.
-                        .on_change(move |_| w.vw.flip_col(&k))
-                        .mx_1p5()
-                };
-                let m = merged.get();
-                // The columns of the Log Format the Log Space reads with, in its order (ADR-0022).
-                let fields = fmt.get();
-                let listed = Cols::listed(&fields, m);
-                let fixed = |label: &'static str, note: &'static str, id: &'static str| {
-                    list_row(id)
-                        .inert()
-                        .indent(crate::filter::panel::NAME_X - sp::SM)
-                        .face()
-                        .mx_1p5()
-                        .child(mono(label).flex_1().text_color(theme().foreground))
-                        .child(ui(note).text_xs().text_color(theme().faint()))
-                };
-                // "Show all" while a column of the format, or SOURCE, is off.
-                let show_all = (c.hidden(&fields, m) > 0).then(|| {
-                    link_btn("Show all", "cols-show-all")
-                        .name("Show every column of the Log Format")
-                        .flush()
-                        .on_press(move || crate::view::actions::show_all_columns(w))
-                });
-                let mut list = view().child(panel_head(Panel::Columns.label(), "", show_all));
-                for (i, x) in listed.into_iter().enumerate() {
-                    let r = match &x {
-                        ViewCol::Time => fixed("TIMESTAMP", "always shown", "col-time"),
-                        ViewCol::Source => row("SOURCE".into(), c.source, "source".into()),
-                        x => row(x.name(), c.on(x.key()), x.key().to_string()),
-                    };
-                    list = list.child(if i == 0 { r.mt_1() } else { r });
-                }
-                list.child(fixed("MESSAGE", "always shown", "col-message")).child(untracked(|| detected_columns(w, fmt))).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Columns))
-            }
+            Panel::Columns => untracked(|| crate::view::columns_panel::columns_panel(w, columns_up(), width_menu))
+                .on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Columns)),
             Panel::Scope => untracked(|| scope_panel(w)).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Scope)),
             Panel::Filter => untracked(|| crate::filter::panel::filter_panel(w, merged, filter_up())).on_context_menu(move |_: &ContextMenuEvent| crate::view::share::panel_menu(w, log_core::view_settings::Part::Filter)),
         });
@@ -124,50 +84,6 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             .child(crate::bottom::dock_splitter(w, false))
     })
 }
-
-/// Columns' "Detected" section: the fields of the lines, each a switch, off
-/// at first; the field most lines hold on top, no count shown.
-fn detected_columns(w: Ws, fmt: Memo<Vec<String>>) -> impl IntoElement {
-    let hl = w.hl;
-    // Only the names, in order: `columns` is set on every Live batch and its
-    // counts move, but the list changes only when a field comes or the order does.
-    let names = computed(move || {
-        // Not a column of the Log Format: those are listed above. Ordered by how many lines have it.
-        let fields = fmt.get();
-        let mut keys: Vec<(String, usize)> = hl.columns().with(|v| v.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.clone(), c.lines)).collect());
-        keys.sort_by(|a, b| b.1.cmp(&a.1));
-        keys.into_iter().map(|(k, _)| k).collect::<Vec<String>>()
-    });
-    dynamic(move || {
-        let keys = names.get();
-        let mut v = view();
-        if keys.is_empty() {
-            return v;
-        }
-        v = v.child(cap("Detected").ml(px(crate::filter::panel::NAME_X - sp::SM)).mt_2().mb_0p5().test_id("cols-detected"));
-        for key in keys {
-            let k2 = key.clone();
-            let on = move || w.vw.det_cols().with(|v| v.contains(&k2));
-            let k3 = key.clone();
-            v = v.child(
-                switch(key.clone(), format!("col-det-{key}"))
-                    .checked(on)
-                    .label(mono(key.clone()).flex_1().text_color(theme().foreground))
-                    .label_position(LabelPosition::Before)
-                    .row(RowSize::Medium)
-                    // The names line up with the Filter's column names.
-                    .indent(crate::filter::panel::NAME_X - sp::SM)
-                    .on_change(move |_| {
-                        w.vw.toggle_det_col(&k3);
-                    })
-                    .mx_1p5(),
-            );
-        }
-        v
-    })
-}
-
-
 
 /// The Scope panel: which lines are kept. The hint of what a change does to this Log
 /// Space's sources, "Show all lines", "Clear all" and, while lines held lie
@@ -346,7 +262,7 @@ fn scope_panel(w: Ws) -> View {
             .mt_1p5()
     }));
     view()
-        .child(panel_head("Scope", summary, Some(view().flex_row().items_center().child(actions))))
+        .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
         .child(notice)
         .child(hint)
         .child(add)
