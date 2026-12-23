@@ -1,12 +1,14 @@
 //! Held: the rows of many lines at once, and of the Breaks.
 //!
 //! A build that only added lines keeps the rows there were (the same
-//! `Space::lineage`), so what was found holds. When rows moved, every line
-//! asked for is found in one pass over the rows, not one pass each.
+//! `Space::lineage`), so what was found holds. One that merged lines in above
+//! the end keeps those before them (`Space::rows_shared_with`): what was found
+//! there holds, and the rest is looked for from there on. Else rows moved, and
+//! every line asked for is found in one pass over the rows, not one pass each.
 
 use super::space::{LiveSpace, Prepared};
 use crate::space::Space;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The rows found for the Breaks of one build and those added to it.
 #[derive(Debug, Default)]
@@ -21,9 +23,25 @@ pub(super) struct BreakRows {
 
 impl BreakRows {
     /// Find the Breaks of `live` not placed yet: one added at a line that
-    /// came since the last call is looked for only in the rows that came.
+    /// came since the last call, or found at a row that moved since, is looked
+    /// for only in the rows that came or moved.
     fn place(&mut self, live: &LiveSpace, space: &Space) {
-        if self.lineage != Some(space.lineage()) || self.rows > space.len() {
+        let mut moved = HashSet::new();
+        if self.lineage != Some(space.lineage()) {
+            match self.lineage.and_then(|was| space.rows_shared_with(was)) {
+                Some(n) => {
+                    self.rows = n.min(self.rows);
+                    let stand = self.rows;
+                    self.found.retain(|&key, &mut row| row < stand || {
+                        moved.insert(key);
+                        false
+                    });
+                    self.lineage = Some(space.lineage());
+                }
+                None => *self = Self { lineage: Some(space.lineage()), ..Self::default() },
+            }
+        }
+        if self.rows > space.len() {
             *self = Self { lineage: Some(space.lineage()), ..Self::default() };
         }
         let (mut above, mut after) = (Vec::new(), Vec::new());
@@ -34,7 +52,7 @@ impl BreakRows {
                 if self.found.contains_key(&(i, pos)) {
                     continue;
                 }
-                if self.lines.get(i).is_some_and(|&n| pos >= n) { after.push((i, pos)) } else { above.push((i, pos)) }
+                if moved.contains(&(i, pos)) || self.lines.get(i).is_some_and(|&n| pos >= n) { after.push((i, pos)) } else { above.push((i, pos)) }
             }
         }
         for (wanted, from) in [(above, 0), (after, self.rows)] {
@@ -55,17 +73,32 @@ impl LiveSpace {
         self.built.as_ref().is_none_or(|b| b.lineage() != p.space.lineage())
     }
 
+    /// How many of the first rows of the last build stay where they are when
+    /// `p` is taken in: the lines on them keep their rows.
+    pub fn rows_stand(&self, p: &Prepared) -> usize {
+        self.built.as_ref().map_or(0, |b| p.space.rows_shared_with(b.lineage()).unwrap_or(0).min(b.len()))
+    }
+
     /// The rows of the last build (or of file `part` alone) of those of
     /// `lines` (as [`Self::row_held`] takes them) still held, found in one
     /// pass over the rows.
     pub fn rows_held_of(&self, lines: &[(usize, i64)], part: Option<usize>) -> HashMap<(usize, i64), usize> {
+        if part.is_none() {
+            return self.rows_held_from(lines, 0);
+        }
+        if self.built.is_none() {
+            return HashMap::new();
+        }
+        lines.iter().filter_map(|&(i, seq)| Some(((i, seq), self.line_held(i, seq)?))).collect()
+    }
+
+    /// [`Self::rows_held_of`] the Log Space for lines known to be on row
+    /// `from` or after it ([`Self::rows_stand`]): only those rows are read.
+    pub fn rows_held_from(&self, lines: &[(usize, i64)], from: usize) -> HashMap<(usize, i64), usize> {
         let Some(space) = self.built.as_ref() else { return HashMap::new() };
         let held: Vec<((usize, i64), (usize, usize))> = lines.iter().filter_map(|&(i, seq)| Some(((i, seq), (i, self.line_held(i, seq)?)))).collect();
-        if part.is_some() {
-            return held.into_iter().map(|(key, (_, line))| (key, line)).collect();
-        }
         let wanted: Vec<(usize, usize)> = held.iter().map(|h| h.1).collect();
-        let rows = space.rows_of(&wanted, 0);
+        let rows = space.rows_of(&wanted, from);
         held.into_iter().zip(rows).filter_map(|((key, _), row)| Some((key, row?))).collect()
     }
 
@@ -201,5 +234,62 @@ mod tests {
         s.force_rebuild();
         let p = s.prepare(8, 2).unwrap();
         assert!(s.rows_move(&p));
+    }
+
+    /// Lines `from..to`, one a millisecond: the times only rise.
+    fn feed_ms(tx: &Tx, from: usize, to: usize) {
+        let lines = (from..to).map(|n| format!("2026-12-08 10:{:02}:{:02}.{:03} INFO line {n}", n / 60_000 % 60, n / 1000 % 60, n % 1000)).collect();
+        tx.try_send(SourceEvent::Append { lines, bytes: vec![], streams: None, arrival_ms: None }).unwrap();
+    }
+
+    #[test]
+    fn late_batches_give_marks_and_breaks_the_rows_a_scan_gives() {
+        let (mut s, tx) = space(RowOrder::Time, 2, 100_000);
+        // The second file is behind: each of its batches merges in above the end.
+        let (mut at, mut behind) = (3000, 2900);
+        feed_ms(&tx[0], 0, at);
+        feed_ms(&tx[1], 0, behind);
+        s.pump();
+        let mut sp = s.build(8, 2).unwrap();
+        mark(&mut s, "first");
+        s.break_rows(&sp);
+        let mut marked: Vec<usize> = (0..sp.len()).step_by(97).chain(sp.len() - 150..sp.len()).collect();
+        let mut merged = 0;
+        for k in 0..25 {
+            let (more, late) = (1 + k * 7 % 23, 1 + k * 11 % 19);
+            feed_ms(&tx[0], at, at + more);
+            feed_ms(&tx[1], behind, behind + late);
+            (at, behind) = (at + more, behind + late);
+            s.pump();
+            let old = sp.len();
+            let lines: Vec<(usize, i64)> = marked.iter().filter_map(|&r| s.line_at(r, None).map(|l| (l.0, l.1))).collect();
+            assert_eq!(lines.len(), marked.len());
+            let p = s.prepare(8, 2).unwrap();
+            let stand = s.rows_stand(&p);
+            sp = s.commit(p).unwrap();
+            merged += usize::from(stand < old);
+            let moved: Vec<(usize, i64)> = marked.iter().zip(&lines).filter(|m| *m.0 >= stand).map(|m| *m.1).collect();
+            looked::take();
+            let found = s.rows_held_from(&moved, stand);
+            assert!(looked::take() <= sp.len() - stand, "batch {k}: read above row {stand}");
+            assert_eq!(found, s.rows_held_of(&moved, None), "batch {k}");
+            for (&row, &(i, seq)) in marked.iter().zip(&lines) {
+                let now = if row < stand { row } else { found[&(i, seq)] };
+                assert_eq!(s.row_held(i, seq, None), Some(now), "batch {k} row {row}");
+            }
+            marked = lines.iter().filter_map(|&(i, seq)| s.row_held(i, seq, None)).collect();
+            looked::take();
+            let breaks = s.break_rows(&sp);
+            let read = looked::take();
+            // Right after `mark`, its Break in the middle is looked for in all rows.
+            if k % 6 != 1 {
+                assert!(read <= sp.len() - stand, "batch {k}: {read} rows read for the Breaks, {stand} stand");
+            }
+            assert_eq!(breaks, scanned(&s, &sp), "batch {k}");
+            if k % 6 == 0 {
+                mark(&mut s, &format!("batch {k}"));
+            }
+        }
+        assert!(merged > 15, "{merged} batches merged rows");
     }
 }

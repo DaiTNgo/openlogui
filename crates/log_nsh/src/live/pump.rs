@@ -15,7 +15,7 @@ use log_core::device::Follow;
 use std::sync::Arc;
 use std::time::Instant;
 use super::TICK;
-use super::anchors::anchor_bookmarks;
+use super::anchors::anchor_from;
 use super::anchors::follow_bookmarks;
 use super::held::LiveSpace;
 use super::held::Prepared;
@@ -240,8 +240,8 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
             let slept = SLEEPING_MARKS.with(|m| m.borrow_mut().remove(&id));
             let anchored = match &slept {
                 Some(a) => a.clone(),
-                // Only rows added: every Bookmark keeps its rows.
-                None if g.rows_move(&p) => anchor_bookmarks(w, id, &g),
+                // Only rows added: every Bookmark keeps its rows. Rows merged in: those above keep theirs.
+                None if g.rows_move(&p) => anchor_from(w, id, &g, g.rows_stand(&p)),
                 None => Vec::new(),
             };
             crate::diagnostics::probe::hop("take_in: anchored");

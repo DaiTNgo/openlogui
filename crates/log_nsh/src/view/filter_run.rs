@@ -206,7 +206,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
                 crate::diagnostics::probe::mark("pass committing");
                 runs.pass_done.update(|m| m.done(build, covered, inputs));
                 crate::diagnostics::probe::mark("pass done noted");
-                passing.set(Some(Passing::new(id, seq, rows).anchored(anchor)));
+                passing.set(Some(Passing::new(id, seq, rows).anchored(anchor).of_lineage(build.lineage)));
                 crate::diagnostics::probe::mark("pass set");
             }
         });
@@ -243,12 +243,9 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
                 Answer::Grown { from } => paints.with_untracked(|p| grow::kept(p.as_ref(), id, from, &colors, &ids)),
                 Answer::Again { .. } => None,
             };
-            // Grown paints keep the `base` of the ones they grew from; a paint of all rows, or one
-            // that painted some rows of last time again (they moved), starts a new one.
-            let base = match (&before, may) {
-                (Some(_), Answer::Grown { from }) => paints.with_untracked(|p| p.as_ref().filter(|p| p.rows.len() == from).map(|p| p.base)).unwrap_or(seq),
-                _ => seq,
-            };
+            // Grown paints keep the `base` of the ones they grew from, also where rows from some
+            // place on moved and are painted again; a paint of all rows starts a new one.
+            let base = before.as_ref().and_then(|_| paints.with_untracked(|p| p.as_ref().map(|p| p.base))).unwrap_or(seq);
             let Ok(Some((rows, covered))) = blocking(move || {
                 space.with_rows(|rows, idx| {
                     let covered = log_core::rows::Rows::len(rows);
@@ -266,6 +263,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
             // A run stopped since (rules changed, another Log Space) never writes, nor counts as work done.
             if paints.with_untracked(|p| compute::paint_commits(&cancel, p.as_ref(), seq)) {
                 runs.paint_done.update(|m| m.done(build, covered, inputs));
+                compute::painted(seq, build.lineage);
                 paints.set(Some(Paints { space: id, seq, base, rows, colors, ids }));
             }
         });

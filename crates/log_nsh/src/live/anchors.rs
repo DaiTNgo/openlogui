@@ -13,16 +13,27 @@ pub(super) struct Anchored {
     pub(super) part: Result<Option<usize>, ()>,
     pub(super) lines: Vec<(usize, i64, usize)>,
     pub(super) gone: Vec<log_core::bookmarks::Gone>,
+    /// Rows `..stand` do not move in the build: those of the Bookmark stay
+    /// (`stay`), and `lines` are looked for from there on.
+    stand: usize,
+    stay: Vec<usize>,
 }
 
 /// Before a build: the lines of the Bookmarks of Live Log Space `id`, by
 /// what stays the same while rows move (the last build's rows are theirs).
 pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> {
+    anchor_from(w, id, ls, 0)
+}
+
+/// [`anchor_bookmarks`] for a build that keeps rows `..stand` of the Log Space
+/// (`LiveSpace::rows_stand`): a Bookmark of the Log Space with no row from there
+/// on is left as it is. A File View's rows are its file's: all are anchored.
+pub(super) fn anchor_from(w: Ws, id: u64, ls: &LiveSpace, stand: usize) -> Vec<Anchored> {
     w.marks.kept().with_untracked(|k| {
         k.bookmarks
             .iter()
             .filter(|b| b.space >> 16 == id)
-            .map(|b| {
+            .filter_map(|b| {
                 let part = match (b.space & 0xffff) as usize {
                     0 => Ok(None),
                     p => ls.file_now(p - 1).map(Some).ok_or(()),
@@ -31,9 +42,14 @@ pub(super) fn anchor_bookmarks(w: Ws, id: u64, ls: &LiveSpace) -> Vec<Anchored> 
                     0 => None,
                     p => Some(p as usize - 1),
                 };
-                let lines = b.rows.iter().filter_map(|&r| ls.line_at(r, old)).collect();
+                let stand = if old.is_none() { stand } else { 0 };
+                let (stay, moved): (Vec<usize>, Vec<usize>) = b.rows.iter().copied().partition(|&r| r < stand);
+                if stand > 0 && moved.is_empty() {
+                    return None;
+                }
+                let lines = moved.iter().filter_map(|&r| ls.line_at(r, old)).collect();
                 let gone = b.gone.iter().filter_map(|g| Some(log_core::bookmarks::Gone { file: ls.same_file(g.file)?, ..g.clone() })).collect();
-                Anchored { id: b.id, part, lines, gone }
+                Some(Anchored { id: b.id, part, lines, gone, stand, stay })
             })
             .collect()
     })
@@ -51,14 +67,15 @@ pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anc
     let before = kept.clone();
     // The rows of every line of the Log Space's Bookmarks, found in one pass.
     let merged: Vec<(usize, i64)> = anchored.iter().filter(|a| held && matches!(a.part, Ok(None))).flat_map(|a| a.lines.iter().map(|&(i, seq, _)| (i, seq))).collect();
-    let found = ls.rows_held_of(&merged, None);
+    let from = anchored.iter().filter(|a| matches!(a.part, Ok(None))).map(|a| a.stand).min().unwrap_or(0);
+    let found = ls.rows_held_from(&merged, from);
     for a in anchored {
         let Some(at) = kept.bookmarks.iter().position(|b| b.id == a.id) else { continue };
         let Ok(part) = a.part else {
             kept.bookmarks.remove(at);
             continue;
         };
-        let mut rows = Vec::new();
+        let mut rows = if held { a.stay } else { Vec::new() };
         let mut gone = Vec::new();
         let name = |i: usize| ls.files.get(i).map(|f| f.name.clone()).unwrap_or_default();
         for (i, seq, line) in a.lines {

@@ -24,8 +24,8 @@
 //! shows, and stays put once scrolled up.
 //!
 //! The lines are worked out while the Focus group is in sight or the Find
-//! field holds text, and a batch of a Live Log Space costs the batch: see
-//! [`list_lines`]. What reads them otherwise works them out itself
+//! field holds text, and a batch of a Live Log Space costs the batch, one
+//! that merged late lines in above the end too: see [`list_lines`]. What reads them otherwise works them out itself
 //! ([`for_reader`], [`shown_now`]).
 //!
 //! The rows have the view's gutter: + on hover, a click or a drag selects,
@@ -58,6 +58,7 @@ use nsh_core::element::ElementRef;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,6 +81,9 @@ pub struct Listed {
     /// Lists of one chain only grow: the rows of an earlier one begin those of
     /// a later one, so Find scans only the rows added.
     chain: u64,
+    /// Rows were merged in: the lines of chain `.0` of rows below `.1` begin
+    /// these, so what was found among them stands.
+    cut: Option<(u64, usize)>,
     pub rows: Arc<Vec<usize>>,
     pub cont: Arc<Vec<usize>>,
     /// What the tab says when it lists no line.
@@ -388,34 +392,85 @@ struct Traced {
 
 struct Step {
     traced: Traced,
-    /// The same lines as before.
+    /// The same rows as before.
     same: bool,
-    /// The lines before (some) begin these.
+    /// The rows before (some) begin these.
     grew: bool,
 }
 
-/// The lines of `base`, building on `prev`, which must come from the same
-/// rows (one lineage): while `base` only grew past its last row, only the
-/// trace worked last (it can go on into rows added since) and the rows after
-/// it are worked; else all of `base`. Blocking. `None` once `stop` is set.
-fn list_step<R: Rows + ?Sized>(rows: &R, base: Arc<RowSet>, prev: Option<&Traced>, stop: &AtomicBool) -> Option<Step> {
-    let grown = prev.and_then(|p| {
-        let head = p.head?;
+/// The row below which `a` and `b` hold the same rows (`usize::MAX`: they are equal).
+fn agree_below(a: &RowSet, b: &RowSet) -> usize {
+    let both = a.intersect(b);
+    if both.len() == a.len() && both.len() == b.len() {
+        return usize::MAX;
+    }
+    let agree = |r: usize| {
+        let n = both.partition_point(r);
+        a.partition_point(r) == n && b.partition_point(r) == n
+    };
+    let end = |s: &RowSet| s.len().checked_sub(1).and_then(|i| s.get(i)).map_or(0, |r| r + 1);
+    let (mut yes, mut no) = (0, end(a).max(end(b)));
+    while no - yes > 1 {
+        let mid = yes + (no - yes) / 2;
+        if agree(mid) { yes = mid } else { no = mid }
+    }
+    yes
+}
+
+/// What of `p` stands when only rows below `n` do: up to the head of the last
+/// trace that starts below `n`, which may go on differently and is to be
+/// worked again. `None`: nothing.
+fn cut_traced(p: &Traced, n: usize) -> Option<Traced> {
+    let mut at = p.rows.partition_point(|&r| r < n).checked_sub(1)?;
+    // Back over the lines that follow the one above them: none of them heads a trace.
+    while at > 0 && p.rows[at - 1] + 1 == p.rows[at] && p.cont.binary_search(&p.rows[at]).is_ok() {
+        at -= 1;
+    }
+    let head = p.rows[at];
+    let mut base = RowSet::clone(&p.base);
+    base.truncate_from_row(head + 1);
+    let cont = p.cont[..p.cont.partition_point(|&r| r <= head)].to_vec();
+    Some(Traced { base: Arc::new(base), rows: Arc::new(p.rows[..=at].to_vec()), cont: Arc::new(cont), head: Some(head) })
+}
+
+/// How many of the lines `old` still stand, and begin `new`, when rows below
+/// `n` are the same lines in both builds. `None`: `new` differs among them.
+fn stands(old: &[usize], new: &[usize], n: usize) -> Option<usize> {
+    let k = old.partition_point(|&r| r < n);
+    (new.get(..k)? == &old[..k] && new.get(k).is_none_or(|&r| r >= n)).then_some(k)
+}
+
+/// The lines of `base`, building on `prev`, whose rows below `stand` are the
+/// same lines as now (`usize::MAX`: every row it had). What of `prev` lies
+/// below `stand` and below the first row the two bases differ on is kept, but
+/// its last trace (it can go on into rows added since); the rows after are
+/// worked. Blocking. `None` once `stop` is set.
+fn list_step<R: Rows + ?Sized>(rows: &R, base: Arc<RowSet>, prev: Option<&Traced>, stand: usize, stop: &AtomicBool) -> Option<Step> {
+    let mut cut = false;
+    let from = prev.and_then(|p| {
+        p.head?;
         let last = p.base.get(p.base.len().checked_sub(1)?)?;
-        (base.partition_point(last + 1) == p.base.len() && p.base.intersect(&base).len() == p.base.len()).then_some((p, head))
+        let agree = agree_below(&p.base, &base).min(stand);
+        if agree > last {
+            Some(Cow::Borrowed(p))
+        } else {
+            cut = true;
+            cut_traced(p, agree).map(Cow::Owned)
+        }
     });
-    let Some((p, head)) = grown else {
+    let Some(p) = from else {
         let (out, cont, head) = with_traces(rows, &base.to_vec(), stop)?;
         let same = prev.is_some_and(|p| *p.rows == out && *p.cont == cont);
         let grew = prev.is_some_and(|p| !p.rows.is_empty() && out.starts_with(&p.rows));
         return Some(Step { traced: Traced { base, rows: Arc::new(out), cont: Arc::new(cont), head }, same, grew });
     };
+    let head = p.head?;
     let tail: Vec<usize> = (base.partition_point(head)..base.len()).filter_map(|i| base.get(i)).collect();
     let (out, cont, head_now) = with_traces(rows, &tail, stop)?;
     let at = p.rows.partition_point(|&r| r < head);
     let cont_at = p.cont.partition_point(|&r| r < head);
-    let same = p.rows[at..] == out[..] && p.cont[cont_at..] == cont[..];
-    let grew = out.starts_with(&p.rows[at..]);
+    let mut same = p.rows[at..] == out[..] && p.cont[cont_at..] == cont[..];
+    let mut grew = out.starts_with(&p.rows[at..]);
     let join = |old: &[usize], new: Vec<usize>| {
         let mut all = Vec::with_capacity(old.len() + new.len());
         all.extend_from_slice(old);
@@ -423,7 +478,33 @@ fn list_step<R: Rows + ?Sized>(rows: &R, base: Arc<RowSet>, prev: Option<&Traced
         Arc::new(all)
     };
     let (all, all_cont) = if same { (p.rows.clone(), p.cont.clone()) } else { (join(&p.rows[..at], out), join(&p.cont[..cont_at], cont)) };
+    // Cut: compared with all there was before.
+    if cut {
+        same = prev.is_some_and(|p| *p.rows == *all && *p.cont == *all_cont);
+        grew = prev.is_some_and(|p| !p.rows.is_empty() && all.starts_with(&p.rows));
+    }
     Some(Step { traced: Traced { base, rows: all, cont: all_cont, head: head_now }, same, grew })
+}
+
+/// What new lines are to the ones listed before.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Since {
+    /// The same lines of the same build.
+    Same,
+    /// Those before begin these.
+    Grew,
+    /// Rows were merged in: those before of rows below this begin these.
+    Cut(usize),
+    Anew,
+}
+
+/// [`Since`] of `new` after a merge that kept rows `..n`.
+fn since_merge(old: &[usize], new: &[usize], n: usize) -> Since {
+    match stands(old, new, n) {
+        Some(k) if k > 0 && k == old.len() => Since::Grew,
+        Some(_) => Since::Cut(n),
+        None => Since::Anew,
+    }
 }
 
 /// Works out the listed lines whenever Search's Matches, the rows that pass
@@ -520,10 +601,28 @@ struct Ident {
     time_to: String,
 }
 
+impl Ident {
+    /// `now` differs only by rows merged in above the end of `space`, which keep
+    /// those before them: the run can go on, the next one builds on it.
+    fn merged_into(&self, now: &Ident, space: &Space) -> bool {
+        self.key == now.key
+            && self.lineage != now.lineage
+            && self.search == now.search
+            && self.filter == now.filter
+            && self.time_from == now.time_from
+            && self.time_to == now.time_to
+            && space.rows_shared_with(self.lineage).is_some()
+    }
+}
+
 /// What a View published last, and what it was worked out from.
 struct Published {
+    space: u64,
     listed: Listed,
+    /// The lines the next run builds on, and the lineage they are of: those of
+    /// `listed`, or of a run the rows moved under (not shown).
     traced: Traced,
+    of: u64,
 }
 
 #[derive(Default)]
@@ -599,7 +698,7 @@ pub(crate) fn list_lines(v: FocusView, w: Ws) {
                     r.ident = ident;
                     return;
                 }
-                Some(r) if r.ident == ident => {
+                Some(r) if r.ident == ident || r.ident.merged_into(&ident, &sp.space) => {
                     r.dirty = true;
                     return;
                 }
@@ -626,9 +725,11 @@ async fn work_out(v: FocusView, memo: Rc<RefCell<Memo>>, cancel: Arc<AtomicBool>
     let Some(sp) = v.file.get_untracked() else { return };
     let (key, lineage) = (sp.key(), sp.space.lineage());
     let pass = v.passing.get_untracked();
-    // Rows built again: wait for the pass of this build (its commit starts the next run).
-    let rebuilt = memo.borrow().last.as_ref().is_some_and(|p| p.listed.space == key && p.listed.lineage != lineage);
-    if rebuilt && !pass.as_ref().is_some_and(|p| p.space == key && p.seq() == v.pass_seq.get_untracked()) {
+    // Rows built again: wait for the pass of this build (its commit starts the
+    // next run). A pass of another build holds other lines' numbers.
+    let stale = pass.as_ref().is_some_and(|p| p.space == key && p.stale(lineage));
+    let rebuilt = memo.borrow().last.as_ref().is_some_and(|p| p.space == key && p.of != lineage);
+    if stale || (rebuilt && !pass.as_ref().is_some_and(|p| p.space == key && p.seq() == v.pass_seq.get_untracked())) {
         memo.borrow_mut().running = None;
         return;
     }
@@ -640,27 +741,62 @@ async fn work_out(v: FocusView, memo: Rc<RefCell<Memo>>, cancel: Arc<AtomicBool>
     let next = Listed { space: key, seq, lineage, ..Listed::default() };
     let Some(sets) = v.found.with_untracked(|m| sets_of(key, m, pass.as_ref())) else {
         memo.borrow_mut().running = None;
-        let same = memo.borrow().last.as_ref().is_some_and(|p| p.traced.rows.is_empty());
+        let same = memo.borrow().last.as_ref().is_some_and(|p| p.listed.lineage == lineage && p.listed.rows.is_empty());
         let next = Listed { notice: Some(NO_CONDITION.to_string()), ..next };
-        publish(v.listed, &memo, next, Traced::default(), false, same);
+        publish(v.listed, &memo, next, Traced::default(), if same { Since::Same } else { Since::Anew });
         return;
     };
-    let prev = memo.borrow().last.as_ref().filter(|p| p.listed.space == key && p.listed.lineage == lineage).map(|p| p.traced.clone());
     let space = sp.space.clone();
+    // What to build on, and what is shown of the same Log Space.
+    let prev = memo.borrow().last.as_ref().filter(|p| p.space == key).and_then(|p| {
+        let stand = if p.of == lineage { usize::MAX } else { space.rows_shared_with(p.of)? };
+        Some((p.traced.clone(), stand))
+    });
+    let shown = memo.borrow().last.as_ref().filter(|p| p.listed.space == key).map(|p| (p.listed.rows.clone(), p.listed.cont.clone(), p.listed.lineage));
     let stop = cancel.clone();
     let done = blocking(move || {
         let base = sets.base();
-        space.with_rows(|rows, _| list_step(rows, base, prev.as_ref(), &stop))
+        let stand = prev.as_ref().map_or(usize::MAX, |p| p.1);
+        let step = space.with_rows(|rows, _| list_step(rows, base, prev.as_ref().map(|p| &p.0), stand, &stop))?;
+        let since = match &shown {
+            None => Since::Anew,
+            Some((rows, cont, of)) if *of == lineage => {
+                // Built on what is shown: the step knows.
+                let on_shown = prev.as_ref().is_some_and(|p| Arc::ptr_eq(&p.0.rows, rows));
+                let new = &step.traced;
+                let (same, grew) = if on_shown {
+                    (step.same, step.grew)
+                } else {
+                    (*new.rows == **rows && *new.cont == **cont, !rows.is_empty() && new.rows.starts_with(rows))
+                };
+                match (same, grew) {
+                    (true, _) => Since::Same,
+                    (_, true) => Since::Grew,
+                    _ => Since::Anew,
+                }
+            }
+            Some((rows, _, of)) => space.rows_shared_with(*of).map_or(Since::Anew, |n| since_merge(rows, &step.traced.rows, n)),
+        };
+        Some((step, since))
     })
     .await;
     if cancel.load(Ordering::Relaxed) {
         return;
     }
     let dirty = memo.borrow_mut().running.take().is_some_and(|r| r.dirty);
-    if let Ok(Some(step)) = done {
-        let notice = (step.traced.rows.is_empty() && !v.pending.get_untracked()).then(|| NONE_PASSES.to_string());
-        let next = Listed { rows: step.traced.rows.clone(), cont: step.traced.cont.clone(), notice, ..next };
-        publish(v.listed, &memo, next, step.traced, step.grew, step.same);
+    if let Ok(Some((step, since))) = done {
+        if v.file.with_untracked(|f| f.as_ref().is_some_and(|f| f.key() == key && f.space.lineage() == lineage)) {
+            let notice = (step.traced.rows.is_empty() && !v.pending.get_untracked()).then(|| NONE_PASSES.to_string());
+            let next = Listed { rows: step.traced.rows.clone(), cont: step.traced.cont.clone(), notice, ..next };
+            publish(v.listed, &memo, next, step.traced, since);
+        } else {
+            // Rows were merged in while it ran: its numbers are not shown against the new build.
+            let mut m = memo.borrow_mut();
+            match m.last.as_mut().filter(|p| p.space == key) {
+                Some(p) => (p.traced, p.of) = (step.traced, lineage),
+                None => m.last = Some(Published { space: key, listed: Listed::default(), traced: step.traced, of: lineage }),
+            }
+        }
     }
     if dirty {
         again.update(|n| *n += 1);
@@ -668,23 +804,25 @@ async fn work_out(v: FocusView, memo: Rc<RefCell<Memo>>, cancel: Arc<AtomicBool>
 }
 
 /// Sets `listed` to `next`, unless `listed` still holds what this View
-/// published before and `next` says the same (`same`: the same lines of the
-/// same build): no row moved, so Find's hits stand. `grew`: the lines
-/// published before begin these.
-fn publish(listed: Signal<Listed>, memo: &RefCell<Memo>, mut next: Listed, traced: Traced, grew: bool, same: bool) {
+/// published before and `next` says the same ([`Since::Same`]): no row moved,
+/// so Find's hits stand.
+fn publish(listed: Signal<Listed>, memo: &RefCell<Memo>, mut next: Listed, mut traced: Traced, since: Since) {
     let mut m = memo.borrow_mut();
-    let before = m.last.as_mut().filter(|p| p.listed.space == next.space && p.listed.lineage == next.lineage);
+    let before = m.last.as_mut().filter(|p| p.listed.space == next.space);
     next.chain = next.seq;
     if let Some(p) = before {
-        if same && p.listed.notice == next.notice && listed.with_untracked(|l| l.seq == p.listed.seq) {
-            p.traced = traced;
-            return;
-        }
-        if same || grew {
-            next.chain = p.listed.chain;
+        match since {
+            Since::Same if p.listed.notice == next.notice && listed.with_untracked(|l| l.seq == p.listed.seq) => {
+                (traced.rows, traced.cont) = (p.listed.rows.clone(), p.listed.cont.clone());
+                (p.traced, p.of) = (traced, next.lineage);
+                return;
+            }
+            Since::Same | Since::Grew => next.chain = p.listed.chain,
+            Since::Cut(n) => next.cut = Some((p.listed.chain, n)),
+            Since::Anew => {}
         }
     }
-    m.last = Some(Published { listed: next.clone(), traced });
+    m.last = Some(Published { space: next.space, listed: next.clone(), traced, of: next.lineage });
     drop(m);
     listed.set(next);
 }
@@ -802,6 +940,21 @@ struct FindId {
     colors: Vec<u32>,
 }
 
+/// The first of `hits` below row `n`.
+fn cut_hits(hits: &Arc<Vec<usize>>, n: usize) -> Arc<Vec<usize>> {
+    let k = hits.partition_point(|&r| r < n);
+    if k == hits.len() { hits.clone() } else { Arc::new(hits[..k].to_vec()) }
+}
+
+/// The scan of Find under way.
+struct Flying {
+    id: FindId,
+    /// It only adds to the hits of a finished one.
+    append: bool,
+    /// Rows merged in while it runs: its hits below this stand (`usize::MAX`: all).
+    stands: usize,
+}
+
 /// The last finished scan of Find: it covered the first `upto` listed rows.
 struct FindDone {
     id: FindId,
@@ -815,14 +968,15 @@ struct FindDone {
 /// Find stops the scan of the one before: keys typed fast never queue full
 /// scans behind each other. Lines listed since the last scan of the same Find
 /// are scanned alone and their hits added; a scan under way is not started
-/// again for them. Text that is not a valid Find starts nothing and stops
-/// nothing.
+/// again for them. When rows were merged in ([`Listed::cut`]) the hits above
+/// them stand and only the lines from there are scanned. Text that is not a
+/// valid Find starts nothing and stops nothing.
 fn find_hits(w: Ws) {
     let Ws { file, fp, root, .. } = w;
     // The lines Find last ran on, and the last valid Find.
     let scanner: Scanner<Listed> = Scanner::new(fp.find_run);
     let done: Rc<RefCell<Option<FindDone>>> = Default::default();
-    let inflight: Rc<RefCell<Option<FindId>>> = Default::default();
+    let inflight: Rc<RefCell<Option<Flying>>> = Default::default();
     // Bumped when a scan ends and lines were listed meanwhile.
     let again = signal(0u64);
     effect(move || {
@@ -831,6 +985,27 @@ fn find_hits(w: Ws) {
         let text = fp.find.get();
         let rx = fp.find_regex.get();
         let sp = file.get_untracked();
+        if let Some((was, n)) = l.cut {
+            if let Some(f) = inflight.borrow_mut().as_mut().filter(|f| f.id.chain == was) {
+                (f.id.chain, f.stands) = (l.chain, f.stands.min(n));
+            }
+            let kept = done.borrow_mut().as_mut().filter(|d| d.id.chain == was).map(|d| {
+                d.id.chain = l.chain;
+                d.upto = d.upto.min(l.rows.partition_point(|&r| r < n));
+                d.hits = cut_hits(&d.hits, n);
+                (d.hits.clone(), d.compiled.clone())
+            });
+            // The hits of rows that moved are not painted on other lines. A new Find
+            // under way replaces them all when it lands, and counts by `find_seq`.
+            if let Some((hits, compiled)) = kept
+                && inflight.borrow().as_ref().is_none_or(|f| f.append)
+                && fp.hits.with_untracked(|h| h.rows.last().is_some_and(|&r| r >= n))
+            {
+                let seq = fp.find_seq.get_untracked() + 1;
+                fp.find_seq.set(seq);
+                fp.hits.set(Hits { seq, compiled: Some(compiled), rows: hits });
+            }
+        }
         let typed = Compiled::compile(&text, rx, crate::kit::colors::tone()).map(|c| c.map(Arc::new));
         fp.find_error.set(typed.as_ref().err().cloned());
         let typed = typed.map_err(|_| ());
@@ -854,7 +1029,7 @@ fn find_hits(w: Ws) {
             return;
         };
         let id = FindId { chain: l.chain, source: c.source.clone(), colors: c.colors.clone() };
-        if inflight.borrow().as_ref() == Some(&id) {
+        if inflight.borrow().as_ref().is_some_and(|f| f.id == id) {
             return;
         }
         let len = l.rows.len();
@@ -876,8 +1051,9 @@ fn find_hits(w: Ws) {
             fp.find_seq.set(seq);
             fp.find_progress.set(Some(0));
         }
-        *inflight.borrow_mut() = Some(id.clone());
+        *inflight.borrow_mut() = Some(Flying { id: id.clone(), append, stands: usize::MAX });
         let (space, c2, rows) = (sp.space.clone(), c.clone(), l.rows.clone());
+        let scanned = rows.clone();
         let (done, inflight) = (done.clone(), inflight.clone());
         root.run(|| {
             scanner.scan_with(
@@ -903,9 +1079,13 @@ fn find_hits(w: Ws) {
                     if !append && fp.find_seq.get_untracked() != seq {
                         return;
                     }
+                    let (mut id, mut upto, mut hits, mut changed) = (id, len, hits, changed);
+                    if let Some(f) = inflight.borrow_mut().take().filter(|f| f.stands < usize::MAX) {
+                        // Rows merged in while it ran: what it found of those waits for the next scan.
+                        (upto, hits, changed, id) = (scanned.partition_point(|&r| r < f.stands), cut_hits(&hits, f.stands), true, f.id);
+                    }
                     let chain = id.chain;
-                    *inflight.borrow_mut() = None;
-                    *done.borrow_mut() = Some(FindDone { id, upto: len, hits: hits.clone(), compiled: c.clone() });
+                    *done.borrow_mut() = Some(FindDone { id, upto, hits: hits.clone(), compiled: c.clone() });
                     if !append {
                         fp.hits.set(Hits { seq, compiled: Some(c), rows: hits });
                         fp.find_progress.set(None);
@@ -916,7 +1096,7 @@ fn find_hits(w: Ws) {
                             fp.hits.set(Hits { seq, compiled: Some(c), rows: hits });
                         });
                     }
-                    if fp.listed.with_untracked(|now| now.chain == chain && now.rows.len() > len) {
+                    if fp.listed.with_untracked(|now| now.chain == chain && now.rows.len() > upto) {
                         again.update(|n| *n += 1);
                     }
                 },
@@ -1703,7 +1883,7 @@ mod list_tests {
         // 24 and 25 cut the trace of row 22; (rows, rows Search has seen): Search lands later.
         for (n, seen) in [(5, 5), (24, 24), (25, 25), (60, 25), (60, 60), (63, 63), (64, 64), (200, 150), (400, 400), (400, 400)] {
             let base = passing(seen);
-            let step = list_step(&Fake::new(&all[..n]), base.clone(), prev.as_ref(), &go).unwrap();
+            let step = list_step(&Fake::new(&all[..n]), base.clone(), prev.as_ref(), usize::MAX, &go).unwrap();
             let (rows, cont) = full(&all[..n], &base);
             assert_eq!(*step.traced.rows, rows, "{n} rows, {seen} seen");
             assert_eq!(*step.traced.cont, cont, "{n} rows, {seen} seen");
@@ -1720,11 +1900,11 @@ mod list_tests {
         let all = vec![false; 100_200];
         let go = AtomicBool::new(false);
         let every = |n: usize| Arc::new(RowSet::from((0..n).collect::<Vec<_>>()));
-        let first = list_step(&Fake::new(&all[..100_000]), every(100_000), None, &go).unwrap();
+        let first = list_step(&Fake::new(&all[..100_000]), every(100_000), None, usize::MAX, &go).unwrap();
         for n in [100_100, 100_200] {
             let rows = Fake::new(&all[..n]);
-            let prev = if n == 100_100 { first.traced.clone() } else { list_step(&Fake::new(&all[..100_100]), every(100_100), Some(&first.traced), &go).unwrap().traced };
-            let step = list_step(&rows, every(n), Some(&prev), &go).unwrap();
+            let prev = if n == 100_100 { first.traced.clone() } else { list_step(&Fake::new(&all[..100_100]), every(100_100), Some(&first.traced), usize::MAX, &go).unwrap().traced };
+            let step = list_step(&rows, every(n), Some(&prev), usize::MAX, &go).unwrap();
             assert_eq!(step.traced.rows.len(), n);
             // The batch and the head before it, each asked about itself and the line after.
             let asked = rows.asked.load(Ordering::Relaxed);
@@ -1736,10 +1916,10 @@ mod list_tests {
     fn a_line_gone_or_found_among_the_old_ones_is_worked_from_all() {
         let all = traces(100);
         let go = AtomicBool::new(false);
-        let first = list_step(&Fake::new(&all), passing(100), None, &go).unwrap().traced;
+        let first = list_step(&Fake::new(&all), passing(100), None, usize::MAX, &go).unwrap().traced;
         for base in [vec![2, 22, 32], vec![0, 2, 5, 12, 22]] {
             let base = Arc::new(RowSet::from(base));
-            let step = list_step(&Fake::new(&all), base.clone(), Some(&first), &go).unwrap();
+            let step = list_step(&Fake::new(&all), base.clone(), Some(&first), usize::MAX, &go).unwrap();
             assert_eq!((step.traced.rows.to_vec(), step.traced.cont.to_vec()), full(&all, &base));
             assert!(!step.same && !step.grew);
         }
@@ -1748,7 +1928,7 @@ mod list_tests {
     #[test]
     fn a_stopped_run_gives_nothing() {
         let all = traces(100);
-        assert!(list_step(&Fake::new(&all), passing(100), None, &AtomicBool::new(true)).is_none());
+        assert!(list_step(&Fake::new(&all), passing(100), None, usize::MAX, &AtomicBool::new(true)).is_none());
     }
 
     #[test]
@@ -1766,5 +1946,84 @@ mod list_tests {
             upto = n;
         }
         assert_eq!(*hits, find_in(&rows, &go, hit).unwrap());
+    }
+
+    /// A small generator of numbers, the same on every run.
+    fn rng(mut state: u64) -> impl FnMut(usize) -> usize {
+        move |n| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n.max(1) as u64) as usize
+        }
+    }
+
+    /// A line: whether it continues the one above, and whether it passes and holds a find.
+    #[derive(Clone, Copy)]
+    struct Line {
+        cont: bool,
+        pass: bool,
+        hit: bool,
+    }
+
+    #[test]
+    fn late_batches_give_the_lines_and_finds_of_one_run() {
+        let go = AtomicBool::new(false);
+        for seed in 1..30u64 {
+            let mut next = rng(seed.wrapping_mul(0x2545_f491_4f6c_dd1d));
+            let mut lines: Vec<Line> = Vec::new();
+            let mut prev: Option<Traced> = None;
+            // Find, as `find_hits` keeps it: the hits among the first `upto` listed rows.
+            let (mut hits, mut upto) = (Arc::new(Vec::new()), 0usize);
+            for batch in 0..40 {
+                // Late lines go in up to 8 rows above the end: rows `..n` stay.
+                let n = lines.len() - next(9).min(lines.len());
+                let tail = lines.split_off(n);
+                let mut tail = tail.into_iter();
+                for _ in 0..next(6) + tail.len() {
+                    let new = next(3) == 0;
+                    let line = (!new).then(|| tail.next()).flatten().unwrap_or(Line { cont: next(3) == 0, pass: next(3) == 0, hit: next(2) == 0 });
+                    lines.push(line);
+                }
+                lines.extend(tail);
+                let cont: Vec<bool> = lines.iter().map(|l| l.cont).collect();
+                let base: Arc<RowSet> = Arc::new(lines.iter().enumerate().filter(|l| l.1.pass).map(|l| l.0).collect::<Vec<_>>().into());
+                let step = list_step(&Fake::new(&cont), base.clone(), prev.as_ref(), n, &go).unwrap();
+                let (rows, conts) = full(&cont, &base);
+                assert_eq!(*step.traced.rows, rows, "seed {seed} batch {batch}");
+                assert_eq!(*step.traced.cont, conts, "seed {seed} batch {batch}");
+
+                let old = prev.as_ref().map(|p| p.rows.clone()).unwrap_or_default();
+                match since_merge(&old, &rows, n) {
+                    Since::Grew => {}
+                    Since::Cut(n) => {
+                        upto = upto.min(rows.partition_point(|&r| r < n));
+                        hits = cut_hits(&hits, n);
+                    }
+                    _ => (hits, upto) = (Arc::default(), 0),
+                }
+                let hit = |r: usize| lines[r].hit;
+                hits = add_hits(hits, find_in(&rows[upto..], &go, hit).unwrap()).0;
+                upto = rows.len();
+                assert_eq!(*hits, find_in(&rows, &go, hit).unwrap(), "seed {seed} batch {batch}");
+                prev = Some(step.traced);
+            }
+        }
+    }
+
+    #[test]
+    fn a_late_batch_costs_the_rows_from_where_it_merged() {
+        let go = AtomicBool::new(false);
+        let every = |n: usize| Arc::new(RowSet::from((0..n).collect::<Vec<_>>()));
+        for held in [10_000usize, 100_000] {
+            let all = traces(held + 100);
+            let first = list_step(&Fake::new(&all[..held]), every(held), None, usize::MAX, &go).unwrap();
+            // 200 rows above the end moved, 100 came.
+            let rows = Fake::new(&all);
+            let step = list_step(&rows, every(held + 100), Some(&first.traced), held - 200, &go).unwrap();
+            assert_eq!(*step.traced.rows, full(&all, &every(held + 100)).0);
+            let asked = rows.asked.load(Ordering::Relaxed);
+            assert!(asked <= 2 * 320, "{asked} rows worked of {held} held");
+        }
     }
 }

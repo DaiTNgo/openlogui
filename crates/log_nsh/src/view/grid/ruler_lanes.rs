@@ -43,9 +43,12 @@ pub(crate) fn passing_rows(w: Ws) -> Option<Arc<log_core::row_set::RowSet>> {
 /// What `with_pass_levels` counted last, per Log Space (a few at a time): the
 /// Filter's rows are made again on every Live batch, but the rows read before
 /// stay the same while the Log Space (its key and lineage) and the Filter do,
-/// so only the rows after those counted are read.
+/// so only the rows after those counted are read. Rows merged in above the end
+/// (Row Order Time) cut the counts where they start to differ.
 struct LevelsCache {
     build: crate::spaces::Build,
+    /// The Log Space's rows when counted.
+    covered: usize,
     /// The Filter `counted` was made under; None while that is not known (see below).
     filter: Option<log_core::filter::FilterState>,
     /// The rows `counted` was read from, kept so no later set can be taken for it.
@@ -59,10 +62,28 @@ thread_local! {
 
 const LEVELS_KEPT: usize = 4;
 
+/// Whether the Filter's rows are numbers of another build than one of `lineage`.
+fn pass_stale(w: Ws, lineage: u64) -> bool {
+    w.filter.passing().with_untracked(|p| p.as_ref().is_some_and(|p| p.stale(lineage)))
+}
+
+/// How many of the first rows counted at lineage `was` (over `covered` rows) still
+/// stand in `space`: all (`usize::MAX`) in the same lineage; None: count afresh.
+fn standing(space: &crate::spaces::timeline::Space, was: u64, covered: usize) -> Option<usize> {
+    if was == space.lineage() {
+        return Some(usize::MAX);
+    }
+    space.rows_shared_with(was).map(|n| n.min(covered))
+}
+
 /// `f` over the errors and warns among `rows`, the rows the Filter lets
 /// through in the Log Space shown, counted incrementally (see `LevelsCache`).
 /// Equals a count of all of `rows`. A relative Time Range moves with the
 /// newest line and can drop rows already counted, so it counts afresh.
+///
+/// While `rows` are still those of an older build (its rows moved, the pass of
+/// this one has not landed), they are not read against it: `f` gets what was
+/// counted last, None when nothing was.
 ///
 /// The Filter's signal changes before its new rows arrive, and this can run
 /// in between with the old rows: those are counted but not labelled with the
@@ -73,24 +94,35 @@ fn with_pass_levels<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, f: impl FnO
     let (build, space) = w.file.with(|f| f.as_ref().map(|f| (f.build(), f.space.clone())))?;
     let total = space.len();
     let level = |r: usize| space.level_at(r);
-    if w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty()) {
-        return Some(f(&PassLevels::from_rows(rows, total, level), total));
+    if pass_stale(w, build.lineage) {
+        return LEVELS.with(|c| c.borrow().iter().find(|e| e.build.key == build.key).map(|e| f(&e.counted, total)));
     }
+    let ranged = w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty());
     let filter = w.filter.filter().with_untracked(|f| f.clone());
     Some(LEVELS.with(|c| {
         let mut c = c.borrow_mut();
         let at = c.iter().position(|e| e.build.key == build.key);
-        let prev = at.map(|i| c.remove(i));
-        let mut prev = prev;
-        let extended = prev.as_mut().is_some_and(|e| e.build.lineage == build.lineage && e.filter.as_ref() == Some(&filter) && e.counted.extend(rows, total, level));
+        let mut prev = at.map(|i| c.remove(i));
+        let extended = !ranged
+            && prev.as_mut().is_some_and(|e| {
+                if e.filter.as_ref() != Some(&filter) {
+                    return false;
+                }
+                let Some(n) = standing(&space, e.build.lineage, e.covered) else { return false };
+                if n < usize::MAX {
+                    e.counted.cut(rows, n);
+                }
+                e.counted.extend(rows, total, level)
+            });
         let entry = if extended {
             let mut e = prev.expect("extended");
-            e.seen = rows.clone();
+            (e.build, e.covered, e.seen) = (build, total, rows.clone());
             e
         } else {
             // The same set as before, now under another Filter: its rows are of the old one.
             let stale = prev.as_ref().is_some_and(|e| Arc::ptr_eq(&e.seen, rows));
-            LevelsCache { build, filter: (!stale).then_some(filter), seen: rows.clone(), counted: PassLevels::from_rows(rows, total, level) }
+            let filter = (!stale && !ranged).then_some(filter);
+            LevelsCache { build, covered: total, filter, seen: rows.clone(), counted: PassLevels::from_rows(rows, total, level) }
         };
         let out = f(&entry.counted, total);
         c.push(entry);
@@ -105,6 +137,8 @@ fn with_pass_levels<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, f: impl FnO
 /// levels: the passing rows painted by a pinned rule, kept while nothing they were read from changed.
 struct HitsCache {
     build: crate::spaces::Build,
+    /// As `LevelsCache::covered`.
+    covered: usize,
     /// As `LevelsCache::filter`.
     filter: Option<log_core::filter::FilterState>,
     seen: Arc<log_core::row_set::RowSet>,
@@ -120,30 +154,42 @@ thread_local! {
 
 /// `f` over the passing rows `rows` that the pinned rules (`places` in `paints`) painted, counted
 /// incrementally: the rows after those counted are read, not all of them. Equals a count of all of
-/// `rows`. Counts afresh on a relative Time Range, another Log Space, lineage, Filter, paint of all
-/// rows (`Paints::base`) or pinned rules, and when `rows` is not the set grown at its end. Same race
-/// with the Filter's signal as `with_pass_levels`.
+/// `rows`. Counts afresh on a relative Time Range, another Log Space, Filter, paint of all rows
+/// (`Paints::base`) or pinned rules, and when `rows` is not the set grown at its end; rows merged in
+/// cut the counts. Waits, as `with_pass_levels`, while `rows` or `paints` are of an older build.
 fn with_pass_hits<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, paints: &crate::highlight::paint::Paints, places: &[u8], f: impl FnOnce(&log_core::ruler::PassHits, usize) -> R) -> Option<R> {
     use log_core::ruler::PassHits;
-    let build = w.file.with(|f| f.as_ref().map(|f| f.build()))?;
+    let (build, space) = w.file.with(|f| f.as_ref().map(|f| (f.build(), f.space.clone())))?;
     let total = crate::view::actions::line_count(w);
     let hit = |r: usize| paints.bytes().get(r).map(|b| places.contains(b));
-    if w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty()) {
-        return Some(f(&PassHits::from_rows(rows, total, hit), total));
+    if pass_stale(w, build.lineage) || crate::filter::compute::paint_lineage(paints.seq).is_some_and(|l| l != build.lineage) {
+        return HITS.with(|c| c.borrow().iter().find(|e| e.build.key == build.key).map(|e| f(&e.counted, total)));
     }
+    let ranged = w.filter.time_from().with_untracked(|s| !s.is_empty()) || w.filter.time_to().with_untracked(|s| !s.is_empty());
     let filter = w.filter.filter().with_untracked(|f| f.clone());
     Some(HITS.with(|c| {
         let mut c = c.borrow_mut();
         let at = c.iter().position(|e| e.build.key == build.key);
         let mut prev = at.map(|i| c.remove(i));
-        let extended = prev.as_mut().is_some_and(|e| e.build.lineage == build.lineage && e.filter.as_ref() == Some(&filter) && e.base == paints.base && e.places == places && e.counted.extend(rows, total, hit));
+        let extended = !ranged
+            && prev.as_mut().is_some_and(|e| {
+                if e.filter.as_ref() != Some(&filter) || e.base != paints.base || e.places != places {
+                    return false;
+                }
+                let Some(n) = standing(&space, e.build.lineage, e.covered) else { return false };
+                if n < usize::MAX {
+                    e.counted.cut(rows, n);
+                }
+                e.counted.extend(rows, total, hit)
+            });
         let entry = if extended {
             let mut e = prev.expect("extended");
-            e.seen = rows.clone();
+            (e.build, e.covered, e.seen) = (build, total, rows.clone());
             e
         } else {
             let stale = prev.as_ref().is_some_and(|e| Arc::ptr_eq(&e.seen, rows));
-            HitsCache { build, filter: (!stale).then_some(filter), seen: rows.clone(), base: paints.base, places: places.to_vec(), counted: PassHits::from_rows(rows, total, hit) }
+            let filter = (!stale && !ranged).then_some(filter);
+            HitsCache { build, covered: total, filter, seen: rows.clone(), base: paints.base, places: places.to_vec(), counted: PassHits::from_rows(rows, total, hit) }
         };
         let out = f(&entry.counted, total);
         c.push(entry);

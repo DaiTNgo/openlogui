@@ -27,6 +27,8 @@ pub struct Passing {
     pub rows: FilterPass,
     /// The index's `anchor_day` the Time Range was read against (`filter::grow`).
     pub anchor: f64,
+    /// The `Space::lineage` the rows are of, when the run said so.
+    lineage: Option<u64>,
 }
 
 impl PartialEq for Passing {
@@ -44,7 +46,18 @@ impl Passing {
 
     /// The rows that pass in `space`, worked out by run `seq`.
     pub fn new(space: u64, seq: u64, rows: FilterPass) -> Self {
-        Passing { space, seq, rows, anchor: 0.0 }
+        Passing { space, seq, rows, anchor: 0.0, lineage: None }
+    }
+
+    /// The rows are those of a build of `lineage`.
+    pub fn of_lineage(mut self, lineage: u64) -> Self {
+        self.lineage = Some(lineage);
+        self
+    }
+
+    /// The rows are numbers of another build than one of `lineage`: its rows moved since.
+    pub fn stale(&self, lineage: u64) -> bool {
+        self.lineage.is_some_and(|l| l != lineage)
     }
 
     /// The day the Time Range was read against.
@@ -52,6 +65,27 @@ impl Passing {
         self.anchor = anchor;
         self
     }
+}
+
+thread_local! {
+    /// (`Paints::seq`, the `Space::lineage` painted) of the paints written last, for the ruler.
+    static PAINTED: std::cell::RefCell<std::collections::VecDeque<(u64, u64)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// The paints of run `seq` are of a build of `lineage`. On the UI thread.
+pub(crate) fn painted(seq: u64, lineage: u64) {
+    PAINTED.with(|p| {
+        let mut p = p.borrow_mut();
+        p.push_back((seq, lineage));
+        if p.len() > 64 {
+            p.pop_front();
+        }
+    });
+}
+
+/// The lineage the paints of run `seq` are of, when noted.
+pub(crate) fn paint_lineage(seq: u64) -> Option<u64> {
+    PAINTED.with(|p| p.borrow().iter().rev().find(|x| x.0 == seq).map(|x| x.1))
 }
 
 /// The flag of one run of a work off the UI thread: set, the run stops.
