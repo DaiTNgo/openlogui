@@ -25,7 +25,7 @@ pub use list::{ROW_H, row_h};
 pub(crate) use list::{ListKind, row_list};
 pub(crate) use row::{Look, PaneRow, look_key, parsed_row};
 pub(crate) use ruler_lanes::{lane_color, level_totals, passing_rows, ruler, ruler_marker_hits};
-pub(crate) use widths::{COL_GUTTER, ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, column_width, late_tip, refresh_widths, set_width};
+pub(crate) use widths::{COL_GUTTER, ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, column_width, late_tip, refresh_widths, set_width, toggle_fit};
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {

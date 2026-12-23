@@ -1,4 +1,4 @@
-//! What a Live Log Space draws: Pause and Clear in the log tab's top bar,
+//! What a Live Log Space draws: Pause, Clear, Copy as file and ⋯ in the log tab's top bar,
 //! the Breaks above and below the rows (with their buttons), a Break above a
 //! row where a file was rotated or the connection came back, the Live state
 //! in the status bar, and the ⋯ menu's Live items.
@@ -17,12 +17,15 @@ use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// Pause (Resume) and Clear, at the right of the log tab's top bar: only while
+/// Copy as file's width: room for its icon and label.
+const COPY_W: f32 = 112.0; // token-ok: the Copy as file button's room
+
+/// Pause (Resume), Clear, Copy as file and ⋯, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
 pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
     let paused = paused_of(w);
-    // Pause and Clear, then Sources (`super::sources`): the room for all of them is kept.
+    // Pause and Clear, Copy as file, Terminal, then ⋯ (`super::sources`): the room for all of them is kept.
     view()
         .flex_none()
         .flex_row()
@@ -30,12 +33,13 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
         .gap_1()
         .ml(move || Length::from(px(if tight.get() { sp::XS } else { sp::LG })))
         .w(move || {
-            // A Terminal Log Space has its own button, in Sources' room; Sources gets room again when it follows files.
+            // A Terminal Log Space has its own button, in ⋯'s room; ⋯ gets room again when it follows files.
             let terminal = super::terminal_panel::is_here(w);
-            let (term_w, sources_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
+            let (term_w, more_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
+            let more_w = super::sources::more_room(w, more_w);
             // As icons, each button that has a room takes a square.
             let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
-            Length::from(px(2.0 * size::BTN + sp::XXS + 2.0 * sp::XS + room(term_w) + room(sources_w)))
+            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + room(COPY_W) + room(term_w) + room(more_w)))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -68,8 +72,31 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
                         .on_press(move || super::clear(w)),
                 )
         })))
+        .child(copy_button(w, paused, icons))
         .child(super::terminal_panel::button(w, icons))
-        .child(super::sources::button(w, icons))
+        .child(super::sources::more_button(w, icons))
+}
+
+/// Copy as file: the lines held, as a new Static Log Space. While `icons`, an icon alone.
+fn copy_button(w: Ws, paused: Memo<Option<bool>>, icons: Memo<bool>) -> View {
+    let live = computed(move || paused.get().is_some());
+    view().flex_none().w(move || Length::from(px(if icons.get() { size::BTN } else { COPY_W }))).h(px(size::BTN)).child(dynamic(move || {
+        if !live.get() {
+            return view();
+        }
+        let name = "Copy as file — the lines held that the Scope keeps (the Filter is not applied), opened as a new Static Log Space";
+        let face = if icons.get() { ibtn(Lucide::Copy, name, "live-copy") } else { btn("Copy as file", "live-copy").icon(Lucide::Copy).name(name) };
+        view().flex_row().child(
+            face.appearance(Appearance::Subtle)
+                .size(BtnSize::Medium)
+                .icon_color(theme().muted_foreground)
+                .on_press(move || {
+                    if let Some((id, _, _)) = super::shown(w) {
+                        super::copy_one_file::copy_as_one_file(w, id);
+                    }
+                }),
+        )
+    }))
 }
 
 /// Whether the Live tab shown is paused (None: no Live tab shows). A memo, so what draws

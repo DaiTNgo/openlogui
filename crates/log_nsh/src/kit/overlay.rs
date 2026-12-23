@@ -63,18 +63,19 @@ const TIP_WRAP_W: f32 = 420.0; // token-ok: a reading width for a tooltip
 
 use nsh_base::{MenuItemElement, MenuSeparatorElement, menu_item, menu_separator};
 
-/// The look of the popup of a menu (`.popup_style(menu_popup_style(w))`): its width, corners, border and ground.
+/// The look of the popup of a menu (`.popup_style(menu_popup_style(w))`): its width, corners, border and ground. It clips to its
+/// corners, so a row's ground runs edge to edge, the first and the last one included.
 pub(crate) fn menu_popup_style(w: f32) -> impl Fn(StyleRefinement) -> StyleRefinement + Clone + 'static {
-    move |s| s.w(px(w)).rounded_lg().border_1().border_color(theme().border).bg(theme().background)
+    move |s| s.w(px(w)).rounded_lg().overflow_hidden().border_1().border_color(theme().border).bg(theme().background)
 }
 
 /// The width of a left dock ▾ menu (and of Quick Connect's card): room for the
 /// longest item ("Import from ~/.ssh/config…") and its hint.
 pub(crate) const MENU_CARD_W: f32 = 234.0;
 
-/// The column the items of a menu stand in: the card's padding, and the id tests look for.
+/// The column the items of a menu stand in: no padding (the rows meet the border), and the id tests look for.
 pub(crate) fn menu_list(id: &str) -> View {
-    view().py_1().test_id(id)
+    view().test_id(id)
 }
 
 /// A line between groups of items.
@@ -82,7 +83,8 @@ pub(crate) fn menu_sep() -> MenuSeparatorElement {
     menu_separator().h(px(1.0)).mx_1p5().my_1().bg(theme().line_soft())
 }
 
-/// The row every kind of item stands on: its height and padding, the ground under the pointer and the keyboard,
+/// The row every kind of item stands on: its height and padding, the ground of the one with the keyboard focus (the pointer
+/// gives the focus to the row it moves over, so one row is lit, never two),
 /// what screen readers call it, and what choosing it runs. Each kind adds its own children.
 fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
     let ground = |s: StyleRefinement| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY));
@@ -93,7 +95,6 @@ fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> Men
         .gap_2()
         .px_2p5()
         .cursor_pointer()
-        .hover(ground)
         .focus(ground)
         .accessibility_label(label)
         .test_id(id)

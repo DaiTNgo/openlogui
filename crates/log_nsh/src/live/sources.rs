@@ -23,6 +23,7 @@ use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use log_core::filter::ValueState;
 use log_core::live::SourceStatus;
+use nsh_core::element::desktop::{popup_menu, MenuItem};
 use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
@@ -37,8 +38,8 @@ const GROUP: Duration = Duration::from_millis(1500);
 /// The panel's width, and how tall its list is before it scrolls.
 const PANEL_W: f32 = 520.0; // token-ok: the Sources panel's width
 const LIST_MAX_H: f32 = 340.0; // token-ok: the Sources list's tallest
-/// The Sources button's width: one width whatever it says ("Sources", "Sources 2 of 3"), so nothing moves.
-pub const BUTTON_W: f32 = 128.0; // token-ok: the Sources button's width
+/// The room of ⋯ while "2 of 3" is beside it; without, the room is the button's own, at the bar's right edge.
+const MORE_W: f32 = 64.0; // token-ok: the room of ⋯ and its count
 
 thread_local! {
     /// The Log Space and the time of the last change of an offset, to group the presses.
@@ -270,6 +271,16 @@ fn count_text(w: Ws, files: &[FileInfo]) -> Option<String> {
     log_core::live::sources::sources_count_text(total - hidden, total)
 }
 
+/// [`count_text`] of the Live Log Space shown.
+fn count_shown(w: Ws) -> Option<String> {
+    super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files))
+}
+
+/// The width ⋯ takes of `room` ([`super::terminal_panel::button_rooms`]): wider while it shows a count.
+pub fn more_room(w: Ws, room: f32) -> f32 {
+    if room > 0.0 && count_shown(w).is_some() { MORE_W } else { room }
+}
+
 // ----- the Clock Offset ----------------------------------------------------------
 
 /// What Undo puts back: the offsets and the switch as they were.
@@ -359,45 +370,46 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
 
 // ----- the button and the panel --------------------------------------------------
 
-/// "Sources" (with "2 of 3" while a source is unticked) in the log tab's top
-/// bar, and the panel it opens under it. Only while the tab is a Live Log
-/// Space: the room is kept on every tab (it is empty on a Static one). While
-/// `icons`, an icon alone, in the accent while a source is unticked (its name
-/// says how many show).
-pub(crate) fn button(w: Ws, icons: Memo<bool>) -> View {
+/// ⋯ in the log tab's top bar ("2 of 3" beside it while a source is unticked):
+/// its menu opens the Sources panel under it, or adds a source. Only while the
+/// tab is a Live Log Space: the room is kept on every tab (it is empty on a Static one).
+/// While `icons` there is no room for the count: ⋯ is in the accent and its name says it.
+pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
     let st = w.live.sources;
-    // A Terminal Log Space has its own button; Sources shows beside it once it follows files too.
+    // A Terminal Log Space has its own button; ⋯ shows beside it once it follows files too.
     let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
-    let count = computed(move || super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files)));
+    let count = computed(move || count_shown(w));
     let room = computed(move || {
         let terminal = super::terminal_panel::is_here(w);
-        super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1
+        more_room(w, super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1)
     });
     view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
         let count = count.get();
-        let hidden = count.is_some();
         let label = match &count {
-            Some(c) => format!("Sources — {c} shown: the rest is read but not shown"),
-            None => "Sources — the files this Log Space follows, their Devices, Clock Offsets and ticks".to_string(),
+            Some(c) => format!("More — Sources: {c} shown, the rest is read but not shown"),
+            None => "More — Sources, Add source…".to_string(),
         };
-        // As wide as it says: the room around it is what is kept.
-        let face = if icons.get() {
-            ibtn(Lucide::File, label, "live-sources")
-        } else {
-            btn("Sources", "live-sources").icon(Lucide::File).badge(count.unwrap_or_default()).name(label)
-        };
-        view().flex_row().child(
-            face.appearance(crate::kit::Appearance::Subtle)
-                .size(BtnSize::Medium)
-                .icon_color(if hidden { theme().primary } else { theme().muted_foreground })
-                .popup(move || st.open.get())
-                .on_press(move || st.open.set(!st.open.get_untracked())),
-        )
+        let mut more = more_btn(label, "live-more")
+            .size(BtnSize::Medium)
+            .popup(move || st.open.get());
+        if let Some(c) = count {
+            more = if icons.get() { more.icon_color(theme().primary) } else { more.badge(c).box_size(size::BTN).width(MORE_W) };
+        }
+        view().flex_row().child(more.on_press(move || more_menu(w)))
     }))
     .child(panel_holder(w))
+}
+
+fn more_menu(w: Ws) {
+    let Some((id, _, _)) = super::shown(w) else { return };
+    let items = vec![
+        MenuItem::new("Sources…").on_select(move || w.live.sources.open.set(true)),
+        MenuItem::new("Add source…").on_select(move || follow_other_in(w, id)),
+    ];
+    let _ = popup_menu(items);
 }
 
 /// The panel, an overlay on the button: out of the flow, so it takes no room.

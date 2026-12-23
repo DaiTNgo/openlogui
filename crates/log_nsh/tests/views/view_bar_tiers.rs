@@ -73,7 +73,7 @@ fn set_bar(app: &mut Headless, window: &mut f32, (want, tier): (f32, &str)) {
 }
 
 /// The bar's items, left to right: each whole, inside the bar and clear of the next.
-const ITEMS: [&str; 7] = ["search-field", "go-to-time-slot", "scope-chip", "scope-chip-drop", "live-pause", "live-clear", "live-sources"];
+const ITEMS: [&str; 8] = ["search-field", "go-to-time-slot", "scope-chip", "scope-chip-drop", "live-pause", "live-clear", "live-copy", "live-more"];
 
 fn check(app: &Headless, at: f32) {
     let (left, right, _, _) = whole(app, "viewbar");

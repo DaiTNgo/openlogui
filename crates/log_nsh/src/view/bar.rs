@@ -1,5 +1,5 @@
 //! The view bar: Search, Go to time, the Scope chip and the Live buttons. As the bar narrows they give way in the
-//! tiers of `kit/bar_tier.rs`, by the bar's own width (ADR-0050): Terminal and Sources become icons (under Full),
+//! tiers of `kit/bar_tier.rs`, by the bar's own width (ADR-0050): Copy as file and Terminal become icons, ⋯ drops its count (under Full),
 //! Go to time an icon that opens its field (under Medium), the Scope chip icon and count (under Narrow). Search
 //! shrinks last: a short field drops its icon, History and Regex, and keeps ↑ ↓ and the count.
 
@@ -517,7 +517,7 @@ pub fn scope_chip_builds() -> usize {
 /// the count of hidden conditions ("off" while off), and "Drop them now" is "Drop": it never hides.
 /// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
 fn scope_chip(w: Ws, tight: Memo<bool>) -> View {
-    // It gives way to Search and Sources when the bar is short: its text is cut with "…", "Drop them now" stays whole.
+    // It gives way to Search and the live buttons when the bar is short: its text is cut with "…", "Drop them now" stays whole.
     // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
     // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
     let state: Memo<Option<(u64, crate::live::scope::Chip, usize)>> = computed(move || {
