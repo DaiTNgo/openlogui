@@ -1,17 +1,17 @@
 //! Held: every file of one Live Log Space, the plan of a build and the build itself.
 
-use crate::spaces::timeline::Space;
-use crate::spaces::timeline::SpaceFile;
-use log_core::device::Follow;
-use log_core::index::view_rows::ViewRows;
-use log_core::index::view_rows::pack;
-use log_core::live::SourceCommand;
-use log_core::live::SourceEvent;
-use log_core::live::SourceHandle;
-use log_core::live::SourceStatus;
-use log_core::row_order::RowOrder;
-use log_core::scope::ScopeTest;
-use log_core::scope::SourceKind;
+use crate::space::Space;
+use crate::space::SpaceFile;
+use crate::device::Follow;
+use crate::index::view_rows::ViewRows;
+use crate::index::view_rows::pack;
+use crate::live::SourceCommand;
+use crate::live::SourceEvent;
+use crate::live::SourceHandle;
+use crate::live::SourceStatus;
+use crate::row_order::RowOrder;
+use crate::scope::ScopeTest;
+use crate::scope::SourceKind;
 use std::collections::BTreeMap;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -22,6 +22,7 @@ use super::file::Note;
 use super::limits::Limits;
 use super::limits::now;
 use super::text::Change;
+use crate::terminal::TerminalLink;
 
 /// Every file of one Live Log Space, and the space last built from them.
 pub struct LiveSpace {
@@ -41,14 +42,14 @@ pub struct LiveSpace {
     pub(super) rebuild: bool,
     /// Its own Log Format, kept (None: not set yet), and what it reads with
     /// now (ADR-0022): the file's own with one file, its own with several.
-    pub format: Option<log_core::log_format::FormatChoice>,
+    pub format: Option<crate::log_format::FormatChoice>,
     /// Each file's own Log Format in this Log Space, by `format_key()` (ADR-0029,
     /// Source File's Log Format): what the file reads with when Shown Alone.
     /// Kept with the Log Space (`SpaceEntry::live_file_formats`) and across
     /// reconnects. `apply_format` never reads it: the whole Log Space is read
     /// with `format` whatever it holds.
-    pub source_formats: BTreeMap<String, log_core::log_format::FormatChoice>,
-    pub(super) reading: crate::spaces::timeline::Reading,
+    pub source_formats: BTreeMap<String, crate::log_format::FormatChoice>,
+    pub(super) reading: crate::space::Reading,
     /// Counts the changes made to it from outside a pump (and each build
     /// taken in): a build prepared before one of them is not taken in.
     pub version: u64,
@@ -57,7 +58,7 @@ pub struct LiveSpace {
     /// ([`Self::set_hidden`]). Not the user's Pause (`paused`).
     pub hidden: bool,
     /// The Clock Offset of each place, in milliseconds, by [`LiveFile::place`]
-    /// (a Device's name, or `os_words::LOCAL_DEVICE` for the files on this computer).
+    /// (a Device's name, or [`LOCAL_DEVICE`](super::LOCAL_DEVICE) for the files on this computer).
     /// A place with no entry has 0. Set by the user in Sources, never by the
     /// app; kept with the Log Space (`SpaceEntry::clock_offsets`). Change it
     /// with [`Self::set_clock_offset`], which orders the rows again.
@@ -114,9 +115,9 @@ pub struct Plan {
     pub(super) base: Option<(Arc<Space>, Vec<usize>)>,
     pub(super) name: String,
     pub(super) files: Vec<SpaceFile>,
-    pub(super) reading: crate::spaces::timeline::Reading,
+    pub(super) reading: crate::space::Reading,
     /// What each file reads with when Shown Alone (Source File's Log Format, else its own).
-    pub(super) alone: Vec<Option<log_core::log_format::LogFormat>>,
+    pub(super) alone: Vec<Option<crate::log_format::LogFormat>>,
     pub(super) had: Vec<usize>,
     pub(super) first: Vec<i64>,
     pub(super) version: u64,
@@ -166,7 +167,7 @@ impl Plan {
     /// space built again from its files, in the order of `order`.
     pub fn build(self, buckets: usize, labels: usize) -> Prepared {
         let Plan { base, name, files, reading, alone, had, first, version, order, listed, arrived, uids, ticks, extra } = self;
-        let probe_t = crate::diagnostics::probe::build_started();
+        let probe_t = super::probe::build_started();
         let grown = base.as_ref().and_then(|(b, h)| match (order, &extra) {
             // The rows the plan placed (File, Auto, several ticks of Received): only those are added.
             (RowOrder::Received | RowOrder::File | RowOrder::Auto, Some(rows)) => b.extended(h, rows.clone()),
@@ -196,7 +197,7 @@ impl Plan {
                 Space::of_arrival_with(name, files, ViewRows::Merged(rows.into()), reading, alone, buckets, labels)
             }
         };
-        crate::diagnostics::probe::build_done(added, probe_t);
+        super::probe::build_done(added, probe_t);
         Prepared { space: Arc::new(space), had, first, version, ticks }
     }
 }
@@ -217,15 +218,15 @@ impl LiveSpace {
         // of one file reads it so, and one of several that has no Log Format yet takes the first
         // file's, so the columns it had stay. Once it has one, only that reads (a Source File's
         // Log Format is never used while the whole Log Space shows).
-        let own: Vec<Option<&log_core::log_format::LogFormat>> = self.files.iter().map(|f| log_core::log_format::alone_format(&lib, self.source_formats.get(&f.format_key()), f.own.as_ref())).collect();
-        let (applied, kept) = log_core::log_format::space_format(&lib, self.format.as_ref(), &own);
+        let own: Vec<Option<&crate::log_format::LogFormat>> = self.files.iter().map(|f| crate::log_format::alone_format(&lib, self.source_formats.get(&f.format_key()), f.own.as_ref())).collect();
+        let (applied, kept) = crate::log_format::space_format(&lib, self.format.as_ref(), &own);
         let applied = applied.cloned();
         let mut changed = false;
         for f in &mut self.files {
             changed |= f.read_with(applied.as_ref());
         }
         self.format = kept.clone();
-        let reading = crate::spaces::timeline::Reading::of(applied, kept);
+        let reading = crate::space::Reading::of(applied, kept);
         if changed || reading != self.reading {
             self.rebuild = true;
         }
@@ -235,7 +236,7 @@ impl LiveSpace {
     /// The Source File's Log Format of the file `key` (its `format_key()`)
     /// is now `choice`. Returns whether that changed anything; the next
     /// build is made again then (what Shown Alone reads comes from it).
-    pub fn set_source_format(&mut self, key: &str, choice: log_core::log_format::FormatChoice) -> bool {
+    pub fn set_source_format(&mut self, key: &str, choice: crate::log_format::FormatChoice) -> bool {
         if self.source_formats.get(key) == Some(&choice) {
             return false;
         }
@@ -248,7 +249,7 @@ impl LiveSpace {
 
     /// Every file's Source File's Log Format at once (an Undo puts back the
     /// map it replaced). Returns whether that changed anything.
-    pub fn replace_source_formats(&mut self, formats: BTreeMap<String, log_core::log_format::FormatChoice>) -> bool {
+    pub fn replace_source_formats(&mut self, formats: BTreeMap<String, crate::log_format::FormatChoice>) -> bool {
         if self.source_formats == formats {
             return false;
         }
@@ -261,14 +262,14 @@ impl LiveSpace {
     /// What each file reads with when Shown Alone (ADR-0029): its Source File's
     /// Log Format, else its own (None: Auto-detect). Never what the whole Log
     /// Space reads with, which is `reading`.
-    pub fn alone_formats(&self) -> Vec<Option<log_core::log_format::LogFormat>> {
+    pub fn alone_formats(&self) -> Vec<Option<crate::log_format::LogFormat>> {
         let lib = crate::formats::library();
-        self.files.iter().map(|f| log_core::log_format::alone_format(&lib, self.source_formats.get(&f.format_key()), f.own.as_ref()).cloned()).collect()
+        self.files.iter().map(|f| crate::log_format::alone_format(&lib, self.source_formats.get(&f.format_key()), f.own.as_ref()).cloned()).collect()
     }
 
     /// The Source File's Log Format of the file at place `i` (None: it has none).
     #[cfg(test)]
-    pub fn source_format_of(&self, i: usize) -> Option<&log_core::log_format::FormatChoice> {
+    pub fn source_format_of(&self, i: usize) -> Option<&crate::log_format::FormatChoice> {
         self.files.get(i).and_then(|f| self.source_formats.get(&f.format_key()))
     }
 
@@ -290,7 +291,7 @@ impl LiveSpace {
         true
     }
 
-    /// The Clock Offset of `device` (a Device's name, or `os_words::LOCAL_DEVICE` for
+    /// The Clock Offset of `device` (a Device's name, or [`LOCAL_DEVICE`](super::LOCAL_DEVICE) for
     /// this computer's files) in milliseconds: 0 when none was set. What the
     /// user set, whether or not `raw_time` is on.
     pub fn clock_offset(&self, device: &str) -> i64 {
@@ -559,7 +560,8 @@ impl LiveSpace {
     /// its Remote Cache and reads on with the source `open` makes for it,
     /// given where it stopped (None: read it again from its Starting Time,
     /// what it kept going). A file whose Remote Cache failed reads nothing.
-    pub fn wake(&mut self, mut open: impl FnMut(&LiveFile, Option<log_core::device::ResumeFrom>) -> Result<SourceHandle, String>) {
+    /// `link` is asked, after `open`, for the link of a Log Terminal's source.
+    pub fn wake(&mut self, mut open: impl FnMut(&LiveFile, Option<crate::device::ResumeFrom>) -> Result<SourceHandle, String>, mut link: impl FnMut() -> Option<TerminalLink>) {
         let window = self.limits.window;
         for f in &mut self.files {
             if f.cache_error.is_some() {
@@ -572,7 +574,7 @@ impl LiveSpace {
             let fresh = resume.is_none() && f.what != Follow::Terminal;
             let handle = open(f, resume);
             if f.what == Follow::Terminal
-                && let Some(link) = super::super::terminal::take_link()
+                && let Some(link) = link()
             {
                 f.terminal = Some(link);
             }
@@ -1025,7 +1027,6 @@ impl LiveSpace {
 
     /// The Log Space as it is now, if it changed since it was last built:
     /// new lines are added to the last build; anything else builds it again.
-    #[cfg(test)]
     pub fn build(&mut self, buckets: usize, labels: usize) -> Option<Arc<Space>> {
         let p = self.prepare(buckets, labels)?;
         self.commit(p)
@@ -1080,7 +1081,7 @@ impl LiveSpace {
         let files = self.files.iter().enumerate().map(|(i, f)| SpaceFile::read(f.name.clone(), PathBuf::from(f.label()), f.parsed.clone()).with_clock_offset_ms(self.offset_for_row(i)).with_row_key(f.uid, f.first)).collect();
         // The order the lines came in, for a build from scratch in Received.
         let arrived = (base.is_none() && self.order == RowOrder::Received).then(|| self.arrived.iter().copied().collect());
-        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: log_core::row_order::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks, extra })
+        Some(Plan { base, name: self.name.clone(), files, reading: self.reading.clone(), alone, had: now, first: self.files.iter().map(|f| f.first).collect(), version: self.version, order: self.order, listed: crate::row_order::listed_order(&self.listed, self.files.len()), arrived, uids: self.files.iter().map(|f| f.uid).collect(), ticks: self.ticks, extra })
     }
 
     /// Received over several pumps: the lines that came after the last build,
@@ -1114,7 +1115,7 @@ impl LiveSpace {
     fn file_tail_rows(&self, now: &[usize]) -> Option<Vec<(usize, usize)>> {
         let mut grown = (0..now.len()).filter(|&i| now[i] > self.had[i]);
         let (Some(last), None) = (grown.next(), grown.next()) else { return None };
-        let listed = log_core::row_order::listed_order(&self.listed, self.files.len());
+        let listed = crate::row_order::listed_order(&self.listed, self.files.len());
         let at = listed.iter().position(|&i| i == last)?;
         if listed[at + 1..].iter().any(|&i| now[i] > 0) {
             return None;

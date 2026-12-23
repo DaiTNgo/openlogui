@@ -38,8 +38,6 @@ file: live/cache.rs  # ticket 22: disk access to move into the feature's store.r
 file: live/copy_one_file.rs  # ticket 22: disk access to move into the feature's store.rs
 file: live/files.rs  # ticket 22: disk access to move into the feature's store.rs
 file: live/follow.rs  # ticket 22: disk access to move into the feature's store.rs
-file: live/held/file.rs  # ticket 22: disk access to move into the feature's store.rs
-file: live/held/tests.rs  # ticket 22: disk access to move into the feature's store.rs
 file: live/new_lines.rs  # ticket 22: disk access to move into the feature's store.rs
 file: live/terminal.rs  # ticket 22: disk access to move into the feature's store.rs
 file: marks/actions.rs  # ticket 22: disk access to move into the feature's store.rs

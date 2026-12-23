@@ -1,12 +1,12 @@
 //! Held: where the text of a Live file's lines is kept.
 
-use log_core::index::BytesSource;
-use log_core::index::ChainSource;
-use log_core::index::DiskSource;
-use log_core::index::HandleBudget;
-use log_core::index::source::ByteSource as Bytes;
-use log_core::remote::cache::Checkpoint;
-use log_core::remote::cache::RemoteCache;
+use crate::index::BytesSource;
+use crate::index::ChainSource;
+use crate::index::DiskSource;
+use crate::index::HandleBudget;
+use crate::index::source::ByteSource as Bytes;
+use crate::remote::cache::Checkpoint;
+use crate::remote::cache::RemoteCache;
 use std::sync::Arc;
 use super::file::joined;
 use super::file::memchr_nl;
@@ -182,14 +182,14 @@ impl Text {
     /// last Checkpoint, and where the oldest line kept starts on the Device
     /// when it is of the newest Generation. None: no Checkpoint to tell the
     /// file is the same.
-    pub(super) fn resume_point(&self) -> Option<log_core::device::ResumeFrom> {
+    pub(super) fn resume_point(&self) -> Option<crate::device::ResumeFrom> {
         let Text::Cache { cache, .. } = self else { return None };
         let checkpoint = cache.checkpoint()?;
         let generations = &cache.meta().generations;
         let lens = cache.lens_of(generations.len().checked_sub(1)?);
         let held: u64 = lens.iter().map(|&l| u64::from(l)).sum();
         let held_start = (generations.len() == 1).then(|| checkpoint.server_end.saturating_sub(held));
-        log_core::device::ResumeFrom::from_checkpoint(checkpoint, held_start).map(|r| r.with_held_lines(lens.len()))
+        crate::device::ResumeFrom::from_checkpoint(checkpoint, held_start).map(|r| r.with_held_lines(lens.len()))
     }
 
     /// Files a reader held open when they were dropped go now.

@@ -239,14 +239,6 @@ mod runs {
         pub builds_scratch_ns: usize,
     }
 
-    static BUILDS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
-
-    pub(crate) fn build_done(added: bool, since: std::time::Instant) {
-        let at = if added { 0 } else { 2 };
-        BUILDS[at].fetch_add(1, Relaxed);
-        BUILDS[at + 1].fetch_add(since.elapsed().as_nanos() as usize, Relaxed);
-    }
-
     static PAINT: [AtomicUsize; 7] = [const { AtomicUsize::new(0) }; 7];
     static PASS_COMMIT: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 
@@ -277,11 +269,12 @@ mod runs {
         let (pass_started, pass_finished, pass_stopped) = log_core::filter::run_probe::take();
         let (pass_rows, pass_ns) = log_core::filter::run_probe::take_work();
         let (lane_level_rows, lane_hit_rows) = log_core::ruler::lane_probe::take();
+        let builds = log_core::live_space::take_builds();
         Runs {
-            builds_added: BUILDS[0].swap(0, Relaxed),
-            builds_added_ns: BUILDS[1].swap(0, Relaxed),
-            builds_scratch: BUILDS[2].swap(0, Relaxed),
-            builds_scratch_ns: BUILDS[3].swap(0, Relaxed),
+            builds_added: builds.added,
+            builds_added_ns: builds.added_ns,
+            builds_scratch: builds.scratch,
+            builds_scratch_ns: builds.scratch_ns,
             pass_rows,
             pass_ns,
             lane_level_rows,
@@ -314,17 +307,5 @@ pub(crate) fn paint_commit(_: bool) {}
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
 pub(crate) fn pass_commit(_: bool) {}
-#[cfg(not(feature = "testing"))]
-#[inline(always)]
-pub(crate) fn build_done(_: bool, _: ()) {}
-#[cfg(not(feature = "testing"))]
-#[inline(always)]
-pub(crate) fn build_started() {}
-#[cfg(feature = "testing")]
-pub(crate) fn build_started() -> std::time::Instant {
-    std::time::Instant::now()
-}
-#[cfg(feature = "testing")]
-pub(crate) use runs::build_done;
 #[cfg(feature = "testing")]
 pub(crate) use runs::{paint_commit, paint_ended, paint_started, pass_commit};
