@@ -49,7 +49,11 @@ Khi người dùng kéo một Column Resize Handle, hệ thống SHALL chỉ hi�
 - **THEN** MODULE nhận độ rộng đó và các cột sau nó cuộn ngang tới được
 
 ### Requirement: Auto-fit
-Double-click một Column Resize Handle SHALL đưa cột về Auto-fit: rộng bằng giá trị dài nhất của cột trong cả Log Space, đã đếm khi index (không đọc lại dòng nào), không nhỏ hơn sàn và không nhỏ hơn tên cột ở header. Lệnh Command Palette "Columns: Auto-fit All" và mục "Auto-fit all columns" trong menu chuột phải của Column Header SHALL đưa mọi cột của Log Space về Auto-fit. Hệ thống SHALL NOT có chế độ ép mọi cột vừa bề ngang cửa sổ.
+Double-click một Column Resize Handle SHALL đảo giữa thu gọn và Auto-fit: một cột đang Auto và rộng hơn tên cột ở header SHALL thu lại vừa tên cột (không nhỏ hơn sàn, tính như đặt bằng tay); một cột đang đặt bằng tay SHALL về Auto-fit; một cột Auto đã hẹp như vậy SHALL giữ nguyên ở Auto. Auto-fit là rộng bằng giá trị dài nhất của cột trong cả Log Space, đã đếm khi index (không đọc lại dòng nào), không nhỏ hơn sàn và không nhỏ hơn tên cột ở header. Lệnh Command Palette "Columns: Auto-fit All" và mục "Auto-fit all columns" trong menu chuột phải của Column Header SHALL đưa mọi cột của Log Space về Auto-fit. Hệ thống SHALL NOT có chế độ ép mọi cột vừa bề ngang cửa sổ.
+
+#### Scenario: Double-click thu gọn
+- **WHEN** MODULE đang Auto, rộng hơn tên cột, và người dùng double-click tay nắm của nó
+- **THEN** MODULE thu lại vừa tên cột ở cả Main View và Bottom View, giá trị dài hơn kết thúc bằng "…"
 
 #### Scenario: Double-click về Auto-fit
 - **WHEN** MODULE được đặt bằng tay hẹp hơn giá trị dài nhất và người dùng double-click tay nắm của nó

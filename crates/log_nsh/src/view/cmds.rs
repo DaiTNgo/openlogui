@@ -1175,7 +1175,7 @@ fn set_column_width(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "column": key, "px": super::grid::column_width(w, &key) }))
 }
 
-/// Columns: Auto-fit: one column back to the width of its longest value, as a double click on its handle.
+/// Columns: Auto-fit: one column back to the width of its longest value.
 fn auto_fit_column(cx: &Ctx) -> Result<Value, String> {
     let w = cx.window()?;
     let v = cx.tab_view()?;

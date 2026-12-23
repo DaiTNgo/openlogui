@@ -142,7 +142,8 @@ fn follow_logcat_from_the_picker() {
     fake.processes("logcat", vec![(1234, "com.example.maps"), (1290, "com.example.maps:remote"), (1301, "com.example.maps:sync")]);
     fake.grow("logcat", &line(4, "I", "SyncAdapter", "synced"));
     until(&mut app, "a line after the processes", |a| has_part(a, "synced"));
-    app.press("id:live-sources").unwrap();
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "the processes in Sources", |a| has(a, "3 processes: main 1234 · :remote 1290 · :sync 1301"));
     // A process dies: the list follows.
     fake.processes("logcat", vec![(1234, "com.example.maps"), (1290, "com.example.maps:remote")]);
@@ -180,7 +181,8 @@ fn follow_logcat_from_the_picker() {
     const NO_DATES: &str = "no dates on these lines: ordered by the time they arrived";
     const ON_DEVICE: &str = "filtered on the device: lines left out there cannot be shown";
     let spaces_json = || std::fs::read_to_string(root.join("cfg").join("spaces.json")).unwrap_or_default();
-    app.press("id:live-sources").unwrap();
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "the plain Logcat in Sources", |a| has(a, "pixel-7:logcat · com.example.mail"));
     assert!(!has_part(&app, " · advanced") && !has(&app, NO_DATES) && !has(&app, ON_DEVICE), "{:?}", texts(&app));
     if app.hover("label:/ — pixel-7:logcat · com.example.mail$/").is_ok() {
@@ -259,7 +261,8 @@ fn follow_logcat_from_the_picker() {
     assert_eq!(fake.logcats().last().cloned(), Some(LogcatSpec { buffers: Vec::new(), packages: Vec::new(), advanced: brief }));
 
     // ---- Sources: "advanced" after the name, the options in the tooltip, the two notes.
-    app.press("id:live-sources").unwrap();
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "the advanced Logcat in Sources", |a| has(a, "pixel-7:logcat · advanced"));
     until(&mut app, "its notes", |a| has(a, NO_DATES) && has(a, ON_DEVICE));
     assert!(shows(&app, "label:/ — pixel-7:logcat · advanced$/"), "{:?}", texts(&app));
@@ -309,7 +312,8 @@ fn follow_logcat_from_the_picker() {
     let want = LogcatAdvanced { layout: LogcatLayout::Time, time: LogcatTime::Us, device_filter: "OkHttp:D *:S".into(), ..Default::default() };
     until(&mut app, "followed with the options", |_| fake.logcats().iter().any(|s| s.advanced == want && s.packages.is_empty()));
     settle(&mut app, 300);
-    app.press("id:live-sources").unwrap();
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "its row in Sources", |a| has(a, "pixel-7:logcat · advanced"));
     until(&mut app, "its device filter note", |a| has(a, ON_DEVICE));
     app.hover("label:/ — pixel-7:logcat · advanced$/").unwrap();
@@ -343,7 +347,8 @@ fn follow_logcat_from_the_picker() {
     fake.grow(PROD_LOG, "2026-12-17 09:00:31.000 INFO api line 2\n");
     fake.grow("logcat", &line(5, "I", "MapsCore", "after the file joined"));
     until(&mut app, "each source reads on", |a| has_part(a, "api line 2") && has_part(a, "after the file joined"));
-    app.press("id:live-sources").unwrap();
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "both sources in Sources", |a| has_part(a, "pixel-7:logcat") && has_part(a, "prod-1:"));
     app.press_key("escape").unwrap();
 }

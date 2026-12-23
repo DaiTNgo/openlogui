@@ -879,7 +879,7 @@ fn set_menu(w: Ws, c: &TermCmd, now: Option<&CmdSet>, button: View, open: bool, 
         .placement(Placement::Bottom)
         .align(Align::Start)
         .offset(Points(sp::XS))
-        .popup_style(move |s| menu_popup_style(SET_MENU_W)(s).p_1())
+        .popup_style(menu_popup_style(SET_MENU_W))
         .trigger(button)
         .child(list)
 }
