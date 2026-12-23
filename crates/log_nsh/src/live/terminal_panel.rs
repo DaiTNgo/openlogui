@@ -4,15 +4,14 @@
 //!
 //! The button takes the place of Sources in the log tab's top bar and says
 //! only "Terminal". The panel floats over the window (ADR-0039, amendment
-//! 2026-12-22): its title bar drags it, its bottom corners resize it, a
-//! double click on the title bar (or the button there) maximizes it, and its
+//! 2026-12-22): its head drags it, its bottom corners resize it, and its
 //! place is kept ([`super::terminal_place`]). Its screen is a terminal (`nsh_base::Terminal`) that
 //! shows what the shell draws at its prompt: the prompt and the line being
 //! edited, with the shell's own editor, history and completion. What a
 //! command prints is not drawn there: it is the log. Keys go straight to the
-//! shell, while a command runs too. Below the screen: how the command stands
-//! and its pending line. The title bar has Stop (while a command runs), Hide
-//! and Close. The panel stays open until Hide, Close, the button or ⌃`.
+//! shell, while a command runs too. The head says how the command stands and
+//! its pending line, and has Stop (while a command runs) and Hide. The panel stays open until Hide, the button or ⌃` (or Close, from the
+//! Command Palette).
 
 use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
@@ -308,67 +307,75 @@ fn measure_top(w: Ws) {
     });
 }
 
-/// The panel, opaque: the title bar, the screen (built once for a Log Space,
+/// The panel, opaque: the head, the screen (built once for a Log Space,
 /// so it keeps the keyboard focus while the shell draws), what changes with
 /// the shell's state, and the two corners that resize it.
 fn panel(w: Ws, rect: Memo<Rect>) -> View {
     let t = w.live.terminal;
     let shown_id = computed(move || logic::shown(w).map(|(id, _)| id));
-    let max = computed(move || t.place.with(|p| p.max));
     floating_card(move || rect.get().w, move || rect.get().h)
         .test_id("log-terminal")
-        .child(title_bar(w, max))
+        .child(title_bar(w))
         .child(dynamic(move || match shown_id.get() {
             Some(id) => screen(w, id),
             None => view(),
         }))
         .child(dynamic(move || body(w)))
-        .child(when(move || !max.get(), move || corner(w, Grip::Left)))
-        .child(when(move || !max.get(), move || corner(w, Grip::Right)))
+        .child(corner(w, Grip::Left))
+        .child(corner(w, Grip::Right))
 }
 
-/// Maximize, the handle that drags the panel, then Stop · Hide · Close.
-fn title_bar(w: Ws, max: Memo<bool>) -> View {
-    let running = computed(move || logic::shown(w).is_some_and(|(_, s)| s.phase == Phase::Running));
-    let size_button = dynamic(move || {
-        let (path, label): (_, &'static str) = if max.get() { (Lucide::Minimize2, "Restore the size") } else { (Lucide::Maximize2, "Maximize") };
-        view().child(ibtn(path, label, "log-terminal-maximize").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).on_press(move || toggle_max(w)))
-    });
+/// The head: how the shell stands (the handle that drags the panel), then
+/// Stop (while a command runs) and Hide. Close is in the Command Palette only.
+fn title_bar(w: Ws) -> View {
+    let state = computed(move || logic::shown(w).map(|(_, s)| s));
+    let running = computed(move || state.with(|s| s.as_ref().is_some_and(|s| s.phase == Phase::Running)));
+    let lives = computed(move || state.with(|s| s.as_ref().is_some_and(|s| s.phase != Phase::Stopped)));
+    let pending = computed(move || state.with(|s| s.as_ref().map(|s| s.pending.clone()).unwrap_or_default()));
+    // An idle shell with no greeting has nothing to say: the panel's name.
+    let said = move || {
+        let text = state.with(|s| s.as_ref().map(status_text).unwrap_or_default());
+        SharedString::from(if text.is_empty() { "Terminal".to_string() } else { text })
+    };
+    // The handle is made once: a drag goes on while the words change.
     let handle = view()
         .flex_1()
+        .min_w(px(0.0))
         .h(px(size::BTN_SM))
         .flex_row()
         .items_center()
+        .gap_1p5()
         .px_1p5()
-        .cursor(move || if max.get() { Cursor::Default } else { Cursor::Grab })
+        .cursor(Cursor::Grab)
         .test_id("log-terminal-title")
-        .child(ui("Log Terminal").text_xs().font_weight(FontWeight::MEDIUM).text_color(theme().fg_2()));
+        .child(dynamic(move || {
+            let lit = lives.get();
+            dot(if lit { theme().ok_dot() } else { theme().ghost() }, size::DOT).label(if lit { "Shell running" } else { "Shell stopped" })
+        }))
+        .child(note_line(said, NoteTone::Muted).flex_1().test_id("log-terminal-status"));
     view()
         .flex_none()
         .flex_row()
         .items_center()
         .gap_1()
-        .child(size_button)
-        .child(grip(w, handle, Grip::Move).on_press(move |e: &PressEvent| {
-            if e.clicks == 2 {
-                toggle_max(w);
+        .px_1p5()
+        .py_1()
+        .border_b(px(1.0))
+        .border_color(theme().line_soft())
+        .child(grip(w, handle, Grip::Move))
+        .child(dynamic(move || {
+            let text = pending.get();
+            if text.is_empty() {
+                return view();
             }
+            view().child(mono(text).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"))
         }))
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
-        .child(when(move || running.get(), move || crate::terminal::input::stop_button("log-terminal-stop", move || logic::stop(w))))
+        .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Stop what runs · ⌃C").on_press(move || logic::stop(w))))
         .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on · ⌃`").on_press(move || hide(w)))
-        .child(ibtn(Lucide::X, "Close", "log-terminal-close").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Close: ends the shell").on_press(move || logic::close(w)))
 }
 
-/// Maximized and back; the free place is kept apart.
-fn toggle_max(w: Ws) {
-    let t = w.live.terminal;
-    t.place.update(|p| p.max = !p.max);
-    t.place.get_untracked().save();
-    focus_field(w);
-}
-
-/// `v` drags the panel as `what` says, unless it is Maximized; the place is kept once it is let go.
+/// `v` drags the panel as `what` says; the place is kept once it is let go.
 fn grip(w: Ws, v: View, what: Grip) -> View {
     let t = w.live.terminal;
     // The place when it was taken, and the rectangle drawn for it.
@@ -384,7 +391,7 @@ fn grip(w: Ws, v: View, what: Grip) -> View {
         move || {
             let now = t.place.get_untracked();
             on_start.set((now, now.rect(surface(), t.top.get_untracked())));
-            !now.max
+            true
         },
         move |dx, dy| t.place.update(|p| p.free = Some(place::dragged(what, on_move.get().1, dx, dy, surface()))),
         move |kept| {
@@ -480,35 +487,23 @@ fn screen(w: Ws, id: u64) -> View {
     view()
         .flex_1()
         .min_h(px(0.0))
-        .px_1p5()
-        .py_1()
-        .rounded_md()
-        .bg(theme().muted)
+        .px_3()
+        .py_1p5()
         .label("Log Terminal — keys go to the shell; what a command prints is this Log Space")
         .test_id("log-terminal-screen")
         .child(term.flex_1())
 }
 
-/// The status and the pending line; the notes and the SSH hint: made again with every change of the shell's state.
+/// What is said under the screen, only when there is something: a note and the SSH hint.
 fn body(w: Ws) -> View {
     let t = w.live.terminal;
     let Some((_, state)) = logic::shown(w) else { return view() };
     let mut v = view().flex_none().gap_1();
-    let status = status_text(&state);
-    // Nothing to say (an idle shell, no greeting): no row, the screen has its room.
-    if !status.is_empty() || !state.pending.is_empty() {
-        let mut row = view().flex_row().items_center().gap_2().min_h(px(size::ROW_H)).px_1p5();
-        row = row.child(note_line(status, NoteTone::Muted).flex_1().test_id("log-terminal-status"));
-        if !state.pending.is_empty() {
-            row = row.child(mono(state.pending.clone()).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"));
-        }
-        v = v.child(row);
-    }
     if let Some(said) = note_text(&state) {
-        v = v.child(note_line(said, NoteTone::Hint).mx_1p5().test_id("log-terminal-note"));
+        v = v.child(note_line(said, NoteTone::Hint).mx_3().mb_1p5().test_id("log-terminal-note"));
     }
     if let Some(target) = t.ssh_hint.get() {
-        v = v.child(ssh_chip(w, target));
+        v = v.child(ssh_chip(w, target).mb_1p5());
     }
     v
 }

@@ -14,9 +14,9 @@ pub(super) fn surface(edge: AdaptiveColor) -> View {
 }
 
 /// A panel that floats over the window where its owner puts it (the Log Terminal): `width` by `height`, its
-/// parts one under another.
+/// parts one under another, edge to edge (each part pads itself).
 pub(crate) fn floating_card(width: impl Fn() -> f32 + 'static, height: impl Fn() -> f32 + 'static) -> View {
-    surface(theme().border).relative().w(move || Length::from(px(width()))).h(move || Length::from(px(height()))).flex_col().p_1p5().gap_1()
+    surface(theme().border).relative().w(move || Length::from(px(width()))).h(move || Length::from(px(height()))).flex_col().overflow_hidden()
 }
 
 /// A card in a page.
