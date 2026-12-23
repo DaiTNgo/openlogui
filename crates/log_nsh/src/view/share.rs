@@ -152,7 +152,7 @@ pub(crate) fn snapshot(w: Ws) -> Result<Snap, String> {
     let format = crate::highlight::panel::format_name(&key);
     let fields = crate::view::actions::fmt_fields(w);
     let merged = crate::view::actions::merged(w);
-    let filter_cols: Vec<ColInfo> = w.hl.columns().get_untracked().into_iter().filter(|c| c.key != "source").collect();
+    let filter_cols: Vec<ColInfo> = crate::view::filter_run::columns_now(crate::view::actions::user_view(w)).into_iter().filter(|c| c.key != "source").collect();
     let mut filter = looks.filter.clone();
     let (source, rest): (Vec<ColumnFilter>, Vec<ColumnFilter>) = filter.columns.drain(..).partition(|c| c.condition.column == "source");
     filter.columns = rest;

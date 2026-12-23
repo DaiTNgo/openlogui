@@ -127,6 +127,8 @@ mod counts {
         /// Times the Inspector's Time band and process band were made.
         pub time_band_builds: usize,
         pub process_band_builds: usize,
+        /// Times a View's Filter columns and their values were worked out (`view::filter_run`).
+        pub column_builds: usize,
     }
 
     struct Thread {
@@ -173,6 +175,7 @@ mod counts {
             all.saves_made += c.saves_made;
             all.time_band_builds += c.time_band_builds;
             all.process_band_builds += c.process_band_builds;
+            all.column_builds += c.column_builds;
         }
         all
     }

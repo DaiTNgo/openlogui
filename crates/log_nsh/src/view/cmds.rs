@@ -144,7 +144,7 @@ fn filter_column(v: TabView, given: &str) -> Result<String, String> {
     if matches!(g.to_lowercase().as_str(), "time" | "timestamp") {
         return Err("the time is filtered by the Time Range (filter.set_time_range)".into());
     }
-    let cols = v.columns.get_untracked();
+    let cols = crate::view::filter_run::columns_now(v);
     let found = cols.iter().find(|c| c.key == g).or_else(|| cols.iter().find(|c| c.key.eq_ignore_ascii_case(g) || c.name.eq_ignore_ascii_case(g)));
     match found {
         Some(c) if c.overflow => Err(format!("{} has too many values to filter (at most 1000): search for it instead", c.name)),
@@ -170,7 +170,7 @@ fn conditions(v: TabView) -> usize {
 /// What View `v`'s Filter does with column `key` now: the values it shows
 /// and hides (Custom Values quoted), and the Filter as a whole.
 fn column_state(v: TabView, key: &str) -> Value {
-    let info: Option<ColInfo> = v.columns.with_untracked(|c| c.iter().find(|c| c.key == key).cloned());
+    let info: Option<ColInfo> = crate::view::filter_run::columns_now(v).into_iter().find(|c| c.key == key);
     let (show, hide) = v.filter.with_untracked(|f| f.column(key).map(|c| c.items(|x| info.as_ref().map_or_else(|| x.to_string(), |i| i.display(x)))).unwrap_or_default());
     json!({
         "column": key,
@@ -432,7 +432,10 @@ fn col_key(v: TabView, given: &str) -> String {
         return c.key().to_string();
     }
     let det = v.det_cols.with_untracked(|d| d.iter().find(|d| d.as_str() == g).cloned());
-    let col = || v.columns.with_untracked(|c| c.iter().find(|c| c.key == g).or_else(|| c.iter().find(|c| c.key.eq_ignore_ascii_case(g) || c.name.eq_ignore_ascii_case(g))).map(|c| c.key.clone()));
+    let col = || {
+        let c = crate::view::filter_run::columns_now(v);
+        c.iter().find(|c| c.key == g).or_else(|| c.iter().find(|c| c.key.eq_ignore_ascii_case(g) || c.name.eq_ignore_ascii_case(g))).map(|c| c.key.clone())
+    };
     det.or_else(col).unwrap_or_else(|| g.to_string())
 }
 
@@ -825,7 +828,7 @@ fn rule_color(cx: &Ctx) -> Result<Option<u32>, String> {
 /// The Filter columns a rule is read against: the View's (the window's when
 /// the View is the user's while an Agent Tab shows).
 fn rule_columns(cx: &Ctx) -> Vec<ColInfo> {
-    cx.tab_view().map(|v| v.columns.get_untracked()).unwrap_or_else(|_| cx.w.hl.columns().get_untracked())
+    crate::view::filter_run::columns_now(cx.tab_view().unwrap_or_else(|_| crate::view::actions::user_view(cx.w)))
 }
 
 /// Argument `id` as a Highlight Rule there is, in the list of the View of `cx`

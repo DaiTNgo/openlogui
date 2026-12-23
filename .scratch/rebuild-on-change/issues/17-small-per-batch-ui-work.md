@@ -1,6 +1,6 @@
 # 17: Smaller work on the UI thread per batch
 
-Status: done but the Filter columns row (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`)
+Status: done; the Filter columns row (`claude/rebuild-13-trim-33365d`) is written, not compiled or tested. The other rows: related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`
 
 Found by reading the code (2026-12-23). None is likely to be the lag alone; each runs about 6 times a second on a busy Log Space.
 
@@ -28,3 +28,12 @@ Found by reading the code (2026-12-23). None is likely to be the lag alone; each
 **Left:** the `view/filter_run.rs` Filter columns row (another session edits that file).
 
 **To check:** `cargo nextest run --test perf live_batch_ui_work`, and `log_space_persistence`, `inspector`, `time_deltas`, the `live` tests. The test does not cover a Logcat process band that shows, nor an Extended Break (its count of lines held changes with every batch, so it is made again each time, as before).
+
+**2026-12-23, the Filter columns row (`claude/rebuild-13-trim-33365d`), not compiled or tested.**
+
+- `view/filter_run.rs` `start_columns`: a new Log Space, rows made again (no `rows_shared_with`) and a change of the Filter work the columns out at once. Lines that only come in do so while the View is on screen with the right dock showing (all four panels read them), at most once a second (a timer brings the last ones in), and at once when the dock comes to show.
+- Readers that read once now ask for them as of now (`columns_now`): the agent Commands (`view/cmds.rs`), Show column (`view/actions.rs`), Copy / apply View (`view/share.rs`). The Highlights panel and Saved Scopes are used from the dock, so they read a fresh signal. The status chip's tooltip, the Bookmark note and the cell menu read column names and value display, which the last change of the Filter brought up to date.
+- Small difference to know: a Command naming a column right after a Log Space opens is now checked against the real columns (before, any name was taken until the first run finished).
+- Test: the end of `tests/perf/live_batch_ui_work.rs` (`column_builds` in `diagnostics::probe`).
+
+**To check:** `cargo nextest run --test perf live_batch_ui_work`, `terminal_commands view_commands`, `views`, `mcp_otel`. **To measure:** the UI thread per batch with the dock closed and open.

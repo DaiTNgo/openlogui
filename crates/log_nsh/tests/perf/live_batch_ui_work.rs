@@ -138,6 +138,27 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
     assert_eq!(c.ruler_hit_builds, 0, "a batch: the Marker press areas");
     assert_eq!(c.saves_made, 0, "a batch with a Marker: spaces.json made");
 
+    // The Filter columns' values: not worked out for lines while the right dock is closed, at once when it shows.
+    app.press_key("mod+alt+b").unwrap();
+    settle(&mut app, 1200);
+    log_nsh::diagnostics::probe::take();
+    fake.grow(APP, &(32..35).map(line).collect::<String>());
+    until(&mut app, "the batch shown", |a| has(a, "1 of 35"));
+    settle(&mut app, 1200);
+    let c = log_nsh::diagnostics::probe::take();
+    assert_eq!(c.column_builds, 0, "a batch with the dock closed: the Filter columns");
+    app.press_key("mod+alt+b").unwrap();
+    settle(&mut app, 300);
+    let c = log_nsh::diagnostics::probe::take();
+    assert_eq!(c.column_builds, 1, "the dock shows again: the Filter columns");
+    // Shown, a batch makes them again, the last one too.
+    settle(&mut app, 1200);
+    fake.grow(APP, &(35..38).map(line).collect::<String>());
+    until(&mut app, "the batch shown", |a| has(a, "1 of 38"));
+    settle(&mut app, 1200);
+    let c = log_nsh::diagnostics::probe::take();
+    assert!((1..=2).contains(&c.column_builds), "a batch with the dock shown: the Filter columns made {} times", c.column_builds);
+
     // What a Break says still draws it: Clear.
     app.press("id:live-clear").unwrap();
     until(&mut app, "cleared", |a| shows(a, "live-top"));

@@ -7,10 +7,133 @@ use crate::filter::grow::{Grow, Kept};
 use crate::filter::worked::{Answer, Build, PaintInputs, PassInputs};
 use crate::highlight::grow;
 use crate::view::TabView;
-use crate::ws::Ws;
-use log_core::filter::FilterPass;
+use crate::spaces::timeline::Space;
+use crate::ws::{Page, Ws};
+use log_core::filter::{FilterPass, FilterState};
 use nsh_core::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// While lines only come in, the Filter columns are worked out at most this often.
+const COLUMNS_EVERY: Duration = Duration::from_secs(1);
+
+/// What the Filter columns of one View were last worked out from, and when.
+#[derive(Default)]
+struct ColumnsPace {
+    made: Option<ColumnsOf>,
+    at: Option<Instant>,
+    /// Somebody could read them at the last look.
+    read: bool,
+    /// A timer for the lines that came in since runs.
+    waiting: bool,
+    /// The runs started, and the last one that wrote: an older one never writes over it.
+    started: u64,
+    written: u64,
+}
+
+#[derive(PartialEq)]
+struct ColumnsOf {
+    key: u64,
+    lineage: u64,
+    rows: usize,
+    filter: FilterState,
+}
+
+fn columns_of(space: &Space) -> Vec<ColInfo> {
+    space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect())
+}
+
+/// View `v`'s Filter columns as of now, for what reads them once (a command, Copy View): the signal is not
+/// kept up with the lines while nothing shows them.
+pub(crate) fn columns_now(v: TabView) -> Vec<ColInfo> {
+    match v.file.get_untracked() {
+        Some(sp) => columns_of(&sp.space),
+        None => v.columns.get_untracked(),
+    }
+}
+
+/// Whether the right dock shows (`shell/right_dock.rs`): each of its panels reads the columns. Tracked.
+fn dock_shows(w: Ws) -> bool {
+    w.side.get() && !w.tabs.with(|t| t.is_empty()) && !w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_))))
+}
+
+/// The Filter columns of View `v` and, in the panel, its first rows. A new Log Space, rows made again and a
+/// change of the Filter work them out at once. Lines that only come in do so while the dock shows them, at most
+/// once in [`COLUMNS_EVERY`] (the last ones by a timer), and at once when the dock comes to show.
+fn start_columns(v: TabView, w: Ws) {
+    let TabView { file, filter, filter_columns, columns, .. } = v;
+    let owner = Owner::current();
+    let pace = Rc::new(RefCell::new(ColumnsPace::default()));
+    let tick = signal(0u64);
+    // A memo: what else changes around the dock does not wake the effect.
+    let read = computed(move || w.shown.get() == v.id && dock_shows(w));
+    effect(move || {
+        // An Agent Tab shows: its own are worked out, and mirrored in (over the user's, which are then made again).
+        if v.mirrored(w) {
+            pace.borrow_mut().made = None;
+            return;
+        }
+        let read = read.get();
+        tick.get();
+        let filter = filter.get();
+        let Some(sp) = file.get() else {
+            pace.borrow_mut().made = None;
+            columns.set(Vec::new());
+            return;
+        };
+        let pace = pace.clone();
+        untracked(|| {
+            let id = sp.key();
+            let now = ColumnsOf { key: id, lineage: sp.space.lineage(), rows: sp.space.len(), filter };
+            let mut p = pace.borrow_mut();
+            let appeared = read && !p.read;
+            p.read = read;
+            let only_lines = p.made.as_ref().is_some_and(|m| m.key == now.key && m.filter == now.filter && (m.lineage == now.lineage || sp.space.rows_shared_with(m.lineage).is_some()));
+            if only_lines {
+                if p.made.as_ref() == Some(&now) || !read {
+                    return;
+                }
+                let wait = p.at.map_or(Duration::ZERO, |at| COLUMNS_EVERY.saturating_sub(nsh_core::time::now().duration_since(at)));
+                if !appeared && !wait.is_zero() {
+                    if !p.waiting {
+                        p.waiting = true;
+                        drop(p);
+                        let pace = pace.clone();
+                        owner.run(|| {
+                            set_timeout(wait, move || {
+                                pace.borrow_mut().waiting = false;
+                                tick.update(|n| *n += 1);
+                            })
+                        });
+                    }
+                    return;
+                }
+            }
+            p.made = Some(now);
+            p.at = Some(nsh_core::time::now());
+            p.started += 1;
+            let run = p.started;
+            drop(p);
+            #[cfg(any(test, feature = "testing"))]
+            crate::diagnostics::probe::ran(|c| &mut c.column_builds);
+            let space = sp.space.clone();
+            spawn(async move {
+                let Ok(cols) = blocking(move || columns_of(&space)).await else { return };
+                if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) || pace.borrow().written > run {
+                    return;
+                }
+                pace.borrow_mut().written = run;
+                if filter_columns.get_untracked().is_empty() {
+                    let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
+                    filter_columns.set(first);
+                }
+                columns.set(cols);
+            });
+        });
+    });
+}
 
 /// Works the Filter columns, the passing rows and the paints of View `v`
 /// out again whenever its Log Space, its Filter or the Project's Highlight
@@ -19,30 +142,7 @@ use std::sync::Arc;
 /// same View before it.
 pub(crate) fn start_view(v: TabView, w: Ws) {
     let TabView { file, filter, time_from, time_to, filter_columns, columns, passing, paints, runs, .. } = v;
-    // The columns of the space shown; its first rows in the panel.
-    effect(move || {
-        // An Agent Tab shows: its own are worked out, and mirrored in.
-        if v.mirrored(w) {
-            return;
-        }
-        let Some(sp) = file.get() else {
-            columns.set(Vec::new());
-            return;
-        };
-        let id = sp.key();
-        spawn(async move {
-            let space = sp.space.clone();
-            let Ok(cols) = blocking(move || space.with_rows(|_, idx| idx.columns_in_use().filter(|c| c.key != "stream").map(ColInfo::of).collect::<Vec<_>>())).await else { return };
-            if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) {
-                return;
-            }
-            if filter_columns.get_untracked().is_empty() {
-                let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
-                filter_columns.set(first);
-            }
-            columns.set(cols);
-        });
-    });
+    start_columns(v, w);
     // The rows that pass.
     effect(move || {
         // A Filter changed again stops the run of the one before.

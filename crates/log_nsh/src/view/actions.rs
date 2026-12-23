@@ -92,7 +92,7 @@ pub fn show_column_in(_w: Ws, v: TabView, key: &str) -> Option<String> {
         });
         return Some(col.name());
     }
-    let detected = log_core::view_cols::is_detected(key) && v.columns.with_untracked(|c| c.iter().any(|c| c.key == key));
+    let detected = log_core::view_cols::is_detected(key) && crate::view::filter_run::columns_now(v).iter().any(|c| c.key == key);
     if !detected {
         return None;
     }
