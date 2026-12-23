@@ -1,7 +1,7 @@
 //! What a call picks (`where`, a time range, a search) and what `read`,
 //! `search` and `count` answer with it.
 
-use crate::logs::Log;
+use crate::logs::{Log, View};
 use log_core::filter::{FilterState, ValueState, parse_time_bound};
 use log_core::palette::Tone;
 use log_core::row_count::{By, Counter, parse_by};
@@ -55,8 +55,8 @@ pub struct Page {
 
 /// The rows passing `pick`, ascending (blocking), and what to say of a value
 /// in `where` that no row has: an empty answer must not look like a clean log.
-fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<String>), String> {
-    let space = &log.space;
+pub(crate) fn selected(log: &View, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<String>), String> {
+    let space = &*log.space;
     let mut notes = Vec::new();
     let search = match &pick.query {
         Some(q) => match Compiled::compile(q, pick.regex, Tone::Light) {
@@ -111,12 +111,12 @@ fn selected(log: &Log, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<St
     Ok((set, notes))
 }
 
-fn is_continuation(log: &Log, row: usize) -> bool {
+fn is_continuation(log: &View, row: usize) -> bool {
     log.space.row_time(row).is_some_and(|(_, continuation)| continuation)
 }
 
 /// Each Continuation Line of `set` as its Parent Line.
-fn as_parents(log: &Log, set: &RowSet) -> RowSet {
+pub(crate) fn as_parents(log: &View, set: &RowSet) -> RowSet {
     set.into_iter().map(|n| if is_continuation(log, n) { log.space.timed_row(n).unwrap_or(n) } else { n }).collect()
 }
 
@@ -128,6 +128,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     if page.before.is_some() && page.last.is_none() {
         return Err("before goes with last".into());
     }
+    let log = &log.view()?;
     let format = match page.format.as_deref() {
         None | Some("text") => Format::Text,
         Some("json") => Format::Json,
@@ -144,7 +145,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
         _ => DEFAULT_COLUMNS.iter().map(|s| s.to_string()).collect(),
     };
     let columns = row_text::check_columns(&asked, &log.fields)?;
-    let mut notes = log.changed()?;
+    let mut notes = log.notes.clone();
     let (mut set, said) = selected(log, pick, stop)?;
     notes.extend(said);
     // A page of `read` is a page of entries: stack trace lines would take the
@@ -221,12 +222,13 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
 
 /// The answer of `count` (blocking).
 pub fn count(log: &Log, pick: &Pick, by: &[String], limit: Option<usize>, stop: &AtomicBool) -> Result<String, String> {
+    let log = &log.view()?;
     let mut known: Vec<String> = ["level", "module", "source"].iter().map(|s| s.to_string()).collect();
     known.extend(log.fields.iter().cloned());
     let by: Vec<By> = by.iter().map(|b| parse_by(b, &known)).collect::<Result<_, _>>()?;
     let mut counter = Counter::new(by)?;
     let columns = counter.columns();
-    let mut notes = log.changed()?;
+    let mut notes = log.notes.clone();
     let (set, said) = selected(log, pick, stop)?;
     notes.extend(said);
     let set = as_parents(log, &set);

@@ -86,21 +86,32 @@ impl Stamp {
     }
 }
 
-pub struct Log {
-    pub space: Space,
+/// The rows of a log at one moment: what `read`, `search`, `count` and
+/// `patterns` work on.
+pub struct View {
+    pub space: Arc<Space>,
     /// The Detected Fields.
     pub fields: Vec<String>,
+    /// What every answer about these rows says, one line each.
+    pub notes: Vec<String>,
+}
+
+/// An open log. Its rows are taken with [`Log::view`], never held apart: those
+/// of a followed log grow.
+pub struct Log {
+    space: Arc<Space>,
+    fields: Vec<String>,
     stamps: Vec<Stamp>,
 }
 
 impl Log {
-    /// The notes to put in an answer about files that changed since `open`.
-    pub fn changed(&self) -> Result<Vec<String>, String> {
-        let mut out = Vec::new();
+    /// The rows now. An error when they cannot be trusted any more.
+    pub fn view(&self) -> Result<View, String> {
+        let mut notes = Vec::new();
         for stamp in &self.stamps {
-            out.extend(stamp.check()?);
+            notes.extend(stamp.check()?);
         }
-        Ok(out)
+        Ok(View { space: self.space.clone(), fields: self.fields.clone(), notes })
     }
 }
 
@@ -333,5 +344,5 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
     lines.extend(said);
     lines.push("columns (most frequent values):".into());
     lines.extend(columns_text(&space, &fields));
-    Ok((Log { space, fields, stamps }, lines.join("\n")))
+    Ok((Log { space: Arc::new(space), fields, stamps }, lines.join("\n")))
 }
