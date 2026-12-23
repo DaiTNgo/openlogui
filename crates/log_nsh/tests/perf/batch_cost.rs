@@ -51,11 +51,14 @@ const WORKER: &str = "/var/log/api/worker.log";
 const BATCH: usize = 1000;
 
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen()
+    let mut v: Vec<String> = app.screen()
         .texts()
         .into_iter()
         .map(str::to_string)
-        .collect()
+        .collect();
+    // The status bar says its line count in a label, not in text.
+    v.extend(app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name));
+    v
 }
 
 fn has(app: &Headless, t: &str) -> bool {

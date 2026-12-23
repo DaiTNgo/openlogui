@@ -14,6 +14,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -33,7 +38,7 @@ fn settle(app: &mut Headless, ms: u64) {
 /// Waits until `t` shows (files are read off the UI thread).
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..60 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         settle(app, 50);
@@ -71,7 +76,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     app.press("id:pk-file-worker.log").unwrap();
     settle(&mut app, 200);
     app.press("id:pk-open").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
 
     // worker.log is deleted while no tab reads the space; opened again, the
     // view shows api.log's lines and worker.log is "Missing", in its place.
@@ -79,7 +84,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     settle(&mut app, 200);
     std::fs::remove_file(dir.join("worker.log")).unwrap();
     app.press("id:space-1").unwrap();
-    wait_for_text(&mut app, "2 lines");
+    wait_for_text(&mut app, "label:2 lines");
     assert!(shows(&app, "id:missing-1-1") && has(&app, "Missing"), "{:?}", texts(&app));
     assert!(!shows(&app, "id:missing-1-0"), "{:?}", texts(&app));
     assert!(texts(&app).join("|").contains("api one"), "{:?}", texts(&app));
@@ -96,7 +101,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     std::fs::write(moved.join("worker.log"), "2026-12-08 10:00:03.000 WARN wk two\n2026-12-08 10:00:04.000 INFO wk four\n").unwrap();
     app.on_pick_paths(vec![moved.join("worker.log")]).unwrap();
     app.choose_menu_item("Locate…").unwrap();
-    wait_for_text(&mut app, "4 lines");
+    wait_for_text(&mut app, "label:4 lines");
     assert!(!shows(&app, "id:missing-1-1") && !has(&app, "Missing"), "{:?}", texts(&app));
     assert!(texts(&app).join("|").contains("wk four"), "{:?}", texts(&app));
     let all = texts(&app);
@@ -112,7 +117,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     app.type_text("id:pk-input", &gz.display().to_string()).unwrap();
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
-    wait_for_text(&mut app, "3 lines");
+    wait_for_text(&mut app, "label:3 lines");
     assert!(shows(&app, "id:space-2"), "{:?}", texts(&app));
     let unpacked = root.join("batch.log");
     assert!(unpacked.is_file(), "unpacked beside the Archive");
@@ -147,7 +152,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     });
     std::fs::write(cfg.join("spaces.json"), saved.to_string()).unwrap();
     let mut app = start();
-    wait_for_text(&mut app, "2 lines");
+    wait_for_text(&mut app, "label:2 lines");
     assert!(!shows(&app, "id:missing-1") && !has(&app, "Missing") && texts(&app).join("|").contains("old two"), "{:?}", texts(&app));
     let unpacked = find(&root.join("logs"), "a.log").expect("a.log unpacked beside logs.tar, in logs/");
     assert_eq!(std::fs::read_to_string(&unpacked).unwrap().lines().count(), 2);

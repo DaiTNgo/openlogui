@@ -10,6 +10,11 @@ use nsh_testing::Headless;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 /// The log4j fixture (it lived in `crates/log_gpui/tests/fixtures/formats/`, gone with that crate): written
 /// into a scratch folder under its old name.
 fn fixture() -> PathBuf {
@@ -54,8 +59,8 @@ fn opens_a_file_in_the_workspace_and_toggles_the_docks() {
     // Left dock (Log Spaces): the Static Log Space and its file (no line count there); status bar line count.
     assert!(all.iter().any(|t| t == "Open Files…"), "{all:?}");
     assert!(all.iter().any(|t| t == "log4j_ttcc.log"), "tree row: {all:?}");
-    assert!(all.iter().any(|t| t == "4 lines"), "{all:?}");
-    assert_eq!(all.iter().filter(|t| t.ends_with(" lines")).count(), 1, "only the status bar counts lines: {all:?}");
+    assert!(bar_says(&app, "4 lines"), "{all:?}");
+    assert_eq!(all.iter().filter(|t| t.ends_with(" lines")).count(), 0, "no line count is drawn: {all:?}");
     assert!(all.iter().any(|t| t == "MESSAGE"), "column header: {all:?}");
     // Parsed rows: gutter numbers 1..4 and the message cell (Syntax Color splits it into pieces).
     for n in ["1", "2", "3", "4"] {

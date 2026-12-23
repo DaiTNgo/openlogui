@@ -15,6 +15,11 @@ use nsh_testing::Headless;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -79,18 +84,18 @@ fn start_page_then_spaces_sidebar() {
     assert!(all.iter().any(|x| x == "payments") && all.iter().any(|x| x == "app.log") && all.iter().any(|x| x == "gateway.log"), "{all:?}");
     assert!(!all.iter().any(|x| x == "2 files"), "rows have no counts: {all:?}");
     assert_eq!(all.iter().filter(|x| *x == "This Mac").count(), 2, "each file says its Device: {all:?}");
-    assert!(all.iter().any(|x| x == "SOURCE") && all.iter().any(|x| x == "3 lines"), "merged view: {all:?}");
+    assert!(all.iter().any(|x| x == "SOURCE") && bar_says(&app, "3 lines"), "merged view: {all:?}");
 
     // A file alone: no SOURCE, only its lines; the space's row shows them merged again.
     app.press("id:space-1-file-1").unwrap();
     settle(&mut app, 800);
     let all = texts(&app);
-    assert!(all.iter().any(|x| x == "1 lines" || x == "1 line"), "gateway.log alone: {all:?}");
+    assert!(bar_says(&app, "1 lines") || bar_says(&app, "1 line"), "gateway.log alone: {all:?}");
     assert!(!all.iter().any(|x| x == "SOURCE"), "one file, no SOURCE: {all:?}");
     assert!(!all.join("|").contains("api one"), "{all:?}");
     app.press("id:space-1").unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "3 lines") && has(&app, "SOURCE"), "merged again: {:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines") && has(&app, "SOURCE"), "merged again: {:?}", texts(&app));
 
     // Nothing in a row moves on hover: the ⋯ comes into room kept for it (ticket 16, row 1).
     let bounds = |a: &Headless, sel: &str| a.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("{sel} not on screen")).bounds;
@@ -108,7 +113,7 @@ fn start_page_then_spaces_sidebar() {
     settle(&mut app, 200);
     let all = texts(&app);
     assert!(!on(&app, "id:space-1-file-1"), "collapsed: {all:?}");
-    assert!(all.iter().any(|x| x == "3 lines"), "the chevron does not change the view: {all:?}");
+    assert!(bar_says(&app, "3 lines"), "the chevron does not change the view: {all:?}");
     app.press("id:space-1").unwrap();
     settle(&mut app, 200);
     assert!(!on(&app, "id:space-1-file-1"), "a click on the row does not expand: {:?}", texts(&app));
@@ -250,7 +255,7 @@ fn start_page_then_spaces_sidebar() {
 
     // A Static Log Space has no Follow slot, and the line info growing as a line
     // is chosen moves nothing after it (ticket 14, row 4).
-    assert!(!on(&app, "id:follow-slot"), "no Follow slot on a Static tab");
+    assert!(!on(&app, "id:live-following") && !on(&app, "id:live-follow"), "no Follow on a Static tab");
     let format = bounds(&app, "id:log-format");
     app.press("id:row-1").unwrap();
     settle(&mut app, 200);

@@ -14,6 +14,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -219,7 +224,7 @@ fn device_row_menu() {
     app.press("id:dev-follow").unwrap();
     until(&mut app, "the Follow menu", |a| shows(a, "id:dev-follow-new"));
     app.press("id:dev-follow-new").unwrap();
-    until(&mut app, "log space", |a| has(a, "2 lines"));
+    until(&mut app, "log space", |a| bar_says(a, "2 lines"));
     ask(&mut app, "prod-2");
     app.press("id:dev-delete-go").unwrap();
     settle(&mut app, 400);
@@ -228,7 +233,7 @@ fn device_row_menu() {
     let live_tab = (1..10).map(|i| format!("id:tab-{i}")).find(|t| shows(&app, t)).expect("the Live Log Space's tab");
     app.press(&live_tab).unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "2 lines"), "the Live Log Space keeps its lines: {:?}", texts(&app));
+    assert!(bar_says(&app, "2 lines"), "the Live Log Space keeps its lines: {:?}", texts(&app));
 
     let _ = std::fs::remove_dir_all(&root);
 }

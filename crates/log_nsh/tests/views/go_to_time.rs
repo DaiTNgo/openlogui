@@ -14,6 +14,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting\n\
 2026-12-08 10:00:05.000 WARN cache miss\n\
 2026-12-08 10:00:09.000 ERROR billing charge failed\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -34,7 +39,7 @@ fn goes_to_the_first_line_at_or_after_a_time_and_undoes() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
-    assert!(texts(&app).iter().any(|t| t == "4 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "4 lines"), "{:?}", texts(&app));
 
     // Not a time, then a time outside the file: Enter does nothing.
     for q in ["soon", "09:00"] {
@@ -42,7 +47,7 @@ fn goes_to_the_first_line_at_or_after_a_time_and_undoes() {
         app.type_text("id:go-to-time-input", q).unwrap();
         app.submit("id:go-to-time-input").unwrap();
         app.wait(Duration::from_millis(300)).unwrap();
-        assert!(texts(&app).iter().any(|t| t == "4 lines"), "{q} must not jump: {:?}", texts(&app));
+        assert!(bar_says(&app, "4 lines"), "{q} must not jump: {:?}", texts(&app));
     }
 
     // 10:00:04 lands on the first line at or after it: line 3 (10:00:05).
@@ -60,7 +65,7 @@ fn goes_to_the_first_line_at_or_after_a_time_and_undoes() {
     app.press("id:undo").unwrap();
     app.wait(Duration::from_millis(300)).unwrap();
     let all = texts(&app);
-    assert!(all.iter().any(|t| t == "4 lines"), "undone: {all:?}");
+    assert!(bar_says(&app, "4 lines"), "undone: {all:?}");
     assert!(!all.iter().any(|t| t.starts_with("Went to")), "toast gone: {all:?}");
     let _ = std::fs::remove_file(&path);
 }

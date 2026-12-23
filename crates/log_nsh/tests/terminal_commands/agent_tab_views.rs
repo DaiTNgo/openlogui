@@ -21,6 +21,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting payment service\n\
 2026-12-08 10:00:05.000 INFO api timeout talking to cache\n\
 2026-12-08 10:00:06.000 ERROR billing code 503 from upstream\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -72,7 +77,7 @@ fn an_agent_tab_has_its_own_view_on_the_users_log_space() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
-    assert!(has(&app, "6 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "{:?}", texts(&app));
     let space = off_ui(&mut app, vt::shown_space()).expect("a log tab shows");
 
     // An Agent Tab on the user's Log Space: one more tab, the user's still shows.

@@ -12,6 +12,11 @@ use nsh_testing::Headless;
 use std::path::Path;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -57,7 +62,7 @@ fn dropping_the_same_files_opens_the_existing_space() {
 
     // Two files dropped: a new Static Log Space "payments".
     drop_on(&mut app, "id:start-page", &[&api, &worker]);
-    assert!(shows(&app, "id:space-1") && has(&app, "3 lines"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:space-1") && bar_says(&app, "3 lines"), "{:?}", texts(&app));
     assert!(!has(&app, "Make a new one"), "a new one says nothing: {:?}", texts(&app));
 
     // Its tab closed; the same files dropped in the other order: "payments" opens again.
@@ -67,7 +72,7 @@ fn dropping_the_same_files_opens_the_existing_space() {
     drop_on(&mut app, "id:start-page", &[&worker, &api]);
     let all = texts(&app);
     assert!(all.iter().any(|t| t == "Opened the existing Log Space payments") && all.iter().any(|t| t == "Make a new one"), "{all:?}");
-    assert!(shows(&app, "id:tab-1") && !shows(&app, "id:space-2") && has(&app, "3 lines"), "{all:?}");
+    assert!(shows(&app, "id:tab-1") && !shows(&app, "id:space-2") && bar_says(&app, "3 lines"), "{all:?}");
 
     // "Make a new one": a second space of the same files, "payments 2".
     app.press("id:toast-action").unwrap();

@@ -17,6 +17,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -130,7 +135,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
 
     // ---- Open a copy of app.log: read once, a new Static Log Space.
     open_a_copy(&mut app, &["app.log"]);
-    until(&mut app, "the copy opens", |a| has(a, "2 lines") && has(a, "Static · 1 file") && shows(a, "id:tab-1"));
+    until(&mut app, "the copy opens", |a| bar_says(a, "2 lines") && has(a, "Static · 1 file") && shows(a, "id:tab-1"));
     assert_eq!(read(APP), 1);
     assert_eq!(std::fs::read_to_string(copies.join("app.log")).unwrap(), first);
 
@@ -142,7 +147,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
     until(&mut app, "the note", |a| note(a, ALREADY).is_some());
     let said = note(&app, ALREADY).unwrap();
     assert!(said.ends_with(": not read again.") && said.len() > ALREADY.len() + ": not read again.".len(), "with the Log Space's name: {said}");
-    until(&mut app, "its Log Space shows", |a| has(a, "2 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "its Log Space shows", |a| bar_says(a, "2 lines") && has(a, "Static · 1 file"));
     assert_eq!(read(APP), 1, "not read from the Device again");
     assert_eq!(std::fs::read_to_string(copies.join("app.log")).unwrap(), first, "the copy it reads is not written");
     assert!(shows(&app, "id:tab-1") && !shows(&app, "id:tab-2"), "no second Log Space: {:?}", texts(&app));
@@ -157,7 +162,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
 
     // ---- Partly open: worker.log is read, app.log is not, and both open as a new Log Space.
     open_a_copy(&mut app, &["worker.log", "app.log"]);
-    until(&mut app, "a new Log Space of both", |a| has(a, "3 lines") && has(a, "Static · 2 files") && shows(a, "id:tab-2"));
+    until(&mut app, "a new Log Space of both", |a| bar_says(a, "3 lines") && has(a, "Static · 2 files") && shows(a, "id:tab-2"));
     assert_eq!((read(APP), read(WORKER)), (1, 1), "only the file not held yet is read");
     assert_eq!(std::fs::read_to_string(copies.join("app.log")).unwrap(), first, "the copy an open Log Space reads is not written");
     app.press("id:tab-page-device-prod-2").unwrap();
@@ -168,7 +173,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
     open_a_copy(&mut app, &["app.log", "worker.log"]);
     const BOTH: &str = "Copies of app.log, worker.log of prod-2 were already open in the Log Space ";
     until(&mut app, "the note of both", |a| note(a, BOTH).is_some());
-    until(&mut app, "the Log Space of both shows", |a| has(a, "3 lines") && has(a, "Static · 2 files"));
+    until(&mut app, "the Log Space of both shows", |a| bar_says(a, "3 lines") && has(a, "Static · 2 files"));
     assert_eq!((read(APP), read(WORKER)), (1, 1));
     assert!(!shows(&app, "id:tab-3"), "no third Log Space: {:?}", texts(&app));
 
@@ -178,7 +183,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
     settle(&mut app, 6500);
     assert!(!shows(&app, "id:undo") && !copies.join("app.log").exists(), "{:?}", texts(&app));
     open_a_copy(&mut app, &["app.log"]);
-    until(&mut app, "read again, as it is on the Device now", |a| has(a, "3 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "read again, as it is on the Device now", |a| bar_says(a, "3 lines") && has(a, "Static · 1 file"));
     assert_eq!(read(APP), 2);
     assert!(note(&app, ALREADY).is_none(), "{:?}", texts(&app));
 
@@ -187,7 +192,7 @@ fn open_a_copy_of_files_already_open_goes_to_their_log_space() {
     remove(&mut app, 3);
     assert!(shows(&app, "id:undo"), "{:?}", texts(&app));
     open_a_copy(&mut app, &["app.log"]);
-    until(&mut app, "opened from the copy that is there", |a| has(a, "3 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "opened from the copy that is there", |a| bar_says(a, "3 lines") && has(a, "Static · 1 file"));
     assert_eq!(read(APP), 2, "not read while Undo could bring its Log Space back");
     settle(&mut app, 6500);
     assert!(copies.join("app.log").exists(), "the new Log Space reads it");

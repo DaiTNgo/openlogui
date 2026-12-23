@@ -79,7 +79,7 @@ pub(crate) use resize::{Drag, HANDLE_LINE, HANDLE_W, drag_cursor, guide_line, in
 pub(crate) use rows::{ListRow, RowAppearance, RowSize, list_row};
 pub(crate) use scroll_bars::bars;
 pub(crate) use shapes::{dot, error_outline, hsep, icon, key_cap, key_hint, live_loading_bar, loading_bar, more_dots, panel_head, panel_head_hinted, small_bar, small_toolbar, sort_title, spacer, titles_row, vsep};
-pub(crate) use bar_items::{BAR_ICON_SLOT_W, TOAST_GAP, TOAST_SHRINK, bar_mark, bar_state};
+pub(crate) use bar_items::{TOAST_GAP, TOAST_SHRINK, bar_mark, bar_state};
 pub(crate) use bar_tier::BarWidth;
 pub(crate) use bar_tier::BarTier;
 pub(crate) use status_frame::status_frame;

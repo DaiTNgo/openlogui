@@ -16,7 +16,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen().texts().into_iter().map(str::to_string).collect()
+    let mut v: Vec<String> = app.screen().texts().into_iter().map(str::to_string).collect();
+    // The status bar says its line count in a label, not in text.
+    v.extend(app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name));
+    v
 }
 
 fn has(app: &Headless, t: &str) -> bool {

@@ -14,6 +14,11 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -111,7 +116,7 @@ fn search_focus_find_and_zip_show_loading_feedback_without_layout_shift() {
     // 2) Dropping bundle.zip opens and clears loading bar once finished.
     app.drop_files("id:start-page", vec![format!("file://{}", dl.join("bundle.zip").display())]).unwrap();
     until(&mut app, "zip opened and loading cleared", |a| {
-        has(a, "21 lines") && !shows(a, "loading-bar")
+        bar_says(a, "21 lines") && !shows(a, "loading-bar")
     });
 
     // 3) Search shows `id:search-loading` and `"Searching…"` even when previous matches exist,

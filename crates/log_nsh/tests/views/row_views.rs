@@ -42,6 +42,11 @@ const FORMATS: &str = r#"{"formats":[
 {"id":"fmt-rows","name":"rows","template":"%{TIMESTAMP:timestamp} %{LEVEL:level} %{NOTSPACE:module} %{GREEDY:message}","globs":["api*.log"]}
 ]}"#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -226,7 +231,7 @@ fn a_row_is_a_gutter_of_two_views_and_one_view_per_cell() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
 
     // The second file joins the Log Space: SOURCE shows, so there are five columns.
     app.right_click("id:space-1").unwrap();
@@ -236,7 +241,7 @@ fn a_row_is_a_gutter_of_two_views_and_one_view_per_cell() {
     app.type_text("id:pk-input", &api2.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "two files", |a| has(a, "4 lines") && shows(a, "columns-head-source") && shows(a, "cell-module-4"));
+    wait_until(&mut app, "two files", |a| bar_says(a, "4 lines") && shows(a, "columns-head-source") && shows(a, "cell-module-4"));
     for k in ["time", "source", "level", "module", "message"] {
         assert!(shows(&app, &format!("columns-head-{k}")), "column {k}: {:?}", texts(&app));
     }
@@ -257,7 +262,7 @@ fn a_row_is_a_gutter_of_two_views_and_one_view_per_cell() {
     app.press_key("mod+j").unwrap();
     wait_until(&mut app, "the Focus Tab", |a| has(a, "Focus Tab 1"));
     app.type_text("id:search", "order").unwrap();
-    wait_until(&mut app, "the Focus Tab lists", |a| has(a, "4 lines") && shows(a, "fp-msg-4") && shows(a, "fp-module-4"));
+    wait_until(&mut app, "the Focus Tab lists", |a| bar_says(a, "4 lines") && shows(a, "fp-msg-4") && shows(a, "fp-module-4"));
     settle(&mut app, 200);
     let t = Tree::of(&app);
     for (line, marker) in [(1, false), (2, false), (3, true), (4, false)] {
