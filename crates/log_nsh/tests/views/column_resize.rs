@@ -436,6 +436,16 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     // Auto-fit takes the longest value seen.
     double_click(&mut app, "columns-resize-module");
     assert!(width(&app, "columns-head-module") > live1 + 50.0, "Live: Auto-fit holds the longest MODULE: {}", width(&app, "columns-head-module"));
+    // A handle held while a longer value widens another column stays held, and sets its width once let go.
+    let (level, module) = (width(&app, "columns-head-level"), width(&app, "columns-head-module"));
+    hold(&mut app, "columns-resize-level", 30.0);
+    fake.grow(APP, &live_line(9, "checkout.payments.gateway.timeout-handler.retries.budget"));
+    until(&mut app, "a longer MODULE during a drag", |a| has(a, "3 lines"));
+    settle(&mut app, 600);
+    assert!(width(&app, "columns-head-module") > module + 20.0, "Live: MODULE grew during the drag");
+    assert!(shows(&app, "col-resize-guide"), "Live: the handle is still held");
+    release(&mut app);
+    near(width(&app, "columns-head-level"), level + 30.0, 2.0, "Live: LEVEL set by a drag that lines came in during");
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -117,6 +117,9 @@ pub const MAX_LEFT_DOCK_W: f32 = 520.0;
 pub const MIN_RIGHT_DOCK_W: f32 = 240.0;
 pub const MAX_RIGHT_DOCK_W: f32 = 640.0;
 
+/// The log view's room between the docks.
+pub const BETWEEN_DOCKS_W: f32 = 360.0;
+
 /// A column while the layout is worked on: its groups in order, its open group and its width.
 type Col = (Vec<FpTab>, FpTab, f32);
 
@@ -146,6 +149,33 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// The widths of the left and right docks as drawn in a window `ww` wide,
+    /// where `left` and `right` say which show: the log view keeps its room
+    /// between them. The right dock gives way first, then the left, neither
+    /// below its least. What is kept does not change: a wider window gives
+    /// them their widths back.
+    pub fn docks_in(&self, ww: f32, left: bool, right: bool) -> (f32, f32) {
+        let shown = |on: bool, w: f32| if on { w } else { 0.0 };
+        let mut over = (shown(left, self.left_w) + shown(right, self.right_w) + BETWEEN_DOCKS_W - ww).max(0.0);
+        let mut fit = |on: bool, w: f32, least: f32| {
+            let gives = if on { over.min((w - least).max(0.0)) } else { 0.0 };
+            over -= gives;
+            w - gives
+        };
+        let r = fit(right, self.right_w, MIN_RIGHT_DOCK_W);
+        (fit(left, self.left_w, MIN_LEFT_DOCK_W), r)
+    }
+
+    /// The Bottom View's height as drawn where at most `room` is left for it.
+    pub fn height_in(&self, room: f32) -> f32 {
+        self.bottom_h.min(room.max(MIN_BOTTOM_H))
+    }
+
+    /// This layout with every size of `o` (a drag put back).
+    pub fn with_sizes_of(self, o: &Layout) -> Self {
+        Layout { widths: o.widths, bottom_h: o.bottom_h, left_w: o.left_w, right_w: o.right_w, ..self }
+    }
+
     pub fn slot(&self, k: FpTab) -> Slot {
         self.slot[idx(k)]
     }
@@ -470,6 +500,24 @@ mod tests {
         assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel]]);
         let l = l.back(Inspector);
         assert_eq!(cols(&l), vec![vec![Focus, Bookmarks, Patterns, Terminal, Otel, Inspector]]);
+    }
+
+    #[test]
+    fn the_docks_give_way_in_a_narrow_window_the_right_one_first() {
+        let l = Layout { left_w: 400.0, right_w: 500.0, ..Layout::default() };
+        assert_eq!(l.docks_in(1400.0, true, true), (400.0, 500.0));
+        assert_eq!(l.docks_in(1200.0, true, true), (400.0, 440.0));
+        assert_eq!(l.docks_in(900.0, true, true), (300.0, MIN_RIGHT_DOCK_W));
+        assert_eq!(l.docks_in(500.0, true, true), (MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W));
+        // A dock that does not show takes no room.
+        assert_eq!(l.docks_in(800.0, true, false).0, 400.0);
+        assert_eq!(l.docks_in(900.0, false, true).1, 500.0);
+    }
+
+    #[test]
+    fn the_bottom_view_is_no_taller_than_its_room() {
+        let l = Layout { bottom_h: 600.0, ..Layout::default() };
+        assert_eq!((l.height_in(700.0), l.height_in(400.0), l.height_in(50.0)), (600.0, 400.0, MIN_BOTTOM_H));
     }
 
     #[test]

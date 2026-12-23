@@ -114,7 +114,7 @@ pub fn body(w: Ws, in_sight: fn(Ws) -> bool) -> View {
         fall_ref: element_ref(),
         avail,
         fitted,
-        drag: signal(None),
+        held: signal(None),
         guide: signal(0.0),
     };
     // Sort, filter and the chosen trace are asks to the model's Assembler thread (task 6.3).

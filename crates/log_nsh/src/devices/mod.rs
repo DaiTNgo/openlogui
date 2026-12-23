@@ -23,7 +23,7 @@ pub(crate) mod edit;
 pub use edit::{set_opener, set_timing};
 pub(crate) mod logcat_advanced;
 mod files;
-pub(crate) use files::right_dock;
+pub(crate) use files::{right_dock, right_dock_shows};
 mod files_view;
 mod forwards;
 mod form_index;

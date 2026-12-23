@@ -2,7 +2,7 @@
 
 use crate::otel::ListFilter;
 use crate::otel::SortBy;
-use crate::otel::traces::Drag;
+use crate::otel::traces::Held;
 use crate::otel::traces::Fitted;
 use crate::otel::traces::FoldKey;
 use crate::otel::traces::Folds;
@@ -101,7 +101,7 @@ pub(super) struct Tab {
     /// How wide the parts' row is, the widths as drawn in it, and a splitter held.
     pub(super) avail: Signal<f32>,
     pub(super) fitted: Memo<Fitted>,
-    pub(super) drag: Signal<Option<Drag>>,
+    pub(super) held: Signal<Option<Held>>,
     /// The width the guide line of the splitter held stands for.
     pub(super) guide: Signal<f32>,
 }

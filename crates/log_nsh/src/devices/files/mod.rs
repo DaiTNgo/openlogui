@@ -74,6 +74,11 @@ const SCRIM_ALPHA: f32 = 0x66 as f32 / 255.0;
 const REVEAL_WAIT_MS: u64 = 30;
 use std::path::PathBuf;
 
+/// Whether the right dock of Device `name`'s tab shows.
+pub fn right_dock_shows(w: Ws, name: &str) -> bool {
+    w.dev.rt_with(name, |rt| rt.dock && rt.view == DView::Shell) && w.dev.get(name).is_some_and(|d| d.supported() && d.kind.has_files())
+}
+
 /// The dock, whenever it is on and the Shell side of the tab shows: it does
 /// not come and go with the connection, so the Shell keeps its width
 /// (ticket 23, row 4). Until the Device is connected, Files says so.
@@ -81,7 +86,7 @@ pub fn right_dock(w: Ws, name: String, frame: impl Fn(View) -> View + 'static) -
     let frame = std::rc::Rc::new(frame);
     let devs = w.dev;
     let n = name.clone();
-    let shows = computed(move || devs.rt_with(&n, |rt| rt.dock && rt.view == DView::Shell) && devs.get(&n).is_some_and(|d| d.supported() && d.kind.has_files()));
+    let shows = computed(move || right_dock_shows(w, &n));
     when(move || shows.get(), move || {
         let n = name.clone();
         let panel = computed(move || devs.rt_with(&n, |rt| (rt.panel, matches!(rt.conn, Conn::On | Conn::Lost))));

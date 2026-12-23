@@ -13,10 +13,10 @@ use crate::view::grid::COL_GUTTER;
 /// View ("fp-columns"): the same columns, in the same order. A right click
 /// on a column's header: "Hide column" (not on TIMESTAMP or MESSAGE),
 /// "Auto-fit all columns" and "Columns…". Every column but MESSAGE has a
-/// Column Resize Handle at its right edge (`col_resize`, test id
+/// Column Resize Handle at its right edge (`view::columns`, test id
 /// `<id>-resize-<key>`). "+N hidden" at its end while columns are switched off.
 pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'static str) -> View {
-    let head = |name: String, tag: &'static str, w: Option<f32>| {
+    let head = |name: String, tag: &'static str, col: Option<ViewCol>| {
         let v = view()
             .h_full()
             .flex_row()
@@ -28,8 +28,9 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .border_color(theme().cell_line())
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
             .child(text(tag).font_family(sans()).text_xs().text_color(theme().faint()));
-        match w {
-            Some(w) => v.w(px(w)).flex_none(),
+        match col {
+            // Bound: a wider column (a longer value in Live) builds no header again, so a handle held stays held.
+            Some(c) => v.w(move || px(w.widths.with(|all| all.of(&c)))).flex_none(),
             None => v.flex_1(),
         }
     };
@@ -47,7 +48,6 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             let _ = popup_menu_at(items, e.page_position);
         })
     };
-    let wd = w.widths.get();
     let mut h = view()
         .h(px(size::COL_HEADER_H))
         .flex_none()
@@ -59,7 +59,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         .child(view().w(px(COL_GUTTER)).flex_none());
     for c in layout {
         let tag = if matches!(c, ViewCol::Detected(_)) { "detected" } else { "" };
-        let mut v = head(c.name(), tag, Some(wd.of(c)));
+        let mut v = head(c.name(), tag, Some(c.clone()));
         if *c == ViewCol::Time {
             v = v.border_color(theme().border);
         }

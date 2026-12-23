@@ -39,4 +39,5 @@ Measured with `rate_cost_probe.rs` (copy it to `crates/log_nsh/tests/perf/rate_c
 16 The Focus's lines are made again from all passing rows
 17 Smaller work on the UI thread per batch
 18 The ruler makes thousands of Views a second again
-19 A Search that matches most lines costs five times more (cause not known)
+19 A Search that matches most lines costs two to five times more (largest part: 16)
+20 Every batch flushes the Remote Cache to disk, and the UI thread can wait for it

@@ -1,22 +1,173 @@
-//! Drag-to-resize parts: the strip of a resize handle and the guide line of a drag (the Column Header's, the Otel Tab's splitters).
+//! Drag-to-resize parts: the one drag behind every handle that resizes something
+//! (`Drag`), its strip, its pointer over the window, and the guide line.
+//!
+//! A handle says only what its drag does: what it takes, what a move changes, and
+//! what happens when it ends. When it starts, whether it moved, Esc, a drag the
+//! system takes over and a handle that goes away while held are the same for all.
 
-use nsh_base::theme;
-use nsh_core::prelude::*;
 use crate::kit::ui;
 use crate::size;
+use nsh_base::theme;
+use nsh_core::keymap::When;
+use nsh_core::prelude::*;
+use nsh_core::{Cursor, TouchEvent, TouchPhase};
+use std::cell::Cell;
+use std::rc::Rc;
 
 /// A handle's strip, wide enough to take, and the line in its middle that
-/// shows under the pointer and while held (like a splitter's, `bottom::dnd`).
+/// shows under the pointer and while held.
 pub(crate) const HANDLE_W: f32 = 6.0;
-const HANDLE_LINE: f32 = 2.0;
+pub(crate) const HANDLE_LINE: f32 = 2.0;
 /// The guide line that follows the pointer while a handle is held.
 const GUIDE_W: f32 = 2.0;
 
-/// The strip of a resize handle, shared by every guide-line resize (the Column
-/// Header's, the Otel Tab's splitters): `HANDLE_W` wide over the full height of
-/// its parent, the col-resize pointer, and a thin line in its middle that shows
-/// under the pointer and while `held`. The caller places it (`left`/`right`)
-/// and adds label, test id and the touch handler.
+thread_local! {
+    /// The pointer's look while a handle is held (there is one pointer).
+    static CURSOR: Cell<Option<Signal<Option<Cursor>>>> = const { Cell::new(None) };
+}
+
+fn cursor() -> Signal<Option<Cursor>> {
+    CURSOR.with(|c| match c.get() {
+        Some(s) => s,
+        None => {
+            let s = signal(None);
+            c.set(Some(s));
+            s
+        }
+    })
+}
+
+/// Made with the app, so that the pointer's signal outlives every handle.
+pub(crate) fn install_drags() {
+    CURSOR.with(|c| c.set(Some(signal(None))));
+}
+
+/// While a handle is held, its pointer over the whole window (the pointer runs
+/// ahead of the handle). Each window with handles has one.
+pub(crate) fn drag_cursor() -> impl IntoElement {
+    let held = cursor();
+    dynamic(move || match held.get() {
+        Some(c) => view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).cursor(c).test_id("drag-cursor"),
+        None => view(),
+    })
+}
+
+struct Parts {
+    cursor: Cursor,
+    start: Box<dyn Fn() -> bool>,
+    moved: Box<dyn Fn(f32, f32)>,
+    end: Box<dyn Fn(bool)>,
+    /// Whether it is held; `lit` says so to what draws. A handle that goes away
+    /// has lost its signals by the time it is told, so the drag asks the cell.
+    held: Cell<bool>,
+    lit: Signal<bool>,
+    /// Where the pointer went down, in the window.
+    from: Cell<(f32, f32)>,
+    went: Cell<bool>,
+}
+
+/// The drag of one handle. Make it where the handle is built: it ends with it.
+#[derive(Clone)]
+pub(crate) struct Drag(Rc<Parts>);
+
+impl Drag {
+    /// `start` takes what is dragged (false: not now); `moved` hears how far the
+    /// pointer is from where it went down, never before it moved; `end` hears
+    /// whether what the drag did is kept: it moved and was let go. Not kept (a
+    /// click, Esc, taken over by the system, the handle is gone): put it back. When the
+    /// handle is gone, so are the signals made with it: `end` reads those with `try_get`.
+    pub(crate) fn new(cursor: Cursor, start: impl Fn() -> bool + 'static, moved: impl Fn(f32, f32) + 'static, end: impl Fn(bool) + 'static) -> Drag {
+        let drag = Drag(Rc::new(Parts {
+            cursor,
+            start: Box::new(start),
+            moved: Box::new(moved),
+            end: Box::new(end),
+            held: Cell::new(false),
+            lit: signal(false),
+            from: Cell::new((0.0, 0.0)),
+            went: Cell::new(false),
+        }));
+        let gone = drag.clone();
+        cleanup(move || gone.finish(false));
+        drag
+    }
+
+    /// Whether it is held (reactive).
+    pub(crate) fn held(&self) -> bool {
+        self.0.lit.get()
+    }
+
+    pub(crate) fn begin(&self) {
+        self.finish(false);
+        if (self.0.start)() {
+            self.0.went.set(false);
+            self.0.held.set(true);
+            self.0.lit.set(true);
+            cursor().set(Some(self.0.cursor));
+        }
+    }
+
+    /// The pointer is (`dx`, `dy`) from where it went down.
+    pub(crate) fn step(&self, dx: f32, dy: f32) {
+        if !self.0.held.get() || (!self.0.went.get() && dx == 0.0 && dy == 0.0) {
+            return;
+        }
+        self.0.went.set(true);
+        (self.0.moved)(dx, dy);
+    }
+
+    /// The drag is over: let go, or not (`end`). Nothing when it is not held.
+    pub(crate) fn finish(&self, let_go: bool) {
+        if !self.0.held.replace(false) {
+            return;
+        }
+        self.0.lit.try_set(false);
+        cursor().set(None);
+        (self.0.end)(let_go && self.0.went.get());
+    }
+
+    /// Esc while it is held, in the window of the handle and even when a field has
+    /// the focus: nothing is kept. A child of the handle.
+    pub(crate) fn esc(&self) -> impl IntoElement {
+        let (held, drag) = (self.0.lit, self.clone());
+        when(move || held.get(), move || {
+            let drag = drag.clone();
+            on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| drag.finish(false));
+            view().absolute()
+        })
+    }
+
+    /// `v` is the handle: its touches are the drag.
+    pub(crate) fn on(&self, v: View) -> View {
+        let drag = self.clone();
+        v.child(self.esc()).on_touch(move |e: &TouchEvent| match e.phase {
+            TouchPhase::Start => {
+                if let Some(p) = e.points.first() {
+                    drag.0.from.set((p.page.x.0, p.page.y.0));
+                    drag.begin();
+                }
+            }
+            TouchPhase::Move => {
+                if let Some(p) = e.points.first() {
+                    let (x, y) = drag.0.from.get();
+                    drag.step(p.page.x.0 - x, p.page.y.0 - y);
+                }
+            }
+            TouchPhase::End => drag.finish(true),
+            TouchPhase::Cancel => drag.finish(false),
+        })
+    }
+
+    /// Its strip (`strip`), taking the pointer. The caller places it.
+    pub(crate) fn strip(&self) -> View {
+        let drag = self.clone();
+        self.on(strip(move || drag.held()))
+    }
+}
+
+/// The strip of a handle that resizes sideways: `HANDLE_W` wide over the full
+/// height of its parent, the col-resize pointer, and a thin line in its middle
+/// that shows under the pointer and while `held`. The look alone: `Drag::strip`.
 pub(crate) fn strip(held: impl Fn() -> bool + 'static) -> View {
     let hover = signal(false);
     let inset = (HANDLE_W - HANDLE_LINE) / 2.0;
