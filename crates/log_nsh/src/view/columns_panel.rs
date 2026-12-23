@@ -100,7 +100,6 @@ fn always(rows: Rows, key: &str, label: &'static str, id: &'static str) -> View 
         .inert()
         .indent(sp::SM)
         .face()
-        .gap_1p5()
         .mx_1p5()
         .child(view().w(px(size::ICON_SM)).flex_none())
         .child(mono(label).flex_1().text_color(theme().foreground))
@@ -136,7 +135,6 @@ fn col_row(rows: Rows, part: &'static str, key: String, label: String, sample: O
         .indent(sp::SM)
         .face()
         .relative()
-        .gap_1p5()
         .mx_1p5()
         .can_drop(move |val: &DragValue| val.downcast_ref::<ColDrag>().is_some_and(|d| d.0 != k_can))
         .on_drag_over(move |ev: &DragEvent| {

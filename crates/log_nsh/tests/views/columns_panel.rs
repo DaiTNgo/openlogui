@@ -52,7 +52,7 @@ fn format_samples_widths_and_order_from_the_panel() {
     config.viewport = Size { width: Points(1400.0), height: Points(1000.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| has(a, "order placed"));
 
     app.press("id:panel-columns").unwrap();
     wait_until(&mut app, "Columns", |a| shows(a, "col-det-region") && shows(a, "col-sample-region"));
