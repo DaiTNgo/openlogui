@@ -1,6 +1,6 @@
 # 02: One row-to-text output in log_core
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 01.
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 01.
 
 `row_json` (`crates/log_nsh/src/mcp/rows.rs:197`) gives every cell of every row, about twice the characters of the line itself. Make one function in `log_core` that turns rows into output, for `log_mcp` (03) and the app's MCP Server (07).
 

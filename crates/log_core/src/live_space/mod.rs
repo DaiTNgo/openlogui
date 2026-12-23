@@ -27,11 +27,7 @@ pub use device_words::{LOCAL_DEVICE, shown_device, shown_device_here, shown_sour
 pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, backoff, Limits, Lost, Top};
 #[cfg(any(test, feature = "testing"))]
 pub use probe::{Builds, take_builds};
-#[cfg(test)]
-use text::{refs, lens_of};
 pub use file::{BrowserLink, LiveFile, ClearedText, OutsideScope, own_format};
 #[cfg(test)]
 use file::whole_runs;
 pub use space::{LiveSpace, Plan, Prepared, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, LINES_PER_PUMP};
-#[cfg(test)]
-use space::arrival_rows;

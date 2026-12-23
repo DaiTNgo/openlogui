@@ -1,6 +1,6 @@
 # 03: log_mcp with open, read, search, count
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 02.
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 02.
 
 New crate `crates/log_mcp`, a member of the root workspace: a stdio MCP server on `log_core`, for files on this computer.
 

@@ -1,6 +1,6 @@
 # 05: patterns
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 04 (must pass).
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 04 (must pass).
 
 An overview of a large log without reading its lines. Mining is in `log_core::pattern` (`PatternScan`, `PatternTable`); arranging the list and Values are in `crates/log_nsh/src/focus/patterns*` beside the UI.
 

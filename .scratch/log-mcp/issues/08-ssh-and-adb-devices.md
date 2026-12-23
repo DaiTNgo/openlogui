@@ -1,6 +1,6 @@
 # 08: Logs on SSH and ADB Devices
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 06 (a Device's log is read as a Live one).
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 06 (a Device's log is read as a Live one).
 
 An agent reads and follows a log on a server or a phone the user already set up in the app, with the app closed. `log_core::device` has the clients (`Router`, `SshRemote`, `AdbRemote`) and the saved Devices (`device::store::Store`).
 

@@ -1,6 +1,6 @@
 # 06: Live: move live/held, add wait
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** 04 (must pass).
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** 04 (must pass).
 
 An agent waits for a line to appear without asking again and again.
 

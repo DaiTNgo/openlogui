@@ -203,11 +203,9 @@ pub(crate) fn rows_of(view: &View, kept: &Kept, id: u64, wait: Duration, stop: &
 
     let space = &*view.space;
     let table = mined.table.read();
-    let text = match table.template(pattern) {
-        Some(template) => template.text(),
-        None if pattern.is_other() && table.has_other() => list::OTHER_TEXT.to_string(),
-        None => return Err(unknown()),
-    };
+    if table.template(pattern).is_none() && !(pattern.is_other() && table.has_other()) {
+        return Err(unknown());
+    }
     let rows: RowSet = (0..space.len())
         .filter(|&r| {
             let Some((f, line)) = space.at(r) else { return false };
