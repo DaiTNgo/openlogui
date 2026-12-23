@@ -123,6 +123,17 @@ impl<T: Copy + PartialEq> Runs<T> {
         at.checked_sub(1).map(|i| self.runs[i].1)
     }
 
+    /// The runs of the lines from line `k` on, numbered from 0.
+    fn without_first(&self, k: usize) -> Self {
+        let at = self.runs.partition_point(|&(start, _)| start <= k);
+        let mut runs = Vec::new();
+        if let Some(i) = at.checked_sub(1) {
+            runs.push((0, self.runs[i].1));
+        }
+        runs.extend(self.runs[at..].iter().map(|&(start, v)| (start - k, v)));
+        Self { runs }
+    }
+
     /// Forget the lines from `line` on.
     fn truncate(&mut self, line: usize) {
         self.runs.retain(|&(start, _)| start < line);
@@ -191,6 +202,21 @@ impl MetaTable {
         // A Continuation Line is all message: it has no level of its own.
         let level = if parent_dist > 0 { LogLevel::Unknown } else { raw.level };
         self.meta.push(LineMeta { ts_us, parent_dist, level: level as u8, flags });
+    }
+
+    /// The table of the lines from line `k` on, as [`Self::push`] would build it of them alone.
+    /// Line `k` must not be a Continuation Line: its Parent Line would be gone.
+    pub(crate) fn without_first(&self, k: usize) -> Self {
+        let mut meta = self.meta[k..].to_vec();
+        // Lines before the first timestamp take that one, not the one of a line that went.
+        let first = meta.iter().position(|m| m.flags & flags::OWN_TS != 0);
+        let head_ts = first.map_or(NO_TIME, |i| meta[i].ts_us);
+        for m in &mut meta[..first.unwrap_or(self.meta.len() - k)] {
+            m.ts_us = head_ts;
+        }
+        let cur_ts = first.and_then(|_| meta.last().map(|m| m.ts_us));
+        let last_timed = meta.iter().rposition(LineMeta::has_time);
+        Self { meta, last_timed, cur_ts, generations: self.generations.without_first(k), streams: self.streams.without_first(k) }
     }
 
     /// Forget the lines from line `n` on.

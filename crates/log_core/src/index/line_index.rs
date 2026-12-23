@@ -174,6 +174,15 @@ impl LineIndex {
         top
     }
 
+    /// The index of the lines from line `k` on, of a source that starts where line `k` did.
+    pub(crate) fn without_first(&self, k: usize) -> Self {
+        let mut out = Self::default();
+        for len in self.lens(k, self.lines) {
+            out.push(len);
+        }
+        out
+    }
+
     /// Drop the last line (a live file's last line was cut off before its
     /// line break and grew since); its length.
     pub(crate) fn pop(&mut self) -> Option<u64> {

@@ -6,7 +6,7 @@
 //! of `READ_AROUND`, so the lines next to one asked for come with it.
 
 use super::indexing::{IndexOptions, Indexed, Outcome, index_all_utf16};
-use super::meta::{LineMeta, flags::ARRIVAL};
+use super::meta::{LineMeta, flags::{ARRIVAL, OWN_TS}};
 use super::view_rows::{row_weight, rows};
 use super::{Block, ByteSource, read_entries};
 use crate::model::LogEntry;
@@ -679,6 +679,72 @@ impl IndexedFile {
         Ok(Extended::Appended { range: first..new_len, replaced_last: cut_last.is_some(), more })
     }
 
+    /// The first `k` lines, read, for [`Self::without_first`]: before the source changes. `None`
+    /// when the index cannot lose them alone and the file must be read again: line `k` continues a
+    /// line that goes, the Scope dropped lines, or no line is left.
+    pub(crate) fn leaving(&self, k: usize) -> Option<Vec<LogEntry>> {
+        let data = self.indexed.data.read();
+        if self.indexed.is_utf16() || !data.file.skips.is_empty() || data.file.meta.get(k).is_none_or(|m| m.parent_dist != 0) {
+            return None;
+        }
+        let mut parser = LineParser::new();
+        parser.set_config(self.options.config.clone());
+        parser.set_format(self.options.format.clone());
+        let entries = read_entries(&*self.source, &data.file, 0..k, &mut parser).ok()?;
+        (entries.len() == k).then_some(entries)
+    }
+
+    /// The file without its first lines, `removed` ([`Self::leaving`]), read through `source`, which
+    /// starts at the first line kept. Only the lines that hold the earliest and latest time are read
+    /// again. `None` when `source` is not exactly the lines the index keeps.
+    pub(crate) fn without_first(&self, removed: &[LogEntry], source: Arc<dyn ByteSource>) -> Option<Self> {
+        let k = removed.len();
+        let mut data = {
+            let old = self.indexed.data.read();
+            super::indexing::IndexedData {
+                file: super::FileIndex { lines: old.file.lines.without_first(k), meta: old.file.meta.without_first(k), skips: Default::default() },
+                filter: old.filter.clone(),
+                max_chars: old.max_chars.clone(),
+                group_dropped: false,
+                parent_seen: false,
+            }
+        };
+        if source.len().ok()? != data.file.lines.end() {
+            return None;
+        }
+        data.filter.drop_front(removed);
+        let meta = data.file.meta.as_slice();
+        data.parent_seen = meta.iter().any(LineMeta::has_time);
+        let (mut first, mut min, mut max) = (None, None::<(usize, i64)>, None::<(usize, i64)>);
+        for (n, m) in meta.iter().enumerate().filter(|(_, m)| m.flags & OWN_TS != 0) {
+            first.get_or_insert(n);
+            if min.is_none_or(|(_, t)| m.ts_us < t) {
+                min = Some((n, m.ts_us));
+            }
+            if max.is_none_or(|(_, t)| m.ts_us > t) {
+                max = Some((n, m.ts_us));
+            }
+        }
+        let mut parser = LineParser::new();
+        parser.set_config(self.options.config.clone());
+        parser.set_format(self.options.format.clone());
+        let mut timed = |(n, us): (usize, i64)| {
+            if data.file.meta.get(n)?.flags & ARRIVAL != 0 {
+                return Some((super::meta::seconds(us), super::arrival::arrival_text(us)));
+            }
+            let e = read_entries(&*source, &data.file, n..n + 1, &mut parser).ok()?.pop()?;
+            Some((e.timestamp, e.time_str().to_string()))
+        };
+        let span = match (min, max) {
+            (Some(a), Some(b)) => Some((timed(a)?, timed(b)?)),
+            _ => None,
+        };
+        data.filter.retime(first, span);
+        let indexed = Indexed::from_data(data);
+        indexed.locked.store(self.indexed.locked.load(std::sync::atomic::Ordering::Acquire), std::sync::atomic::Ordering::Release);
+        Some(Self::new(source, Arc::new(indexed), self.options.clone()))
+    }
+
     /// Line `n` as it was indexed, read again (the file only grew since).
     fn read_back(&self, data: &super::indexing::IndexedData, n: usize) -> std::io::Result<LogEntry> {
         let mut parser = LineParser::new();
@@ -709,6 +775,54 @@ mod tests {
     fn open(path: &std::path::Path) -> IndexedFile {
         let source: Arc<dyn ByteSource> = Arc::new(DiskSource::on_demand(path, HandleBudget::shared()));
         IndexedFile::index_now(source, IndexOptions::default()).unwrap()
+    }
+
+    /// What an index says of its rows: each line's place, metadata and time, each column's values with
+    /// their counts and each row's value, and the times.
+    #[allow(clippy::type_complexity)]
+    fn said(f: &IndexedFile) -> (Vec<(u64, super::super::meta::LineMeta, Option<f64>, crate::text::Text)>, Vec<(String, bool, usize, Vec<(String, String, usize)>, Vec<Option<u16>>)>, Option<usize>, Option<(f64, f64)>, usize) {
+        let data = f.indexed.data.read();
+        let lines = (0..data.file.len()).map(|n| (data.file.lines.span(n).unwrap().1, *data.file.meta.get(n).unwrap(), data.effective_timestamp(n), f.entry(n).unwrap().raw_line.clone())).collect();
+        let mut columns: Vec<_> = data
+            .filter
+            .columns_in_use()
+            .map(|c| (c.key.clone(), c.overflow, c.covered(), c.values.iter().map(|v| (v.display.clone(), v.folded.clone(), v.count)).collect(), (0..data.file.len()).map(|n| c.id_of_row(n)).collect()))
+            .collect();
+        columns.sort();
+        (lines, columns, data.filter.first_timed_row(), data.filter.time_span(), data.filter.parent_lines())
+    }
+
+    /// The first lines dropped from an index say what an index of the rest alone says: values that
+    /// went, values first seen later than one that stays, lines above the first time, a time that is
+    /// not the order of the lines.
+    #[test]
+    fn an_index_without_its_first_lines_is_an_index_of_the_rest() {
+        let mut lines: Vec<String> = Vec::new();
+        for i in 0..300usize {
+            let level = ["INFO", "WARN", "ERROR", "info"][i % 4];
+            // Out of time order, so the ends of the span are not the ends of the rows.
+            let at = (i * 37) % 300;
+            lines.push(format!("2026-12-08 10:{:02}:{:02}.000 {level} svc{} request {i} done", at / 60, at % 60, i / 40));
+            if i % 9 == 0 {
+                lines.push(format!("    at frame {i}"));
+            }
+        }
+        // A line with a time but no level or module of its own, and lines without one.
+        lines.insert(150, "2026-12-08 11:00:00.000 plain".to_string());
+        let source = |from: usize| -> Arc<dyn ByteSource> { Arc::new(crate::index::BytesSource::new(lines[from..].iter().map(|l| format!("{l}\n")).collect::<String>().into_bytes())) };
+        let mut tried = 0;
+        for k in [1, 7, 40, 150, 151, 299] {
+            let whole = IndexedFile::index_now(source(0), IndexOptions::default()).unwrap();
+            let Some(removed) = whole.leaving(k) else {
+                assert!(lines[k].starts_with(' '), "only a Continuation Line at the cut is read again: {k}");
+                continue;
+            };
+            let cut = whole.without_first(&removed, source(k)).unwrap();
+            let want = IndexedFile::index_now(source(k), IndexOptions::default()).unwrap();
+            assert_eq!(said(&cut), said(&want), "without the first {k}");
+            tried += 1;
+        }
+        assert!(tried >= 3, "{tried}");
     }
 
     /// The rows read through the Row Cache, block by block, are the rows

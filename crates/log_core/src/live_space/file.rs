@@ -739,6 +739,11 @@ impl LiveFile {
     /// it was, and the file reads no further.
     pub(super) fn set(&mut self, change: Change<'_>, by: isize) {
         let end = self.next_seq();
+        // The Live Window: the lines that go are read first, so the Line Index can lose them alone.
+        let leaving = match change {
+            Change::DropTop(k) => self.parsed.indexed.clone().and_then(|f| f.leaving(k).map(|removed| (f, removed))),
+            _ => None,
+        };
         let old = match self.text.change(change) {
             Ok(old) => old,
             Err(e) => {
@@ -748,7 +753,10 @@ impl LiveFile {
         };
         // The Arrival Times follow their lines before the Line Index is built again.
         self.arrival.reframe(by, self.text.line_count());
-        self.parsed = Self::index(self.text.source(), &self.options);
+        self.parsed = match leaving.and_then(|(f, removed)| f.without_first(&removed, self.text.source())) {
+            Some(f) => ParsedFile::from_indexed(f),
+            None => Self::index(self.text.source(), &self.options),
+        };
         // The old Line Index's files are let go before the dropped ones are
         // removed (Windows does not remove a file held open).
         if let Some(old) = old {
