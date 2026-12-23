@@ -1,7 +1,6 @@
 //! The Bottom View's memory: its signals.
 
 use super::dnd::{DropPlan, Grab, Rect};
-use super::layout::Dock;
 use super::layout::{MAX_COLS, N_GROUPS, Slot, idx, load};
 use nsh_core::prelude::*;
 use super::layout::FpTab;
@@ -46,8 +45,6 @@ pub struct Bottom {
     pub(super) meas_ready: Signal<u32>,
     /// The group last pressed in or opened: its column is the one the user works in (see `active`).
     pub(in crate::bottom) focused: Signal<FpTab>,
-    /// The dock asked for last: the one a window too narrow for both shows.
-    pub(in crate::bottom) front: Signal<Dock>,
     /// The splitter held, if one is.
     pub(in crate::bottom) grab: Signal<Option<Grab>>,
     /// The Log Space shown showed the Bottom View by itself already, or the
@@ -191,7 +188,6 @@ impl Bottom {
             meas_gen: signal(0),
             meas_ready: signal(0),
             focused: signal(FpTab::Focus),
-            front: signal(Dock::Left),
             grab: signal(None),
             auto_done: signal(false),
             seen: signal((false, 0)),

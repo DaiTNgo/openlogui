@@ -14,7 +14,7 @@ mod undo;
 
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
-pub(crate) use ids::{GroupId, LeftPanel, Page, Panel, SettingsJump, ViewId, close_page, show_page};
+pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, ViewId, close_page, show_page};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, by_agent};
 pub(crate) use undo::Undo;
 
@@ -61,6 +61,10 @@ pub struct Ws {
     pub left: Signal<Option<LeftPanel>>,
     pub side: Signal<bool>,
     pub panel: Signal<Panel>,
+    /// The dock asked for last: the one a window too narrow for both shows.
+    pub(crate) dock_front: Signal<Dock>,
+    /// Asked for and not on screen for that reason, (left, right); kept by `bottom::install`.
+    pub(crate) dock_hidden: Signal<(bool, bool)>,
     pub focus_open: ReadSignal<bool>,
     /// Go to time: the field.
     pub gt_q: ReadSignal<String>,
@@ -177,6 +181,8 @@ impl Ws {
             left: signal_with(Some(LeftPanel::Spaces), SignalEquals::Never),
             side: signal_with(true, SignalEquals::Never),
             panel: signal(Panel::Filter),
+            dock_front: signal(Dock::Left),
+            dock_hidden: signal((false, false)),
             focus_open: bottom.open(),
             gt_q: vw.gt_q(),
             gt_field: element_ref(),

@@ -72,7 +72,7 @@ pub fn center(w: Ws, name: String) -> View {
                 return;
             }
             // Hidden by a narrow window, ⌘⌥B shows the dock; it does not switch it off.
-            let yields = crate::bottom::dock_yields(w, crate::bottom::Dock::Right);
+            let yields = w.dock_hidden.get().1;
             devs.update(&n, |rt| match f {
                 1 => {
                     rt.dock = true;
@@ -85,7 +85,7 @@ pub fn center(w: Ws, name: String) -> View {
                 _ => rt.dock = yields || !rt.dock,
             });
             if devs.rt_with(&n, |rt| rt.dock) {
-                crate::bottom::front_dock(w, crate::bottom::Dock::Right);
+                w.dock_front.set(Dock::Right);
             }
         });
     }
@@ -460,7 +460,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         let settings = vw == DView::Settings;
         let mut v = view().flex_row().items_center().gap_1p5();
         // Uploads do not take over the dock: this chip says they run, and opens Transfers.
-        let yields = crate::bottom::dock_yields(w, crate::bottom::Dock::Right);
+        let yields = w.dock_hidden.get().1;
         let transfers_shown = dock_on && !yields && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
         if running > 0 && !transfers_shown {
             let n2 = n.clone();
@@ -476,7 +476,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
                     rt.panel = DPanel::Transfers;
                     rt.view = DView::Shell;
                 });
-                crate::bottom::front_dock(w, crate::bottom::Dock::Right);
+                w.dock_front.set(Dock::Right);
             }));
         }
         // In the corner where the dock's own hide button sits while it shows.
@@ -484,11 +484,11 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             let n4 = n.clone();
             v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || {
                 devs.update(&n4, |rt| rt.dock = true);
-                crate::bottom::front_dock(w, crate::bottom::Dock::Right);
+                w.dock_front.set(Dock::Right);
             }));
         }
         v
     });
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, move || crate::bottom::dock_yields(w, crate::bottom::Dock::Left), width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
 }

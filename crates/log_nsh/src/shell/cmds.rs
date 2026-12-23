@@ -112,7 +112,7 @@ pub fn docks() -> Vec<Command> {
         all("dock.log_spaces", "Dock", "Log Spaces", None, Some(|w| left_shows(w, LeftPanel::Spaces)), |w| toggle_left(w, LeftPanel::Spaces)),
         all("dock.devices", "Dock", "Devices", None, Some(|w| left_shows(w, LeftPanel::Devices)), |w| toggle_left(w, LeftPanel::Devices)),
         all("dock.commands", "Dock", "Commands", None, Some(|w| left_shows(w, LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
-        all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get() && !right_yields(w)), |w| w.side.set(right_yields(w) || !w.side.get())),
+        all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get() && !w.dock_hidden.get().1), |w| w.side.set(w.dock_hidden.get().1 || !w.side.get())),
         // The window's right dock: only where it shows.
         Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| crate::spaces::show::show_panel(w, Panel::Scope)) },
     ]
@@ -154,11 +154,7 @@ fn remove_log_space(cx: &Ctx) -> Result<Value, String> {
 
 /// The left dock is on screen and shows `p`.
 fn left_shows(w: Ws, p: LeftPanel) -> bool {
-    w.left.get() == Some(p) && !crate::bottom::dock_yields(w, crate::bottom::Dock::Left)
-}
-
-fn right_yields(w: Ws) -> bool {
-    crate::bottom::dock_yields(w, crate::bottom::Dock::Right)
+    w.left.get() == Some(p) && !w.dock_hidden.get().0
 }
 
 fn toggle_left(w: Ws, p: LeftPanel) {

@@ -51,8 +51,8 @@
 mod dnd;
 mod layout;
 
-pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, dock_yields, docks_shown, front_dock, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols};
-pub(crate) use layout::{Dock, FpTab, KINDS, Slot, id_of, idx, key_of, name_of};
+pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, docks_hidden, docks_shown, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols};
+pub(crate) use layout::{FpTab, KINDS, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;
 use crate::ws::*;
@@ -83,6 +83,7 @@ pub fn install(w: Ws) {
         log_core::files::config_file::write_to(&layout_file(), &l.to_text());
     });
     effect(move || fix_open(w));
+    effect(move || w.dock_hidden.set(docks_hidden(w)));
     // A dock asked for is the one a narrow window shows. `side` and `left`
     // notify on every write, so asking again for a hidden one brings it up.
     // The first run is the window opening, where the left one stays.
@@ -90,14 +91,14 @@ pub fn install(w: Ws) {
     effect(move || {
         let asked = w.side.get();
         if !start_right.replace(false) && asked {
-            front_dock(w, Dock::Right);
+            w.dock_front.set(Dock::Right);
         }
     });
     let start_left = stored(true);
     effect(move || {
         let asked = w.left.get().is_some();
         if !start_left.replace(false) && asked {
-            front_dock(w, Dock::Left);
+            w.dock_front.set(Dock::Left);
         }
     });
     effect(move || {
@@ -105,7 +106,7 @@ pub fn install(w: Ws) {
         let _ = w.bottom.layout.get();
         // A window of another size, or a dock shown or hidden, moves it.
         let _ = nsh_core::element::window();
-        let _ = (w.left.get().is_some(), w.side.get(), w.bottom.front.get());
+        let _ = (w.left.get().is_some(), w.side.get(), w.dock_front.get());
         // The columns drawn change too when a group comes or goes (the
         // Terminal on another Log Space): measured again, a press is
         // never weighed against a column that is not there any more.

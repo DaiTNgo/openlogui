@@ -279,7 +279,7 @@ pub fn App() -> impl IntoElement {
         }));
         // A window too narrow for both docks draws only the one opened last.
         let left_on = computed(move || bottom::docks_shown(w).0);
-        let right_yields = computed(move || bottom::dock_yields(w, bottom::Dock::Right));
+        let right_hidden = computed(move || bottom::docks_hidden(w).1);
         view()
             .flex_1()
             .relative()
@@ -304,8 +304,8 @@ pub fn App() -> impl IntoElement {
                     )
                     .child(dynamic(move || match devices::shown(w) {
                         // A row, so the dock inside keeps the full height.
-                        Some(n) => untracked(|| view().flex_none().flex_row().child(when(move || !right_yields.get(), move || devices::right_dock(w, n.clone(), move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false)))))),
-                        None => untracked(|| view().flex_none().flex_row().child(when(move || !right_yields.get(), move || shell::right_dock::right_dock(w)))),
+                        Some(n) => untracked(|| view().flex_none().flex_row().child(when(move || !right_hidden.get(), move || devices::right_dock(w, n.clone(), move |v| v.w(move || px(bottom::dock_w(w, false))).child(bottom::dock_splitter(w, false)))))),
+                        None => untracked(|| view().flex_none().flex_row().child(when(move || !right_hidden.get(), move || shell::right_dock::right_dock(w)))),
                     })),
             )
             // The Bottom View's drop places while a ⋮⋮ is held, and the parts in windows of their own.

@@ -1,6 +1,7 @@
 //! The Bottom View's layout: its columns, the groups in each, their order,
 //! open groups and widths, and how `bottom_view.tsv` keeps them (ADR-0034).
 
+use crate::ws::Dock;
 use std::path::PathBuf;
 
 /// A part of the Bottom View, and which tab it shows: the Terminal and the
@@ -122,13 +123,6 @@ pub const BETWEEN_DOCKS_W: f32 = 360.0;
 
 /// The narrowest window with room for both docks at their least and the log between them.
 pub const TWO_DOCKS_W: f32 = MIN_LEFT_DOCK_W + MIN_RIGHT_DOCK_W + BETWEEN_DOCKS_W;
-
-/// One of the two docks.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Dock {
-    Left,
-    Right,
-}
 
 /// Which of the docks asked for (`left`, `right`) show in a window `ww` wide:
 /// both where there is room, else only the one opened `last`. What is asked

@@ -18,7 +18,7 @@ use super::layout::FpTab;
 use super::layout::KINDS;
 use super::layout::idx;
 use super::layout::on_screen;
-use super::layout::{BETWEEN_DOCKS_W, Dock, Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
+use super::layout::{BETWEEN_DOCKS_W, Layout, MAX_BOTTOM_H, MAX_COLS, MAX_LEFT_DOCK_W, MAX_RIGHT_DOCK_W, MIN_BOTTOM_H, MIN_LEFT_DOCK_W, MIN_RIGHT_DOCK_W, N_GROUPS};
 use crate::bottom::cols;
 use crate::bottom::focus_part;
 use crate::bottom::open_in;
@@ -543,22 +543,14 @@ fn docks_asked(w: Ws) -> (bool, bool) {
 /// Which docks are on screen.
 pub(crate) fn docks_shown(w: Ws) -> (bool, bool) {
     let (left, right) = docks_asked(w);
-    on_screen(surface().0, left, right, w.bottom.front.get())
+    on_screen(surface().0, left, right, w.dock_front.get())
 }
 
-/// `dock` is asked for and not on screen: the window has no room for both, and
-/// the other was opened after it. Its toggle shows it then.
-pub(crate) fn dock_yields(w: Ws, dock: Dock) -> bool {
+/// Which docks are asked for and not on screen, (left, right): the window has
+/// no room for both, and the other was opened after. Their toggles show them.
+pub(crate) fn docks_hidden(w: Ws) -> (bool, bool) {
     let (asked, shown) = (docks_asked(w), docks_shown(w));
-    match dock {
-        Dock::Left => asked.0 && !shown.0,
-        Dock::Right => asked.1 && !shown.1,
-    }
-}
-
-/// `dock` was opened: it is the one a narrow window shows.
-pub(crate) fn front_dock(w: Ws, dock: Dock) {
-    w.bottom.front.set(dock);
+    (asked.0 && !shown.0, asked.1 && !shown.1)
 }
 
 /// The width of the left dock (`left`) or the right one, as drawn in this window.
