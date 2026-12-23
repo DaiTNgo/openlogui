@@ -3,8 +3,12 @@
 //! A Live batch that only appends rows keeps the Log Space's
 //! [`Build`] (its key and `Space::lineage`): the rows already there did not
 //! change. If the inputs of the work are the same too, the work of the old rows
-//! stands and only the rows from `from` on are new: [`Answer::Grown`]. Anything
-//! else, the work is done over all rows: [`Answer::Again`], with the reason.
+//! stands and only the rows from `from` on are new: [`Answer::Grown`]. A batch
+//! that merged lines in above the last row has another lineage, but says how
+//! many rows stand (`Space::rows_shared_with`): that is `Grown` too, with
+//! `from` below the rows covered, so what is kept past `from` is cut first.
+//! Anything else, the work is done over all rows: [`Answer::Again`], with the
+//! reason.
 //!
 //! This type knows nothing of the Filter's or the paint's internals: a work
 //! brings its own inputs ([`Inputs`]), and says which of them changed. The
@@ -41,8 +45,10 @@ pub enum Reason {
 /// What a run may do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Answer {
-    /// The same Log Space build and inputs as the last finished run: its work
-    /// of rows `..from` stands, only rows `from..` are new.
+    /// The same Log Space and inputs as the last finished run: its work of
+    /// rows `..from` stands, rows `from..` are to be worked out. `from` is at
+    /// most the rows that run covered; it is less when rows from there on
+    /// moved, and what was kept of them goes.
     Grown { from: usize },
     /// Work every row out again.
     Again { reason: Reason },
@@ -107,22 +113,36 @@ impl<I: Inputs> Default for Memory<I> {
 }
 
 impl<I: Inputs> Memory<I> {
-    /// What a run on `build`, whose rows number `rows` now, with `inputs`, may do.
+    /// [`Self::answer_over`] for a build that shares rows with no other lineage.
+    #[allow(dead_code)] // For a work that cuts nothing: rows moved is `Again` for it.
     pub fn answer(&self, build: Build, rows: usize, inputs: &I) -> Answer {
+        self.answer_over(build, rows, inputs, |_| None)
+    }
+
+    /// What a run on `build`, whose rows number `rows` now, with `inputs`, may do.
+    /// `shared` says how many first rows `build` has of another lineage
+    /// (`Space::rows_shared_with`).
+    pub fn answer_over(&self, build: Build, rows: usize, inputs: &I, shared: impl FnOnce(u64) -> Option<usize>) -> Answer {
         let Some(d) = &self.done else { return Answer::Again { reason: Reason::First } };
         if d.build.key != build.key {
             return Answer::Again { reason: Reason::LogSpace };
         }
-        if d.build.lineage != build.lineage {
-            return Answer::Again { reason: Reason::Lineage };
-        }
+        let same = if d.build.lineage == build.lineage {
+            None
+        } else {
+            match shared(d.build.lineage) {
+                Some(n) => Some(n),
+                None => return Answer::Again { reason: Reason::Lineage },
+            }
+        };
         if let Some(reason) = d.inputs.differs(inputs) {
             return Answer::Again { reason };
         }
-        if rows < d.rows {
-            return Answer::Again { reason: Reason::Shrunk };
+        match same {
+            Some(n) => Answer::Grown { from: n.min(d.rows).min(rows) },
+            None if rows < d.rows => Answer::Again { reason: Reason::Shrunk },
+            None => Answer::Grown { from: d.rows },
         }
-        Answer::Grown { from: d.rows }
     }
 
     /// A run that finished and was written covered `rows` rows of `build`. Call this
@@ -174,6 +194,17 @@ mod tests {
     fn a_changed_lineage_is_again() {
         let m = mem(b(1, 7), 100);
         assert_eq!(m.answer(b(1, 8), 140, &pass("")), Answer::Again { reason: Reason::Lineage });
+    }
+
+    #[test]
+    fn a_merged_lineage_is_grown_from_the_rows_it_shares() {
+        let m = mem(b(1, 7), 100);
+        let shared = |n: usize| move |l: u64| (l == 7).then_some(n);
+        assert_eq!(m.answer_over(b(1, 8), 140, &pass(""), shared(80)), Answer::Grown { from: 80 });
+        // More rows stand than were covered: only those covered are done.
+        assert_eq!(m.answer_over(b(1, 8), 140, &pass(""), shared(120)), Answer::Grown { from: 100 });
+        assert_eq!(m.answer_over(b(1, 8), 140, &pass("-5m"), shared(80)), Answer::Again { reason: Reason::TimeRange });
+        assert_eq!(m.answer_over(b(1, 9), 140, &pass(""), |_| None), Answer::Again { reason: Reason::Lineage });
     }
 
     #[test]

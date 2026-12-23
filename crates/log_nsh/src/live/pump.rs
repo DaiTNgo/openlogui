@@ -300,7 +300,8 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
 /// the view to the oldest line held, and only the rows that came below the
 /// view count as new. (The list itself keeps the line in view where it is:
 /// its rows are keyed by the same key, `grid`.) A build that only added rows
-/// at the end (the same lineage) moves nothing.
+/// at the end (the same lineage) moves nothing, and one that merged lines in
+/// above the end moves no row before them (`rows_shared_with`).
 pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space) {
     let following = w.live.at_end.get_untracked();
     if before.lineage() == now.lineage() {
@@ -320,9 +321,11 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
     if asked.is_empty() {
         return;
     }
-    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
-    let rows = rows_now(now, keys);
-    let to = |r: usize| before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX);
+    // Rows ..same did not move; the others are looked for from there on.
+    let same = now.rows_shared_with(before.lineage()).unwrap_or(0).min(before.len());
+    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| r >= same).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
+    let rows = rows_from(now, same, keys);
+    let to = |r: usize| if r < same { Some(r) } else { before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX) };
     // The oldest line held, for a line that left.
     let oldest = (now.len() > 0).then_some(0);
     if let Some(r) = selected {
@@ -378,9 +381,14 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
 
 /// The row of `now` of each line in `keys` (`usize::MAX` for one it no
 /// longer holds): one pass over its rows.
-pub(super) fn rows_now(now: &crate::spaces::timeline::Space, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
+pub(super) fn rows_now(now: &crate::spaces::timeline::Space, keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
+    rows_from(now, 0, keys)
+}
+
+/// [`rows_now`] over the rows from `from` on.
+fn rows_from(now: &crate::spaces::timeline::Space, from: usize, mut keys: std::collections::HashMap<(u64, i64), usize>) -> std::collections::HashMap<(u64, i64), usize> {
     let mut left = keys.len();
-    for n in 0..now.len() {
+    for n in from..now.len() {
         if left == 0 {
             break;
         }

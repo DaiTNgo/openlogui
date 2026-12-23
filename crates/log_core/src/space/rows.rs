@@ -28,11 +28,27 @@ impl Space {
         self.levels.buckets(stretches.max(1))
     }
 
-    /// The same for this build and every build `appended` made from it:
-    /// their rows are the same at the same places, a later one has more at
-    /// the end. Another build (from scratch, another space) has another.
+    /// The same for this build and every build `appended` made from it by
+    /// adding rows at the end: their rows are the same at the same places, a
+    /// later one has more at the end. Another build (from scratch, another
+    /// space, or one that merged lines in above the last row) has another.
+    /// A reader that keeps something by row and sees another lineage works
+    /// from scratch, or asks [`Space::rows_shared_with`].
     pub fn lineage(&self) -> u64 {
         self.lineage
+    }
+
+    /// How many of the first rows of a build of lineage `lineage` are this
+    /// build's first rows: rows `..n` of the two hold the same lines. Every
+    /// row kept by number below `n` stands; from `n` on they are to be worked
+    /// out again. `n` may be past the rows that older build had (this build's
+    /// length, for its own lineage), so take the lesser of `n` and the rows
+    /// covered. `None`: nothing is known to be the same.
+    pub fn rows_shared_with(&self, lineage: u64) -> Option<usize> {
+        if lineage == self.lineage {
+            return Some(self.len());
+        }
+        self.ancestors.iter().find(|(l, _)| *l == lineage).map(|&(_, n)| n)
     }
 
     pub fn is_empty(&self) -> bool {

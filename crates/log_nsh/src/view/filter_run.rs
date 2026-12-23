@@ -68,7 +68,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let (id, space) = (sp.key(), sp.space);
         let build = Build { key: id, lineage: space.lineage() };
         // What this run may build on: rows added to the same build are tested alone and join the rows kept.
-        let answer = runs.pass_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
+        let answer = runs.pass_done.with_untracked(|m| m.answer_over(build, space.len(), &inputs, |l| space.rows_shared_with(l)));
         let kept = passing.with_untracked(|p| p.as_ref().filter(|p| p.space == id).map(|p| Kept { rows: p.rows.clone(), anchor: p.anchor }));
         let grow = Grow::new(answer, &typed_from, &typed_to, kept);
         crate::diagnostics::probe::mark("pass spawn");
@@ -128,8 +128,8 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
         let (id, space) = (sp.key(), sp.space);
         let build = Build { key: id, lineage: space.lineage() };
         let inputs = PaintInputs { rules: rules.clone() };
-        // Grown from N: the paints of rows `..N` of last time stand, only the new rows are painted.
-        let may = runs.paint_done.with_untracked(|m| m.answer(build, space.len(), &inputs));
+        // Grown from N: the paints of rows `..N` of last time stand, only the rows from there are painted.
+        let may = runs.paint_done.with_untracked(|m| m.answer_over(build, space.len(), &inputs, |l| space.rows_shared_with(l)));
         if rules.is_empty() {
             untracked(|| runs.paint_done.update(|m| m.forget()));
             paints.set(Some(Paints { space: id, seq, base: seq, rows: Arc::new(Vec::new()), colors: Vec::new(), ids: Vec::new() }));
@@ -143,10 +143,11 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
                 Answer::Grown { from } => paints.with_untracked(|p| grow::kept(p.as_ref(), id, from, &colors, &ids)),
                 Answer::Again { .. } => None,
             };
-            // Grown paints keep the `base` of the ones they grew from; a paint of all rows starts a new one.
-            let base = match &before {
-                Some(_) => paints.with_untracked(|p| p.as_ref().map(|p| p.base)).unwrap_or(seq),
-                None => seq,
+            // Grown paints keep the `base` of the ones they grew from; a paint of all rows, or one
+            // that painted some rows of last time again (they moved), starts a new one.
+            let base = match (&before, may) {
+                (Some(_), Answer::Grown { from }) => paints.with_untracked(|p| p.as_ref().filter(|p| p.rows.len() == from).map(|p| p.base)).unwrap_or(seq),
+                _ => seq,
             };
             let Ok(Some((rows, covered))) = blocking(move || {
                 space.with_rows(|rows, idx| {
