@@ -18,6 +18,11 @@ serde_json = "1.0.157"
 log = "0.4.35"
 # To stderr: stdout holds only the protocol.
 env_logger = "0.11.13"
+# Devices: the channels of a source behind its gate, and the times of a listing.
+async-channel = "2.5.0"
+chrono = "0.4.46"
 
 [dev-dependencies]
+# `device::FakeRemote`.
+log_core = { path = "../log_core", features = ["testing"] }
 tempfile = "3.27.0"

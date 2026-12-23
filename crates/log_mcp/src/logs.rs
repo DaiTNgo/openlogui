@@ -3,6 +3,7 @@
 
 use crate::roots::Roots;
 use log_core::log_format::{FormatChoice, LogFormat, compile_template, preview_format};
+use log_core::remote::Gate;
 use log_core::row_order::{RotationNumbering, RowOrder};
 use log_core::space::Space;
 use std::collections::BTreeMap;
@@ -118,6 +119,8 @@ impl Log {
 #[derive(Default)]
 pub struct Logs {
     open: Mutex<(u64, BTreeMap<u64, Arc<Log>>)>,
+    /// Logs of a Device, by id: answered only while this lets them.
+    gates: Mutex<BTreeMap<u64, Gate>>,
 }
 
 fn full() -> String {
@@ -140,7 +143,18 @@ impl Logs {
         Ok(id)
     }
 
+    /// [`Logs::add`] of a Device's log.
+    pub fn add_gated(&self, log: Log, gate: Gate) -> Result<u64, String> {
+        let id = self.add(log)?;
+        self.gates.lock().unwrap().insert(id, gate);
+        Ok(id)
+    }
+
     pub fn get(&self, id: u64) -> Result<Arc<Log>, String> {
+        let gate = self.gates.lock().unwrap().get(&id).cloned();
+        if let Some(gate) = gate {
+            gate.check().map_err(|why| format!("log {id}: no longer followed or read: {why}"))?;
+        }
         self.open.lock().unwrap().1.get(&id).cloned().ok_or_else(|| format!("there is no open log {id}: call open"))
     }
 

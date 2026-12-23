@@ -1,6 +1,6 @@
 # log_mcp
 
-The Standalone MCP Server (ADR-0051): an agent reads log files on this computer with no window, port or token. The MCP client starts it and talks over stdio.
+The Standalone MCP Server (ADR-0051): an agent reads log files on this computer, and on saved Devices with `--devices`, with no window, port or token. The MCP client starts it and talks over stdio.
 
 ## Add it to an MCP client
 
@@ -16,7 +16,16 @@ Or in a client's JSON configuration:
 { "mcpServers": { "logs": { "command": "/path/to/target/release/log_mcp", "args": ["--root", "/path/to/logs"] } } }
 ```
 
-`--root` may be repeated. Without one the server does not start. It reads only files under these folders, symbolic links resolved, and writes nothing.
+`--root` may be repeated. Without one, and without `--devices`, the server does not start. It reads only files under these folders, symbolic links resolved, and writes nothing.
+
+## Devices
+
+With `--devices` an agent also reads and follows logs on the SSH and ADB Devices saved in the app, the app closed or not. `open` takes `device` with `paths` (globs in the file's name) or `logcat: true` with `packages` and `buffers`; `list` gives the Devices, or the files of a folder. Only the newest `last_lines` (default 10,000) of each file are read, at most 10 files.
+
+- The user's switches hold, read from disk before each connection and every few seconds while a log is followed: Settings › Agents › Allow control and Allow devices, and "Agents may use this Device" on the Device.
+- A Device whose Route has or goes through a Proxy Command is never connected.
+- Nobody is there to answer: keys without a passphrase and ssh-agent only. Saved passwords are not read. An unknown or changed host key is refused and nothing is trusted: connect once in the app.
+- Nothing is written: no Device, setting, known host or Remote Cache.
 
 ## Tools
 

@@ -158,7 +158,7 @@ pub const DEFS: [Def; 22] = [
     def(SetPage::Agents, MCP_SERVER, "MCP Server", "this computer only", "Let an agent on this computer connect over MCP and read what is open, with this app's token. Off, the permissions below go off too.", Kind::Switch(false)),
     def(SetPage::Agents, MCP_PORT, "Port", "", "The port on 127.0.0.1 the MCP Server listens on, from 1024 to 65535. Change it when another program uses it; the agent's config must use the same one.", Kind::Number { def: 47821, unit: "" }),
     def(SetPage::Agents, MCP_CONTROL, "Allow control", "", "Also let the agent run commands of the Command Palette, as if you picked them. What reaches a Device also needs Allow devices.", Kind::Switch(false)),
-    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control.", Kind::Switch(false)),
+    def(SetPage::Agents, MCP_DEVICES, "Allow devices", "", "Also let the agent connect Devices, run Transfer and Terminal Commands on them: only on the Devices whose \"Agents may use this Device\" box is ticked. Needs Allow control. These switches and boxes hold for the Standalone MCP Server (log_mcp --devices) too.", Kind::Switch(false)),
 ];
 
 /// The Bottom View paints what Search finds (Settings › Log view).

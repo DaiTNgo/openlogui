@@ -1,7 +1,8 @@
 //! The server's tools. Their descriptions, argument schemas and the
 //! instructions stay under 6,000 characters together (`tests/stdio.rs`).
 
-use crate::logs::{self, Logs, OpenAsk};
+use crate::devices::{DeviceAsk, Devices};
+use crate::logs::{self, Log, Logs, OpenAsk};
 use crate::query::{self, Page, Pick};
 use crate::roots::Roots;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -25,13 +26,25 @@ const READ_DESC: &str = "Rows of an open log as a table. `from` pages forward; `
 const SEARCH_DESC: &str = "Matching rows, arguments as read. `query` is a case-insensitive expression (words, \"phrases\", &&, ||, parentheses), or one regex with `regex`.";
 const COUNT_DESC: &str = "Count rows instead of reading them. Continuation Lines (stack traces) are not counted as rows of their own.";
 const CLOSE_DESC: &str = "Close an open log.";
+const LIST_DESC: &str = "Files in `dir` of a saved Device, newest first. Without `device`: the Devices you may use.";
+const NO_DEVICES: &str = "Devices are not read: the user adds --devices to the arguments log_mcp starts with";
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 #[serde(deny_unknown_fields)]
 pub struct OpenArgs {
     /// Files or globs.
+    #[serde(default)]
     pub paths: Vec<String>,
+    /// A saved Device's name: paths are then on it, its newest lines followed.
+    pub device: Option<String>,
+    /// ADB: read Logcat instead of paths.
+    #[serde(default)]
+    pub logcat: bool,
+    pub packages: Option<Vec<String>>,
+    pub buffers: Option<Vec<String>>,
+    /// Device: newest lines per file, default 10000.
+    pub last_lines: Option<usize>,
     /// A Log Format's name or id.
     pub log_format: Option<String>,
     /// Or a one-off format: %{TIMESTAMP:timestamp} %{LEVEL:level} %{WORD:module} %{GREEDY:message}
@@ -122,6 +135,15 @@ pub struct CloseArgs {
     pub log: u64,
 }
 
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+#[serde(deny_unknown_fields)]
+pub struct ListArgs {
+    pub device: Option<String>,
+    pub dir: Option<String>,
+    pub limit: Option<usize>,
+}
+
 /// Drops what a schema says that a caller does not need.
 fn slim(v: &mut Value) {
     match v {
@@ -189,6 +211,8 @@ fn answer(r: Result<String, String>) -> Result<CallToolResult, ErrorData> {
 pub struct Tools {
     roots: Arc<Roots>,
     logs: Arc<Logs>,
+    /// With `--devices` only.
+    devices: Option<Arc<Devices>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -202,7 +226,32 @@ impl Tools {
                 route.attr.input_schema = Arc::new(o);
             }
         }
-        Tools { roots: Arc::new(roots), logs: Arc::default(), tool_router }
+        Tools { roots: Arc::new(roots), logs: Arc::default(), devices: None, tool_router }
+    }
+
+    pub fn allow_devices(&mut self) {
+        self.devices = Some(Arc::new(Devices::new()));
+    }
+
+    async fn open_device(&self, ctx: RequestContext<RoleServer>, a: OpenArgs) -> Result<String, String> {
+        let devices = self.devices.clone().ok_or(NO_DEVICES)?;
+        let device = a.device.ok_or("logcat, packages, buffers and last_lines are for a Device: give device")?;
+        if a.template.is_some() || a.order.is_some() {
+            return Err("template and order are for files on this computer".into());
+        }
+        self.logs.room()?;
+        let ask = DeviceAsk {
+            device,
+            paths: a.paths,
+            logcat: a.logcat,
+            packages: a.packages.unwrap_or_default(),
+            buffers: a.buffers.unwrap_or_default(),
+            last_lines: a.last_lines,
+            log_format: a.log_format,
+        };
+        let opened = heavy(ctx.ct.cancelled(), None, move |stop| devices.open(&ask, stop)).await?;
+        let id = self.logs.add_gated(Log::followed(opened.follower), opened.gate)?;
+        Ok(format!("log {id}: {}", opened.said))
     }
 
     async fn rows(&self, ctx: RequestContext<RoleServer>, log: u64, pick: Pick, page: Page, searched: bool) -> Result<String, String> {
@@ -229,6 +278,9 @@ impl Tools {
 impl Tools {
     #[tool(description = OPEN_DESC)]
     async fn open(&self, Parameters(a): Parameters<OpenArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        if a.device.is_some() || a.logcat || a.packages.is_some() || a.buffers.is_some() || a.last_lines.is_some() {
+            return answer(self.open_device(ctx, a).await);
+        }
         let ask = OpenAsk { paths: a.paths, log_format: a.log_format, template: a.template, order: a.order };
         answer(self.open_log(ctx, ask).await)
     }
@@ -256,6 +308,14 @@ impl Tools {
     #[tool(description = CLOSE_DESC)]
     async fn close(&self, Parameters(a): Parameters<CloseArgs>) -> Result<CallToolResult, ErrorData> {
         answer(self.logs.close(a.log).map(|()| format!("closed log {}", a.log)))
+    }
+
+    #[tool(description = LIST_DESC)]
+    async fn list(&self, Parameters(a): Parameters<ListArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        answer(match self.devices.clone() {
+            Some(devices) => heavy(ctx.ct.cancelled(), None, move |stop| devices.list(a.device.as_deref(), a.dir.as_deref(), a.limit, stop)).await,
+            None => Err(NO_DEVICES.to_string()),
+        })
     }
 }
 
