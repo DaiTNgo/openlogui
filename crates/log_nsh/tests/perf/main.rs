@@ -23,5 +23,6 @@ mod live_keep_place_flood;
 mod live_row_redraws;
 mod row_redraws;
 mod ruler_cost;
+mod ruler_late_lines;
 mod ruler_redraws;
 mod search_append_cost;

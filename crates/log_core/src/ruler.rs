@@ -189,6 +189,17 @@ impl PassLevels {
         true
     }
 
+    /// Rows from `n` on moved (`Space::rows_shared_with`): their counts go.
+    /// `rows` is the set as it is now; below `n` it is the one counted. `n`
+    /// is at most the rows of the build counted. `extend` counts the rest.
+    pub fn cut(&mut self, rows: &crate::row_set::RowSet, n: usize) {
+        for l in &mut self.levels {
+            l.truncate(l.partition_point(|&r| r < n));
+        }
+        self.done = self.done.min(rows.partition_point(n));
+        self.last = self.done.checked_sub(1).and_then(|i| rows.get(i));
+    }
+
     /// How many passing rows are counted.
     pub fn done(&self) -> usize {
         self.done
@@ -244,6 +255,13 @@ impl PassHits {
         #[cfg(feature = "testing")]
         lane_probe::hits(self.done - before);
         out
+    }
+
+    /// As `PassLevels::cut`; the rows below `n` also keep their paint.
+    pub fn cut(&mut self, rows: &crate::row_set::RowSet, n: usize) {
+        self.hits.truncate(self.hits.partition_point(|&r| r < n));
+        self.done = self.done.min(rows.partition_point(n));
+        self.last = self.done.checked_sub(1).and_then(|i| rows.get(i));
     }
 
     fn extend_rows(&mut self, rows: &crate::row_set::RowSet, total: usize, hit: impl Fn(usize) -> Option<bool>) -> bool {
@@ -509,6 +527,53 @@ mod tests {
         assert!(!p.extend(&RowSet::from(vec![0, 2]), 10, level), "fewer rows");
         assert!(!p.extend(&RowSet::from(vec![1, 2, 3, 5, 6]), 10, level), "the last counted row moved");
         assert_eq!(p.done(), 4);
+    }
+
+    #[test]
+    fn counts_cut_where_late_rows_merged_in_equal_a_full_count() {
+        use crate::row_set::RowSet;
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n.max(1) as u64) as usize
+        };
+        // Row i: its level (0..3), whether it passes, whether a pinned rule painted it.
+        let mut lines: Vec<(u8, bool, bool)> = Vec::new();
+        let (mut levels, mut hits) = (PassLevels::default(), PassHits::default());
+        for batch in 0..300 {
+            // Late lines go in up to 20 rows above the end: rows `..n` stay.
+            let n = lines.len() - next(21).min(lines.len());
+            let held = lines.len();
+            let mut tail = lines.split_off(n).into_iter();
+            for _ in 0..next(12) + held - n {
+                let old = (next(3) != 0).then(|| tail.next()).flatten();
+                let new = (next(3) as u8, next(2) == 0, next(3) == 0);
+                lines.push(old.unwrap_or(new));
+            }
+            lines.extend(tail);
+            let rows = RowSet::from(lines.iter().enumerate().filter(|l| l.1.1).map(|l| l.0).collect::<Vec<_>>());
+            let level = |r: usize| lines[r].0;
+            let hit = |r: usize| lines.get(r).map(|l| l.2);
+            let total = lines.len();
+            levels.cut(&rows, n);
+            hits.cut(&rows, n);
+            assert!(levels.extend(&rows, total, level) && hits.extend(&rows, total, hit), "batch {batch}");
+            assert_eq!(levels.stretches(total, 37), PassLevels::from_rows(&rows, total, level).stretches(total, 37), "batch {batch}");
+            assert_eq!(hits.stretches(total, 37), PassHits::from_rows(&rows, total, hit).stretches(total, 37), "batch {batch}");
+        }
+    }
+
+    #[test]
+    fn a_cut_leaves_the_rows_above_it_counted() {
+        use crate::row_set::RowSet;
+        for held in [1_000usize, 100_000] {
+            let rows = RowSet::from((0..held).collect::<Vec<_>>());
+            let mut p = PassLevels::from_rows(&rows, held, |_| 2);
+            p.cut(&rows, held - 50);
+            assert_eq!(p.done(), held - 50, "only 50 rows to read again");
+        }
     }
 
     #[test]

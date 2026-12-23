@@ -67,6 +67,27 @@ impl Passing {
     }
 }
 
+thread_local! {
+    /// (`Paints::seq`, the `Space::lineage` painted) of the paints written last, for the ruler.
+    static PAINTED: std::cell::RefCell<std::collections::VecDeque<(u64, u64)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// The paints of run `seq` are of a build of `lineage`. On the UI thread.
+pub(crate) fn painted(seq: u64, lineage: u64) {
+    PAINTED.with(|p| {
+        let mut p = p.borrow_mut();
+        p.push_back((seq, lineage));
+        if p.len() > 64 {
+            p.pop_front();
+        }
+    });
+}
+
+/// The lineage the paints of run `seq` are of, when noted.
+pub(crate) fn paint_lineage(seq: u64) -> Option<u64> {
+    PAINTED.with(|p| p.borrow().iter().rev().find(|x| x.0 == seq).map(|x| x.1))
+}
+
 /// The flag of one run of a work off the UI thread: set, the run stops.
 #[derive(Clone, Default)]
 struct Flag(Arc<AtomicBool>);
