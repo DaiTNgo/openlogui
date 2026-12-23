@@ -16,6 +16,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -102,11 +107,11 @@ fn live_bookmarks_keep_lines_no_longer_held() {
     app.type_text("id:pk-input", "prod-2").unwrap();
     until(&mut app, "default logs ticked", |a| has(a, "app.log, worker.log"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "4 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "4 lines") && has(a, "Live · prod-2"));
 
     // One more line of app.log (api line 4, row 5).
     fake.grow(APP, &line(4, "INFO"));
-    until(&mut app, "5 lines", |a| has(a, "5 lines"));
+    until(&mut app, "5 lines", |a| bar_says(a, "5 lines"));
     // Bookmark 1: app's lines "api line 2" and "api line 4", with a note. Bookmark 2: the worker's line.
     app.press_key("mod+shift+b").unwrap();
     settle(&mut app, 200);

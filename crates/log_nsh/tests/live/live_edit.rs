@@ -23,6 +23,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -131,7 +136,7 @@ fn edit_remote_files_and_live_globs() {
     open_on(&mut app, "prod-2");
     until(&mut app, "default logs ticked", |a| has(a, "app.log, worker.log"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "4 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "4 lines") && has(a, "Live · prod-2"));
     // db.log comes later: in the folder from the start, the Default Logs would tick it too.
     fake.put(DB, &line(30, "INFO"));
     // Bookmark 1 on app's first line, Bookmark 2 on worker's line.
@@ -146,7 +151,7 @@ fn edit_remote_files_and_live_globs() {
 
     // ---- Edit… worker.log into db.log: the same row, its File View stays open on the new file.
     app.press("id:space-1-file-1").unwrap();
-    until(&mut app, "worker's File View", |a| has(a, "1 lines") && has(a, "api line 3"));
+    until(&mut app, "worker's File View", |a| bar_says(a, "1 lines") && has(a, "api line 3"));
     pick(&mut app, "id:space-1-file-1", "Edit…");
     until(&mut app, "the dialog", |a| shows(a, "id:live-edit"));
     assert_eq!(app.screen().input_text("id:live-edit-path"), Ok(Some(WORKER)));
@@ -155,13 +160,13 @@ fn edit_remote_files_and_live_globs() {
     app.type_text("id:live-edit-path", DB).unwrap();
     until(&mut app, "db.log listed", |a| has(a, "db.log is there") && shows(a, "id:live-edit-warn"));
     app.press("id:live-edit-save").unwrap();
-    until(&mut app, "edited", |a| !shows(a, "id:live-edit") && has(a, "api line 30") && has(a, "1 lines"));
+    until(&mut app, "edited", |a| !shows(a, "id:live-edit") && has(a, "api line 30") && bar_says(a, "1 lines"));
     assert!(!has(&app, "api line 3"), "worker's line went: {:?}", texts(&app));
     assert!(fake.told(WORKER).contains(&SourceCommand::Close), "worker.log is no longer followed");
     assert!(shows(&app, "id:space-1-file-1") && has(&app, "db.log") && !has(&app, "worker.log"), "db.log in worker's row: {:?}", texts(&app));
     // The whole space: app's lines and db's, Bookmark 1 still there, worker's Bookmark gone with its line.
     app.press("id:space-1").unwrap();
-    until(&mut app, "the whole space", |a| has(a, "4 lines") && has(a, "api line 0") && has(a, "api line 30"));
+    until(&mut app, "the whole space", |a| bar_says(a, "4 lines") && has(a, "api line 0") && has(a, "api line 30"));
     settle(&mut app, 200);
     assert!(shows(&app, "id:bm-card-1") && !shows(&app, "id:bm-card-2"), "{:?}", texts(&app));
 
@@ -173,7 +178,7 @@ fn edit_remote_files_and_live_globs() {
     app.press("id:live-edit-save").unwrap();
     until(&mut app, "saved", |a| !shows(a, "id:live-edit"));
     assert_eq!(fake.starts.lock().unwrap().last(), Some(&(APP.to_string(), Some("1h".to_string()))), "read from its new Starting Time");
-    until(&mut app, "lines back", |a| has(a, "4 lines") && has(a, "api line 0"));
+    until(&mut app, "lines back", |a| bar_says(a, "4 lines") && has(a, "api line 0"));
     settle(&mut app, 200);
     assert!(shows(&app, "id:bm-card-1"), "a new Starting Time keeps the Bookmark: {:?}", texts(&app));
 

@@ -19,6 +19,11 @@ const LOG: &str = "2026-12-07 10:05:12.481  INFO 4121 --- [nio-8080-exec-3] c.s.
 2026-12-07 10:05:12.733  WARN 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : retry 1/3 for order 88231\n\
 2026-12-07 10:05:13.002 ERROR 4121 --- [pool-2-thread-1] c.s.pay.GatewayClient : timeout after 5000ms\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn dir() -> PathBuf {
     std::env::temp_dir().join(format!("log_nsh_settings_{}", std::process::id()))
 }
@@ -72,7 +77,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut app = app();
-    assert!(has(&app, "3 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "{:?}", texts(&app));
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
@@ -336,7 +341,7 @@ fn a_bad_template_says_why_and_closing_with_changes_asks() {
     let kept = std::fs::read_to_string(dir().join("config/log_formats.json")).unwrap();
     assert!(kept.contains("%{WORD:verb}"), "{kept}");
     assert!(texts(&app).iter().any(|x| x == "Saved Spring Boot · reading 1 file again"), "{:?}", texts(&app));
-    assert!(has(&app, "3 lines"), "the space is back: {:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "the space is back: {:?}", texts(&app));
 
     // Discard drops the change.
     app.press("id:log-format").unwrap();
@@ -769,14 +774,16 @@ fn search_highlight_is_one_value_in_the_find_bar_and_in_settings() {
         settle(&mut app, 300);
     }
     assert!(painted(&app), "on by default");
-    assert!(has(&app, "All Log Spaces") && has(&app, "Change in Settings"), "{:?}", texts(&app));
+    assert!(!has(&app, "All Log Spaces") && !has(&app, "Change in Settings"), "the icon alone: {:?}", texts(&app));
 
-    // Off in the Find bar: kept, and off on the row the link opens.
+    // Off in the Find bar: kept, and off on its row in Settings.
     app.press("id:fp-search-highlight").unwrap();
     settle(&mut app, 200);
     assert!(!painted(&app));
     assert!(kept().contains("searchHighlight\tfalse"), "{}", kept());
-    app.press("id:fp-search-highlight-settings").unwrap();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-log").unwrap();
     settle(&mut app, 300);
     assert_eq!(checked(&app, "id:set-searchHighlight"), Some(Checked::False));
 

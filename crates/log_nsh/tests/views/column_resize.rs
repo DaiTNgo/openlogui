@@ -52,6 +52,11 @@ const FORMATS: &str = r#"{"formats":[
 {"id":"fmt-cr","name":"cr","template":"%{TIMESTAMP:timestamp} %{LEVEL:level} %{NOTSPACE:module} %{GREEDY:message}","globs":["*.log"]}
 ]}"#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -229,7 +234,7 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    until(&mut app, "read", |a| has(a, "4 lines") && shows(a, "columns-head-module") && shows(a, "cell-module-4"));
+    until(&mut app, "read", |a| bar_says(a, "4 lines") && shows(a, "columns-head-module") && shows(a, "cell-module-4"));
 
     // The Bottom View lists every line (Search "msg").
     app.press_key("mod+j").unwrap();
@@ -376,23 +381,23 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     app.type_text("id:pk-input", &cr2.display().to_string()).unwrap();
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
-    until(&mut app, "the second Log Space", |a| has(a, "5 lines") && shows(a, "columns-head-module") && shows(a, "cell-module-5"));
+    until(&mut app, "the second Log Space", |a| bar_says(a, "5 lines") && shows(a, "columns-head-module") && shows(a, "cell-module-5"));
     settle(&mut app, 300);
     near(width(&app, "columns-head-module"), module0, 1.0, "the second Log Space: MODULE is Auto");
     near(width(&app, "cell-module-1"), module0, 1.0, "the second Log Space: its cells too");
     app.press("id:tab-1").unwrap();
-    until(&mut app, "the first Log Space", |a| has(a, "4 lines") && shows(a, "columns-head-module"));
+    until(&mut app, "the first Log Space", |a| bar_says(a, "4 lines") && shows(a, "columns-head-module"));
     settle(&mut app, 300);
     near(width(&app, "columns-head-module"), kept, 1.0, "the first Log Space keeps what was set");
     near(width(&app, "cell-module-1"), kept, 1.0, "the first Log Space: its cells too");
     // A width set in the first does not reach the second, and the other way round.
     app.press("id:tab-2").unwrap();
-    until(&mut app, "the second Log Space again", |a| has(a, "5 lines") && shows(a, "columns-head-module"));
+    until(&mut app, "the second Log Space again", |a| bar_says(a, "5 lines") && shows(a, "columns-head-module"));
     settle(&mut app, 300);
     resize(&mut app, "columns-resize-module", -30.0);
     near(width(&app, "columns-head-module"), module0 - 30.0, 2.0, "the second Log Space: MODULE set");
     app.press("id:tab-1").unwrap();
-    until(&mut app, "the first Log Space once more", |a| has(a, "4 lines") && shows(a, "columns-head-module"));
+    until(&mut app, "the first Log Space once more", |a| bar_says(a, "4 lines") && shows(a, "columns-head-module"));
     settle(&mut app, 300);
     near(width(&app, "columns-head-module"), kept, 1.0, "the first Log Space is as it was");
 
@@ -404,7 +409,7 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "6 lines") && shows(a, "row-5") && shows(a, "columns-head-module"));
+    until(&mut app, "following", |a| bar_says(a, "6 lines") && shows(a, "row-5") && shows(a, "columns-head-module"));
     // Auto-detect does not take a MODULE out of these lines: the Log Format "cr" does.
     let tab = (0..64).rev().find(|n| shows(&app, &format!("tab-{n}"))).unwrap();
     app.right_click(&format!("id:space-{tab}")).unwrap();
@@ -417,7 +422,7 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     assert!(live0 < 100.0, "Live: MODULE starts as wide as 'api' needs: {live0}");
     // A longer MODULE: the column grows to hold it.
     fake.grow(APP, &live_line(6, "checkout.payments.gateway"));
-    until(&mut app, "a longer MODULE", |a| has(a, "7 lines") && shows(a, "cell-module-7"));
+    until(&mut app, "a longer MODULE", |a| bar_says(a, "7 lines") && shows(a, "cell-module-7"));
     settle(&mut app, 400);
     let live1 = width(&app, "columns-head-module");
     assert!(live1 > live0 + 80.0, "Live: MODULE grew: {live0} → {live1}");
@@ -425,11 +430,11 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     near(width(&app, "cell-module-1"), live1, 1.0, "Live: the cells of the other lines too");
     // Clear: the column does not shrink.
     app.press("id:live-clear").unwrap();
-    until(&mut app, "cleared", |a| has(a, "0 lines"));
+    until(&mut app, "cleared", |a| bar_says(a, "0 lines"));
     settle(&mut app, 300);
     near(width(&app, "columns-head-module"), live1, 1.0, "Live: MODULE after Clear");
     fake.grow(APP, &live_line(7, "api"));
-    until(&mut app, "a short MODULE after Clear", |a| has(a, "1 lines") && shows(a, "cell-module-1"));
+    until(&mut app, "a short MODULE after Clear", |a| bar_says(a, "1 lines") && shows(a, "cell-module-1"));
     settle(&mut app, 400);
     near(width(&app, "columns-head-module"), live1, 1.0, "Live: MODULE after Clear and a short value");
     near(width(&app, "cell-module-1"), live1, 1.0, "Live: the cell after Clear");
@@ -438,7 +443,7 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     let by_hand = width(&app, "columns-head-module");
     near(by_hand, live1 - 50.0, 2.0, "Live: MODULE set by hand");
     fake.grow(APP, &live_line(8, "checkout.payments.gateway.timeout-handler"));
-    until(&mut app, "the longest MODULE", |a| has(a, "2 lines") && shows(a, "cell-module-2"));
+    until(&mut app, "the longest MODULE", |a| bar_says(a, "2 lines") && shows(a, "cell-module-2"));
     settle(&mut app, 600);
     near(width(&app, "columns-head-module"), by_hand, 1.0, "Live: MODULE set by hand stays");
     near(width(&app, "cell-module-2"), by_hand, 1.0, "Live: the cell of the longest value is as wide as the header");
@@ -449,7 +454,7 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
     let (level, module) = (width(&app, "columns-head-level"), width(&app, "columns-head-module"));
     hold(&mut app, "columns-resize-level", 30.0);
     fake.grow(APP, &live_line(9, "checkout.payments.gateway.timeout-handler.retries.budget"));
-    until(&mut app, "a longer MODULE during a drag", |a| has(a, "3 lines"));
+    until(&mut app, "a longer MODULE during a drag", |a| bar_says(a, "3 lines"));
     settle(&mut app, 600);
     assert!(width(&app, "columns-head-module") > module + 20.0, "Live: MODULE grew during the drag");
     assert!(shows(&app, "col-resize-guide"), "Live: the handle is still held");

@@ -18,6 +18,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -137,14 +142,14 @@ fn reload_reads_a_remote_copy_again_in_place() {
 
     // ---- Open a copy of app.log: a Static Log Space of its 2 lines.
     open_a_copy(&mut app, &["app.log"]);
-    until(&mut app, "the copy opens", |a| has(a, "2 lines") && has(a, "Static · 1 file") && shows(a, "id:tab-1"));
+    until(&mut app, "the copy opens", |a| bar_says(a, "2 lines") && has(a, "Static · 1 file") && shows(a, "id:tab-1"));
     assert_eq!(read(APP), 1);
 
     // ---- The file grew on the Device; Reload in its Log Space's menu: read
     // again, the new line shows in the same Log Space.
     fake.grow(APP, &line(4, "api"));
     reload(&mut app, "space-1");
-    until(&mut app, "the new line shows", |a| has(a, "3 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "the new line shows", |a| bar_says(a, "3 lines") && has(a, "Static · 1 file"));
     assert_eq!(read(APP), 2, "read again from the Device");
     assert_eq!(std::fs::read_to_string(copies.join("app.log")).unwrap(), format!("{first}{}", line(4, "api")));
     until(&mut app, "the note", |a| note(a, "Reloaded app.log from prod-2").is_some());
@@ -170,7 +175,7 @@ fn reload_reads_a_remote_copy_again_in_place() {
     assert!(said.ends_with("the copy it had stays"), "{said}");
     assert_eq!(std::fs::read_to_string(copies.join("app.log")).unwrap(), kept, "the old copy stays");
     assert_eq!(parts(), 0, "no part file left");
-    assert!(has(&app, "3 lines") && has(&app, "Static · 1 file"), "the old lines stay: {:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines") && has(&app, "Static · 1 file"), "the old lines stay: {:?}", texts(&app));
     fake.cut_reads(false);
 
     // ---- The Device not connected (its tab closed): Reload connects it
@@ -180,7 +185,7 @@ fn reload_reads_a_remote_copy_again_in_place() {
     let gone = || fake.disconnected.lock().unwrap().iter().filter(|d| *d == "prod-2").count();
     until(&mut app, "the tab's connection ends", |_| gone() == 1);
     reload(&mut app, "space-1");
-    until(&mut app, "read over a quiet connection", |a| has(a, "4 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "read over a quiet connection", |a| bar_says(a, "4 lines") && has(a, "Static · 1 file"));
     assert_eq!(read(APP), 3);
     assert!(!shows(&app, "id:tab-page-device-prod-2"), "no Device tab opens: {:?}", texts(&app));
     until(&mut app, "the quiet connection is let go", |_| gone() == 2);
@@ -188,11 +193,11 @@ fn reload_reads_a_remote_copy_again_in_place() {
     // ---- A Log Space of two copies: Reload in its menu reads both; a file
     // row's menu reads that file only.
     open_a_copy(&mut app, &["worker.log", "app.log"]);
-    until(&mut app, "a Log Space of both", |a| has(a, "5 lines") && has(a, "Static · 2 files") && shows(a, "id:tab-2"));
+    until(&mut app, "a Log Space of both", |a| bar_says(a, "5 lines") && has(a, "Static · 2 files") && shows(a, "id:tab-2"));
     let (app_reads, worker_reads) = (read(APP), read(WORKER));
     fake.grow(WORKER, &line(6, "worker"));
     reload(&mut app, "space-2");
-    until(&mut app, "both read again", |a| has(a, "6 lines") && has(a, "Static · 2 files"));
+    until(&mut app, "both read again", |a| bar_says(a, "6 lines") && has(a, "Static · 2 files"));
     assert_eq!((read(APP), read(WORKER)), (app_reads + 1, worker_reads + 1));
     until(&mut app, "the note of both", |a| note(a, "Reloaded worker.log, app.log from prod-2").is_some() || note(a, "Reloaded app.log, worker.log from prod-2").is_some());
 
@@ -200,7 +205,7 @@ fn reload_reads_a_remote_copy_again_in_place() {
     fake.grow(WORKER, &line(8, "worker"));
     let before = read(APP) + read(WORKER);
     reload(&mut app, "space-2-file-0");
-    until(&mut app, "one file read again", |a| has(a, "7 lines") && has(a, "Static · 2 files"));
+    until(&mut app, "one file read again", |a| bar_says(a, "7 lines") && has(a, "Static · 2 files"));
     assert_eq!(read(APP) + read(WORKER), before + 1, "only the file of the row");
     assert!(shows(&app, "id:tab-2") && !shows(&app, "id:tab-3"), "the same Log Space: {:?}", texts(&app));
 

@@ -14,6 +14,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -93,7 +98,7 @@ fn since_last_break_on_a_live_log_space() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "3 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
 
     // No Break yet: since the previous line; the Break's row says "—"; never "Since first line".
     app.press_key("mod+i").unwrap();

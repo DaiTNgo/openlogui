@@ -24,6 +24,11 @@ const PAYMENT: &str = "\
 2026-12-08 10:00:06.000 ERROR billing payment timed out user=42
 ";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -119,7 +124,7 @@ fn search_and_find_keep_their_histories() {
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 800);
     open(&mut app, &payment);
-    wait_until(&mut app, "payment.log", |a| has(a, "6 lines"));
+    wait_until(&mut app, "payment.log", |a| bar_says(a, "6 lines"));
 
     let sh = "search-history";
     // The field taking the focus does not open the list.
@@ -287,7 +292,7 @@ fn search_and_find_keep_their_histories() {
     app.press_key("enter").unwrap();
     settle(&mut app, 100);
     open(&mut app, &auth);
-    wait_until(&mut app, "auth.log", |a| has(a, "2 lines"));
+    wait_until(&mut app, "auth.log", |a| bar_says(a, "2 lines"));
     open_list(&mut app, sh);
     assert_list(&mut app, sh, &["timeout"]);
     close_list(&mut app, sh);

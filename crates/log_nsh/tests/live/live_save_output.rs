@@ -17,6 +17,11 @@ use nsh_testing::Headless;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -103,10 +108,10 @@ fn save_output_writes_what_the_command_printed() {
     app.type_text("id:pk-input", &format!("prod-2$ {COMMAND}")).unwrap();
     until(&mut app, "the command typed", |a| has(a, COMMAND) && !has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "the command's space", |a| has(a, "Live · prod-2") && has(a, "0 lines"));
+    until(&mut app, "the command's space", |a| has(a, "Live · prod-2") && bar_says(a, "0 lines"));
     let printed = format!("{}{}", line(1), line(2));
     fake.grow(COMMAND, &printed);
-    until(&mut app, "its output", |a| has(a, "2 lines") && has(a, "worker line 2"));
+    until(&mut app, "its output", |a| bar_says(a, "2 lines") && has(a, "worker line 2"));
 
     // ---- Its row's menu: Save output as .log… (not Download: a command is not a file).
     let row = newest_row(&app);
@@ -122,7 +127,7 @@ fn save_output_writes_what_the_command_printed() {
 
     // ---- More output, saved again: the file holds all of it.
     fake.grow(COMMAND, &line(3));
-    until(&mut app, "more output", |a| has(a, "3 lines") && has(a, "worker line 3"));
+    until(&mut app, "more output", |a| bar_says(a, "3 lines") && has(a, "worker line 3"));
     app.right_click(&row).unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Save output as .log…").unwrap();
@@ -131,7 +136,7 @@ fn save_output_writes_what_the_command_printed() {
 
     // ---- Past the Live Window: the lines held now, copied from the Remote Cache on disk.
     fake.grow(COMMAND, &(4..40).map(line).collect::<String>());
-    until(&mut app, "the window cut", |a| has(a, "20 lines") && has(a, "worker line 39"));
+    until(&mut app, "the window cut", |a| bar_says(a, "20 lines") && has(a, "worker line 39"));
     let row = newest_row(&app);
     app.right_click(&row).unwrap();
     settle(&mut app, 100);

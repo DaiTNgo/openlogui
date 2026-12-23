@@ -12,6 +12,11 @@ use nsh_testing::Headless;
 use std::io::Write;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn line(i: usize) -> String {
     let level = if i == 4 { "error" } else { "info" };
     format!(r#"{{"ts":"2026-12-08T10:00:{i:02}Z","level":"{level}","msg":"api step {i}","user":"bob{i}"}}"#)
@@ -52,7 +57,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
     assert!(!texts(&app).iter().any(|t| t.starts_with("Scope")), "no Scope, no chip: {:?}", texts(&app));
 
     // A right click on the level of line 4: Hide it from the Scope.
@@ -63,8 +68,8 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(m.iter().any(|l| l == "Hide level “error”") && m.iter().any(|l| l == "Focus on level “error”"), "{m:?}");
     app.choose_menu_item("Hide level “error”").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "11 lines"), "the line went: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "the chip: {:?}", texts(&app));
+    assert!(bar_says(&app, "11 lines"), "the line went: {:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "the chip: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("Not kept from now: level “error”")), "the note: {:?}", texts(&app));
 
     // Lines appended that the Scope drops, or nothing at all: the chip says the same, so its builder does not run again.
@@ -80,7 +85,7 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     // ⌘Z: the Scope goes and the file is read again, with the line.
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
     assert!(!texts(&app).iter().any(|t| t.starts_with("Scope ·")), "no chip: {:?}", texts(&app));
 
     // The Scope section lists the values the lines kept have: two presses on `error` hide it (Off → Show → Hide).
@@ -90,17 +95,17 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     settle(&mut app, 200);
     app.press("id:sval-level-error").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "1 lines"), "Show: only that line is kept: {:?}", texts(&app));
+    assert!(bar_says(&app, "1 lines"), "Show: only that line is kept: {:?}", texts(&app));
     app.press("id:sval-level-error").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "11 lines"), "Hide: every other line: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1 hidden"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "11 lines"), "Hide: every other line: {:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "{:?}", texts(&app));
 
     // From the keyboard (ui-behaviors/06): off (a hidden value stays listed though no kept line has it), then Space on the value twice. The first reads the file again;
     // the box keeps the focus through it, so the second goes on from Show to Hide.
     app.press("id:sval-level-error").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "Off: {:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "Off: {:?}", texts(&app));
     app.type_text("id:scope-add-text", " ").unwrap();
     let error_box = |a: &Headless| a.screen().accessibility_state("label:error").unwrap().checked == Some(nsh_core::Checked::True);
     for _ in 0..TABS_TO_ERROR {
@@ -109,10 +114,10 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.press_key("space").unwrap();
     settle(&mut app, 1500);
     assert!(error_box(&app), "Space ticks error: {:?}", texts(&app));
-    assert!(has(&app, "1 lines"), "Space: Show: {:?}", texts(&app));
+    assert!(bar_says(&app, "1 lines"), "Space: Show: {:?}", texts(&app));
     app.press_key("space").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "11 lines"), "Space again: Hide: {:?}", texts(&app));
+    assert!(bar_says(&app, "11 lines"), "Space again: Hide: {:?}", texts(&app));
 
     // Saved Scopes: save these conditions as "Quiet", clear them, apply "Quiet" and the line goes again.
     assert!(app.screen().accessibility_state("id:scope-saved").unwrap().has_popup, "it says that it opens a menu");
@@ -127,15 +132,15 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     assert!(texts(&app).iter().any(|t| t.starts_with("Saved Scope “Quiet” saved")), "{:?}", texts(&app));
     app.press("id:scope-clear-all").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
     app.press("id:scope-saved").unwrap();
     settle(&mut app, 150);
     assert_eq!(menu(&app)[1], "Quiet > Apply", "{:?}", menu(&app));
     app.choose_menu_item("Quiet > Apply").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "11 lines"), "applied: {:?}", texts(&app));
+    assert!(bar_says(&app, "11 lines"), "applied: {:?}", texts(&app));
     // ⌘Z takes the Apply back.
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "12 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
 }

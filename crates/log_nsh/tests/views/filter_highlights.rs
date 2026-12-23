@@ -20,6 +20,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting\n\
 2026-12-08 10:00:09.000 ERROR billing charge failed\n\
 2026-12-08 10:20:00.000 ERROR billing retry failed\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -31,7 +36,7 @@ fn has(app: &Headless, t: &str) -> bool {
 /// Waits until `t` shows (the Filter and the paints are worked out off the UI thread).
 fn wait_for_text(app: &mut Headless, t: &str) {
     for _ in 0..40 {
-        if has(app, t) {
+        if has(app, t) || t.strip_prefix("label:").is_some_and(|l| bar_says(app, l)) {
             return;
         }
         app.wait(Duration::from_millis(50)).unwrap();
@@ -163,7 +168,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     log_nsh::set_open_path(Some(path.clone()));
     let mut app = start();
     println!("START {:?}", texts(&app));
-    assert!(has(&app, "5 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "5 lines"), "{:?}", texts(&app));
     // No Filter: no hint, no "Clear all", no ×, nothing in the head, no count at the end.
     assert!(!has(&app, "No conditions") && !has(&app, "any"), "{:?}", texts(&app));
     assert!(!shows(&app, "filter-clear-all") && !shows(&app, "time-clear") && !shows(&app, "filter-pass"), "{:?}", texts(&app));
@@ -226,7 +231,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     app.press("id:fval-level-error").unwrap();
     wait_listed(&mut app, &[1, 2, 3]);
     // The Filter never hides a row of the Parsed View.
-    assert!(has(&app, "5 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "5 lines"), "{:?}", texts(&app));
 
     // Paused: the head says "paused", every line passes; Resume.
     app.press("id:filter-pause").unwrap();
@@ -416,7 +421,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     app.type_text("id:pk-input", &json.display().to_string()).unwrap();
     settle(&mut app, 200);
     app.submit("id:pk-input").unwrap();
-    wait_for_text(&mut app, "2 lines");
+    wait_for_text(&mut app, "label:2 lines");
     app.press("id:panel-highlights").unwrap();
     wait_for_text(&mut app, "0 on");
     assert!(!has(&app, "LEVEL = ERROR") && !has(&app, "failed"), "{:?}", texts(&app));
@@ -436,7 +441,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     assert!(app.screen().count("label:This Log Space has no column region").unwrap() == 0, "{:?}", texts(&app));
     // ---- The first Log Space keeps its rules and has none of the second's.
     app.press("id:tab-1").unwrap();
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     wait_for_text(&mut app, "failed");
     assert!(!has(&app, "region = eu"), "{:?}", texts(&app));
     wait_for_bg(&mut app, 3, orange);
@@ -447,13 +452,13 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     // ---- Reopened: each Log Space has its own rules back, in their order.
     log_nsh::set_open_path(None);
     let mut app = start();
-    wait_for_text(&mut app, "5 lines");
+    wait_for_text(&mut app, "label:5 lines");
     app.press("id:panel-highlights").unwrap();
     wait_for_text(&mut app, "failed");
     assert!(!has(&app, "region = eu"), "{:?}", texts(&app));
     wait_for_bg(&mut app, 3, orange);
     app.press("id:tab-2").unwrap();
-    wait_for_text(&mut app, "2 lines");
+    wait_for_text(&mut app, "label:2 lines");
     wait_for_text(&mut app, "region = eu");
     wait_for_bg(&mut app, 1, orange);
     wait_for_bg(&mut app, 0, green);

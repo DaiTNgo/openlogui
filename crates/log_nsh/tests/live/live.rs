@@ -20,6 +20,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -150,7 +155,7 @@ fn live_log_spaces() {
     until(&mut app, "default logs ticked", |a| has(a, "app.log, worker.log") && has(a, "the newest lines"));
     assert!(has(&app, "a new Live Log Space “prod-2”"), "{:?}", texts(&app));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "4 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "following", |a| bar_says(a, "4 lines") && has(a, "Live · prod-2"));
     assert!(shows(&app, "id:live-following"), "Follow is on");
     assert!(shows(&app, "id:live-pause") && shows(&app, "id:live-clear"), "Pause and Clear in the top bar while live");
     let go_to_live = to_bar_end(&app, "id:go-to-time");
@@ -179,7 +184,7 @@ fn live_log_spaces() {
 
     // ---- New lines come at the end, and show.
     fake.grow(APP, &line(4, "ERROR"));
-    until(&mut app, "appended", |a| has(a, "5 lines") && has(a, "api line 4"));
+    until(&mut app, "appended", |a| bar_says(a, "5 lines") && has(a, "api line 4"));
     assert!(shows(&app, "id:row-4"), "the newest row shows");
 
     // ---- Pause: lines wait, counted; the view does not change. Resume shows them.
@@ -187,19 +192,19 @@ fn live_log_spaces() {
     until(&mut app, "paused", |a| has(a, "Paused · 0 waiting"));
     fake.grow(APP, &lines(5, 8));
     until(&mut app, "waiting", |a| has(a, "Paused · 3 waiting"));
-    assert!(has(&app, "5 lines"), "nothing added while Paused");
+    assert!(bar_says(&app, "5 lines"), "nothing added while Paused");
     assert!(has_start(&app, "Paused ") && texts(&app).iter().any(|t| t.contains("3 new lines are waiting")), "{:?}", texts(&app));
     app.press("id:live-resume").unwrap();
-    until(&mut app, "resumed", |a| has(a, "8 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "resumed", |a| bar_says(a, "8 lines") && has(a, "Live · prod-2"));
     assert!(!shows(&app, "id:live-paused"));
 
     // ---- Clear: only new lines show; the source is told to stop reading older ones.
     app.press("id:live-clear").unwrap();
-    until(&mut app, "cleared", |a| has(a, "0 lines"));
+    until(&mut app, "cleared", |a| bar_says(a, "0 lines"));
     assert!(texts(&app).iter().any(|t| t.starts_with("prod-2:/var/log/api/app.log cleared") && t.contains("7 lines freed; the file on prod-2 is unchanged")), "{:?}", texts(&app));
     assert!(fake.told(APP).contains(&SourceCommand::Clear));
     fake.grow(APP, &line(8, "INFO"));
-    until(&mut app, "a new line after Clear", |a| has(a, "1 lines") && has(a, "api line 8"));
+    until(&mut app, "a new line after Clear", |a| bar_says(a, "1 lines") && has(a, "api line 8"));
 
     // ---- A lost connection: the status bar counts the tries; Retry now; back, a Break above the next line.
     fake.lose(APP);
@@ -213,7 +218,7 @@ fn live_log_spaces() {
     fake.restore(APP);
     // A minute after the line before the drop: the Break explains it, so no Time Gap.
     fake.grow(APP, &line(69, "INFO"));
-    until(&mut app, "back", |a| has(a, "2 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "back", |a| bar_says(a, "2 lines") && has(a, "Live · prod-2"));
     assert!(!shows(&app, "id:live-lost"));
     assert!(shows(&app, "id:live-break-1"), "a Break above the first line after the drop: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("prod-2 · connection lost")));
@@ -221,7 +226,7 @@ fn live_log_spaces() {
 
     // ---- A rotated file: a Break, and its lines go on.
     fake.rotate(APP, &line(10, "INFO"));
-    until(&mut app, "rotated", |a| has(a, "3 lines") && texts(a).iter().any(|t| t.contains("rotated") && t.contains("this is line 1")));
+    until(&mut app, "rotated", |a| bar_says(a, "3 lines") && texts(a).iter().any(|t| t.contains("rotated") && t.contains("this is line 1")));
 
     // ---- Next / Previous Break (palette only on a Live Log Space): the line under each Break, no wrap.
     let palette_run = |app: &mut Headless, q: &str, id: &str| {
@@ -264,7 +269,7 @@ fn live_log_spaces() {
     open_on(&mut app, "prod-2:/var/log/big/big.log");
     until(&mut app, "typed file", |a| has(a, "big.log") && has(a, "prod-2") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "big", |a| has(a, "20 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "big", |a| bar_says(a, "20 lines") && has(a, "Live · prod-2"));
     assert!(has(&app, "prod-2:/var/log/big/big.log · older lines left the window (Live Window 20)"), "{:?}", texts(&app));
 
     // ---- The menu of a Live Log Space not shown: its sources, no Pause, Clear or Load more (they are in the top bar).
@@ -306,7 +311,7 @@ fn live_log_spaces() {
     app.choose_menu_item("Reconnect").unwrap();
     settle(&mut app, 200);
     assert_eq!(asked(&fake), before + 1, "tried again at once");
-    assert!(has(&app, "20 lines") && has(&app, "prod-2:/var/log/big/big.log · older lines left the window (Live Window 20)"), "big.log still shown: {:?}", texts(&app));
+    assert!(bar_says(&app, "20 lines") && has(&app, "prod-2:/var/log/big/big.log · older lines left the window (Live Window 20)"), "big.log still shown: {:?}", texts(&app));
     fake.restore(APP);
     // Off Watch again: it stops reading.
     app.right_click("id:tab-1").unwrap();
@@ -322,21 +327,21 @@ fn live_log_spaces() {
     app.close_menu().unwrap();
     let load_more = right_edge(&app, "id:live-load-more");
     app.press("id:live-load-more").unwrap();
-    until(&mut app, "loaded 10 more", |a| has(a, "30 lines"));
+    until(&mut app, "loaded 10 more", |a| bar_says(a, "30 lines"));
     assert_eq!(right_edge(&app, "id:live-load-more"), load_more, "Load more stays where it was pressed (ticket 17)");
     assert!(fake.told("/var/log/big/big.log").contains(&SourceCommand::SetWindow(30)));
     assert!(has(&app, "prod-2:/var/log/big/big.log · 30 lines held, Extended — new lines no longer push these out"), "{:?}", texts(&app));
     assert!(has(&app, "api line 20"), "the oldest line read shows");
     app.press("id:live-back-window").unwrap();
-    until(&mut app, "back to the window", |a| has(a, "20 lines"));
+    until(&mut app, "back to the window", |a| bar_says(a, "20 lines"));
     app.press("id:live-load-more").unwrap();
-    until(&mut app, "30", |a| has(a, "30 lines"));
+    until(&mut app, "30", |a| bar_says(a, "30 lines"));
     app.press("id:live-load-more").unwrap();
-    until(&mut app, "the Full Read Limit", |a| has(a, "35 lines") && has(a, "prod-2:/var/log/big/big.log · holds 35 lines, the Full Read Limit"));
+    until(&mut app, "the Full Read Limit", |a| bar_says(a, "35 lines") && has(a, "prod-2:/var/log/big/big.log · holds 35 lines, the Full Read Limit"));
     assert!(shows(&app, "id:live-open-full"));
     app.press("id:live-open-full").unwrap();
     until(&mut app, "opened in full", |_| root.join("downloads/big.log").exists());
-    until(&mut app, "the copy opens as a Static Log Space", |a| has(a, "50 lines") && has(a, "Static · 1 file"));
+    until(&mut app, "the copy opens as a Static Log Space", |a| bar_says(a, "50 lines") && has(a, "Static · 1 file"));
     assert!(!shows(&app, "id:live-pause"), "no Pause on a Static tab");
     assert_eq!(to_bar_end(&app, "id:go-to-time"), go_to_live, "Go to time stays put between a Live and a Static tab (ticket 15)");
 
@@ -344,9 +349,9 @@ fn live_log_spaces() {
     open_on(&mut app, "prod-2$ kubectl logs -f worker");
     until(&mut app, "command", |a| has(a, "kubectl logs -f worker") && !has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "command space", |a| has(a, "Live · prod-2") && has(a, "0 lines"));
+    until(&mut app, "command space", |a| has(a, "Live · prod-2") && bar_says(a, "0 lines"));
     fake.grow("kubectl logs -f worker", &line(1, "INFO"));
-    until(&mut app, "output", |a| has(a, "1 lines") && has(a, "api line 1"));
+    until(&mut app, "output", |a| bar_says(a, "1 lines") && has(a, "api line 1"));
 
     // ---- The palette has the Live commands; Pause / Resume runs from it.
     app.press_key("mod+k").unwrap();
@@ -477,7 +482,7 @@ fn live_log_spaces() {
     // In sight: drawn, and not clipped away by the list around it.
     let in_sight = |a: &Headless, id: &str| shows(a, &format!("id:{id}")) && a.screen().layout(&format!("id:{id}")).ok().flatten().is_some_and(|l| !l.clipped);
     add(1, 16);
-    until(&mut app, "15 more lines", |a| has(a, "16 lines"));
+    until(&mut app, "15 more lines", |a| bar_says(a, "16 lines"));
     app.clear("id:search").unwrap();
     app.type_text("id:search", "line").unwrap();
     // Listed while the (empty) tab was at its end: it shows the newest lines.
@@ -486,20 +491,20 @@ fn live_log_spaces() {
     // Following ↔ "Follow ↓ 1 new" moves nothing else in the status bar (ticket 14, row 1).
     let bounds = |a: &Headless, sel: &str| a.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("{sel} not on screen")).bounds;
     assert!(shows(&app, "id:live-following"), "Following before the scroll");
-    let (slot, format) = (bounds(&app, "id:follow-slot"), bounds(&app, "id:log-format"));
+    let format = bounds(&app, "id:log-format");
     // The Main View scrolled up (no Follow).
     app.wheel("id:grid", point(Points(0.0), Points(-5000.0))).unwrap();
     until(&mut app, "Main View scrolled up", |a| shows(a, "id:live-follow"));
     add(16, 17);
-    until(&mut app, "the newest line in sight in the tab", |a| has(a, "17 lines") && has(a, "16 lines") && in_sight(a, "fp-row-17"));
+    until(&mut app, "the newest line in sight in the tab", |a| bar_says(a, "17 lines") && has(a, "16 lines") && in_sight(a, "fp-row-17"));
     assert!(has(&app, "Follow ↓ 1 new"), "{:?}", texts(&app));
-    assert_eq!((bounds(&app, "id:follow-slot"), bounds(&app, "id:log-format")), (slot, format), "the Follow slot and the Log Format keep their boxes");
+    assert_eq!(bounds(&app, "id:log-format"), format, "Follow grows into the gap: the Log Format keeps its box");
     assert!(shows(&app, "id:live-follow") && in_sight(&app, "row-0"), "the Main View stays where it was");
     // Scrolled up, the tab stays; only its count grows.
     app.wheel("id:fp-list", point(Points(0.0), Points(-5000.0))).unwrap();
     until(&mut app, "tab at its top", |a| in_sight(a, "fp-row-2"));
     add(17, 18);
-    until(&mut app, "counted", |a| has(a, "18 lines") && has(a, "17 lines"));
+    until(&mut app, "counted", |a| bar_says(a, "18 lines") && has(a, "17 lines"));
     settle(&mut app, 200);
     assert!(in_sight(&app, "fp-row-2") && !in_sight(&app, "fp-row-18"), "the rows in sight did not move");
 

@@ -44,6 +44,11 @@ run = ["echo deploying", "/restart"]
 const API: &str = "/var/log/api/api.log";
 const FOLLOW: &str = "tail -f /var/log/api/api.log";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -124,7 +129,7 @@ fn the_question_answers_only_on_purpose_and_stop_ends_a_step() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "2 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "2 lines"), "{:?}", texts(&app));
 
     // Follow api.log on prod-2 (a Live Log Space), and open its Terminal.
     app.press_key("mod+o").unwrap();
@@ -133,7 +138,7 @@ fn the_question_answers_only_on_purpose_and_stop_ends_a_step() {
     app.type_text("id:pk-input", &format!("prod-2:{API}")).unwrap();
     settle(&mut app, 250);
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "live", |a| has(a, "2 lines") && has(a, "Live · prod-2"));
+    until(&mut app, "live", |a| bar_says(a, "2 lines") && has(a, "Live · prod-2"));
     app.press_key("ctrl+`").unwrap();
     until(&mut app, "the Terminal", |a| shows(a, "id:terminal") && has(a, "prod-2 ›"));
 

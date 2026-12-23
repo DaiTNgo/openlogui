@@ -18,6 +18,11 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting payment service\n\
 2026-12-08 10:00:05.000 INFO api timeout talking to cache\n\
 2026-12-08 10:00:06.000 ERROR billing code 503 from upstream\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -55,12 +60,12 @@ fn search_finds_paints_navigates_and_keeps_the_last_good_result() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
-    assert!(has(&app, "6 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "{:?}", texts(&app));
 
     // One Phrase: lines 1, 2, 4. Search hides no row.
     search(&mut app, "payment");
     assert!(has(&app, "3 matches"), "payment: {}", text_of(&app, "search-count"));
-    assert!(has(&app, "6 lines"), "every line still shows: {:?}", texts(&app));
+    assert!(bar_says(&app, "6 lines"), "every line still shows: {:?}", texts(&app));
     // The matched word is painted in the view, on its Phrase's color.
     let hit = app.screen().span_style("id:hit-0-0").unwrap();
     assert!(hit.background.is_some(), "a Match has a background: {hit:?}");

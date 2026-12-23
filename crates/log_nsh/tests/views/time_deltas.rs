@@ -16,6 +16,11 @@ const LOG: &str = "2026-12-08 10:00:00.100 INFO [DB] open pool\n\
 2026-12-08 10:00:02.496 INFO [DB] query\n\
 2026-12-08 10:03:20.100 WARN [API] slow\n";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -65,7 +70,7 @@ fn selection_delta_and_the_time_band() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "4 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "4 lines"), "{:?}", texts(&app));
 
     // ---- The status bar: two lines next to each other.
     app.press("id:gutter-1").unwrap();
@@ -73,20 +78,20 @@ fn selection_delta_and_the_time_band() {
     app.press("id:gutter-2").unwrap();
     app.hold_keys("shift", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "2 lines") && has(&app, "Δt 2.4 s"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "2 lines") && has(&app, "Δt 2.4 s"), "{:?}", texts(&app));
     // A run of lines.
     app.hold_keys("shift", true).unwrap();
     app.press("id:gutter-4").unwrap();
     app.hold_keys("shift", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "4 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "4 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
     // Lines apart, the later one picked first: never negative.
     app.press("id:gutter-4").unwrap();
     app.hold_keys("mod", true).unwrap();
     app.press("id:gutter-1").unwrap();
     app.hold_keys("mod", false).unwrap();
     settle(&mut app, 150);
-    assert!(has(&app, "2 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "2 lines") && has(&app, "Δt 3 m 20 s"), "{:?}", texts(&app));
     // Esc lets go of the selection: the count of the view again.
     app.press_key("escape").unwrap();
     settle(&mut app, 150);

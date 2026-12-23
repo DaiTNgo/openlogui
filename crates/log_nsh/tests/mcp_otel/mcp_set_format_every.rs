@@ -30,6 +30,11 @@ const FORMATS: &str = r#"{"formats":[
 {"id":"fmt-worker","name":"worker","template":"%{TIMESTAMP:timestamp} [%{DATA:thread}] %{LEVEL:level} %{WORD:verb} %{GREEDY:message}","globs":["worker*.log"]}
 ]}"#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -112,7 +117,7 @@ fn set_format_every_and_file_write_source_file_log_formats_without_a_card() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    wait_until(&mut app, "read", |a| has(a, "2 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
 
     // "Checkout": api.log and worker.log, the Log Space reading with "api".
     app.right_click("id:space-1").unwrap();
@@ -122,7 +127,7 @@ fn set_format_every_and_file_write_source_file_log_formats_without_a_card() {
     app.type_text("id:pk-input", &worker.display().to_string()).unwrap();
     settle(&mut app, 300);
     app.submit("id:pk-input").unwrap();
-    wait_until(&mut app, "two files", |a| has(a, "4 lines") && shows(a, "space-1-file-1"));
+    wait_until(&mut app, "two files", |a| bar_says(a, "4 lines") && shows(a, "space-1-file-1"));
     wait_until(&mut app, "read with api", |a| shows(a, "columns-head-pid"));
 
     // Nothing written yet: each file Shown Alone reads with its File's Own Log Format.

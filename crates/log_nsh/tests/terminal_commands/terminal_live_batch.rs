@@ -23,6 +23,11 @@ about = "Say hello"
 run = "!echo hello"
 "#;
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -101,7 +106,7 @@ fn a_live_batch_keeps_the_terminal() {
     app.type_text("id:pk-input", &format!("prod-2:{APP}")).unwrap();
     until(&mut app, "typed file", |a| has(a, "app.log") && has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(&mut app, "following", |a| has(a, "10 lines"));
+    until(&mut app, "following", |a| bar_says(a, "10 lines"));
 
     // The Terminal as the open tab, its pinned command above the prompt.
     app.press_key("ctrl+`").unwrap();
@@ -111,7 +116,7 @@ fn a_live_batch_keeps_the_terminal() {
         fake.grow(APP, &(next..next + 3).map(line).collect::<String>());
         next += 3;
         let total = format!("{next} lines");
-        until(app, "the batch shown", |a| has(a, &total));
+        until(app, "the batch shown", |a| bar_says(a, &total));
         settle(app, 300);
     };
 

@@ -19,6 +19,11 @@ const LOG: &str = "\
 2026-12-08 10:00:03.000 WARN db disk slow
 ";
 
+/// Whether something on screen is labelled `t`: the status bar says its line count in a label, not in text.
+fn bar_says(app: &Headless, t: &str) -> bool {
+    app.screen().count(&format!("label:{t}")).unwrap_or(0) > 0
+}
+
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
@@ -55,7 +60,7 @@ fn rows_with_matches_send_no_test_ids() {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();
-    assert!(has(&app, "3 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "3 lines"), "{:?}", texts(&app));
 
     // A Search with Matches in two rows, and the Focus Pane listing them.
     app.press_key("mod+j").unwrap();
