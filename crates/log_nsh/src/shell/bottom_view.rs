@@ -547,7 +547,6 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
                 }
             })
             .on_touch(move |e: &TouchEvent| bottom_touch(w, e))
-            .child(bottom_splitter(w))
             .child(view().flex_1().min_h(px(0.0)).flex_row().child(dynamic(move || {
                 let drawn = cols(w);
                 untracked(|| {
@@ -559,6 +558,8 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
                     row
                 })
             })))
+            // Over the columns: a lone column's tab row starts at the very top and would take the press.
+            .child(bottom_splitter(w))
             .child(bands)
             .child(frame)
             .child(insert)
