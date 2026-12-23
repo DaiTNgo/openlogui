@@ -20,9 +20,13 @@ Or in a client's JSON configuration:
 
 ## Tools
 
-`open` (files or globs, merged by time), `read`, `search`, `count`, `close`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`.
+`open` (files or globs, merged by time), `read`, `search`, `count`, `wait`, `close`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`.
 
 At most 8 logs are open at once; a `read`, `search` or `count` stops after 30 s. Compressed files are not read. A log file can hold secrets: `--root` limits which files are read, not what is in them.
+
+## Following a log
+
+`open` with `follow: true` keeps reading the files as they grow and gives a `cursor`. `wait` answers as soon as a new line matches (`query`, `where`), or with no rows after `timeout_s` (30, at most 50: MCP clients commonly give up on a request after 60 s), and always gives the next cursor. No line is given twice. Lines that left the Live Window (the newest 100,000 of each file) before they were read are counted as `missed`; a rotated, truncated or deleted file is said. A last line without its line break comes once it is whole. `read`, `search` and `count` work on the lines held: the last ones there were at `open` (up to 64 KiB of each file) and all since.
 
 ## When to use the app's MCP Server instead
 

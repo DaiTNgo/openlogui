@@ -1,6 +1,7 @@
 //! The server's tools. Their descriptions, argument schemas and the
 //! instructions stay under 6,000 characters together (`tests/stdio.rs`).
 
+use crate::follow;
 use crate::logs::{self, Logs, OpenAsk};
 use crate::query::{self, Page, Pick};
 use crate::roots::Roots;
@@ -25,6 +26,7 @@ const READ_DESC: &str = "Rows of an open log as a table. `from` pages forward; `
 const SEARCH_DESC: &str = "Matching rows, arguments as read. `query` is a case-insensitive expression (words, \"phrases\", &&, ||, parentheses), or one regex with `regex`.";
 const COUNT_DESC: &str = "Count rows instead of reading them. Continuation Lines (stack traces) are not counted as rows of their own.";
 const CLOSE_DESC: &str = "Close an open log.";
+const WAIT_DESC: &str = "Wait for new matching rows of a followed log, up to timeout_s. Gives the next cursor; no line comes twice.";
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
@@ -38,6 +40,30 @@ pub struct OpenArgs {
     pub template: Option<String>,
     /// auto (default), time or file.
     pub order: Option<String>,
+    /// Keep reading; gives a cursor for wait.
+    #[serde(default)]
+    pub follow: bool,
+}
+
+/// `read`'s arguments (documented there) with the cursor.
+#[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+#[serde(deny_unknown_fields)]
+pub struct WaitArgs {
+    pub log: u64,
+    /// From open or wait.
+    pub cursor: String,
+    pub query: Option<String>,
+    #[serde(default)]
+    pub regex: bool,
+    #[serde(rename = "where")]
+    pub where_: Option<Map<String, Value>>,
+    pub columns: Option<Vec<String>>,
+    pub limit: Option<usize>,
+    pub fold: Option<String>,
+    pub max_chars: Option<usize>,
+    /// Default 30, max 50.
+    pub timeout_s: Option<u64>,
 }
 
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -219,6 +245,32 @@ impl Tools {
         Ok(format!("log {id}: {said}"))
     }
 
+    async fn follow_log(&self, ctx: RequestContext<RoleServer>, ask: OpenAsk) -> Result<String, String> {
+        self.logs.room()?;
+        let roots = self.roots.clone();
+        let (log, said) = heavy(ctx.ct.cancelled(), None, move |stop| follow::open(&roots, ask, stop)).await?;
+        let id = self.logs.add(log)?;
+        Ok(format!("log {id}: {said}"))
+    }
+
+    async fn waited(&self, ctx: RequestContext<RoleServer>, log: u64, cursor: String, pick: Pick, page: Page, timeout: Duration) -> Result<String, String> {
+        let log = self.logs.get(log)?;
+        if log.follower().is_none() {
+            return Err("this log is not followed: open it again with follow".into());
+        }
+        // No DEADLINE: `timeout` is the limit of a wait.
+        heavy(ctx.ct.cancelled(), None, move |stop| match log.follower() {
+            Some(f) => follow::wait(f, &cursor, &pick, &page, timeout, stop),
+            None => Err("this log is not followed".into()),
+        })
+        .await
+    }
+
+    /// The open logs, to end what follows them when the client goes.
+    pub(crate) fn logs(&self) -> Arc<Logs> {
+        self.logs.clone()
+    }
+
     async fn counted(&self, ctx: RequestContext<RoleServer>, log: u64, pick: Pick, by: Vec<String>, limit: Option<usize>) -> Result<String, String> {
         let log = self.logs.get(log)?;
         heavy(ctx.ct.cancelled(), Some(DEADLINE), move |stop| query::count(&log, &pick, &by, limit, stop)).await
@@ -230,7 +282,15 @@ impl Tools {
     #[tool(description = OPEN_DESC)]
     async fn open(&self, Parameters(a): Parameters<OpenArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
         let ask = OpenAsk { paths: a.paths, log_format: a.log_format, template: a.template, order: a.order };
-        answer(self.open_log(ctx, ask).await)
+        answer(if a.follow { self.follow_log(ctx, ask).await } else { self.open_log(ctx, ask).await })
+    }
+
+    #[tool(description = WAIT_DESC)]
+    async fn wait(&self, Parameters(a): Parameters<WaitArgs>, ctx: RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
+        let pick = Pick { where_: a.where_, time_from: None, time_to: None, query: a.query, regex: a.regex };
+        let page = Page { limit: a.limit, columns: a.columns, fold: a.fold, max_chars: a.max_chars, ..Page::default() };
+        let timeout = Duration::from_secs(a.timeout_s.unwrap_or(follow::DEFAULT_TIMEOUT_S).min(follow::MAX_TIMEOUT_S));
+        answer(self.waited(ctx, a.log, a.cursor, pick, page, timeout).await)
     }
 
     #[tool(description = READ_DESC)]

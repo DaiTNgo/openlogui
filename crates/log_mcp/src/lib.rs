@@ -2,6 +2,7 @@
 //! folders, over stdio, on `log_core`. It writes no file: the Log Formats are
 //! only loaded and the Index Cache is never turned on.
 
+mod follow;
 mod logs;
 mod query;
 mod roots;
@@ -12,7 +13,11 @@ pub use roots::Roots;
 /// Serves over stdin and stdout until the client closes them.
 pub async fn serve(roots: Roots) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     use rmcp::ServiceExt;
-    let service = tools::Tools::new(roots).serve(rmcp::transport::stdio()).await?;
-    service.waiting().await?;
+    let tools = tools::Tools::new(roots);
+    let logs = tools.logs();
+    let service = tools.serve(rmcp::transport::stdio()).await?;
+    let ended = service.waiting().await;
+    logs.stop_following();
+    ended?;
     Ok(())
 }

@@ -2,11 +2,12 @@
 //! `search` and `count` answer with it.
 
 use crate::logs::{Log, View};
+use log_core::row_text::Options as RowOptions;
 use log_core::filter::{FilterState, ValueState, parse_time_bound};
 use log_core::palette::Tone;
 use log_core::row_count::{By, Counter, parse_by};
 use log_core::row_set::RowSet;
-use log_core::row_text::{self, Fold, Format, Options};
+use log_core::row_text::{self, Fold, Format};
 use log_core::search::{Bad, Compiled};
 use serde_json::{Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;
 const DEFAULT_GROUPS: usize = 20;
-const DEFAULT_COLUMNS: [&str; 5] = ["row", "time", "level", "module", "message"];
+pub(crate) const DEFAULT_COLUMNS: [&str; 5] = ["row", "time", "level", "module", "message"];
 /// The most rows `count` parses at a time.
 const RUN: usize = 1024;
 const CANCELLED: &str = "stopped";
@@ -56,6 +57,12 @@ pub struct Page {
 /// The rows passing `pick`, ascending (blocking), and what to say of a value
 /// in `where` that no row has: an empty answer must not look like a clean log.
 pub(crate) fn selected(log: &View, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<String>), String> {
+    selected_in(log, pick, stop, false)
+}
+
+/// [`selected`]; with `waiting` for rows still to come, a column or value in
+/// `where` that no row has yet is not wrong.
+pub(crate) fn selected_in(log: &View, pick: &Pick, stop: &AtomicBool, waiting: bool) -> Result<(RowSet, Vec<String>), String> {
     let space = &*log.space;
     let mut notes = Vec::new();
     let search = match &pick.query {
@@ -75,12 +82,12 @@ pub(crate) fn selected(log: &View, pick: &Pick, stop: &AtomicBool) -> Result<(Ro
             known.extend(log.fields.iter().cloned());
             let mut filter = FilterState::default();
             for (column, values) in pick.where_.iter().flatten() {
-                if !known.contains(column) {
+                if !known.contains(column) && !(waiting && space.is_empty()) {
                     return Err(format!("where: unknown column \"{column}\"; there are {}", known.join(", ")));
                 }
                 let values: Values = serde_json::from_value(values.clone()).map_err(|e| format!("where.{column}: {e} (give show and/or hide, lists of values)"))?;
                 let held = index.column(column);
-                if !held.is_some_and(|c| c.overflow || c.values.iter().any(|v| v.count > 0)) {
+                if !waiting && !held.is_some_and(|c| c.overflow || c.values.iter().any(|v| v.count > 0)) {
                     return Err(format!("where: no row of this log has a {column}. If the lines hold one, open the log again with log_format or a template that names it; or use search"));
                 }
                 for v in &values.show {
@@ -120,15 +127,9 @@ pub(crate) fn as_parents(log: &View, set: &RowSet) -> RowSet {
     set.into_iter().map(|n| if is_continuation(log, n) { log.space.timed_row(n).unwrap_or(n) } else { n }).collect()
 }
 
-/// The answer of `read` and `search` (blocking). `searched` says which.
-pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBool) -> Result<String, String> {
-    if page.last.is_some() && page.from.is_some() {
-        return Err("give from or last, not both".into());
-    }
-    if page.before.is_some() && page.last.is_none() {
-        return Err("before goes with last".into());
-    }
-    let log = &log.view()?;
+/// How the rows of `page` are written, its columns checked against `fields`
+/// (`any_column`: they are taken as asked, for a log with no rows yet).
+pub(crate) fn options(fields: &[String], asked: &[String], page: &Page, any_column: bool) -> Result<(Vec<String>, RowOptions), String> {
     let format = match page.format.as_deref() {
         None | Some("text") => Format::Text,
         Some("json") => Format::Json,
@@ -140,11 +141,28 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
         Some("off") => Fold::Off,
         Some(_) => return Err("fold is same, similar or off".into()),
     };
+    let columns = match row_text::check_columns(asked, fields) {
+        Err(_) if any_column => asked.to_vec(),
+        checked => checked?,
+    };
+    Ok((columns, RowOptions { format, fold, max_chars: page.max_chars }))
+}
+
+/// The answer of `read` and `search` (blocking). `searched` says which.
+pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBool) -> Result<String, String> {
+    if page.last.is_some() && page.from.is_some() {
+        return Err("give from or last, not both".into());
+    }
+    if page.before.is_some() && page.last.is_none() {
+        return Err("before goes with last".into());
+    }
+    let log = &log.view()?;
     let asked: Vec<String> = match &page.columns {
         Some(c) if !c.is_empty() => c.clone(),
         _ => DEFAULT_COLUMNS.iter().map(|s| s.to_string()).collect(),
     };
-    let columns = row_text::check_columns(&asked, &log.fields)?;
+    let (columns, options) = options(&log.fields, &asked, page, false)?;
+    let format = options.format;
     let mut notes = log.notes.clone();
     let (mut set, said) = selected(log, pick, stop)?;
     notes.extend(said);
@@ -173,7 +191,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     };
     let picked: Vec<usize> = (start..end).filter_map(|i| set.get(i)).collect();
     let out_rows = log.space.out_rows(&picked, &columns, page.with_block);
-    let out = row_text::render(&columns, &out_rows, &Options { format, fold, max_chars: page.max_chars });
+    let out = row_text::render(&columns, &out_rows, &options);
 
     let len = log.space.len();
     let mut first = if searched {
