@@ -189,7 +189,8 @@ fn add_device_dialog() {
     until(&mut app, "the reason", |a| shows(a, "id:add-dialog-error"));
     assert!(has_part(&app, "Enter a host") && !shows(&app, "id:name-dialog"), "no name is asked yet: {:?}", texts(&app));
     // Each wrong field says so under itself, the foot counts them, their index entry is marked.
-    assert!(shows(&app, "id:set-host-error") && shows(&app, "id:set-user-error") && has_part(&app, "2 fields need attention"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:set-host-error") && has_part(&app, "1 field needs attention"), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:set-user-error"), "an empty User is the login name: not an error");
     // The wrong fields are on screen: the index has no dot for them.
     assert!(!shows(&app, "id:add-dialog-index-address-error"), "{:?}", texts(&app));
     // One below the fold has a dot on its entry, which goes once it is in view.

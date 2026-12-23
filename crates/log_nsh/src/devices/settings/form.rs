@@ -19,7 +19,6 @@ use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use log_core::device::AgentChoice;
 use log_core::device::Device;
 use log_core::device::Invalid;
 use log_core::device::Kind;
@@ -31,6 +30,7 @@ use super::super::{Conn, Devs, FormError};
 use super::super::form_index::Nav;
 use super::test_foot;
 use super::fields::focus_field;
+use super::fields::region;
 
 /// The "add a tag" field: about 15 characters, no token for it.
 pub(super) const TAG_INPUT_W: f32 = 120.0;
@@ -198,33 +198,29 @@ pub fn form(w: Ws, name: String) -> View {
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("dev-settings").child(page).child(foot)
 }
 
-/// The form's sections, the same in both places (`mode` says only what frames them): made again
-/// when the Device, its kind, the sign-in, the tags, the Jump Servers to choose from or Allow
-/// devices change. `key` is the Device's saved name, or [`ADDING`] for the Add Device dialog. The
-/// sections register with `nav` (the host's section index) each time they are made.
+/// The form's sections, the same in both places (`mode` says only what frames them). `key` is the
+/// Device's saved name, or [`ADDING`] for the Add Device dialog. A press on a segment, a box or a
+/// switch makes again only the [`region`] it changes, so the control pressed, the focus and the
+/// scroll offset stay; all below Connect with is made again when the kind (ADB: also its adb
+/// server) changes. The sections register with `nav` (the host's section index) each time.
 pub fn sections(w: Ws, name: String, mode: Mode, nav: &Nav) -> impl IntoElement {
     let nav = nav.clone();
+    let Some(d) = untracked(|| draft(w, &name)) else { return view() };
+    let v = view().gap_1();
+    // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
+    let v = if mode == Mode::Edit { head(v, w, &name).child(apply_note(w, &name)) } else { v };
+    let v = connect_with(v, w, &name, &d);
     let n = name.clone();
-    // Made again when the Device, its kind, the sign-in, the tags, the Jump
-    // Servers to choose from or Allow devices change. Not on a keystroke:
-    // fields keep what is typed in their own signals and follow the draft
-    // through an effect, the head follows `changed`, the route line follows
-    // the draft.
-    let shape = computed(move || {
-        let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
-        let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
+    let shape = move |d: &Device| {
         // Which adb server it goes through, not its address: a keystroke in the address changes nothing here.
-        draft(w, &n).map(|d| (d.kind, d.sign_in, d.asks, d.agents, d.jump.clone(), d.tags.clone(), d.imported.clone(), others, allowed, d.route_choice(), d.proxy.as_ref().map(|p| p.kind), (AgentChoice::of(&d.agent), d.forwards.iter().map(|f| f.kind).collect::<Vec<_>>(), adb_server_shape(&d.adb_server))))
-    });
+        let adb = (d.kind == Kind::Adb).then(|| {
+            let others: Vec<String> = w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh && o.name != n).map(|o| o.name.clone()).collect());
+            (others, adb_server_shape(&d.adb_server))
+        });
+        (d.kind, adb)
+    };
     let n = name.clone();
-    dynamic(move || {
-        let _ = shape.get();
-        // The draft, the list and the prefs are read untracked: only `shape` makes this run again.
-        untracked(|| {
-            let Some(d) = draft(w, &n) else { return view() };
-            nav.collect(|| body(w, &n, d, mode))
-        })
-    })
+    v.child(region(w, &name, shape, move |d| nav.collect(|| body(w, &n, d, mode))))
 }
 
 /// Whether `name` is connected with changes not yet in effect: unsaved ones, or ones saved since
@@ -248,12 +244,9 @@ fn apply_note(w: Ws, name: &str) -> View {
 pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
-    // On a Device's tab the head (name, Rename…) scrolls with the form; the dialog's is its own.
-    let v = if mode == Mode::Edit { head(v, w, &n, &d).child(apply_note(w, &n)) } else { v };
-    let v = connect_with(v, w, &n, &d);
     let mut v = address(v, w, &n, &d);
     if d.kind == Kind::Ssh {
-        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n, &d), w, &n), w, &n, &d);
+        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n), w, &n), w, &n);
     }
     if d.kind == Kind::Telnet {
         v = v
@@ -276,31 +269,35 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
         return v;
     }
     // Device: Tags, Agents.
-    v = agents(tags(v, w, &n, &d), w, &n, &d, mode);
+    v = agents(tags(v, w, &n), w, &n, mode);
     // Where it came from, and Remove.
-    if let Some(alias) = &d.imported {
-        let nr = n.clone();
-        v = v.child(section("Source")).child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2p5()
-                .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(theme().fg_2()))
-                .child(btn("Refresh from config", "set-refresh-config").on_press(move || refresh(w, &nr))),
-        );
-    }
+    let v = v.child(region(w, &n, |d| d.imported.clone(), {
+        let n = n.clone();
+        move |d| {
+            let Some(alias) = d.imported else { return view() };
+            let nr = n.clone();
+            view().gap_1().child(section("Source")).child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2p5()
+                    .child(ui(format!("Imported from ~/.ssh/config · Host {alias}")).text_color(theme().fg_2()))
+                    .child(btn("Refresh from config", "set-refresh-config").on_press(move || refresh(w, &nr))),
+            )
+        }
+    }));
     remove(v, w, &n)
 }
 
 /// Head: the Device's name and Rename….
-pub(super) fn head(v: View, w: Ws, n: &str, d: &Device) -> View {
-    let (name, kind) = (n.to_string(), d.kind);
+pub(super) fn head(v: View, w: Ws, n: &str) -> View {
+    let name = n.to_string();
     v.child(
         view()
             .flex_row()
             .items_center()
             .gap_2()
-            .child(icon(crate::devices::dock::kind_icon(kind), size::ICON_LG).text_color(theme().muted_foreground))
+            .child(region(w, n, |d| d.kind, |d| view().child(icon(crate::devices::dock::kind_icon(d.kind), size::ICON_LG).text_color(theme().muted_foreground))))
             .child(heading(format!("{} · Settings", name)).flex_1())
             .child(btn("Rename…", "set-rename").on_press(move || crate::devices::name_dialog::rename(w, &name))),
     )

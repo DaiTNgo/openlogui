@@ -82,6 +82,16 @@ fn extras_file() -> PathBuf {
     config_dir().join("devices.json")
 }
 
+/// The user an SSH Device signs in as: `user`, or when it is empty the login name of this
+/// computer, as OpenSSH does.
+pub(super) fn user_or_login(user: &str) -> String {
+    let user = user.trim();
+    if !user.is_empty() {
+        return user.to_string();
+    }
+    crate::fs_util::user_name().unwrap_or_default().trim().to_string()
+}
+
 impl Store {
     pub fn load() -> Self {
         let extras = crate::fail::read_json(&extras_file(), "devices");
@@ -223,7 +233,8 @@ impl Store {
             if d.host.trim().is_empty() {
                 out.push(Invalid::at("set-host", HOST_MESSAGE));
             }
-            if d.user.trim().is_empty() {
+            // An empty User stands for the login name ([`user_or_login`]).
+            if user_or_login(&d.user).is_empty() {
                 out.push(Invalid::at("set-user", "Enter a user"));
             }
         }
@@ -296,6 +307,11 @@ impl Store {
     /// password or passphrase remembered (the Keychain keeps those by the original's id).
     pub fn put_from(&mut self, old_name: &str, d: &Device, from: Option<&str>) -> Result<(), String> {
         self.validate(old_name, d).map_err(|e| e.message)?;
+        let mut d = d.clone();
+        if d.kind == Kind::Ssh {
+            d.user = user_or_login(&d.user);
+        }
+        let d = &d;
         // A Device whose kind changed moves between the two files.
         let old_server = self.servers.by_name(old_name).cloned();
         // Saving or renaming keeps the Path History; a new Device has none.
@@ -551,7 +567,8 @@ mod tests {
     fn ssh_needs_host_user_and_a_port() {
         let s = store();
         assert_eq!(s.validate("", &ssh("", "ops", 22)), Err(Invalid::at("set-host", "Enter a host")));
-        assert_eq!(s.validate("", &ssh("10.0.0.9", " ", 22)), Err(Invalid::at("set-user", "Enter a user")));
+        // An empty User is the login name, as OpenSSH.
+        assert_eq!(s.validate("", &ssh("10.0.0.9", " ", 22)).is_ok(), crate::fs_util::user_name().is_some());
         assert_eq!(s.validate("", &ssh("10.0.0.9", "ops", 0)), Err(Invalid::at("set-port", PORT_MESSAGE)));
         assert_eq!(s.validate("", &ssh("10.0.0.9", "ops", 22)), Ok(()));
     }

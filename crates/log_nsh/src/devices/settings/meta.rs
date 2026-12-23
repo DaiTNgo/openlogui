@@ -22,24 +22,14 @@ use super::form::split_host;
 use super::super::FormError;
 
 /// Tags (no Device Group: the dock is flat): chips and a field to add one.
-pub(super) fn tags(v: View, w: Ws, n: &str, d: &Device) -> View {
-    tags_with(v, w, n, d, signal(String::new()))
+pub(super) fn tags(v: View, w: Ws, n: &str) -> View {
+    tags_with(v, w, n, signal(String::new()))
 }
 
-/// Tags and Agents of the draft in Add Device, for the name dialog: made again when either (or
-/// Allow devices) changes. `new_tag` is the field's text, kept by the caller.
+/// Tags and Agents of the draft in Add Device, for the name dialog. `new_tag` is the field's text,
+/// kept by the caller.
 pub(in crate::devices) fn tags_and_agents(w: Ws, new_tag: Signal<String>) -> impl IntoElement {
-    let shape = computed(move || {
-        let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
-        draft(w, ADDING).map(|d| (d.tags, d.agents, allowed))
-    });
-    dynamic(move || {
-        let _ = shape.get();
-        untracked(|| {
-            let Some(d) = draft(w, ADDING) else { return view() };
-            agents(tags_with(view().gap_1(), w, ADDING, &d, new_tag), w, ADDING, &d, Mode::Create)
-        })
-    })
+    agents(tags_with(view().gap_1(), w, ADDING, new_tag), w, ADDING, Mode::Create)
 }
 
 /// Adds `text`, trimmed, to the tags: nothing when it is empty or there already.
@@ -50,15 +40,19 @@ pub(in crate::devices) fn add_tag(d: &mut Device, text: &str) {
     }
 }
 
-fn tags_with(v: View, w: Ws, n: &str, d: &Device, new_tag: Signal<String>) -> View {
-    let mut chips = view().flex_row().flex_wrap().gap_1p5().items_center();
-    for t in d.tags.clone() {
-        let n = n.to_string();
+fn tags_with(v: View, w: Ws, n: &str, new_tag: Signal<String>) -> View {
+    let nt = n.to_string();
+    let listed = computed(move || draft(w, &nt).map(|d| d.tags).unwrap_or_default());
+    let nc = n.to_string();
+    // By tag, so adding or removing one keeps the rest, and the field with its focus.
+    let chips = view().flex_row().flex_wrap().gap_1p5().items_center().child(each(listed, |t: &String| t.clone(), move |t, _| {
+        let n = nc.clone();
+        let t = t.get_untracked();
         let t2 = t.clone();
-        chips = chips.child(removable_chip(ui(t.clone()).text_xs().text_color(theme().fg_2()), format!("Remove {t}"), format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2))));
-    }
+        removable_chip(ui(t.clone()).text_xs().text_color(theme().fg_2()), format!("Remove {t}"), format!("set-tag-x-{t}"), move || edit(w, &n, |d| d.tags.retain(|x| x != &t2)))
+    }));
     let n4 = n.to_string();
-    chips = chips.child(
+    let chips = chips.child(
         // Small: as high as the chips it stands beside.
         view().flex_none().w(px(TAG_INPUT_W)).child(
             field()
@@ -83,29 +77,32 @@ fn tags_with(v: View, w: Ws, n: &str, d: &Device, new_tag: Signal<String>) -> Vi
 /// Settings "Settings › Agents" opens that page (the draft is kept); in the
 /// name dialog of Add Device it is plain text: the dialog covers the window, and
 /// leaving it would drop the draft.
-pub(super) fn agents(v: View, w: Ws, n: &str, d: &Device, mode: Mode) -> View {
-    let n2 = n.to_string();
-    let allowed = w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES));
-    let lead = if allowed { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
-    let line = if mode == Mode::Edit {
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .child(note(format!("{lead} "), NoteTone::Hint))
-            .child(link_btn("Settings › Agents", "set-agents-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Agents)))
-            .child(note(".", NoteTone::Hint))
-    } else {
-        view().child(note(format!("{lead} Settings › Agents."), NoteTone::Hint))
-    };
+pub(super) fn agents(v: View, w: Ws, n: &str, mode: Mode) -> View {
+    let (n2, nc) = (n.to_string(), n.to_string());
+    let checked = computed(move || draft(w, &nc).is_some_and(|d| d.agents));
+    let allowed = computed(move || w.set.prefs().with(|p| p.switch(log_core::prefs::MCP_DEVICES)));
+    let line = dynamic(move || {
+        let lead = if allowed.get() { "Allow devices is on in" } else { "Agents will see it once Allow devices is on in" };
+        if mode == Mode::Edit {
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .child(note(format!("{lead} "), NoteTone::Hint))
+                .child(link_btn("Settings › Agents", "set-agents-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Agents)))
+                .child(note(".", NoteTone::Hint))
+        } else {
+            view().child(note(format!("{lead} Settings › Agents."), NoteTone::Hint))
+        }
+    });
     v.child(section("Agents"))
         .child(
             checkbox("Agents may use this Device", "set-agents")
-                .checked(d.agents)
+                .checked(checked)
                 .label(ui("Agents may use this Device").text_color(theme().foreground))
                 .on_change(move |_| edit(w, &n2, |d| d.agents = !d.agents)),
         )
-        .child(line.pt_1p5().test_id("set-agents-line"))
+        .child(view().pt_1p5().test_id("set-agents-line").child(line))
 }
 
 /// Remove (asks first).
