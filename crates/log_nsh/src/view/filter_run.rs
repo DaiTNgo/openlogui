@@ -111,6 +111,8 @@ fn start_columns(v: TabView, w: Ws) {
                     return;
                 }
             }
+            // A change of the Filter alone gives the panel no first rows: the user may just have closed the last one.
+            let new_rows = p.made.as_ref().is_none_or(|m| (m.key, m.lineage, m.rows) != (now.key, now.lineage, now.rows));
             p.made = Some(now);
             p.at = Some(nsh_core::time::now());
             p.started += 1;
@@ -121,14 +123,17 @@ fn start_columns(v: TabView, w: Ws) {
             let space = sp.space.clone();
             spawn(async move {
                 let Ok(cols) = blocking(move || columns_of(&space)).await else { return };
-                if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) || pace.borrow().written > run {
+                if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) {
                     return;
                 }
-                pace.borrow_mut().written = run;
-                if filter_columns.get_untracked().is_empty() {
+                if new_rows && filter_columns.get_untracked().is_empty() {
                     let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
                     filter_columns.set(first);
                 }
+                if pace.borrow().written > run {
+                    return;
+                }
+                pace.borrow_mut().written = run;
                 columns.set(cols);
             });
         });
