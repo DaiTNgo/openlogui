@@ -1,6 +1,6 @@
 # 17: Smaller work on the UI thread per batch
 
-Status: needs-triage (code done for 4 of 5 rows, not tested; the Filter columns row is still open)
+Status: done but the Filter columns row (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`)
 
 Found by reading the code (2026-12-23). None is likely to be the lag alone; each runs about 6 times a second on a busy Log Space.
 

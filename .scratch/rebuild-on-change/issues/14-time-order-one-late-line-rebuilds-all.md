@@ -1,6 +1,6 @@
 # 14: In Row Order Time, one line older than the last row rebuilds every row
 
-Status: code done, not tested (no cargo run: not compiled, tests not run, probe not run)
+Status: done (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`). Left: the Focus, the ruler and Bookmarks still start over when rows are merged
 
 Found by reading the code (2026-12-23). Ticket 10 measured Time as cheap because its probe grew one file only; the other stood still.
 

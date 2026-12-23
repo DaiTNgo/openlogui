@@ -1,6 +1,6 @@
 # 16: The Focus's lines are made again from all passing rows on every batch
 
-Status: code done, not tested (no cargo run; branch claude/rebuild-16-focus-1842dc)
+Status: done (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`)
 
 Found by reading the code (2026-12-23). 07 made the *test* of the Filter cost the batch; what the Focus Tab does with the result still costs every passing row.
 

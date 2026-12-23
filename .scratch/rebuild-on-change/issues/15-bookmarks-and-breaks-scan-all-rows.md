@@ -1,6 +1,6 @@
 # 15: Each bookmarked line and each Break is looked up by scanning all rows, on the UI thread, per batch
 
-Status: code done, not tested (not compiled either)
+Status: done (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`)
 
 Found by reading the code (2026-12-23).
 

@@ -1,6 +1,6 @@
 # 18: The ruler makes 2,000 to 5,000 Views a second again while Live
 
-Status: needs-triage (code done, not tested; drawing still not measured)
+Status: done (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`). Time to draw on a real screen not measured
 
 Found by reading the code, then measured (2026-12-23, `../rate_cost_probe.rs`). Row Order Received, the default, has this too.
 

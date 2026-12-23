@@ -1,6 +1,6 @@
 # 20: Every batch flushes the Remote Cache's meta to disk, and the UI thread can wait for it
 
-Status: code done, not tested (nothing compiled or run)
+Status: done for the batch path (related tests pass on `claude/integ-rebuild-13-20`, 2026-12-23; numbers in `../PRD.md`). Left: a trim still flushes with the lock held (do it with 13)
 
 Found in a profile (2026-12-23, `sample` for 4 s of `../rate_cost_probe.rs`, Row Order Received, two files, 1,000 lines/s), then read in the code. Not a rebuild, but a cause of lag in every Row Order.
 
