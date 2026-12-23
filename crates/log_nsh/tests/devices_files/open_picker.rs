@@ -302,6 +302,28 @@ fn start_app() -> Headless {
     app
 }
 
+#[test]
+fn a_folder_of_thousands_draws_its_first_rows_and_says_how_many_more() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_pick_many_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = root.join("many");
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..205 {
+        std::fs::write(dir.join(format!("f{i:03}.log")), "x\n").unwrap();
+    }
+    // SAFETY: set before the engine starts, while `serial()` is held.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    let mut app = start_app();
+    pick(&mut app, &format!("{}/", dir.display()));
+    assert!(shows(&app, "id:pk-file-f199.log") && !shows(&app, "id:pk-file-f200.log"), "the first 200 rows");
+    assert!(has(&app, "5 more here: type part of a name to narrow."));
+    // A pattern reaches what was past the cap.
+    pick(&mut app, &format!("{}/f20", dir.display()));
+    assert!(shows(&app, "id:pk-file-f204.log") && !has_start(&app, "5 more"), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Makes `cfg` the config folder, with `n` files of this Mac in Recent.
 fn seed_recent(cfg: &std::path::Path, n: usize) {
     std::fs::create_dir_all(cfg).unwrap();

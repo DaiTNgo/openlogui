@@ -23,6 +23,9 @@ use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot
 
 // ----- this Mac ---------------------------------------------------------------
 
+/// The most entries of one folder the list draws.
+const LIST_ROWS_MAX: usize = 200;
+
 /// The name of what Open or Follow reads now, for the sentence.
 fn local_what(w: Ws, targets: &[PathBuf], entries: &[(PathBuf, String)]) -> String {
     let n = targets.len() + entries.len();
@@ -258,7 +261,11 @@ pub(crate) fn local_list(w: Ws) -> View {
             let ticked = pk_ticked.get();
             let zips = o.zips().get();
             let picked = o.entries().get();
-            for e in entries {
+            // A folder of thousands is not drawn whole: every keystroke of a path
+            // through it would build every row and stall the window. What is past
+            // the cap is one pattern away, and a glob still opens all of it.
+            let more = entries.len().saturating_sub(LIST_ROWS_MAX);
+            for e in entries.into_iter().take(LIST_ROWS_MAX) {
                 if e.is_dir {
                     let into = format!("{}/", picker::tilde(&e.path).trim_end_matches('/'));
                     v = v.child(row(list_row(format!("pk-dir-{}", e.name)), Lucide::Folder, theme().hint(), format!("{}/", e.name), String::new(), String::new()).on_press(move || nav(w, into.clone())));
@@ -345,6 +352,9 @@ pub(crate) fn local_list(w: Ws) -> View {
                         }
                     }
                 }
+            }
+            if more > 0 {
+                v = v.child(view().px_3p5().py_2().child(note(format!("{} more here: type part of a name to narrow.", more), NoteTone::Hint)));
             }
             v
         }
