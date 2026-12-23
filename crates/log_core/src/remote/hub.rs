@@ -4,6 +4,7 @@
 //! `direct-tcpip` channels, each hop checked and logged in on its own.
 
 use super::auth::ClientHandler;
+use super::gate::Gate;
 pub(crate) use super::auth::{HostKeyRequest, SignInRequest};
 use super::health::{HealthBoard, ServerState};
 use super::known_hosts::KnownHosts;
@@ -106,6 +107,8 @@ pub struct RemoteHub {
     /// Held while one Server is being connected, so files that ask at the
     /// same time share one session (and one host key question).
     connecting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Asked before each new connection ([`Self::set_gate`]); not set by the app.
+    gate: std::sync::OnceLock<Gate>,
 }
 
 impl RemoteHub {
@@ -136,8 +139,15 @@ impl RemoteHub {
             sftp_bytes: Arc::default(),
             remote_targets: Mutex::default(),
             connecting: Mutex::default(),
+            gate: Default::default(),
         });
         (hub, requests)
+    }
+
+    /// For a program with nobody at it: `gate` is asked before each new connection, and a
+    /// Server reached by a Proxy command is never connected. Only the first call counts.
+    pub fn set_gate(&self, gate: Gate) {
+        let _ = self.gate.set(gate);
     }
 
     /// Where the Remote rules of `server_id` send what the server forwards (by listening port).
@@ -307,6 +317,13 @@ impl RemoteHub {
             .into_iter()
             .cloned()
             .collect();
+        if let Some(gate) = self.gate.get() {
+            gate.check().map_err(ConnectError::Stopped)?;
+            // On the chain about to be connected, whatever was read before.
+            if chain.iter().any(|s| matches!(s.route, Route::Command(_))) {
+                return Err(ConnectError::Stopped("Its Route runs a command on this computer: only the user connects it, in the app".into()));
+            }
+        }
         self.health.update(server_id, |h| {
             h.state = if h.ever_connected { ServerState::Reconnecting } else { ServerState::Connecting };
         });

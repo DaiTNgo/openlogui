@@ -2,7 +2,6 @@
 
 use crate::live::browser;
 use crate::live::call;
-use crate::live::held;
 use crate::live::new_lines;
 use crate::live::picker;
 use crate::live::terminal;
@@ -258,7 +257,7 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
         });
         let start = if resume.is_some() { None } else { start };
         device::remote().follow_from(&d, &f.what, window, start.as_deref(), resume)
-    });
+    }, terminal::take_link);
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);
     tick_space(w, id, true);
@@ -396,21 +395,7 @@ pub fn held_bytes(id: u64) -> u64 {
 
 pub use log_core::live::command_name;
 
-/// The Log Format a followed `what` reads with by itself: the one its name
-/// (or `key`) picks, else None (Auto-detect). A Logcat with an Advanced line
-/// layout reads with that layout's built-in Log Format instead, so its columns
-/// are fixed from the first line, with no detection on a stream (a layout whose
-/// lines are messages only, `raw`, has none); unless a Log Format was chosen
-/// for Logcats, which then reads all of them.
-pub(crate) fn own_format(lib: &[log_core::log_format::LogFormat], what: &Follow, name: &str) -> Option<log_core::log_format::LogFormat> {
-    if let Follow::Logcat(spec) = what {
-        let layout = spec.advanced.layout;
-        if layout != log_core::adb::advanced::LogcatLayout::default() && crate::formats::chosen_for(std::path::Path::new(held::LOGCAT_KEY)).is_none() {
-            return layout.format_id().and_then(|id| lib.iter().find(|f| f.id == id).cloned());
-        }
-    }
-    crate::formats::format_for(lib, std::path::Path::new(name))
-}
+pub(super) use log_core::live_space::own_format;
 
 /// How a Live file is read: by the Log Format its name picks, else Auto-detect.
 pub(super) fn options_for(lib: &[log_core::log_format::LogFormat], name: &str) -> log_core::index::indexing::IndexOptions {

@@ -339,7 +339,7 @@ fn label(us: i64, step: i64) -> String {
 }
 
 /// `text` with nothing in it that would break the table.
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

@@ -1,6 +1,6 @@
 # 01: Move the file reading code to log_core
 
-**Type:** AFK. **Status:** ready-for-agent. **Blocked by:** None (start after the open `log_nsh` changes are committed).
+**Type:** AFK. **Status:** done (2026-12-23). **Blocked by:** None (start after the open `log_nsh` changes are committed).
 
 `log_mcp` needs a Log Space read from files, its cells, the Log Format library and the Search scan. They work without a window but sit in `log_nsh`. Move them to `log_core`; the app behaves as before.
 

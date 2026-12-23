@@ -19,7 +19,7 @@ ADR: `docs/adr/0051-a-standalone-mcp-server-without-a-window-reads-log-files-ove
 | 07 | `columns` and text output in the app's MCP Server | 02 |
 | 08 | Logs on SSH and ADB Devices | 06 |
 
-Order: 01, 02, 03, then stop at 04. 05 and 06 (then 08) start only if 04 passes. 07 stands on its own after 02 and is worth doing even if 04 fails.
+Order: 01, 02, 03, then stop at 04. 05 and 06 (then 08) start only if 04 passes. Changed on 2026-12-23: the user had 05, 06 and 08 built before 04; all but 04 are done. 07 stands on its own after 02 and is worth doing even if 04 fails.
 
 ## Rules for every ticket
 

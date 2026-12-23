@@ -1,6 +1,6 @@
 # 0051. A Standalone MCP Server Without A Window Reads Log Files Over stdio
 
-> **Status: proposed (2026-12-22).** Amends ADR-0023, which rejected "a headless MCP binary on `log_core` only" for now. Tickets: `.scratch/log-mcp/`. Ticket 04 is a gate: if the measurement there fails, this ADR is closed as rejected.
+> **Status: proposed (2026-12-22), built (2026-12-23).** Amends ADR-0023, which rejected "a headless MCP binary on `log_core` only" for now. Tickets: `.scratch/log-mcp/`. Ticket 04, the measurement on real logs, was meant as a gate; on 2026-12-23 the user chose to build the rest before it. It still decides whether this ADR is accepted.
 
 ## Context
 
@@ -36,7 +36,7 @@ What `grep` cannot do is already in `log_core`, which has no UI: Log Formats, th
 
 **It shares the app's Log Formats, not its caches.** It reads the user's Log Formats from the app's config folder and never writes there. The Index Cache stays off: its limit pass keeps only the files its own process has open, so a second process could remove the caches of the app's open tabs.
 
-**SSH and ADB Devices the user already set up.** With `--devices` the server reads files (SSH, ADB) and Logcat (ADB) of saved Devices, under the same permission as in the app: Allow control, Allow devices and the Device's "Agents may use this Device" box (`log_core::agent_gate`), read again before each connection. It never asks anything, since nobody is there to answer: an unknown or changed host key, a password or a one-time code it would have to ask for, and a Route with a Proxy Command are refused, with what the user has to do in the app. It adds, edits and trusts nothing. Docker, Serial, Telnet and browsers stay with the app.
+**SSH and ADB Devices the user already set up.** With `--devices` the server reads files (SSH, ADB) and Logcat (ADB) of saved Devices, under the same permission as in the app: Allow control, Allow devices and the Device's "Agents may use this Device" box (`log_core::agent_gate`), read again before each connection. It never asks anything, since nobody is there to answer: an unknown or changed host key, a password or a one-time code it would have to ask for, and a Route with a Proxy Command are refused, with what the user has to do in the app. It never reads a password the app saved: macOS guards a Keychain item by the program that made it, and would raise a dialog nobody is there to answer. So sign-in is by key or ssh-agent. The permission is read again every few seconds while a log is followed, and a log stops when it is taken away. It adds, edits and trusts nothing. Docker, Serial, Telnet and browsers stay with the app.
 
 ## Considered Options
 

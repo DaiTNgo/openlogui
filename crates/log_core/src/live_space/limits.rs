@@ -1,21 +1,16 @@
 //! Held: the limits, keys and small helpers of a Live Log Space.
 
-use log_core::live::source::EarlierFile;
+use crate::live::source::EarlierFile;
 use std::time::Duration;
 use std::time::Instant;
 
 /// The key every Logcat's Log Format is kept by: the built-in "logcat"
 /// format's glob (`logcat*`) picks it on its own.
-pub use log_core::live::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path};
+pub use crate::live::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path};
 
 /// The local clock, as Breaks write it (`10:07:07`).
-pub fn now() -> String {
+pub(super) fn now() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
-}
-
-/// `1,204`.
-pub fn grouped(n: usize) -> String {
-    crate::kit::grouped(n)
 }
 
 /// The settings a Live file reads by (Settings › Files and memory).
@@ -31,7 +26,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { window: 100_000, step: log_core::live::LOAD_MORE_STEP, full: 2_000_000 }
+        Limits { window: 100_000, step: crate::live::LOAD_MORE_STEP, full: 2_000_000 }
     }
 }
 
