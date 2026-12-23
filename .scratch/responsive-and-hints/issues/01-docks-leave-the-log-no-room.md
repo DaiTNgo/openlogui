@@ -1,6 +1,6 @@
 # 01: The docks leave the log no room in a narrow window
 
-**Type:** HITL. **Status:** ready-for-human (written, not compiled or run). **Blocked by:** the uncommitted splitter work in the main checkout (`Layout::docks_in`, `reuse-review/16`); land that first.
+**Type:** HITL. **Status:** resolved. **Blocked by:** the uncommitted splitter work in the main checkout (`Layout::docks_in`, `reuse-review/16`); land that first.
 
 At 720 with both docks open, 187ef464 draws them at 250 and 320: 150 pt are left, which show the start of TIMESTAMP and no MESSAGE (`shots/log-view-720.png`).
 
@@ -23,3 +23,5 @@ In a window too narrow for both docks and 360 pt of log (under 780: 180 + 240 + 
 ## Comments
 2026-12-23: `bottom::on_screen` is the rule, the signals are `Ws::dock_front` and `Ws::dock_hidden`, so `filter` and `devices` need no import of `bottom`. `w.side` and `w.left` now notify on every write, so asking again for a hidden dock brings it up without each caller knowing. Start page: `PAGE_W` is a maximum. Tests: two unit tests in `bottom/layout.rs`, one GUI test in `tests/views/splitters.rs`; none run (no cargo in this session).
 Not done: the proposal's "Settings and other pages do not show the left dock under 960" (Settings has its own narrow layout, ticket 02).
+
+2026-12-23, after the merge (`claude/resp-integration`): compiled, tests pass, seen in the app at 720 and 960. Still so: at 960 with both docks the log has 390 pt, which ends before MESSAGE.

@@ -1,6 +1,6 @@
 # 09: Device form, Log Format, command and dialog hints
 
-**Type:** AFK. **Status:** ready-for-human (code written; not compiled, tests not run). **Blocked by:** 07 (the rule).
+**Type:** AFK. **Status:** resolved. **Blocked by:** 07 (the rule).
 
 | Place | Now | Do |
 |---|---|---|
@@ -32,3 +32,5 @@ Kept: passwords and Keychain, "Answers are never stored.", "The private key stay
 - Port forward "This computer only": removed, its line's room stays; the Listen on address says it.
 - Connection Types: the line's room stays once a type is ticked.
 - Ticket 07's one row in `commands/tab.rs` ("Esc cancels" beside Run) is done here.
+
+2026-12-23, after the merge (`claude/resp-integration`): tests pass. `TEMPLATE_ABOUT`, the tooltip of the Template field, was missing and is written.

@@ -60,7 +60,10 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let blocked = move || needs(key).is_some_and(|parent| !s.prefs.with(|p| p.switch(parent)));
     let dim = move || if blocked() { alpha::DISABLED } else { 1.0_f32 };
     let bad = move || s.bad.with(|v| v.iter().find(|(k, _)| k == key).map(|(_, t)| t.clone()));
-    let stacked = stacked(w);
+    // A switch is narrow enough to stay beside its text at every width.
+    let narrow_page = stacked(w);
+    let is_switch = matches!(d.kind, Kind::Switch(_));
+    let stacked = computed(move || !is_switch && narrow_page.get());
     // The place gives way first, then the name; a row with no place has no box for one.
     let mut head = view()
         .h(px(NAME_H))

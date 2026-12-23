@@ -877,6 +877,9 @@ const ROWS: [(&str, &[(&str, &str)]); 5] = [
     ("agents", &[("mcpServer", "set-mcpServer"), ("mcpPort", "set-mcpPort-input"), ("mcpControl", "set-mcpControl"), ("mcpDevices", "set-mcpDevices")]),
 ];
 
+/// The rows whose control is a switch: narrow enough to stay beside its text at every width.
+const SWITCHES: [&str; 6] = ["syntaxColor", "valueColors", "searchHighlight", "mcpServer", "mcpControl", "mcpDevices"];
+
 /// Every row of every page: nothing over anything, nothing past its row.
 /// `stacked`: the control is under the text, else beside it.
 fn rows_fit(app: &mut Headless, width: f32, stacked: bool) {
@@ -897,7 +900,7 @@ fn rows_fit(app: &mut Headless, width: f32, stacked: bool) {
             for id in [name.as_str(), info.as_str(), side.as_str(), control] {
                 assert!(left(app, id) >= left(app, &row) - 0.5 && right(app, id) <= right(app, &row) + 0.5, "{at}: {id} is past its row");
             }
-            if stacked {
+            if stacked && !SWITCHES.contains(&key) {
                 assert!(top(app, &side) >= bottom(app, &info) - 0.5, "{at}: the control is under the text");
             } else {
                 assert!(left(app, &side) >= right(app, &info) - 0.5, "{at}: the control is beside the text");
@@ -977,8 +980,8 @@ fn a_row_shows_help_only_where_its_name_does_not_say_it() {
     let bare = ["theme", "appearance", "dataFont", "dataFontSize", "syntaxColor", "valueColors", "density", "downloadDir"];
     for width in [1400.0, 720.0] {
         narrow(&mut app, width);
-        // One height for the rows with help, one for those without.
-        let (mut with, mut without) = (Vec::new(), Vec::new());
+        // One height for the rows with help, one for those without; a switch, which never stacks, has its own two.
+        let (mut with, mut without, mut with_switch, mut bare_switch) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (page, rows) in ROWS {
             app.press(&format!("id:set-page-{page}")).unwrap();
             settle(&mut app, 300);
@@ -986,13 +989,18 @@ fn a_row_shows_help_only_where_its_name_does_not_say_it() {
                 let helped = there(&app, &format!("id:set-{key}-help"));
                 assert_eq!(helped, !bare.contains(&key), "{key}");
                 let height = bounds(&app, &format!("row-{key}")).size.height.0;
-                if helped { with.push(height) } else { without.push(height) }
+                match (helped, SWITCHES.contains(&key)) {
+                    (true, false) => with.push(height),
+                    (false, false) => without.push(height),
+                    (true, true) => with_switch.push(height),
+                    (false, true) => bare_switch.push(height),
+                }
             }
         }
-        for heights in [&with, &without] {
+        for heights in [&with, &without, &with_switch, &bare_switch] {
             assert!(heights.iter().all(|h| (h - heights[0]).abs() < 0.5), "{width}: {heights:?}");
         }
-        assert!(without[0] < with[0], "{width}: {without:?} {with:?}");
+        assert!(without[0] < with[0] && bare_switch[0] < with_switch[0], "{width}: {without:?} {with:?} {bare_switch:?} {with_switch:?}");
     }
 }
 

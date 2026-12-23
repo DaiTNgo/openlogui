@@ -1,6 +1,6 @@
 # 05: Bottom View columns cut their text
 
-**Type:** AFK. **Status:** resolved. **Blocked by:** None. The Terminal hints are in 07.
+**Type:** AFK. **Status:** needs-info. **Blocked by:** None. The Terminal hints are in 07.
 
 A split column is narrow even in a wide window.
 
@@ -29,3 +29,5 @@ A split column is narrow even in a wide window.
 - The Focus Tab's notice: it sits inside the box of the rows (below the header, however tall the Find bar is), and `kit::empty_state` gives its words the whole width, so they wrap and are centered line by line.
 - Open: the Inspector tab overflowing by 19. Nothing in its code explains it; run the width probe again.
 - New test `tests/views/bottom_narrow.rs` (260 / 220 / 360 pt columns).
+
+2026-12-23, after the merge (`claude/resp-integration`): tests pass. Open: the 19 pt of the Inspector tab in a split column was not measured again.

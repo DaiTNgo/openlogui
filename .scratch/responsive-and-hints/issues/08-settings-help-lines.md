@@ -1,6 +1,6 @@
 # 08: Settings: help only where the name does not say it
 
-**Type:** HITL (rows lose a fixed height that `settings-organization/11` decided). **Status:** ready-for-human (written, not compiled or run). **Blocked by:** None; same rows as 02.
+**Type:** HITL (rows lose a fixed height that `settings-organization/11` decided). **Status:** ready-for-human. **Blocked by:** None; same rows as 02.
 
 Every one of the 22 rows has a help text and keeps two lines for it (`HELP_H`); each page has a two-line description, and the page list has another line at its foot. On one page nearly every second line is grey text, so the ones that matter (memory, ports, agent permissions) do not stand out. Several are cut at two lines anyway: the rest is only in the tooltip.
 
@@ -31,9 +31,9 @@ Pages (`settings/copy.rs` `about`): remove Appearance, Log view, Files, Devices 
 
 The theme license line (`appearance.rs`) is not help: move it to where the app lists licenses. Do not drop it, MIT asks for the notice.
 
-- [ ] Rows: with help and without help are two fixed heights. A row never changes its own, so nothing moves (the reason for ticket 11 holds)
-- [ ] An error of a number still has its line in a row without help
-- [ ] `Def` gets a short and a long text; tests of Settings search pass
+- [x] Rows: with help and without help are two fixed heights. A row never changes its own, so nothing moves (the reason for ticket 11 holds)
+- [x] An error of a number still has its line in a row without help
+- [x] `Def` gets a short and a long text; tests of Settings search pass
 - [ ] Owner says OK to the words above
 
 ## Decision
@@ -50,3 +50,5 @@ The theme license line (`appearance.rs`) is not help: move it to where the app l
 - Formats and Plugins keep the first of their sentences. The page head keeps one height, so pages with no description have room under the title.
 - The app has no list of licenses. The notice is now at the end of the theme list ("Theme: Select…"), where the bundled themes are listed. It is one line, not the full MIT text in `log_core/assets/themes/LICENSES`.
 - The keymap foot no longer says that this build runs its own fixed keys, as the ticket asked.
+
+2026-12-23, after the merge (`claude/resp-integration`): tests pass. Open: the owner reads the words.

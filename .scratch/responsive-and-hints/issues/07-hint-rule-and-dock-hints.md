@@ -41,3 +41,5 @@ Kept as they are: the Inspector's and the Bookmarks' empty text, the first page'
 - `scope_hint` (`log_core`) is empty for a Log Space of files only. ADR-0040 and `CONTEXT.md` asked for an always-visible line under both headers: both are amended to match this ticket.
 - The Bookmarks target strip lies over the cards on purpose (`marks/bookmarks.rs`, `target_strip`: "It lies over what is there, out of the flow"). Its hint now takes only the room left over, so it gives way first.
 - No GUI test opens the Scope panel of a one-way source: its words are tested in `log_core`.
+
+2026-12-23, after the merge (`claude/resp-integration`): compiled, tests pass.
