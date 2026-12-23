@@ -1,6 +1,6 @@
 //! The Columns panel of the right dock: the Log Format the columns come from,
-//! then one row per column (and per Detected Field) with its switch, its
-//! width and, to reorder, a grip. TIMESTAMP and MESSAGE always show.
+//! then one row per column (and per Detected Field) with its switch and its
+//! width. TIMESTAMP and MESSAGE always show.
 //! A Detected Field says one of its values, so it can be judged while off.
 
 use crate::kit::*;
@@ -11,7 +11,6 @@ use crate::view::grid::{self, FLOOR};
 use crate::ws::*;
 use log_core::view_cols::ViewCol;
 use nsh_base::theme;
-use nsh_icon_lucide::Lucide;
 use nsh_core::prelude::*;
 
 /// What the panel gets from folders above it.
@@ -29,27 +28,21 @@ const WIDTH_STEP: u64 = 10;
 /// The width card.
 const CARD_W: f32 = 200.0;
 
-/// Payload of a row being dragged: its column's key.
-#[derive(Clone)]
-struct ColDrag(String);
-
 /// What the rows share.
 #[derive(Clone, Copy)]
 struct Rows {
     w: Ws,
     /// The column whose width card is open.
     menu: Signal<Option<String>>,
-    /// The row a drag is over, and whether it lands below it.
-    over: Signal<Option<(&'static str, String, bool)>>,
 }
 
 pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View {
-    let rows = Rows { w, menu, over: signal(None) };
+    let rows = Rows { w, menu };
     let cols = w.vw.cols();
     let merged = computed(move || crate::view::actions::merged(w));
     let fmt = computed(move || crate::view::actions::fmt_fields(w));
     // What makes the rows: not the widths, which only the width buttons read.
-    let shape = computed(move || cols.with(|c| (c.source, c.off.clone(), c.order.clone())));
+    let shape = computed(move || cols.with(|c| (c.source, c.off.clone())));
     let head = dynamic(move || {
         // "Show all" while a column of the format, or SOURCE, is off.
         let hidden = cols.with(|c| c.hidden(&fmt.get(), merged.get())) > 0;
@@ -68,11 +61,11 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         .child(ui("Log Format").text_xs().text_color(theme().faint()))
         .child(mono(move || SharedString::from(format(w).unwrap_or_else(|| "Auto-detect".to_string()))).flex_1().truncate().text_color(theme().foreground).test_id("cols-format-name"))
         .child(link_btn("Change…", "cols-format-change").name("Choose the Log Format this Log Space reads with").flush().on_press(move || choose_format(w)));
-    // The columns of the Log Format the Log Space reads with (ADR-0022), in the user's order.
+    // The columns of the Log Format the Log Space reads with (ADR-0022), in its order.
     let fixed = dynamic(move || {
         let _ = shape.get();
         let (c, fields, m) = (cols.get_untracked(), fmt.get(), merged.get());
-        let listed = c.arranged(&fields, m);
+        let listed = log_core::view_cols::Cols::listed(&fields, m);
         let mut list = view();
         for x in listed {
             list = list.child(match &x {
@@ -84,16 +77,16 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
                     let k = key.clone();
                     // Switched here, SOURCE no longer follows Settings' Source Column.
                     let sw = switch(label.clone(), format!("col-{key}")).checked(on).on_change(move |_| w.vw.flip_col(&k));
-                    col_row(rows, "fixed", key, label, None, move || on, sw)
+                    col_row(rows, key, label, None, move || on, sw)
                 }
             });
         }
         list.child(always(rows, "message", "MESSAGE", "col-message"))
     });
-    view().child(head).child(format_row).child(view().mt_1().child(fixed)).child(detected(rows, fmt, shape))
+    view().child(head).child(format_row).child(view().mt_1().child(fixed)).child(detected(rows, fmt))
 }
 
-/// TIMESTAMP or MESSAGE: no switch and no grip. MESSAGE takes the rest of the width.
+/// TIMESTAMP or MESSAGE: no switch. MESSAGE takes the rest of the width.
 fn always(rows: Rows, key: &str, label: &'static str, id: &'static str) -> View {
     let end = if key == "message" { view() } else { width_button(rows, key.to_string(), label.to_string()) };
     list_row(id)
@@ -101,79 +94,31 @@ fn always(rows: Rows, key: &str, label: &'static str, id: &'static str) -> View 
         .indent(sp::SM)
         .face()
         .mx_1p5()
-        .child(view().w(px(size::ICON_SM)).flex_none())
         .child(mono(label).flex_1().text_color(theme().foreground))
         .child(end)
-        .child(ui("always shown").text_xs().text_color(theme().faint()))
+        // Where the other rows have their switch, so the widths line up.
+        .child(view().w(px(size::SWITCH_W)).flex_none())
 }
 
-/// A column that can be switched and moved: grip, name (and a sample), width, switch.
-/// `part` is the group its drag stays in.
-fn col_row(rows: Rows, part: &'static str, key: String, label: String, sample: Option<Memo<String>>, on: impl Fn() -> bool + Copy + 'static, sw: View) -> View {
-    let Rows { w, menu: _, over } = rows;
+/// A column that can be switched: name (and a sample), width, switch.
+fn col_row(rows: Rows, key: String, label: String, sample: Option<Memo<String>>, on: impl Fn() -> bool + Copy + 'static, sw: View) -> View {
     let mut name = view().flex_1().min_w(px(0.0)).child(mono(label.clone()).truncate().text_color(theme().foreground));
     if let Some(sample) = sample {
         name = name.child(mono(move || SharedString::from(sample.get())).truncate().text_xs().text_color(theme().faint()).test_id(&format!("col-sample-{key}")));
     }
-    let grip = view()
-        .flex_none()
-        .cursor_pointer()
-        .label("Drag to move the column")
-        .test_id(&format!("col-grip-{key}"))
-        .drag_value(DragValue::new(ColDrag(key.clone())))
-        .drag_preview(drag_card(mono(label.clone())))
-        .child(icon(Lucide::GripVertical, size::ICON_SM).text_color(theme().faint()));
-    let (k_can, k_over, k_leave, k_drop, k_line) = (key.clone(), key.clone(), key.clone(), key.clone(), key.clone());
     let width = {
         let (key, label) = (key.clone(), label);
         dynamic(move || if on() { width_button(rows, key.clone(), label.clone()) } else { view() })
     };
-    let group = move || crate::view::actions::column_group(crate::view::actions::shown_view(w), crate::view::actions::merged(w), part == "detected");
     list_row(format!("col-row-{key}"))
         .passive()
         .grows()
         .indent(sp::SM)
         .face()
-        .relative()
         .mx_1p5()
-        .can_drop(move |val: &DragValue| val.downcast_ref::<ColDrag>().is_some_and(|d| d.0 != k_can))
-        .on_drag_over(move |ev: &DragEvent| {
-            let Some(ColDrag(from)) = ev.value.downcast_ref::<ColDrag>() else { return };
-            let g = group();
-            let at = |k: &str| g.iter().position(|x| x == k);
-            if let (Some(a), Some(b)) = (at(from), at(&k_over)) {
-                let next = Some((part, k_over.clone(), a < b));
-                if over.get_untracked() != next {
-                    over.set(next);
-                }
-            }
-        })
-        .on_drag_leave(move |_: &DragEvent| {
-            if over.get_untracked().is_some_and(|(_, k, _)| k == k_leave) {
-                over.set(None);
-            }
-        })
-        .on_drop(move |ev: &DragEvent| {
-            over.set(None);
-            let Some(ColDrag(from)) = ev.value.downcast_ref::<ColDrag>() else { return };
-            if let Some(to) = group().iter().position(|x| *x == k_drop) {
-                crate::view::actions::move_column_in(w, crate::view::actions::shown_view(w), from, to);
-            }
-        })
-        .child(grip)
         .child(name)
         .child(width)
         .child(sw)
-        .child({
-            let k = k_line.clone();
-            when(
-                move || over.with(|o| o.as_ref().is_some_and(|(p, key, _)| *p == part && *key == k)),
-                move || {
-                    let below = over.get_untracked().is_some_and(|(_, _, b)| b);
-                    drop_line(below).test_id(&format!("col-drop-{k_line}"))
-                },
-            )
-        })
 }
 
 /// "Auto" or the width set by hand; a press opens the card that changes it.
@@ -224,18 +169,15 @@ fn width_card(w: Ws, menu: Signal<Option<String>>, key: String, label: String) -
 }
 
 /// The "Detected" part: the fields of the lines, each off at first; the field
-/// most lines hold on top (no count shown), then the user's order.
-fn detected(rows: Rows, fmt: Memo<Vec<String>>, shape: Memo<(bool, Vec<String>, Vec<String>)>) -> impl IntoElement {
+/// most lines hold on top (no count shown).
+fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
     let Rows { w, .. } = rows;
     let hl = w.hl;
     // Only the names, in order: `columns` is set on every Live batch and its
     // counts move, but the list changes only when a field comes or the order does.
     let names = computed(move || {
         let fields = fmt.get();
-        let mut keys = hl.columns().with(|v| crate::view::actions::detected_keys(v, &fields));
-        let _ = shape.get();
-        w.vw.cols().with_untracked(|c| c.arrange(&mut keys, |k| k.as_str()));
-        keys
+        hl.columns().with(|v| crate::view::actions::detected_keys(v, &fields))
     });
     dynamic(move || {
         let keys = names.get();
@@ -255,7 +197,7 @@ fn detected(rows: Rows, fmt: Memo<Vec<String>>, shape: Memo<(bool, Vec<String>, 
                 })
             });
             let sw = switch(key.clone(), format!("col-det-{key}")).checked(move || on.get()).on_change(move |_| w.vw.toggle_det_col(&k_flip));
-            v = v.child(col_row(rows, "detected", key.clone(), key, Some(sample), move || on.get(), sw));
+            v = v.child(col_row(rows, key.clone(), key, Some(sample), move || on.get(), sw));
         }
         v
     })

@@ -1151,7 +1151,6 @@ pub fn more() -> Vec<Command> {
         nav("navigate.prev_marker", "Previous Marker", K::GoPrevMarker, |cx| super::nav::jump_marker(cx, false)),
         Command { palette: false, log_only: true, args: COLUMN_WIDTH_ARGS, scope: crate::command::Scope::Window, ..Command::view("columns.set_width", "Columns", "Set Width", set_column_width) },
         Command { palette: false, log_only: true, args: COLUMN_ARGS_FIT, scope: crate::command::Scope::Window, ..Command::view("columns.auto_fit", "Columns", "Auto-fit", auto_fit_column) },
-        Command { palette: false, log_only: true, args: COLUMN_MOVE_ARGS, scope: crate::command::Scope::Window, ..Command::view("columns.move", "Columns", "Move", move_column) },
     ]
 }
 
@@ -1160,19 +1159,6 @@ pub const COLUMN_WIDTH_ARGS: &[Arg] = &[COLUMN_KEY, Arg::required("px", ArgKind:
 
 /// What Columns: Auto-fit takes.
 pub const COLUMN_ARGS_FIT: &[Arg] = &[COLUMN_KEY];
-
-/// What Columns: Move takes.
-pub const COLUMN_MOVE_ARGS: &[Arg] = &[COLUMN_KEY, Arg::required("index", ArgKind::Int, "Its new place, from 0, among the columns of its part of Columns: the Log Format's (without TIMESTAMP), or the Detected Fields.")];
-
-/// Columns: Move: as a drag of the column's row in Columns.
-fn move_column(cx: &Ctx) -> Result<Value, String> {
-    let v = cx.tab_view()?;
-    let given = cx.text("column").unwrap_or_default();
-    let key = col_key(v, given);
-    let to = cx.arg("index").and_then(Value::as_u64).ok_or("missing `index`")? as usize;
-    crate::view::actions::move_column_in(cx.w, v, &key, to).ok_or_else(|| format!("column \"{given}\" does not move (TIMESTAMP and MESSAGE stay; else see the columns of Columns)"))?;
-    Ok(json!({ "column": key, "columns": drawn(v) }))
-}
 
 /// Columns: Set Width: one column `px` wide, as a drag of its handle.
 fn set_column_width(cx: &Ctx) -> Result<Value, String> {

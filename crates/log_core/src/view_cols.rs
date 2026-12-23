@@ -21,10 +21,6 @@ pub struct Cols {
     /// views, kept with the Log Space, and kept while the column is switched off.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub widths: BTreeMap<String, ManualWidth>,
-    /// The order the user dragged columns into, by [`ViewCol::key`]. Listed columns trade places
-    /// among themselves; the others stay where the Log Format puts them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub order: Vec<String>,
 }
 
 /// A width the user set by hand: `px` wide at text size `font` (the Main
@@ -54,8 +50,6 @@ struct SavedCols {
     module: Option<bool>,
     #[serde(default)]
     widths: BTreeMap<String, ManualWidth>,
-    #[serde(default)]
-    order: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -70,7 +64,7 @@ impl From<SavedCols> for Cols {
                 off.push(key.to_string());
             }
         }
-        Cols { source: s.source, source_own: s.source_own, off, widths: s.widths, order: s.order }
+        Cols { source: s.source, source_own: s.source_own, off, widths: s.widths }
     }
 }
 
@@ -127,7 +121,7 @@ impl Cols {
     /// A new Log Space's columns: every column of its format on, SOURCE as
     /// `source` says.
     pub fn starting(source: bool) -> Self {
-        Cols { source, source_own: false, off: Vec::new(), widths: BTreeMap::new(), order: Vec::new() }
+        Cols { source, source_own: false, off: Vec::new(), widths: BTreeMap::new() }
     }
 
     /// Whether the column `key` of the format is switched on.
@@ -194,45 +188,11 @@ impl Cols {
         out
     }
 
-    /// [`Cols::listed`] in the user's order (ADR-0052). TIMESTAMP does not move.
-    pub fn arranged(&self, fields: &[String], merged: bool) -> Vec<ViewCol> {
-        let mut out = Cols::listed(fields, merged);
-        self.arrange(&mut out, |c| c.key());
-        out
-    }
-
-    /// The items `order` names trade places among themselves to follow it; the others stay.
-    pub fn arrange<T: Clone>(&self, items: &mut [T], key: impl Fn(&T) -> &str) {
-        let rank = |t: &T| self.order.iter().position(|k| k == key(t));
-        let slots: Vec<usize> = (0..items.len()).filter(|&i| rank(&items[i]).is_some()).collect();
-        let mut picked: Vec<T> = slots.iter().map(|&i| items[i].clone()).collect();
-        picked.sort_by_key(|t| rank(t));
-        for (i, t) in slots.into_iter().zip(picked) {
-            items[i] = t;
-        }
-    }
-
-    /// Moves `key` to place `to` among `group`, the keys of one part of Columns in the order it
-    /// shows them; `order` keeps the whole group as it then stands. False: nothing moved.
-    pub fn move_col(&mut self, group: &[String], key: &str, to: usize) -> bool {
-        let Some(from) = group.iter().position(|k| k == key) else { return false };
-        let to = to.min(group.len() - 1);
-        if from == to {
-            return false;
-        }
-        let mut seq = group.to_vec();
-        let k = seq.remove(from);
-        seq.insert(to, k);
-        self.order.retain(|k| !seq.contains(k));
-        self.order.extend(seq);
-        true
-    }
-
     /// The columns both views draw, in order (ADR-0022): those of
     /// [`Cols::listed`] switched on, then the Detected Fields switched on
     /// (`det`) that are not the format's own; MESSAGE comes after them all.
     pub fn layout(&self, fields: &[String], merged: bool, det: &[String]) -> Vec<ViewCol> {
-        let mut out: Vec<ViewCol> = self.arranged(fields, merged)
+        let mut out: Vec<ViewCol> = Cols::listed(fields, merged)
             .into_iter()
             .filter(|c| match c {
                 ViewCol::Time => true,
@@ -240,9 +200,11 @@ impl Cols {
                 c => self.on(c.key()),
             })
             .collect();
-        let mut det: Vec<&String> = det.iter().filter(|d| !fields.iter().any(|f| f == *d)).collect();
-        self.arrange(&mut det, |d| d.as_str());
-        out.extend(det.into_iter().map(|d| ViewCol::Detected(d.clone())));
+        for d in det {
+            if !fields.iter().any(|f| f == d) {
+                out.push(ViewCol::Detected(d.clone()));
+            }
+        }
         out
     }
 
@@ -278,26 +240,4 @@ impl Cols {
 /// Whether `key` is a field of the lines (a Log Format's or Detected), not a fixed column.
 pub fn is_detected(key: &str) -> bool {
     !crate::columns::BUILT_IN.iter().any(|(k, _)| *k == key)
-}
-
-#[cfg(test)]
-mod order_tests {
-    use super::*;
-
-    fn v(k: &[&str]) -> Vec<String> {
-        k.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn moved_columns_trade_places_and_the_others_stay() {
-        let fields = v(&["timestamp", "level", "module", "pid", "message"]);
-        let mut c = Cols::starting(true);
-        assert!(c.move_col(&v(&["level", "module", "pid"]), "pid", 0));
-        assert_eq!(c.arranged(&fields, false).iter().map(ViewCol::key).collect::<Vec<_>>(), ["time", "pid", "level", "module"]);
-        // The Detected Fields keep an order of their own.
-        assert!(c.move_col(&v(&["req", "res"]), "res", 0));
-        let drawn = c.layout(&fields, false, &v(&["req", "res"]));
-        assert_eq!(drawn.iter().map(ViewCol::key).collect::<Vec<_>>(), ["time", "pid", "level", "module", "res", "req"]);
-        assert!(!c.move_col(&v(&["level"]), "level", 5), "nowhere to go");
-    }
 }
