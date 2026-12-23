@@ -1,7 +1,5 @@
 # 0021. One Column Switch For Both Views; TIMESTAMP And MESSAGE Always Show
 
-_Extended by ADR-0052: the user can reorder the columns._
-
 _Partly superseded by ADR-0040: the Parsed View always shows every kept line (every line inside the Scope)._
 
 _Partly supersedes ADR-0015: its "The Columns section only shows and hides columns of the Focus Pane" and "The Unified Canvas shows every column". Its "Log Format is the only way to define columns" stands._
@@ -14,7 +12,7 @@ ADR-0015 let users hide columns only in the Focus Pane (the Bottom View); the Un
 
 **One switch per column, for the Main View and the Bottom View both.** The Columns section is the one place to switch a column; both views always show the same columns in the same order (fixed columns, from Log Format, then Detected Fields), Detected Fields switched on included.
 
-**TIMESTAMP and MESSAGE always show.** They are listed in Columns with a note ("pinned", "always shown") in place of a switch, so a view can never be hidden down to nothing readable.
+**TIMESTAMP and MESSAGE always show.** They are listed in Columns with no switch, so a view can never be hidden down to nothing readable.
 
 **Hiding only stops drawing.** Filter, Highlight Rules, Search, Value Colors and Level Markers read the line, not the cells drawn, and give the same results with a column hidden. Copy and Export still copy the stored line. A Detected Field switched off is no longer read, as in ADR-0015.
 

@@ -77,6 +77,7 @@ mod splitters;
 mod status_bar_tiers;
 mod syntax_kept;
 mod tab_signs;
+mod tab_drag_order;
 mod tab_strip_reveal;
 mod text_fits;
 mod themes;

@@ -1,9 +1,8 @@
 //! The Columns panel (headless): the Log Format's name, a sample value under
-//! each Detected Field, a width per column set from the panel, and a column
-//! dragged to another place in both views, undone with ⌘Z.
+//! each Detected Field, and a width per column set from the panel.
 
 use nsh_core::element::Root;
-use nsh_core::geometry::{Points, Size, point};
+use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
@@ -37,7 +36,7 @@ fn bounds(app: &Headless, id: &str) -> (f32, f32) {
 }
 
 #[test]
-fn format_samples_widths_and_order_from_the_panel() {
+fn format_samples_and_widths_from_the_panel() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_columns_panel_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -70,17 +69,4 @@ fn format_samples_widths_and_order_from_the_panel() {
     assert!(shows(&app, "col-width-card"), "the card stays while stepping");
     app.press("id:cols-fit-all").unwrap();
     wait_until(&mut app, "fit again", |a| (bounds(a, "columns-head-level").1 - auto).abs() < 1.0);
-
-    // MODULE dragged onto LEVEL comes before it; ⌘Z puts it back.
-    let before = |a: &Headless| bounds(a, "columns-head-level").0 < bounds(a, "columns-head-module").0;
-    assert!(before(&app));
-    let at = |a: &Headless, id: &str| {
-        let b = a.screen().layout(&format!("id:{id}")).unwrap().unwrap().bounds;
-        (b.origin.x.0 + b.size.width.0 / 2.0, b.origin.y.0 + b.size.height.0 / 2.0)
-    };
-    let (from, to) = (at(&app, "col-grip-module"), at(&app, "col-row-level"));
-    app.drag("id:col-grip-module", point(Points(to.0 - from.0), Points(to.1 - from.1)), Default::default()).unwrap();
-    wait_until(&mut app, "moved", |a| !before(a));
-    app.press_key("mod+z").unwrap();
-    wait_until(&mut app, "undone", before);
 }

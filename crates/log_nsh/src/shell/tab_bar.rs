@@ -275,7 +275,33 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Live)) {
-        tab = tab.label(move || SharedString::from(tab_says(&name, sign.get())));
+        let says = name.clone();
+        tab = tab.label(move || SharedString::from(tab_says(&says, sign.get())));
+    }
+    // A user's tab is dragged along the strip onto another user's tab: it
+    // goes before or after that one, by which half the pointer is over
+    // (`view::tabs::move_tab`). `over`: the side a drop would take, while a drag is over it.
+    let over = signal(None::<bool>);
+    if group.is_none() {
+        let me = (t.space, t.part);
+        let drop_id = format!("tab-drop-{key}");
+        tab = tab
+            .drag_value(DragValue::new(TabDrag(t.space, t.part)))
+            .drag_preview(drag_card(ui(name.clone()).text_color(theme().foreground)))
+            .can_drop(|v: &DragValue| v.downcast_ref::<TabDrag>().is_some())
+            .on_drag_over(move |ev: &DragEvent| {
+                let after = after_half(ev);
+                if over.get_untracked() != Some(after) {
+                    over.set(Some(after));
+                }
+            })
+            .on_drag_leave(move |_: &DragEvent| over.set(None))
+            .on_drop(move |ev: &DragEvent| {
+                over.set(None);
+                let Some(&TabDrag(space, part)) = ev.value.downcast_ref::<TabDrag>() else { return };
+                crate::view::tabs::move_tab(w, (space, part), me, after_half(ev));
+            })
+            .child(when(move || over.get().is_some(), move || drop_edge(over.get_untracked() == Some(true)).test_id(&drop_id)));
     }
     let close_id = format!("close-tab-{key}");
     let inner = match group {
@@ -311,6 +337,16 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
             }
         })
         .child(inner)
+}
+
+/// What a dragged user's tab carries: its Log Space and file part (`TabRef` keys).
+#[derive(Clone, Copy, Debug)]
+struct TabDrag(u64, Option<usize>);
+
+/// Whether the pointer of a drag over a tab is on its right half: the drop
+/// goes after the tab, else before it.
+fn after_half(ev: &DragEvent) -> bool {
+    ev.position.x.0 > ev.size.width.0 / 2.0
 }
 
 /// What a tab's sign slot shows: one sign at most, the first that holds

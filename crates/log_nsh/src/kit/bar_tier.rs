@@ -61,13 +61,13 @@ impl BarWidth {
         computed(move || self.tier() < tier)
     }
 
-    /// Whether the note has a button: then the state and the Filter chip give way at every tier, so that the
+    /// Whether the note has a button: then the state gives way at every tier, so that the
     /// button is never cut.
     pub(crate) fn noted(self) -> Memo<bool> {
         self.noted
     }
 
-    /// [`BarWidth::below`] for the items a note with a button outranks (the state, the Filter chip).
+    /// [`BarWidth::below`] for the items a note with a button outranks (the state).
     pub(crate) fn yields(self, tier: BarTier) -> Memo<bool> {
         computed(move || self.noted.get() || self.tier() < tier)
     }

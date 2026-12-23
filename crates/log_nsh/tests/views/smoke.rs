@@ -83,7 +83,7 @@ fn opens_a_file_in_the_workspace_and_toggles_the_docks() {
     app.wait(Duration::from_millis(300)).unwrap();
     let all = texts(&app);
     println!("DOCKS {all:?}");
-    assert!(app.screen().count("id:col-module").unwrap() == 1 && !all.iter().any(|t| t.ends_with(" shown") && t != "always shown"), "Columns, no count: {all:?}");
+    assert!(app.screen().count("id:col-module").unwrap() == 1 && !all.iter().any(|t| t.ends_with(" shown")), "Columns, no count: {all:?}");
     assert!(all.iter().any(|t| t == "Inspector") && app.screen().count("id:focus-tab-1").unwrap() == 1, "the Bottom View shows: {all:?}");
     assert!(all.iter().any(|t| t == "Add Device"), "Devices panel: {all:?}");
 

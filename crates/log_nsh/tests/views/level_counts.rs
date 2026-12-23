@@ -71,8 +71,8 @@ fn the_counts_of_the_status_bar_are_of_the_rows_the_filter_lets_through() {
     // The Filter panel's Time Range 10:00:02 to 10:00:06: lines 3 (WARN) only.
     app.press_key("mod+j").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
-    // The Filter chip opens the panel when it is closed.
-    if app.press("id:filter-chip").is_ok() {
+    if app.screen().count("id:time-from").unwrap_or(0) == 0 {
+        app.press_key("mod+alt+1").unwrap();
         app.wait(Duration::from_millis(200)).unwrap();
     }
     type_in(&mut app, "id:time-from", "2026-12-08 10:00:02");

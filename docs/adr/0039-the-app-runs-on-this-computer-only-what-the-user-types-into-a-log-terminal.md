@@ -84,3 +84,11 @@ The panel no longer drops from the top bar at a fixed place. Decided in a grilli
 - **Maximized stays**, as a toggle (and a double click on the title bar); the free size is kept apart and comes back when it is toggled off.
 - **The top bar's Terminal button** keeps its label and still blinks while the program waits for input. A dot beside it is lit while the panel is hidden and the shell lives, and dimmed after Close (existing colour tokens, no new text).
 - **Close has no default shortcut** (one key that kills the shell is too easy to hit); it is a Command in the palette, "Close Log Terminal", that the user may bind in the Keymap. Esc still gives the focus back to the log and does not close the panel.
+
+## Amendment 2026-12-23: only Stop and Hide
+
+After using it, the user asked for a simpler panel. This replaces the buttons and Maximized of the amendment above.
+
+- One head row: a dot (shell alive or not), how the shell stands (it is the drag handle), **Stop** (while a command runs) and **Hide**. No title, no separate status row, no inner box around the screen.
+- **No Close button and no Maximized** (neither button nor double click). The free size from the corners stays.
+- Close stays as the palette Command "Close Log Terminal", with its question while a command runs.

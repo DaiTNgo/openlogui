@@ -1,7 +1,6 @@
 //! Where the floating Log Terminal panel is in the window, and how big
 //! (ADR-0039, amendment 2026-12-22): the rectangle the user left it at, kept
-//! inside the window, Maximized apart from it, and both kept for the next run
-//! of the app. The panel itself is in [`super::terminal_panel`].
+//! inside the window and kept for the next run of the app. The panel itself is in [`super::terminal_panel`].
 
 use log_core::files::config_file;
 
@@ -14,7 +13,7 @@ const DEFAULT_H: f32 = 170.0;
 /// The smallest panel: its title bar, three rows of the screen and the status row.
 const MIN_W: f32 = 360.0;
 const MIN_H: f32 = 140.0;
-/// Between the window's edges and a panel at its first place or Maximized.
+/// Between the window's edge and a panel at its first place.
 const MARGIN: f32 = 8.0;
 
 /// A rectangle in the window's points.
@@ -31,8 +30,6 @@ pub struct Rect {
 pub struct Place {
     /// Where the user dragged or resized it (None: never, it is at its first place).
     pub free: Option<Rect>,
-    /// Over the whole window under the top bar; `free` waits for it to be toggled off.
-    pub max: bool,
 }
 
 /// What a held part of the panel does when the pointer moves.
@@ -61,7 +58,6 @@ impl Place {
         for line in text.lines() {
             let mut fields = line.split('\t');
             match fields.next() {
-                Some("max") => place.max = fields.next() == Some("true"),
                 Some("free") => {
                     let n: Vec<f32> = fields.filter_map(|f| f.parse::<f32>().ok()).filter(|n| n.is_finite()).collect();
                     if let [x, y, w, h] = n[..] {
@@ -76,16 +72,13 @@ impl Place {
 
     pub fn to_text(&self) -> String {
         let free = self.free.map_or_else(String::new, |r| format!("free\t{}\t{}\t{}\t{}\n", r.x, r.y, r.w, r.h));
-        format!("{free}max\t{}\n", self.max)
+        free
     }
 
     /// The rectangle to draw in a window of (`ww`, `wh`) whose top bar ends
     /// at `top`. What is kept is not changed: a window made bigger again gives
     /// the panel its place back.
     pub fn rect(&self, (ww, wh): (f32, f32), top: f32) -> Rect {
-        if self.max {
-            return clamp(Rect { x: MARGIN, y: top, w: ww - 2.0 * MARGIN, h: wh - top - MARGIN }, (ww, wh));
-        }
         clamp(self.free.unwrap_or(Rect { x: ww - DEFAULT_W - MARGIN, y: top, w: DEFAULT_W, h: DEFAULT_H }), (ww, wh))
     }
 }
@@ -133,21 +126,13 @@ mod tests {
 
     #[test]
     fn a_stored_rectangle_is_kept_inside_the_window_and_comes_back() {
-        let place = Place { free: Some(at(1000.0, 800.0, 700.0, 300.0)), max: false };
+        let place = Place { free: Some(at(1000.0, 800.0, 700.0, 300.0)) };
         assert_eq!(place.rect(WINDOW, TOP), at(700.0, 600.0, 700.0, 300.0));
         assert_eq!(place.rect((500.0, 200.0), TOP), at(0.0, 0.0, 500.0, 200.0));
         assert_eq!(place.rect((2000.0, 1200.0), TOP), place.free.unwrap());
         assert_eq!(clamp(at(-50.0, -9.0, 10.0, 10.0), WINDOW), at(0.0, 0.0, MIN_W, MIN_H));
         // A window smaller than the smallest panel: the panel is the window.
         assert_eq!(clamp(at(5.0, 5.0, 640.0, 170.0), (300.0, 100.0)), at(0.0, 0.0, 300.0, 100.0));
-    }
-
-    #[test]
-    fn maximized_fills_the_window_and_keeps_the_free_size() {
-        let mut place = Place { free: Some(at(10.0, 100.0, 500.0, 200.0)), max: true };
-        assert_eq!(place.rect(WINDOW, TOP), at(8.0, TOP, 1384.0, 900.0 - TOP - 8.0));
-        place.max = false;
-        assert_eq!(place.rect(WINDOW, TOP), at(10.0, 100.0, 500.0, 200.0));
     }
 
     #[test]
@@ -164,9 +149,9 @@ mod tests {
 
     #[test]
     fn the_place_is_read_as_it_was_written() {
-        for place in [Place::default(), Place { free: Some(at(1.5, 2.0, 640.0, 170.0)), max: true }] {
+        for place in [Place::default(), Place { free: Some(at(1.5, 2.0, 640.0, 170.0)) }] {
             assert_eq!(Place::from_text(&place.to_text()), place);
         }
-        assert_eq!(Place::from_text("free\t1\t2\tNaN\t4\nmax\tyes\nother\n"), Place::default());
+        assert_eq!(Place::from_text("free\t1\t2\tNaN\t4\nother\n"), Place::default());
     }
 }

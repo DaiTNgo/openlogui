@@ -123,13 +123,13 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     assert_eq!(in_both(&app, "module"), (true, true));
     assert!(!shows(&app, "columns-hidden") && !shows(&app, "fp-columns-hidden"), "nothing hidden: {:?}", texts(&app));
 
-    // Columns: TIMESTAMP and MESSAGE listed, with a note and no switch.
+    // Columns: TIMESTAMP and MESSAGE listed, with no switch.
     app.press("id:panel-columns").unwrap();
     wait_until(&mut app, "Columns", |a| shows(a, "col-message"));
     // No count in Columns: its head says nothing next to its name.
-    assert!(!texts(&app).iter().any(|t| t.ends_with(" shown") && t != "always shown"), "{:?}", texts(&app));
-    // No column is pinned: TIMESTAMP is "always shown" like MESSAGE.
-    assert!(shows(&app, "col-time") && !has(&app, "pinned") && texts(&app).iter().filter(|t| *t == "always shown").count() == 2, "{:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|t| t.ends_with(" shown")), "{:?}", texts(&app));
+    // No column is pinned.
+    assert!(shows(&app, "col-time") && !has(&app, "pinned"), "{:?}", texts(&app));
     assert!(shows(&app, "col-level") && shows(&app, "col-module"));
     assert!(app.press("id:col-message").is_err() && app.press("id:col-time").is_err(), "no switch for TIMESTAMP or MESSAGE");
 
@@ -152,7 +152,7 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     app.press("id:col-level").unwrap();
     wait_until(&mut app, "LEVEL hidden", |a| in_both(a, "level") == (false, false));
     assert_eq!(count(&app, "+1 hidden"), 2, "in both Column Headers: {:?}", texts(&app));
-    assert!(!texts(&app).iter().any(|t| t.ends_with(" shown") && t != "always shown"), "{:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|t| t.ends_with(" shown")), "{:?}", texts(&app));
     app.press("id:col-module").unwrap();
     wait_until(&mut app, "MODULE hidden", |a| in_both(a, "module") == (false, false));
     assert_eq!(count(&app, "+2 hidden"), 2, "{:?}", texts(&app));
