@@ -142,6 +142,9 @@ fn set_format_every_and_file_write_source_file_log_formats_without_a_card() {
     wait_until(&mut app, "the Log Space is read again", |a| !has(a, "Opening 2 files…"));
     app.press("id:space-1").unwrap();
     wait_until(&mut app, "the Log Space reads with worker", |a| shows(a, "columns-head-thread") && !shows(a, "columns-head-pid"));
+    // The file that showed alone is read again too, and lands after the press: the press stays.
+    settle(&mut app, 800);
+    assert!(shows(&app, "columns-head-thread") && !shows(&app, "columns-head-pid"), "a file read late took the view back: {:?}", texts(&app));
     no_card(&mut app);
     alone_reads(&mut app, 0, "pid", "thread");
     alone_reads(&mut app, 1, "thread", "pid");

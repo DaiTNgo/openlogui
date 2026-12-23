@@ -39,8 +39,11 @@ fn space_of(w: Ws, id: u64) -> Option<SharedSpace> {
 /// 42): the view stays as it is (readable, scrolling) until the first
 /// rows are there, then it switches to the file and the rows come in as
 /// they are read, scroll kept; the Log Space keeps them for next time.
+/// Another tab shown before the first rows are there stays: the last press wins.
 pub fn show_file(w: Ws, id: u64, i: usize) {
     crate::spaces::show::note_tab_shown(w);
+    // Counts each tab shown: another number later says that something else was shown since.
+    let asked = w.tab_reveal.get_untracked();
     let Some(sp) = space_of(w, id) else { return };
     if sp.space.files.len() < 2 {
         crate::spaces::show::activate(w, Some(sp));
@@ -78,6 +81,9 @@ pub fn show_file(w: Ws, id: u64, i: usize) {
                 }
                 let shown = SharedSpace { id, space: alone, part: Some(i) };
                 if !up {
+                    if w.tab_reveal.get_untracked() != asked {
+                        break;
+                    }
                     crate::spaces::show::activate(w, Some(shown));
                     up = true;
                 } else if w.file.get_untracked().is_some_and(|f| f.id == id && f.part == Some(i)) {
