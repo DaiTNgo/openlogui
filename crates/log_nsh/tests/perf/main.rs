@@ -15,6 +15,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
 
 mod batch_cost;
 mod column_resize_cost;
+mod filter_change_latency;
 mod column_resize_redraws;
 mod file_order_latency;
 mod live_keep_place_flood;

@@ -173,8 +173,8 @@ impl PassLevels {
     }
 
     fn extend_rows(&mut self, rows: &crate::row_set::RowSet, total: usize, level: impl Fn(usize) -> u8) -> bool {
-        for i in self.done..rows.len() {
-            let Some(r) = rows.get(i) else { break };
+        // One walk of the set from the first row not counted (`get(i)` per row is a Roaring select each).
+        for (i, r) in (self.done..).zip(rows.iter_from_pos(self.done)) {
             if r >= total {
                 break;
             }
@@ -247,8 +247,7 @@ impl PassHits {
     }
 
     fn extend_rows(&mut self, rows: &crate::row_set::RowSet, total: usize, hit: impl Fn(usize) -> Option<bool>) -> bool {
-        for i in self.done..rows.len() {
-            let Some(r) = rows.get(i) else { break };
+        for (i, r) in (self.done..).zip(rows.iter_from_pos(self.done)) {
             if r >= total {
                 break;
             }
@@ -418,6 +417,24 @@ pub fn lens_target(f: f32, window: &Range<usize>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Not a gate: what the ruler's lanes cost to read a wide Filter's 980,000 rows (ticket 12).
+    /// `cargo test --release -p log_core --lib ruler::tests::wide_lane_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn wide_lane_cost() {
+        use crate::row_set::RowSet;
+        let level = |r: usize| if r % 50 == 0 { 2 } else { 0 };
+        let rows = RowSet::from((0..1_000_000usize).filter(|r| r % 50 != 7).collect::<Vec<_>>());
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            let l = PassLevels::from_rows(&rows, 1_000_000, level);
+            let a = t.elapsed();
+            let t = std::time::Instant::now();
+            let h = PassHits::from_rows(&rows, 1_000_000, |r| Some(r % 25 == 0));
+            println!("Level lane {a:?} ({} read), Highlight lane {:?} ({} read)", l.done(), t.elapsed(), h.done());
+        }
+    }
 
     #[test]
     fn pass_levels_grown_batch_by_batch_equal_a_full_count() {

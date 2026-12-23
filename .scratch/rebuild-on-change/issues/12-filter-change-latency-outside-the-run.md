@@ -1,6 +1,6 @@
 # 12: A new Filter takes 115–440 ms to commit while the run takes 2 ms
 
-Status: needs-triage
+Status: done
 
 Found by ticket 10's probe (1M lines; the probe presses a Filter chip and waits for the first Filter pass commit; the runs are timed inside `evaluate_since` / `paint`).
 
@@ -12,3 +12,19 @@ Found by ticket 10's probe (1M lines; the probe presses a Filter chip and waits 
 **Done when:** each of the three is either explained in Comments (with a probe number) or fixed with a before/after number from `batch_cost_*`.
 
 Probe: `batch_cost_time|received|file`, lines `Filter change, ...`, `new Highlight Rule`, `pin the rule to the ruler`; ticket 10 Comments.
+
+## Comments
+
+2026-12-23, branch `claude/rebuild-12-filterlatency-4e9222`. Probe: `crates/log_nsh/tests/perf/filter_change_latency.rs` (new; `filter_change_latency_time|received|file`; `PROBE_REPEAT`, `PROBE_LINES`). It uses test-only marks (`diagnostics::probe::mark` / `take_marks`, called in `view/filter_run.rs`: pass effect, spawn, task, blocking, joined, committing, done noted, set) and prints ms from just before `Headless::press`. 1M lines, 2 files of 500k, 4-5 repeats of none -> ERROR -> ERROR+INFO -> ERROR -> none, medians. The machine was shared with another timing session, so single numbers move by a few ms; the shape is stable.
+
+**(1) Press to commit 115-150 ms: explained, not in the app.** The press reaches the pass effect after 4-5 ms (up to 13 under load), the pass is joined 1-2 ms later and `passing.set` follows within 0.5 ms: **a narrow Filter commits 6-8 ms after the press** (none -> ERROR median: effect 4.1, joined 5.6, set 5.8 ms; the pass run 1.5 ms). The old probe's number is `Headless::press` itself: nsh-testing's `settled()` waits until the app has had no batch for QUIET = 100 ms (nsh-testing `agent.rs`), and the probe only looked at the counters after `press` returned. `press returned` is 103-163 ms in the same runs (and 5-50 ms when the app was still busy, which is the "one press in three took 8 ms"). Highlight Rule: same wait. Nothing in the chip handler, the signals, `effect` start, `spawn`/`blocking` scheduling or the commit takes time. Not measured: the draw of the frame after the commit (the engine's, off the marks).
+
+**(3) Wide Filter, 137-150 ms in the pass: fixed.** It was `RowSet::from(Vec<usize>)` pushing 1M rows one by one (`try_push`): `row_set::tests::wide_set_cost` (release, 1M rows, 98%): row by row 128-134 ms, from ascending 4 ms, `optimize()` 0.05 ms. `From<Vec<usize>>` now builds a set from an ascending list with `RoaringBitmap::from_sorted_iter` (any other order still goes row by row); test `from_vec_equals_row_by_row` (equal to push-by-push, lengths, shuffled and duplicate input). A `FilterPass::All`/complement representation was not needed: the pass is 5-10 ms for 1M rows in the app now (before 131-144).
+
+**The Level/Highlight lane read of the wide set (the other half of 3, and the cause of 2).** `PassLevels::extend_rows` / `PassHits::extend_rows` called `RowSet::get(i)` (a Roaring `select`, a walk of the containers) for each of 980,000 rows: `ruler::tests::wide_lane_cost` (release): Level lane 182 ms, Highlight lane 177 ms. Now they walk the set once (`iter_from_pos`): 2.7 ms each. The existing equality tests (`pass_levels_grown...`, `pass_hits_grown...` against `count_levels`/`count_rows`) pass.
+
+**(2) File order 430 ms: explained by the lanes above.** In the app the two lane reads run on the UI thread after `passing.set` and alongside the wide pass's ~180 ms each; with the machine busy, that kept the app producing batches, so `press` (waiting for 100 ms of quiet) returned at 300-430 ms (Time and Received showed 300-310 ms outliers too in my "before" runs: `press returned` 307.7, 310.6, 308.9; the pass ran 130 ms and the lane 1M rows in those). It is not File order's rebuild (ticket 11) and not a File-order-only cost: the batch-to-last-file case was already ruled out. After the two fixes, `pass set` is at most 32 ms and `press returned` at most about 180 ms in all three orders (4 repeats each, 16 changes per order); no 300+ ms case came back. (Before, in the same probe: set 150 ms for a wide change, 1014-1094 ms in three runs where the lane work stacked up.)
+
+Before -> after (medians, ms from the press; Time order): ERROR -> ERROR+INFO (98% pass): joined 141 -> 12, set 153 -> 16, pass run 136 -> 6.4; ERROR+INFO -> ERROR set 6.6 -> 14; none -> ERROR set 5.8 -> 13 (noise: the shared machine). Received: set 13-16 ms, File: 12-28 ms for every change; wide pass run 5-10 ms in all.
+
+Commands (from `crates/log_nsh`): `../../scripts/agent-cargo.sh cargo nextest run --features testing --test perf --run-ignored all --no-capture filter_change_latency_time` (also `_received`, `_file`). From `crates/log_core`: `... cargo nextest run --release --lib --run-ignored all --no-capture wide_set_cost wide_lane_cost`.
