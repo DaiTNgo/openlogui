@@ -32,6 +32,8 @@ pub struct LiveSpace {
     pub paused: Option<String>,
     pub limits: Limits,
     pub(super) built: Option<Arc<Space>>,
+    /// The rows of `built` found for Breaks ([`Self::break_rows`]).
+    pub(super) break_cache: std::sync::Mutex<super::found_rows::BreakRows>,
     /// Each file's line count when `built` was made.
     pub(super) had: Vec<usize>,
     /// Each file's `first` when `built` was made.
@@ -207,7 +209,7 @@ pub const LINES_PER_PUMP: usize = 20_000;
 
 impl LiveSpace {
     pub fn new(name: String, limits: Limits) -> Self {
-        LiveSpace { name, files: Vec::new(), paused: None, limits, built: None, had: Vec::new(), built_first: Vec::new(), removed: Vec::new(), rebuild: true, format: None, source_formats: BTreeMap::new(), reading: Default::default(), version: 0, hidden: false, clock_offsets: BTreeMap::new(), raw_time: false, order: RowOrder::Received, listed: Vec::new(), arrived: VecDeque::new(), ticks: 0, dormant: false }
+        LiveSpace { name, files: Vec::new(), paused: None, limits, built: None, break_cache: Default::default(), had: Vec::new(), built_first: Vec::new(), removed: Vec::new(), rebuild: true, format: None, source_formats: BTreeMap::new(), reading: Default::default(), version: 0, hidden: false, clock_offsets: BTreeMap::new(), raw_time: false, order: RowOrder::Received, listed: Vec::new(), arrived: VecDeque::new(), ticks: 0, dormant: false }
     }
 
     /// Works out the Log Format its files are read with, from how many it
@@ -1175,7 +1177,8 @@ impl LiveSpace {
     /// The rows of the last build (or of file `part` alone) of those of
     /// `lines` still held, sorted: none once they all left.
     pub fn rows_held(&self, lines: &[(usize, i64)], part: Option<usize>) -> Vec<usize> {
-        let mut rows: Vec<usize> = lines.iter().filter_map(|&(i, seq)| self.row_held(i, seq, part)).collect();
+        let found = self.rows_held_of(lines, part);
+        let mut rows: Vec<usize> = lines.iter().filter_map(|l| found.get(l).copied()).collect();
         rows.sort_unstable();
         rows
     }
@@ -1184,14 +1187,16 @@ impl LiveSpace {
     /// file `i`, while it is held.
     pub fn row_held(&self, i: usize, seq: i64, part: Option<usize>) -> Option<usize> {
         let space = self.built.as_ref()?;
+        let line = self.line_held(i, seq)?;
+        if part.is_some() { Some(line) } else { space.row_of(i, line) }
+    }
+
+    /// The line in file `i` of line `seq`, while the last build holds it.
+    pub(super) fn line_held(&self, i: usize, seq: i64) -> Option<usize> {
         // As the last build holds it: a pump may have moved the file since
         // (on the worker), and its build is not taken in yet.
         let (first, had) = (*self.built_first.get(i)?, *self.had.get(i)?);
-        if seq < first || seq >= first + had as i64 {
-            return None;
-        }
-        let line = (seq - first) as usize;
-        if part.is_some() { Some(line) } else { space.row_of(i, line) }
+        (seq >= first && seq < first + had as i64).then(|| (seq - first) as usize)
     }
 
     /// Row `row` of the last build (or of file `part` alone, by its place
@@ -1226,20 +1231,6 @@ impl LiveSpace {
             }
         }
         Some(i)
-    }
-
-    /// The Breaks drawn above rows of `space` (built from this space), by row.
-    pub fn break_rows(&self, space: &Space) -> BTreeMap<usize, String> {
-        let mut out = BTreeMap::new();
-        for (i, f) in self.files.iter().enumerate() {
-            for (pos, text) in &f.breaks {
-                // A Break after the last line held waits for the next line.
-                if let Some(row) = space.row_of(i, *pos) {
-                    out.insert(row, text.clone());
-                }
-            }
-        }
-        out
     }
 
     /// The Breaks after the last row: the newest lines are still to come.

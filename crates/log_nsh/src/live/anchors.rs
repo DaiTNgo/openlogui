@@ -49,6 +49,9 @@ pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anc
     }
     let mut kept = w.marks.kept().get_untracked();
     let before = kept.clone();
+    // The rows of every line of the Log Space's Bookmarks, found in one pass.
+    let merged: Vec<(usize, i64)> = anchored.iter().filter(|a| held && matches!(a.part, Ok(None))).flat_map(|a| a.lines.iter().map(|&(i, seq, _)| (i, seq))).collect();
+    let found = ls.rows_held_of(&merged, None);
     for a in anchored {
         let Some(at) = kept.bookmarks.iter().position(|b| b.id == a.id) else { continue };
         let Ok(part) = a.part else {
@@ -59,7 +62,11 @@ pub(super) fn follow_bookmarks(w: Ws, id: u64, ls: &LiveSpace, anchored: Vec<Anc
         let mut gone = Vec::new();
         let name = |i: usize| ls.files.get(i).map(|f| f.name.clone()).unwrap_or_default();
         for (i, seq, line) in a.lines {
-            match ls.row_held(i, seq, part).filter(|_| held) {
+            let row = match part {
+                None => found.get(&(i, seq)).copied(),
+                Some(_) => ls.row_held(i, seq, part),
+            };
+            match row.filter(|_| held) {
                 Some(r) => rows.push(r),
                 None => gone.push(log_core::bookmarks::Gone { file: i, seq, line, name: name(i) }),
             }
