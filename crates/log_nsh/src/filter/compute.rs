@@ -27,6 +27,8 @@ pub struct Passing {
     pub rows: FilterPass,
     /// The index's `anchor_day` the Time Range was read against (`filter::grow`).
     pub anchor: f64,
+    /// The `Space::lineage` the rows are of, when the run said so.
+    lineage: Option<u64>,
 }
 
 impl PartialEq for Passing {
@@ -44,7 +46,18 @@ impl Passing {
 
     /// The rows that pass in `space`, worked out by run `seq`.
     pub fn new(space: u64, seq: u64, rows: FilterPass) -> Self {
-        Passing { space, seq, rows, anchor: 0.0 }
+        Passing { space, seq, rows, anchor: 0.0, lineage: None }
+    }
+
+    /// The rows are those of a build of `lineage`.
+    pub fn of_lineage(mut self, lineage: u64) -> Self {
+        self.lineage = Some(lineage);
+        self
+    }
+
+    /// The rows are numbers of another build than one of `lineage`: its rows moved since.
+    pub fn stale(&self, lineage: u64) -> bool {
+        self.lineage.is_some_and(|l| l != lineage)
     }
 
     /// The day the Time Range was read against.

@@ -106,7 +106,7 @@ pub(crate) fn start_view(v: TabView, w: Ws) {
                 crate::diagnostics::probe::mark("pass committing");
                 runs.pass_done.update(|m| m.done(build, covered, inputs));
                 crate::diagnostics::probe::mark("pass done noted");
-                passing.set(Some(Passing::new(id, seq, rows).anchored(anchor)));
+                passing.set(Some(Passing::new(id, seq, rows).anchored(anchor).of_lineage(build.lineage)));
                 crate::diagnostics::probe::mark("pass set");
             }
         });
