@@ -825,7 +825,7 @@ fn late_batches_of_several_files_equal_a_build_from_scratch() {
         let mut s = Space::of_read("live".into(), files, Reading::default(), 16, 4);
 
         let go = AtomicBool::new(false);
-        let mut filter = FilterState::new();
+        let mut filter = FilterState::default();
         filter.add_custom("message", "boom");
         let found = |l: &str| l.contains("boom");
         let mut passing = FilterPass::from(s.with_rows(|rows, idx| filter.evaluate_since(idx, rows, 0, &go)).unwrap());
