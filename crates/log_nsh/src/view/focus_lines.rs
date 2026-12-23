@@ -124,7 +124,7 @@ fn find_field(w: Ws) -> View {
     let field_input = input()
         .font_family(crate::kit::mono_family())
         .text_sm()
-        .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find in these lines — && || \" \"".to_string() })
+        .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find — && || \" \"".to_string() })
         .label("Find in Focus Tab")
         .value(fp.find_binding())
         .on_change(move |s: &str| fp.type_find(s.to_string()))

@@ -399,9 +399,9 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         .text_sm()
         .placeholder(move || {
             if regex.get() {
-                "Regex — e.g. timeout|refused".to_string()
+                "Regex — timeout|refused".to_string()
             } else {
-                "Search — use && and || to combine".to_string()
+                "Search — && and ||".to_string()
             }
         })
         .label("Search")
