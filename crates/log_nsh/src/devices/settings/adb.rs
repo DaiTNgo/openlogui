@@ -12,6 +12,8 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
+use crate::kit::overlay::tip_wrapped;
+use nsh_core::EllipsizeMode;
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
 use super::form::draft;
@@ -95,7 +97,13 @@ fn device_row(id: impl AsRef<str>, what: &str, name: String, on: bool, press: im
         .label(format!("Use {what}"))
         .on_press(press)
         .child(mark)
-        .child(ui(name).text_color(if on { theme().primary } else { theme().foreground }))
+        .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(if on { theme().primary } else { theme().foreground }).tooltip(tip_wrapped(name)))
+}
+
+/// What a found device's row says after its name: the serial, how it is reached and its state. Cut in
+/// its middle, so the state at its end stays; whole on hover.
+fn found_detail(t: String) -> Text {
+    mono(t.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(EllipsizeMode::Middle).text_xs().text_color(theme().faint()).tooltip(tip_wrapped(t))
 }
 
 /// The device block of the ADB form, everything that says which device: the devices adb sees with
@@ -174,7 +182,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
                     let what = format!("{} ({})", f.display_model(), f.serial);
                     col = col.child(
                         device_row(format!("set-adb-found-{}", f.serial), &what, f.display_model(), on, press)
-                            .child(mono(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words())).text_xs().text_color(theme().faint())),
+                            .child(found_detail(format!("{} · {} · {}", f.serial, f.reach.label(), f.state.words()))),
                     );
                 }
             }

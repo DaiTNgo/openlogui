@@ -333,6 +333,7 @@ fn foot_bar(w: Ws, n: &str) -> View {
             let blocked = blocked.get();
             let (a, b) = (name.clone(), name.clone());
             view()
+                .flex_none()
                 .flex_row()
                 .items_center()
                 .gap_2()
@@ -357,7 +358,7 @@ pub(super) fn error_line(w: Ws, key: &str, id: &str) -> View {
         })
     });
     match said {
-        Some(t) => view().min_w(px(0.0)).test_id(id).child(note_line(t, NoteTone::Error)),
+        Some(t) => view().min_w(px(0.0)).test_id(id).child(note_line(t.clone(), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(crate::kit::overlay::tip_wrapped(t))),
         None => view(),
     }
 }

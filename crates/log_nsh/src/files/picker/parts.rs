@@ -3,7 +3,7 @@
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::{theme, MenuEvent, MenuItemElement, menu};
-use crate::kit::overlay::{menu_choice_row, menu_list, menu_popup_style};
+use crate::kit::overlay::{menu_choice_row, menu_list, menu_popup_style, tip_wrapped};
 use nsh_core::overlay::{Align, Placement};
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -13,19 +13,40 @@ use std::rc::Rc;
 // ----- the parts the sentence and Options are made of --------------------------
 
 pub(crate) fn word(t: impl Into<String>) -> View {
-    view().child(ui(t.into()).text_xs().text_color(theme().fg_2()))
+    view().flex_none().child(ui(t.into()).text_xs().text_color(theme().fg_2()))
+}
+
+/// A [`word`] that is a name from the user (a file): it gives way and is cut, whole on hover.
+pub(crate) fn name_word(t: impl Into<String>) -> View {
+    let t: String = t.into();
+    view().flex_shrink(1.0).min_w(px(0.0)).child(ui(t.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().foreground).tooltip(tip_wrapped(t)))
 }
 
 /// A choice of the sentence: its value in accent, and the `Menu` a press opens above it (Up/Down/Return/Escape,
 /// a press outside closes it). `which` names it in `w.pk.opt.pop`, which other code clears to close every menu.
 pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu_id: &str, items: Vec<Opt>) -> View {
+    let text = ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary);
+    choice(w, view().flex_none(), view(), text, which, id, menu_id, items)
+}
+
+/// A [`tok`] whose value is a name from the user (a Log Space, a Device): it gives way and is cut,
+/// whole on hover.
+pub fn name_tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu_id: &str, items: Vec<Opt>) -> View {
+    let t: String = t.into();
+    let text = ui(t.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary);
+    let trigger = view().min_w(px(0.0)).tooltip(tip_wrapped(t));
+    choice(w, view().flex_shrink(1.0).min_w(px(0.0)), trigger, text, which, id, menu_id, items)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn choice(w: Ws, around: View, trigger: View, text: Text, which: &'static str, id: &str, menu_id: &str, items: Vec<Opt>) -> View {
     let pop = w.pk.opt.pop;
-    let trigger = view()
+    let trigger = trigger
         .cursor_pointer()
         .border_b(px(1.0))
         .border_color(theme().primary_border())
         .test_id(id)
-        .child(ui(t.into()).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary));
+        .child(text);
     // Choosing an item closes the menu: it is open by `pop`, which the engine's own close does not clear.
     let list = items.into_iter().fold(menu_list(menu_id), |m, mut o| {
         let picked = o.pick.clone();
@@ -35,7 +56,7 @@ pub fn tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu_id: 
         });
         m.child(opt_row(o))
     });
-    view().flex_none().child(
+    around.child(
         menu()
             .open(move || Some(pop.get() == Some(which)))
             .on_open_change(move |e: &MenuEvent| {
@@ -126,7 +147,7 @@ pub fn foot(sentence: View, buttons: Vec<View>) -> View {
         .relative()
         .child(sentence.flex_1().min_w(px(0.0)));
     for b in buttons {
-        row = row.child(b);
+        row = row.child(view().flex_none().child(b));
     }
     row
 }

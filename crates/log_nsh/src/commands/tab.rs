@@ -45,7 +45,7 @@ use crate::kit::*;
 use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::tokens::Palette;
-use crate::kit::overlay::{menu_choice_row, menu_popup_style, menu_sep, tip};
+use crate::kit::overlay::{menu_choice_row, menu_popup_style, menu_sep, tip, tip_wrapped};
 use nsh_base::{MenuEvent, menu};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
@@ -53,6 +53,10 @@ use nsh_core::keymap::When;
 
 /// The Name field in the head: room for about 20 characters of `/name` at the title size.
 const TITLE_W: f32 = 190.0;
+/// The head's name: [`TITLE_W`], giving way in a narrow window.
+fn title_box() -> View {
+    view().w(px(TITLE_W)).flex_shrink(1.0).min_w(px(VAR_W))
+}
 /// The form's measure: a line of script reads in one go.
 const FORM_MAX_W: f32 = 760.0;
 /// The form's side and bottom padding, wider than `sp::SECTION` so it sits in from the tab's edge.
@@ -179,10 +183,10 @@ pub fn page(w: Ws, name: String) -> View {
     let page = name.clone();
     let p1 = page.clone();
     let name_field: View = if ro {
-        view().w(px(TITLE_W)).child(mono(format!("/{name}")).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()))
+        title_box().child(mono(format!("/{name}")).flex_shrink(1.0).min_w(px(0.0)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()).tooltip(tip_wrapped(format!("/{name}"))))
     } else {
         let (p2, p3, p4) = (page.clone(), page.clone(), page.clone());
-        view().w(px(TITLE_W)).child(field()
+        title_box().child(field()
             .sized(FieldSize::Large)
             .title()
             .w_full()
@@ -772,15 +776,15 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         },
     };
     let green = set.as_ref().is_some_and(|s| s.kind == SetKind::Project);
-    let set_name = ui(set_label).text_color(if green { theme().ok_text() } else { theme().fg_2() });
-    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip("The Set decides which Projects this command is in".to_string()));
+    let set_name = ui(set_label.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(if green { theme().ok_text() } else { theme().fg_2() });
+    let set_btn = select_trigger(FieldSize::Medium, set_name, "cmd-set", None, || false).tooltip(tip_wrapped(format!("{set_label}: the Set decides which Projects this command is in")));
     // The Set button opens the Set menu (`Menu`: arrow keys, Return, Escape, a press outside closes it); the
     // draft keeps whether it is open, as before. A command that cannot change has the button alone.
     let set_box = if ro {
-        view().relative().child(set_btn)
+        view().relative().flex_shrink(1.0).min_w(px(0.0)).child(set_btn)
     } else {
         let is_open = d.set_open;
-        view().relative().child(set_menu(w, c, set.as_ref(), set_btn, is_open, p3.clone()))
+        view().relative().flex_shrink(1.0).min_w(px(0.0)).child(set_menu(w, c, set.as_ref(), set_btn, is_open, p3.clone()))
     };
     let try_tip = match &why {
         Some(y) => y.clone(),
@@ -815,7 +819,9 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
             .on_press(move || run::run_here(w, &pr, false))
     };
     view()
-        .flex_1()
+        // From its content's width, so that the name beside it gives way too when the head is narrow.
+        .flex_grow(1.0)
+        .min_w(px(0.0))
         .flex_row()
         .items_center()
         .gap_2p5()
@@ -824,10 +830,11 @@ fn header(w: Ws, page: &str, d: &Draft, c: &TermCmd) -> View {
         // A bad name is said here, beside the name, in place of where it is
         // saved: in the head, so the form below does not move (ticket 24, row 1).
         .child(if d.bad.is_empty() {
-            note_line(saved, NoteTone::Hint).test_id("cmd-saved")
+            // Cut first of the head, whole on hover: the buttons keep their places in the window.
+            note_line(saved.clone(), NoteTone::Hint).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(saved)).test_id("cmd-saved")
         } else {
             let bad = format!("{} · the name stays /{}", d.bad, d.name);
-            note_line(bad.clone(), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip(bad)).test_id("cmd-bad")
+            note_line(bad.clone(), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(bad)).test_id("cmd-bad")
         })
         .child(spacer())
         .child(run_btn)

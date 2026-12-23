@@ -7,6 +7,7 @@ use crate::devices::settings::section_help;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::kit::Appearance;
+use crate::kit::overlay::tip_wrapped;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
@@ -88,7 +89,7 @@ pub(super) fn agents(v: View, w: Ws, n: &str, mode: Mode) -> View {
                 .flex_row()
                 .flex_wrap()
                 .items_center()
-                .child(note(format!("{lead} "), NoteTone::Hint))
+                .child(note(format!("{lead} "), NoteTone::Hint).flex_shrink(1.0).min_w(px(0.0)))
                 .child(link_btn("Settings › Agents", "set-agents-link").on_press(move || w.open_settings(log_core::prefs::SetPage::Agents)))
                 .child(note(".", NoteTone::Hint))
         } else {
@@ -105,6 +106,9 @@ pub(super) fn agents(v: View, w: Ws, n: &str, mode: Mode) -> View {
         .child(view().pt_1p5().test_id("set-agents-line").child(line))
 }
 
+/// A Device's name in the Remove question: a name with no space in it would not wrap.
+const ASKED_NAME_CHARS: usize = 40;
+
 /// Remove (asks first).
 pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
     let ask = signal(false);
@@ -114,9 +118,10 @@ pub(super) fn remove(v: View, w: Ws, n: &str) -> View {
         if ask.get() {
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .items_center()
-                .child(note(format!("Delete {n}? This cannot be undone."), NoteTone::Error))
+                .child(note(format!("Delete {}? This cannot be undone.", cut_middle(&n, ASKED_NAME_CHARS)), NoteTone::Error).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(n.clone())))
                 .child(btn("Delete", "set-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || crate::devices::remove(w, &n)))
                 .child(btn("Cancel", "set-delete-cancel").on_press(move || ask.set(false)))
         } else {
