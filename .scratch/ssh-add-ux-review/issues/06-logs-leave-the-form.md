@@ -1,6 +1,6 @@
 # 06: Default Logs and Variables leave Device (Add dialog and Settings)
 
-**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
+**Status:** needs-triage — removal done (4efa7f7f), data and readers kept; a new home for Default Logs, Variables and ADB `package` is not decided (the adb error text still says "set the Variable adb") [code read 2026-12-23, not built or tested]
 
 ## Decision (2026-12-21)
 

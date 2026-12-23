@@ -1,6 +1,6 @@
 # 04: Sign in with ssh-agent nests three levels
 
-**Status:** needs-triage (the approved mockup shows the one-line form with "Change…"; confirm it against the "nothing hidden" rule)
+**Status:** needs-triage — Agent segments, Use only this key and its hint are still always shown; "Change…" not decided [code read 2026-12-23, not built or tested]
 
 ## What happens
 

@@ -435,7 +435,8 @@ fn long_texts_are_cut_before_the_right_group() {
     set_bar(&mut app, "statusbar-device", &mut window, MEDIUM);
     let gear = whole(&app, "dev-gear");
     let addr = app.screen().layout("id:dev-addr").unwrap().unwrap().bounds;
-    assert!(addr.origin.x.0 + addr.size.width.0 <= gear.0, "the address lies over the right group: {addr:?} {gear:?}");
+    assert!(addr.origin.x.0 + addr.size.width.0 <= gear.0, "the address lies over the gear: {addr:?} {gear:?}");
+    assert!(gear.0 - (addr.origin.x.0 + addr.size.width.0) <= 16.0, "the gear stands right after the address: {addr:?} {gear:?}");
     check(&app, "statusbar-device", "Medium", &DEVICE_KEPT, &[]);
     let _ = std::fs::remove_dir_all(root);
 }

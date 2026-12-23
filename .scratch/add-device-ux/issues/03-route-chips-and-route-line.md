@@ -1,6 +1,6 @@
 # 03: Route: one chip per SSH Device; the route line ends in "This Mac →"
 
-**Status:** needs-triage
+**Status:** done — Jump Server menu with filter and greyed loops, route line from addresses (98f30c48) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

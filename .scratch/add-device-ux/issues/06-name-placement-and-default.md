@@ -1,6 +1,6 @@
 # 06: Name sits under "Address"; an empty Name is an error
 
-**Status:** superseded by `.scratch/ssh-add-ux-review/issues/08` (2026-12-21): Name leaves the form and is asked after Add, the host as default
+**Status:** superseded — by ssh-add-ux-review/08: name asked after Add (028fc133) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

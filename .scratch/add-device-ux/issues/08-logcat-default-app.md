@@ -1,6 +1,6 @@
 # 08: Logcat "Default app": text leaks implementation, free text
 
-**Status:** needs-triage
+**Status:** superseded — the Default app field left the form (b007c436, ticket 13) [code read 2026-12-23, not built or tested]
 
 ## What happens (screenshot 4)
 

@@ -1,6 +1,6 @@
 # 03: "Device asks more questions" is shouted louder than Sign in
 
-**Status:** needs-triage
+**Status:** needs-triage — still a switch with a two-sentence warn line when on; switch vs fourth Sign in way not decided [code read 2026-12-23, not built or tested]
 
 ## What happens
 

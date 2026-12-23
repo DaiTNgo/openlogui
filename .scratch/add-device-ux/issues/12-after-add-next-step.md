@@ -1,6 +1,6 @@
 # 12: After Add nothing offers the next step
 
-**Status:** reversed 2026-12-21 by `.scratch/ssh-add-ux-review/issues/08`: Add and Connect is removed; Add opens the Name dialog. It was built (commit 180392ce): ticket 08 removes it.
+**Status:** wontfix — reversed by ssh-add-ux-review/08; Add and Connect removed (028fc133) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (needs branch `claude/adb-form-integ` in main first).
 
-**Status:** ready-for-agent
+**Status:** done — Tags and Agents in the name dialog (67b15a84, test 9631c562) [code read 2026-12-23, not built or tested]
 
 - [ ] Add Device shows no Tags or Agents section, and its index no Device group, for SSH, ADB, Telnet and Browser
 - [ ] The name dialog saves the tags and the agents choice with the new Device

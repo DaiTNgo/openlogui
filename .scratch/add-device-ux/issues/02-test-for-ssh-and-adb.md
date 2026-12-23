@@ -1,6 +1,6 @@
 # 02: No Test for SSH and ADB
 
-**Status:** needs-triage
+**Status:** done — Test for SSH and ADB (cdc2fc0c), now in the foot (028fc133); the "Add runs Test first?" question is closed by ssh-add-ux-review/10 (Test stays optional) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

@@ -1,6 +1,6 @@
 # 07: Test in the foot; its questions in a dialog
 
-**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
+**Status:** done — Test in the foot, questions in a dialog (028fc133); in Device Settings it is in the foot bar, not the head [code read 2026-12-23, not built or tested]
 
 ## What happens
 

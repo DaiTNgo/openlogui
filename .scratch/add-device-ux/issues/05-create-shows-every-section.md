@@ -1,6 +1,6 @@
 # 05: The Create dialog shows every section at once
 
-**Status:** ready-for-agent
+**Status:** done — section index at the left (7614cd9d) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

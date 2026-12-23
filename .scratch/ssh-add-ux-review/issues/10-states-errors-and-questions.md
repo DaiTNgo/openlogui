@@ -1,6 +1,6 @@
 # 10: States, error wording and questions of the Add dialog
 
-**Status:** ready-for-human (errors and Test outlines implemented 2026-12-22; not compiled or tested. Left: the changed-host-key dialog with Replace key, the wrong-code and Keychain parts of the secret dialog; the index mark shows for any wrong field, not only below the fold)
+**Status:** needs-triage — errors, Test results and outlines done (e8536907, 028fc133); left: changed-host-key dialog with Replace key, wrong-code retry and "Keep it in the Keychain" in the Test dialog; the index dot marks any wrong field [code read 2026-12-23, not built or tested]
 
 Design: the Claude Design canvas "Add Device SSH: layout, states and errors" (6 artboards, 2026-12-21). Applies 01, 07 and 08.
 

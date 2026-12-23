@@ -1,6 +1,6 @@
 # 08: Name this Device after Add; no Add and Connect
 
-**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
+**Status:** done — name dialog after Add, Add and Connect removed, Rename… in the Settings head (028fc133) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

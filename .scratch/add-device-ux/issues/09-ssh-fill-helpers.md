@@ -1,6 +1,6 @@
 # 09: SSH: no paste of user@host:port, no ~/.ssh/config suggestions, no Browse for the key
 
-**Status:** needs-triage
+**Status:** needs-triage — paste split, config suggestions, key Browse and menu, login placeholder done (683d306e, 7309ba4e); left: decide whether an empty User means the login name (today the placeholder shows it but Add refuses) [code read 2026-12-23, not built or tested]
 
 ## What happens
 

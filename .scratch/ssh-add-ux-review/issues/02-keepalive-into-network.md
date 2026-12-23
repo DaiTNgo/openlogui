@@ -1,6 +1,6 @@
 # 02: Keepalive is a section of two numbers
 
-**Status:** ready-for-human (implemented 2026-12-22; not compiled or tested)
+**Status:** done — Keepalive in Network with OpenSSH names (4efa7f7f) [code read 2026-12-23, not built or tested]
 
 ## What to build
 
