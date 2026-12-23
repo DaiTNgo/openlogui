@@ -30,4 +30,4 @@ pub use probe::{Builds, take_builds};
 pub use file::{BrowserLink, LiveFile, ClearedText, OutsideScope, own_format};
 #[cfg(test)]
 use file::whole_runs;
-pub use space::{LiveSpace, Plan, Prepared, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, LINES_PER_PUMP};
+pub use space::{LiveSpace, SpaceFlags, Plan, Prepared, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, LINES_PER_PUMP};

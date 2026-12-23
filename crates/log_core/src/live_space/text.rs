@@ -6,6 +6,7 @@ use crate::index::DiskSource;
 use crate::index::HandleBudget;
 use crate::index::source::ByteSource as Bytes;
 use crate::remote::cache::Checkpoint;
+use crate::remote::cache::CheckpointSave;
 use crate::remote::cache::RemoteCache;
 use std::sync::Arc;
 use super::file::joined;
@@ -163,6 +164,22 @@ impl Text {
         match self {
             Text::Cache { cache, .. } => cache.set_checkpoint(checkpoint),
             Text::Memory(_) => Ok(()),
+        }
+    }
+
+    /// Writes a moved Checkpoint now.
+    pub(super) fn save_checkpoint(&mut self) -> std::io::Result<()> {
+        match self {
+            Text::Cache { cache, .. } => cache.save_checkpoint(),
+            Text::Memory(_) => Ok(()),
+        }
+    }
+
+    /// A moved Checkpoint due to be written, to write out of the lock.
+    pub(super) fn take_due_save(&mut self) -> Option<CheckpointSave> {
+        match self {
+            Text::Cache { cache, .. } => cache.take_due_save(),
+            Text::Memory(_) => None,
         }
     }
 

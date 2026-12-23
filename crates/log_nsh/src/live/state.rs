@@ -12,6 +12,7 @@ use crate::live::sources;
 use crate::live::terminal_panel;
 use log_core::device::Follow;
 use log_core::device;
+use log_core::live_space::SpaceFlags;
 use log_core::row_order::RowOrder;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -20,6 +21,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
+use std::sync::Weak;
 use super::anchors::Anchored;
 use super::held::Limits;
 use super::held::LiveSpace;
@@ -38,6 +40,8 @@ thread_local! {
     /// The Live Log Spaces, by space id (the UI thread keeps them; a worker
     /// locks one while it pumps and builds it).
     pub(super) static SPACES: RefCell<HashMap<u64, Shared>> = RefCell::new(HashMap::new());
+    /// The [`SpaceFlags`] of each space, and the space they are of ([`flags`]).
+    static FLAGS: RefCell<HashMap<u64, (Weak<Mutex<LiveSpace>>, Arc<SpaceFlags>)>> = RefCell::new(HashMap::new());
     /// The spaces a worker pumps now: the next tick passes them over.
     pub(super) static BUSY: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
     /// Each Live Log Space's count of stops: a Live Glob watch started
@@ -58,6 +62,19 @@ pub(crate) fn stops(id: u64) -> u64 {
 
 pub(super) fn shared(id: u64) -> Option<Shared> {
     SPACES.with(|s| s.borrow().get(&id).cloned())
+}
+
+/// Whether the Live Log Space `id` is hidden or Dormant, read without its
+/// lock, which a worker may hold (but for the first time it is asked).
+pub(super) fn flags(id: u64) -> Option<Arc<SpaceFlags>> {
+    let ls = shared(id)?;
+    let known = FLAGS.with(|m| m.borrow().get(&id).filter(|(of, _)| std::ptr::eq(of.as_ptr(), Arc::as_ptr(&ls))).map(|(_, f)| f.clone()));
+    if known.is_some() {
+        return known;
+    }
+    let flags = lock(&ls).flags.clone();
+    FLAGS.with(|m| m.borrow_mut().insert(id, (Arc::downgrade(&ls), flags.clone())));
+    Some(flags)
 }
 
 /// Changes the Live Log Space `id` on the UI thread: a build a worker

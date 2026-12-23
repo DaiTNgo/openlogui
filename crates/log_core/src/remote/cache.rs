@@ -19,6 +19,11 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long at least between two saves of a moved Checkpoint.
+pub const CHECKPOINT_EVERY: Duration = Duration::from_secs(1);
 
 pub const META_FILE: &str = "meta.json";
 const LOCK_FILE: &str = "lock";
@@ -86,6 +91,14 @@ pub struct Checkpoint {
     pub tail_hash: Option<u64>,
 }
 
+impl Checkpoint {
+    /// Whether a source said it: it can read on from it, and sends the lines
+    /// after it again.
+    pub fn is_set(&self) -> bool {
+        self.server_end > 0 || self.head_hash.is_some()
+    }
+}
+
 /// One Generation: the stretch of the file between two Breaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GenerationMeta {
@@ -95,6 +108,10 @@ pub struct GenerationMeta {
     pub segments: Vec<SegmentMeta>,
     #[serde(default)]
     pub checkpoint: Checkpoint,
+    /// Lines at its end added after `checkpoint`: a source that reads on from
+    /// it sends them again, so opening the cache drops them.
+    #[serde(default)]
+    pub uncovered: usize,
     /// The Rotated File it was read from, for an earlier Generation.
     #[serde(default)]
     pub rotated_name: Option<String>,
@@ -132,9 +149,53 @@ pub struct RemoteCache {
     /// removed yet (Windows refuses while a reader holds them open): tried
     /// again at the next cut, Clear or `retry_removals`.
     doomed: Vec<PathBuf>,
+    /// The Checkpoint moved since `meta.json` was written.
+    unsaved: bool,
+    /// When `meta.json` was last written, or handed out to be written.
+    saved_at: Instant,
+    /// Numbers the states of `meta` written or handed out, in order.
+    seq: u64,
+    written: Arc<Mutex<Written>>,
     /// The `lock` file, locked for as long as this cache is open. The OS
     /// lets the lock go when the process ends, crashed or not.
     _lock: std::fs::File,
+}
+
+/// What `meta.json` holds, shared with the saves handed out.
+#[derive(Debug, Default)]
+struct Written {
+    /// The number of the state on disk.
+    seq: u64,
+    /// Why a handed out save failed, not told yet.
+    error: Option<io::Error>,
+}
+
+/// A moved Checkpoint as `meta.json`, taken while the Log Space is locked and
+/// written after it is let go ([`RemoteCache::take_due_save`]).
+#[derive(Debug)]
+pub struct CheckpointSave {
+    path: PathBuf,
+    json: Vec<u8>,
+    seq: u64,
+    written: Arc<Mutex<Written>>,
+}
+
+impl CheckpointSave {
+    /// Writes it whole and renamed, not flushed to disk: the lines are not
+    /// either. Nothing when a later state is written already. A failure is
+    /// told by the cache's next [`RemoteCache::set_checkpoint`].
+    pub fn write(self) {
+        let mut written = self.written.lock().unwrap_or_else(|e| e.into_inner());
+        if self.seq <= written.seq {
+            return;
+        }
+        match crate::fs_util::write_whole_with(&self.path, |out| out.write_all(&self.json)) {
+            Ok(()) => written.seq = self.seq,
+            // The cache's folder is gone, with the cache.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => written.error = Some(e),
+        }
+    }
 }
 
 fn locked() -> io::Error {
@@ -188,15 +249,29 @@ impl RemoteCache {
                 ended: None,
             },
         };
-        let mut cache = Self { dir: dir.to_path_buf(), meta, segment_lines: segment_lines.max(1), doomed: Vec::new(), _lock: lock };
+        let mut cache = Self {
+            dir: dir.to_path_buf(),
+            meta,
+            segment_lines: segment_lines.max(1),
+            doomed: Vec::new(),
+            unsaved: false,
+            saved_at: Instant::now(),
+            seq: 0,
+            written: Arc::default(),
+            _lock: lock,
+        };
         cache.recover()?;
         cache.save()?;
         Ok(cache)
     }
 
     /// Make `meta.json` agree with the segment files: a segment written to
-    /// after the last save is counted again, a missing one dropped.
+    /// after the last save is counted again, a missing one dropped. The newest
+    /// Generation with a Checkpoint is instead cut back to it, so that reading
+    /// on from it brings no line twice: the bytes `meta.json` does not name,
+    /// then the lines it names that came after the Checkpoint.
     fn recover(&mut self) -> io::Result<()> {
+        self.cut_unnamed()?;
         let dir = self.dir.clone();
         for generation in &mut self.meta.generations {
             let gen_dir = dir.join(gen_name(generation.id));
@@ -214,6 +289,22 @@ impl RemoteCache {
                 }
                 true
             });
+        }
+        let after = self.meta.generations.last().filter(|g| g.checkpoint.is_set()).map_or(0, |g| g.uncovered);
+        if after > 0 {
+            self.drop_bottom(after)?;
+        }
+        Ok(())
+    }
+
+    /// Cuts the segments of the newest Generation with a Checkpoint to the
+    /// bytes and lines `meta.json` names.
+    fn cut_unnamed(&self) -> io::Result<()> {
+        let Some(g) = self.meta.generations.last().filter(|g| g.checkpoint.is_set()) else { return Ok(()) };
+        let gen_dir = self.dir.join(gen_name(g.id));
+        for seg in &g.segments {
+            cut_file(&gen_dir.join(seg_name(seg.id)), seg.bytes)?;
+            cut_file(&gen_dir.join(lens_name(seg.id)), (seg.skip_lines + seg.lines) as u64 * 4)?;
         }
         Ok(())
     }
@@ -280,9 +371,60 @@ impl RemoteCache {
     }
 
     /// Write `meta.json`, whole and renamed, so a crash leaves the old one.
-    pub fn save(&self) -> io::Result<()> {
+    /// Flushed to disk: for a change of what is held.
+    pub fn save(&mut self) -> io::Result<()> {
         let json = serde_json::to_vec_pretty(&self.meta).map_err(io::Error::other)?;
-        crate::fs_util::write_atomic(&self.dir.join(META_FILE), &json)
+        self.seq += 1;
+        // A save handed out before is not written over this one.
+        let mut written = self.written.lock().unwrap_or_else(|e| e.into_inner());
+        crate::fs_util::write_atomic(&self.dir.join(META_FILE), &json)?;
+        written.seq = self.seq;
+        drop(written);
+        self.unsaved = false;
+        self.saved_at = Instant::now();
+        Ok(())
+    }
+
+    /// The moved Checkpoint to write, when the last write is
+    /// [`CHECKPOINT_EVERY`] old.
+    pub fn take_due_save(&mut self) -> Option<CheckpointSave> {
+        self.take_due_save_at(Instant::now())
+    }
+
+    /// [`Self::take_due_save`] as of `now`.
+    pub fn take_due_save_at(&mut self, now: Instant) -> Option<CheckpointSave> {
+        if now.saturating_duration_since(self.saved_at) < CHECKPOINT_EVERY {
+            return None;
+        }
+        self.take_save(now)
+    }
+
+    fn take_save(&mut self, now: Instant) -> Option<CheckpointSave> {
+        if !self.unsaved {
+            return None;
+        }
+        let json = serde_json::to_vec_pretty(&self.meta).ok()?;
+        self.seq += 1;
+        self.unsaved = false;
+        self.saved_at = now;
+        Some(CheckpointSave { path: self.dir.join(META_FILE), json, seq: self.seq, written: self.written.clone() })
+    }
+
+    /// Writes a moved Checkpoint now, without waiting for its time: the cache
+    /// is read no more for a while (Pause, no tab reads it, Dormant).
+    pub fn save_checkpoint(&mut self) -> io::Result<()> {
+        if let Some(save) = self.take_save(Instant::now()) {
+            save.write();
+        }
+        self.save_error()
+    }
+
+    /// Why a save handed out failed. Does not wait for one being written.
+    fn save_error(&self) -> io::Result<()> {
+        match self.written.try_lock() {
+            Ok(mut written) => written.error.take().map_or(Ok(()), Err),
+            Err(_) => Ok(()),
+        }
     }
 
     /// A new Generation below the others, its first line numbered
@@ -296,6 +438,7 @@ impl RemoteCache {
             first_line_no,
             segments: Vec::new(),
             checkpoint: Checkpoint::default(),
+            uncovered: 0,
             rotated_name: None,
             part: false,
         });
@@ -319,6 +462,7 @@ impl RemoteCache {
                 first_line_no,
                 segments: Vec::new(),
                 checkpoint: Checkpoint::default(),
+                uncovered: 0,
                 rotated_name: Some(name.to_string()),
                 part: false,
             },
@@ -360,6 +504,7 @@ impl RemoteCache {
             let done = lines.len() - rest.len();
             write_lens(&gen_dir.join(lens_name(seg.id)), lens.get(done..done + take).unwrap_or(&[]), take, true)?;
             seg.lines += take;
+            generation.uncovered += take;
             rest = &rest[take..];
         }
         Ok(())
@@ -446,6 +591,9 @@ impl RemoteCache {
             let g = self.meta.generations.remove(0);
             gone.push(self.dir.join(gen_name(g.id)));
         }
+        if let Some(g) = self.meta.generations.last_mut() {
+            g.uncovered = g.uncovered.min(g.lines());
+        }
         self.save()?;
         self.remove_files(gone);
         Ok(())
@@ -455,6 +603,9 @@ impl RemoteCache {
     /// Checkpoint, which the source sends again when it reads on from it.
     pub fn drop_bottom(&mut self, mut count: usize) -> io::Result<()> {
         let mut gone = Vec::new();
+        if let Some(g) = self.meta.generations.last_mut() {
+            g.uncovered = g.uncovered.saturating_sub(count);
+        }
         while count > 0 {
             let Some(g) = self.meta.generations.last_mut() else { break };
             let gen_dir = self.dir.join(gen_name(g.id));
@@ -550,12 +701,16 @@ impl RemoteCache {
         self.meta.generations.last().map(|g| &g.checkpoint)
     }
 
-    /// Where the newest Generation's file stood on the Server.
+    /// Where the newest Generation's file stood on the Server. Not written
+    /// here: it comes with every batch ([`Self::take_due_save`]). `Err`: an
+    /// earlier save of it failed.
     pub fn set_checkpoint(&mut self, checkpoint: Checkpoint) -> io::Result<()> {
         if let Some(g) = self.meta.generations.last_mut() {
             g.checkpoint = checkpoint;
+            g.uncovered = 0;
+            self.unsaved = true;
         }
-        self.save()
+        self.save_error()
     }
 
 }
@@ -571,6 +726,14 @@ impl Drop for RemoteCache {
 /// Whether a cache with lines to show is kept in `dir`.
 pub fn has_lines(dir: &Path) -> bool {
     read_meta(dir).is_ok_and(|m| m.generations.iter().any(|g| g.lines() > 0))
+}
+
+/// Cuts the file at `path` to `len` bytes, when it is longer.
+fn cut_file(path: &Path, len: u64) -> io::Result<()> {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > len) {
+        std::fs::OpenOptions::new().write(true).open(path)?.set_len(len)?;
+    }
+    Ok(())
 }
 
 fn lens_name(id: u32) -> String {

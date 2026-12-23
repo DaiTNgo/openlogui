@@ -22,6 +22,7 @@ use super::pump::tick_space;
 use super::state::SLEEPING_MARKS;
 use super::state::SPACES;
 use super::state::STOPS;
+use super::state::flags;
 use super::state::limits;
 use super::state::lock;
 use super::state::read_space;
@@ -228,7 +229,7 @@ pub(super) fn sleep_space(w: Ws, id: u64) -> Option<Vec<String>> {
 
 /// Whether the Live Log Space `id` is Dormant, its lines kept ([`sleep_space`]).
 pub fn is_asleep(id: u64) -> bool {
-    read_space(id, |ls| ls.dormant).unwrap_or(false)
+    flags(id).is_some_and(|f| f.dormant())
 }
 
 /// The Live Log Space `id`, Dormant with its lines kept, is chosen again
