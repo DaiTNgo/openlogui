@@ -42,9 +42,14 @@ fn dragged(start: f32, dx: f32, (lo, hi): (f32, f32)) -> f32 {
     (start - dx).clamp(lo, hi)
 }
 
-/// The least height of the list: its titles and some rows while the details are under it.
-pub(super) fn list_min_h(under: bool) -> f32 {
-    if under { (ROWS_KEPT + 1.0) * size::ROW_H } else { 0.0 }
+/// The least height of the list while the details are under it: its titles, some rows, and the fold of the
+/// patterns the Scope hides if there is one.
+pub(super) fn list_min_h(under: bool, hidden: bool) -> f32 {
+    match (under, hidden) {
+        (false, _) => 0.0,
+        (true, false) => (ROWS_KEPT + 1.0) * size::ROW_H + sp::XXS,
+        (true, true) => (ROWS_KEPT + 2.0) * size::ROW_H + sp::SM,
+    }
 }
 
 fn from_text(text: &str) -> Option<f32> {

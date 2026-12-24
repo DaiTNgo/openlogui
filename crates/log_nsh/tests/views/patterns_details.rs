@@ -105,6 +105,13 @@ fn the_details_of_a_pattern() {
     settle(&mut app, 800);
     assert!(!shows(&app, "id:patterns-value-on-1-0") && has(&app, "Stopped focusing on after worker = alpha"), "{:?}", texts(&app));
 
+    // After a press of the pointer the details have the keyboard: Esc closes them.
+    app.press_key("escape").unwrap();
+    settle(&mut app, 200);
+    assert!(!shows(&app, "id:patterns-details"), "{:?}", texts(&app));
+    app.press("id:patterns-row-0").unwrap();
+    settle(&mut app, 800);
+
     // × closes and gives the keyboard to the list; the arrows do not open the details.
     app.press("id:patterns-details-close").unwrap();
     settle(&mut app, 200);

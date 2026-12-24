@@ -75,6 +75,16 @@ pub(super) fn close_details(tab: Tab) {
     tab.list_ref.focus();
 }
 
+/// After a press in the details: they take the keyboard if the press left it to nothing (a pointer's press
+/// does), so that Esc closes them. One who is in the list or on a control of the details keeps it.
+fn take_keys(tab: Tab) {
+    set_timeout(REVEAL_WAIT, move || {
+        if tab.open.get_untracked() && !tab.in_details.get_untracked() && !tab.focused.get_untracked() {
+            tab.details_ref.focus();
+        }
+    });
+}
+
 pub(super) fn stop_reading() {
     if let Some(stop) = READING.with(|r| r.borrow_mut().take()) {
         stop.store(true, Ordering::Relaxed);
@@ -255,6 +265,7 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
         })
         .border_color(theme().line_soft())
         .element_ref(&tab.details_ref)
+        .focusable(true)
         .test_id("patterns-details")
         .child(
             scroll()
@@ -278,7 +289,7 @@ fn whole_text(tab: Tab, text: &str) -> View {
                 let slot = k;
                 k += 1;
                 let marked = move || tab.marked.get().is_some_and(|(s, _)| s == slot);
-                v = v.child(wildcard_chip(format!("patterns-details-chip-{slot}"), marked, move || mark(tab, slot)));
+                v = v.child(wildcard_chip(format!("patterns-details-chip-{slot}"), marked, move || { mark(tab, slot); take_keys(tab); }));
             }
             if !part.is_empty() {
                 v = v.child(mono(part.to_string()).whitespace_normal().min_w(px(0.0)).text_xs());
@@ -302,6 +313,7 @@ fn actions(w: Ws, tab: Tab, a: About) -> View {
             let short: String = text.chars().take(60).collect();
             let said = if to { format!("Focus on pattern: {short}") } else { format!("Stopped focusing on: {short}") };
             focus_on(w, tab, &t_focus, to, said, true);
+            take_keys(tab);
         }));
         let (t_hide, text) = (t, a.text);
         let mut hide = btn("Hide pattern", "patterns-details-hide").size(BtnSize::Small).disabled(!a.hideable);
@@ -313,8 +325,8 @@ fn actions(w: Ws, tab: Tab, a: About) -> View {
             close_details(tab);
         }));
     }
-    row.child(ibtn(Lucide::ArrowUp, "Previous line of this pattern", "patterns-details-prev").on_press(move || step(w, tab, false)))
-        .child(ibtn(Lucide::ArrowDown, "Next line of this pattern", "patterns-details-next").on_press(move || step(w, tab, true)))
+    row.child(ibtn(Lucide::ArrowUp, "Previous line of this pattern", "patterns-details-prev").on_press(move || { step(w, tab, false); take_keys(tab); }))
+        .child(ibtn(Lucide::ArrowDown, "Next line of this pattern", "patterns-details-next").on_press(move || { step(w, tab, true); take_keys(tab); }))
         .child(dynamic(move || {
             // A recount moves the lines counted.
             tab.snap.with(|_| ());
@@ -419,6 +431,7 @@ fn varied(w: Ws, tab: Tab, v_id: PatternId, template: &Template, n: usize, name:
                 set_timeout(REVEAL_WAIT, move || {
                     at.focus();
                     tab.all_back.set(None);
+                    take_keys(tab);
                 });
             }
         });
@@ -479,7 +492,10 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
                 .focus_visible(|s| s.bg(theme().accent))
                 .role(AccessibilityRole::Button)
                 .label(label)
-                .on_press(move || toggle());
+                .on_press(move || {
+                    toggle();
+                    take_keys(tab);
+                });
         }
         None => row = row.label(value),
     }

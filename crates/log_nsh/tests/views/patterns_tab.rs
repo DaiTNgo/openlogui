@@ -228,7 +228,7 @@ fn the_patterns_group() {
     settle(&mut app, 150);
     app.press("id:patterns-since-current").unwrap();
     settle(&mut app, 300);
-    assert!(shows(&app, "id:patterns-row-0") && shows(&app, "id:patterns-since-clear"), "{:?}", texts(&app));
+    assert!(has(&app, "New since 10:00:07") && has(&app, "No pattern is new since that time.") && shows(&app, "id:patterns-since-clear"), "{:?}", texts(&app));
     app.press("id:patterns-since-clear").unwrap();
     settle(&mut app, 200);
 

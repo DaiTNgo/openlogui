@@ -473,12 +473,13 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     });
     // Under the list, the details leave it its titles and some rows.
     let below = move || tab.open.get() && !tab.beside.get();
+    let hidden = computed(move || w.file.with(|f| f.as_ref().map(|f| f.id)).is_some_and(|id| !crate::live::scope::scope_tracked(w, id).patterns.is_empty()));
     let list = view()
         .flex_1()
         .min_w(px(0.0))
         .flex_col()
-        .style_with(move |s| if below() { s } else { s.min_h(px(0.0)) })
-        .child(view().flex_1().flex_col().style_with(move |s| s.min_h(px(layout::list_min_h(below())))).child(table_view(w, tab, shown, fresh, stale)))
+        .style_with(move |s| s.min_h(px(layout::list_min_h(below(), hidden.get()))))
+        .child(table_view(w, tab, shown, fresh, stale))
         .child(hidden_section(w));
     view()
         .flex_1()
