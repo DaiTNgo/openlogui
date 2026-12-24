@@ -385,9 +385,10 @@ fn surfaces() -> Group {
             item(&["dialog_foot_bar"], "The foot of a form that scrolls over it: a line above.", "", || wide().child(dialog_foot_bar(vec![btn("Cancel", "d6").on_press(|| {}), btn("Add", "d7").primary(true).on_press(|| {})]))),
             item(&["compact_card"], "A card with no padding, around rows that reach its edges.", "", || wide().child(compact_card().child(list_row("d8").on_press(|| {}).child(ui("A row"))))),
             item(&["CardLook::width"], "compact_card at a width of its own.", "", || view().child(compact_card().width(DEMO_W).child(list_row("d18").on_press(|| {}).child(ui("A row"))))),
-            item(&["accordion_card"], "A card of a dock that folds under its head, with an action beside it.", "", || {
+            item(&["accordion_card"], "A card of a dock that folds under its head: how many conditions are on, a × that clears them. locked: one that does not open.", "", || {
                 let open = signal(vec!["level".to_string()]);
-                wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").conditions(|| 2, || false).action(ibtn(Lucide::X, "Remove", "d11").size(BtnSize::Xs).on_press(|| {})).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))
+                wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").conditions(|| 2, || false).clear("Clear LEVEL", "d11", || {}).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))
+                    .child(accordion_card("req", || "REQ".to_string(), open).ids("d19", "d20").locked(|| true, "over 1000 values", "Too many values to filter.", |_| {}).body(view))
             }),
             item(&["dialog_surface"], "dialog_card without padding: the pickers.", "", || view().child(dialog_surface(DEMO_W).h(px(DEMO_H)))),
             item(&["dialog", "dialog_with"], "The window layer and scrim around a card. with: the scrim's press differs from Esc.", "", || {

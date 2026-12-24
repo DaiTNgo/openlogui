@@ -424,7 +424,7 @@ pub fn text_menu(w: Ws) -> Vec<MenuItem> {
 }
 
 /// "Focus on lines containing “text”" of the Selection Menu: the Filter's
-/// Message card (added when absent) shows the text and the Bottom View
+/// Message card shows the text and the Bottom View
 /// opens on the Focus Tab; `focused`, the text is there already and
 /// comes out instead ("Stop focusing on …").
 pub fn focus_on_text(w: Ws, text: &str, focused: bool) {
@@ -442,7 +442,7 @@ pub fn focus_on_text(w: Ws, text: &str, focused: bool) {
     if !added {
         return;
     }
-    w.filter.show_message_card();
+    w.filter.open_card(MESSAGE_COLUMN);
     crate::bottom::open_on(w, FpTab::Focus);
     w.say(format!("Focus lists lines containing “{short}”"));
 }

@@ -38,7 +38,6 @@ impl ViewState {
             filter: w.filter.filter().get_untracked(),
             time_from: w.filter.time_from().get_untracked(),
             time_to: w.filter.time_to().get_untracked(),
-            filter_columns: w.filter.shown().get_untracked(),
             rules: Vec::new(),
             focus_tabs,
             focus_active,
@@ -56,7 +55,7 @@ impl ViewState {
         // Its Search and Filter put back are not the user's first ones (the
         // Bottom View does not show by itself for them).
         crate::bottom::restore(w, self.bottom_shown, self.bottom_auto_done, || {
-            w.filter.restore(self.filter.clone(), self.filter_columns.clone());
+            w.filter.restore(self.filter.clone());
             w.filter.set_time(self.time_from.clone(), self.time_to.clone());
             // SOURCE never switched in this view's Columns is on.
             let mut cols = self.cols.clone();

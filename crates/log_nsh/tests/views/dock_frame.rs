@@ -77,11 +77,6 @@ fn the_panels_of_the_right_dock_share_their_edges_and_the_place_of_their_first_b
     wait_for(&mut app, "time-row");
     first(&app, "time-row");
     same(&app, "time-row");
-    same(&app, "filter-by-column");
-    app.press("id:filter-by-column").unwrap();
-    wait_for(&mut app, "fpick-region");
-    same(&app, "filter-pick");
-    app.press("id:fpick-region").unwrap();
     wait_for(&mut app, "fisland-region");
     same(&app, "fisland-region");
 

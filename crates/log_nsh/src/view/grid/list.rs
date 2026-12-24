@@ -7,7 +7,7 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::{Arc, Mutex};
 use crate::view::grid::Cache;
-use crate::view::grid::GutterState;
+use crate::view::grid::{Gutter, GutterState};
 use crate::view::grid::Look;
 use crate::view::grid::PaneRow;
 use crate::view::grid::block_lines;
@@ -201,7 +201,15 @@ impl ListKind {
         }
     }
 
-    fn element(self, w: Ws) -> ElementRef {
+    /// The gutter of its rows.
+    pub(crate) fn gutter(self, w: Ws) -> Gutter {
+        match self {
+            ListKind::Main => Gutter::grid(w),
+            ListKind::Bottom => crate::view::focus_lines::pane_gutter(w),
+        }
+    }
+
+    pub(super) fn element(self, w: Ws) -> ElementRef {
         match self {
             ListKind::Main => w.list,
             ListKind::Bottom => w.fp.list(),
@@ -291,7 +299,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                                 Some(gap_s) if brk.is_none() => crate::view::nav::row_gap(&sp, n, r.time(), gap_s),
                                 _ => None,
                             };
-                            let pane = (!main).then(|| PaneRow { at: place, gutter: crate::view::focus_lines::pane_gutter(w, row_h), find: find.as_deref(), find_here });
+                            let pane = (!main).then(|| PaneRow { at: place, gutter: kind.gutter(w), find: find.as_deref(), find_here });
                             (parsed_row(w, n, r, g, &layout, hl.as_deref(), look, pane), gap)
                         }
                         None => (view().h(px(row_h)), None),
@@ -318,6 +326,8 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     .follow_end(px(row_h))
     .size_full()
     .element_ref(&kind.element(w))
+    // A drag that started in a row's gutter: heard here, as that row may scroll away.
+    .on_touch(move |e: &nsh_core::TouchEvent| super::drag::touch(w, kind, row_h, e))
     .test_id(kind.test_id());
     if !main {
         // Room for the horizontal bar under the last row (`hbar_room`).

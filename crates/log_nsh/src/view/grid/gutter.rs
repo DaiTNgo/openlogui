@@ -5,12 +5,12 @@ use crate::kit::*;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use nsh_core::{TouchEvent, TouchPhase};
+use crate::marks::GutterDrag;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
 use crate::view::grid::COL_GUTTER;
 use crate::view::grid::list::RowId;
-use super::list::ROW_H;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
 /// steps, so it keeps a 2.5 pt edge inside the button.
@@ -34,12 +34,11 @@ pub(crate) struct GutterState {
 pub(crate) struct Gutter {
     /// The rows of the list, in its order (none: place `i` is row `i`).
     pub shown: Option<Signal<Arc<Vec<usize>>>>,
-    /// Where a Shift-click range starts, and a drag (place in the list, y in the window).
+    /// Where a Shift-click range or a drag starts (place in the list), and the drag (`super::drag` follows it).
     pub anchor: Signal<Option<usize>>,
-    pub drag: Signal<Option<(usize, f32)>>,
+    pub drag: Signal<Option<GutterDrag>>,
     /// The row whose gutter the mouse is over (it shows +).
     pub hover: Signal<Option<usize>>,
-    pub row_h: f32,
     /// The Focus Pane's: ids `fp-gutter-N` / `fp-add-N`, the keyboard goes
     /// there, the pane keeps its own selection and the Main View follows.
     pub pane: bool,
@@ -48,7 +47,7 @@ pub(crate) struct Gutter {
 impl Gutter {
     pub fn grid(w: Ws) -> Self {
         let m = w.marks;
-        Gutter { shown: None, anchor: m.gutter().anchor, drag: m.gutter().drag, hover: m.gutter().hover, row_h: ROW_H, pane: false }
+        Gutter { shown: None, anchor: m.gutter().anchor, drag: m.gutter().drag, hover: m.gutter().hover, pane: false }
     }
 
     pub(crate) fn len(self, w: Ws) -> usize {
@@ -70,6 +69,10 @@ impl Gutter {
     /// line; with Shift the lines of the list from the last click; with ⌘
     /// (Ctrl elsewhere) that line added or taken out.
     pub(crate) fn press(self, w: Ws, at: usize, n: usize, shift: bool, add: bool) {
+        // The release of a drag that scrolled under a still pointer: its range stays.
+        if self.drag.get_untracked().is_some_and(|d| d.moved) {
+            return;
+        }
         let lines = w.marks.lines();
         if !self.pane {
             // The keyboard is in the Main View: ⌘F goes to Search.
@@ -99,26 +102,6 @@ impl Gutter {
         if self.pane {
             w.list.scroll_to_index(n as u32, percentage(0.3), px(0.0), false);
         }
-    }
-
-    /// The mouse, held down since the gutter at `from` in the list (at `y0`),
-    /// is at `y`: the lines from there to the row it is over are selected.
-    fn drag_to(self, w: Ws, y: f32) {
-        let Some((from, y0)) = self.drag.get_untracked() else { return };
-        let len = self.len(w);
-        if len == 0 {
-            return;
-        }
-        let to = (from as i64 + ((y - y0) / self.row_h).round() as i64).clamp(0, len as i64 - 1) as usize;
-        if to == from && w.marks.lines().with_untracked(|v| v.len() <= 1) {
-            return;
-        }
-        let rows = self.rows(from.min(to), from.max(to));
-        if self.pane {
-            w.fp.select(rows.clone());
-        }
-        w.marks.select_lines(rows);
-        self.anchor.set(Some(from));
     }
 
     /// The +: bookmarks the line, or the lines selected when it is one of them.
@@ -193,15 +176,12 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
             }
             g.press(w, at, n, m.shift, p.adds_to_selection(m.cmd, m.ctrl))
         })
-        // A drag: the moves come to the gutter it started on; the rows passed are the distance over the row height.
+        // A drag starts here; the list follows it (`super::drag`), as this row may scroll away.
         .on_touch(move |e: &TouchEvent| {
             let Some(p) = e.points.iter().find(|p| p.changed).or(e.points.first()) else { return };
             let plain = !(e.modifiers.shift || e.modifiers.cmd || e.modifiers.ctrl);
-            match e.phase {
-                TouchPhase::Start if plain => g.drag.set(Some((at, p.page.y.0))),
-                TouchPhase::Move => g.drag_to(w, p.page.y.0),
-                TouchPhase::End | TouchPhase::Cancel => g.drag.set(None),
-                _ => {}
+            if e.phase == TouchPhase::Start {
+                super::drag::start(g, at, p.page.y.0, plain);
             }
         })
         .on_mouse_enter(move |_: &MouseEvent| hover.set(Some(n)))

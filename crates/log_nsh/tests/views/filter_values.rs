@@ -79,7 +79,7 @@ fn log() -> String {
 }
 
 #[test]
-fn values_have_no_count_keep_their_order_and_a_big_column_cannot_be_added() {
+fn values_have_no_count_keep_their_order_and_a_big_column_does_not_open() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_filter_values_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -154,18 +154,15 @@ fn values_have_no_count_keep_their_order_and_a_big_column_cannot_be_added() {
         assert!(!has(&app, n), "no count {n:?}: {:?}", texts(&app));
     }
 
-    // + Filter by column: names only; REQ has more than 1000 values: dimmed (why in its tooltip), not added.
-    app.press("id:filter-by-column").unwrap();
-    wait_until(&mut app, "column picker", |a| shows(a, "fpick-req"));
-    println!("PICK {:?}", texts(&app));
-    assert!(!texts(&app).iter().any(|t| t.ends_with(" values") || t.ends_with(" value")), "{:?}", texts(&app));
-    app.press("id:fpick-req").unwrap();
+    // REQ has more than 1000 values: its card says so, and a press says why in place of opening it.
+    assert!(has(&app, "over 1000 values"), "{:?}", texts(&app));
+    app.press("id:fcol-req").unwrap();
     wait_until(&mut app, "says why", |a| has(a, "Too many values to filter (at most 1000). Search for it instead."));
-    assert!(!shows(&app, "fcol-req"), "not added: {:?}", texts(&app));
+    assert!(!shows(&app, "ffind-req"), "not open: {:?}", texts(&app));
 
-    // Picking `svc` (20 values): opens a bounded-height island rendering all 20 values,
+    // `svc` (20 values): opens a bounded-height island rendering all 20 values,
     // with the search input pinned above the scrollable value list.
-    app.press("id:fpick-svc").unwrap();
+    app.press("id:fcol-svc").unwrap();
     wait_until(&mut app, "svc island open with all 20 values", |a| shows(a, "fval-svc-s00") && shows(a, "fval-svc-s19"));
     for svc in 0..20 {
         assert!(shows(&app, &format!("fval-svc-s{svc:02}")), "missing s{svc:02}");

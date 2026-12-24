@@ -59,11 +59,11 @@ fn dock_shows(w: Ws) -> bool {
     w.side.get() && !w.tabs.with(|t| t.is_empty()) && !w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_))))
 }
 
-/// The Filter columns of View `v` and, in the panel, its first rows. A new Log Space, rows made again and a
+/// The Filter columns of View `v`. A new Log Space, rows made again and a
 /// change of the Filter work them out at once. Lines that only come in do so while the dock shows them, at most
 /// once in [`COLUMNS_EVERY`] (the last ones by a timer), and at once when the dock comes to show.
 fn start_columns(v: TabView, w: Ws) {
-    let TabView { file, filter, filter_columns, columns, .. } = v;
+    let TabView { file, filter, columns, .. } = v;
     let owner = Owner::current();
     let pace = Rc::new(RefCell::new(ColumnsPace::default()));
     let tick = signal(0u64);
@@ -111,8 +111,6 @@ fn start_columns(v: TabView, w: Ws) {
                     return;
                 }
             }
-            // A change of the Filter alone gives the panel no first rows: the user may just have closed the last one.
-            let new_rows = p.made.as_ref().is_none_or(|m| (m.key, m.lineage, m.rows) != (now.key, now.lineage, now.rows));
             p.made = Some(now);
             p.at = Some(nsh_core::time::now());
             p.started += 1;
@@ -125,10 +123,6 @@ fn start_columns(v: TabView, w: Ws) {
                 let Ok(cols) = blocking(move || columns_of(&space)).await else { return };
                 if v.mirrored_now(w) || file.with_untracked(|f| f.as_ref().map(|f| f.key())) != Some(id) {
                     return;
-                }
-                if new_rows && filter_columns.get_untracked().is_empty() {
-                    let first: Vec<String> = ["source", "level", "module"].iter().filter(|k| cols.iter().any(|c| &c.key == *k)).filter(|k| **k != "source" || sp.space.is_merged()).map(|k| k.to_string()).collect();
-                    filter_columns.set(first);
                 }
                 if pace.borrow().written > run {
                     return;
@@ -146,7 +140,7 @@ fn start_columns(v: TabView, w: Ws) {
 /// (`TabView::new`), under the View's owner. A run stops only the run of the
 /// same View before it.
 pub(crate) fn start_view(v: TabView, w: Ws) {
-    let TabView { file, filter, time_from, time_to, filter_columns, columns, passing, paints, runs, .. } = v;
+    let TabView { file, filter, time_from, time_to, passing, paints, runs, .. } = v;
     start_columns(v, w);
     // The rows that pass.
     effect(move || {
