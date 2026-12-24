@@ -10,7 +10,7 @@
 //! (which asks on the row itself).
 
 use nsh_icon_lucide::Lucide;
-use super::{Conn, open, open_settings};
+use super::{Conn, Retry, open, open_settings};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
 use crate::kit::Appearance;
@@ -152,12 +152,12 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
 fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let name = d.name.clone();
     let n = d.name.clone();
-    // What the row shows of the Device's runtime state: the connection, and why it failed while it
-    // is off. A memo, so a transfer chunk or another Device's write does not make the row again.
+    // What the row shows of the Device's runtime state: the connection, what a lost one does next,
+    // and why it failed while it is off. A memo, so a transfer chunk or another Device's write does not make the row again.
     // Read after the Delete? branch below, which therefore keeps its own overlay while one runs.
     let state = {
         let n = n.clone();
-        computed(move || w.dev.rt.with(|m| m.get(&n).map(|r| (r.conn, if r.conn == Conn::Off { r.error.clone() } else { String::new() }))).unwrap_or_default())
+        computed(move || w.dev.rt.with(|m| m.get(&n).map(|r| (r.conn, r.retry, if r.conn == Conn::Off { r.error.clone() } else { String::new() }))).unwrap_or_default())
     };
     let look = dynamic(move || {
         if w.dev.deleting.with(|x| x.as_deref() == Some(n.as_str())) {
@@ -167,10 +167,12 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
         // Just added (the dialog's Add): the accent of a shown row for a moment, with no tab.
         let fresh = w.dev.just_added.with(|j| j.as_deref() == Some(n.as_str()));
         let on = shown || fresh;
-        let (conn, error) = state.get();
+        let (conn, retry, error) = state.get();
         let tip = match conn {
             Conn::On => format!("{} · connected", d.full()),
             Conn::Connecting => format!("{} · connecting", d.full()),
+            Conn::Lost if retry == Retry::Stopped && d.asks => format!("{} · connection lost, waits for you", d.full()),
+            Conn::Lost if retry == Retry::Stopped => format!("{} · connection lost, stopped retrying", d.full()),
             Conn::Lost => format!("{} · connection lost, retrying", d.full()),
             Conn::Off if !error.is_empty() => format!("{} · {error}", d.full()),
             Conn::Off => d.full(),

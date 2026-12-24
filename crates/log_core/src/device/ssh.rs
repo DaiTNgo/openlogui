@@ -23,6 +23,28 @@ const STOP_LOOK: Duration = Duration::from_millis(200);
 /// may take before the batch counts as failed.
 const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long asking what runs in a Shell ([`Remote::shell_foreground`]) may take: closing waits for it.
+const FOREGROUND_WITHIN: Duration = Duration::from_secs(1);
+
+/// Prints `group foreground name` of the shell `$p`: its process group, the group that has its
+/// terminal, and the name of that group's first process. Linux has /proc; elsewhere `ps` knows.
+/// The command's name in `stat` may hold spaces and `)`: what follows its last `) ` is read.
+const FOREGROUND_SCRIPT: &str = r#"if read -r s 2>/dev/null < /proc/$p/stat; then set -- ${s##*") "}; g=$3 t=$6; else set -- $(ps -o pgid= -o tpgid= -p $p 2>/dev/null); g=$1 t=$2; fi; if read -r n 2>/dev/null < /proc/$t/comm; then :; else n=$(ps -o comm= -p $t 2>/dev/null); fi; echo "$g $t $n""#;
+
+/// What [`FOREGROUND_SCRIPT`] printed; `None` when it could not tell.
+fn foreground_of(said: &str) -> Option<Foreground> {
+    let mut parts = said.trim().splitn(3, ' ');
+    let group: i64 = parts.next()?.parse().ok()?;
+    // -1: the shell has no terminal, or no group has it.
+    let foreground: i64 = parts.next()?.parse().ok().filter(|g| *g > 0)?;
+    if group == foreground {
+        return Some(Foreground::Idle);
+    }
+    // macOS gives a program's whole path.
+    let name = parts.next().unwrap_or_default().trim().rsplit('/').next().unwrap_or_default();
+    Some(Foreground::Busy((!name.is_empty()).then(|| name.to_string())))
+}
+
 /// The first line the shell prints is its process id, then it becomes the login shell.
 const PID_MARK: &str = "__LOG_NSH_PID=";
 
@@ -937,6 +959,17 @@ impl Remote for SshRemote {
         (!text.is_empty()).then(|| if text.ends_with('/') { text } else { format!("{text}/") })
     }
 
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        let id = d.server_id.clone().filter(|_| pid != 0)?;
+        // csh does not know `2>`.
+        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
+        let store = Store::load().servers;
+        let out = self.hub.handle().block_on(async {
+            tokio::time::timeout(FOREGROUND_WITHIN, async { self.hub.session_with(&store, &id, false).await.ok()?.exec(&cmd).await.ok() }).await.ok().flatten()
+        })?;
+        foreground_of(&String::from_utf8_lossy(&out.stdout))
+    }
+
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         use crate::remote::ExecEvent;
         let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
@@ -968,6 +1001,18 @@ impl Remote for SshRemote {
 mod tests {
     use super::*;
     use crate::remote::server::AuthMethod;
+
+    #[test]
+    fn a_program_with_the_terminal_is_busy_and_the_shell_itself_is_idle() {
+        assert_eq!(foreground_of("77 77 bash\n"), Some(Foreground::Idle));
+        assert_eq!(foreground_of("77 91 sleep\n"), Some(Foreground::Busy(Some("sleep".into()))));
+        assert_eq!(foreground_of("77 91 /usr/bin/my tool\n"), Some(Foreground::Busy(Some("my tool".into()))));
+        assert_eq!(foreground_of("77 91 \n"), Some(Foreground::Busy(None)), "its first process is gone");
+        // No terminal, no answer, or no /proc and no ps.
+        for said in ["77 -1 \n", "", "  \n", "sh: ps: not found\n"] {
+            assert_eq!(foreground_of(said), None, "{said:?}");
+        }
+    }
 
     #[test]
     fn pid_line_is_dropped() {

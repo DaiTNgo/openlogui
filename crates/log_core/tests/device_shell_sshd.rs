@@ -6,7 +6,7 @@
 //! `--success-output immediate` to see it.
 #![cfg(unix)]
 
-use log_core::device::{Device, ExecOut, Follow, Remote, Shell, ShellEnd, ShellIn, SshRemote};
+use log_core::device::{Device, ExecOut, Follow, Foreground, Remote, Shell, ShellEnd, ShellIn, SshRemote};
 use log_core::live::SourceEvent;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -262,6 +262,55 @@ fn a_hung_connection_is_lost_after_the_keepalive_limit() {
     let started = Instant::now();
     assert_eq!(t.end(Duration::from_secs(30)), ShellEnd::Lost);
     assert!(started.elapsed() > Duration::from_secs(8), "lost too soon: {:?}", started.elapsed());
+}
+
+// ----- 15: what runs in it ----------------------------------------------------
+
+#[test]
+fn a_program_in_the_foreground_is_busy_and_a_job_in_the_background_is_not() {
+    let Some(sshd) = sshd() else { return };
+    let remote = remote();
+    for shell in SHELLS {
+        if !sshd.has(shell) {
+            continue;
+        }
+        let d = sshd.device(&format!("runs-{shell}"), shell, sshd.port);
+        connect(&remote, &d).unwrap();
+        let mut t = Term::open(&remote, &d);
+        t.send("echo one''two\r");
+        t.until("onetwo");
+        let pid = t.shell.pid.load(Ordering::SeqCst);
+        let runs = |want: Foreground| {
+            wait_for(&format!("{shell}: {want:?}"), Duration::from_secs(10), || remote.shell_foreground(&d, pid) == Some(want.clone()));
+        };
+        runs(Foreground::Idle);
+        t.send("sleep 100\r");
+        runs(Foreground::Busy(Some("sleep".into())));
+        t.send("\x03");
+        runs(Foreground::Idle);
+        t.send("sleep 5 &\r");
+        t.send("echo three''four\r");
+        t.until("threefour");
+        runs(Foreground::Idle);
+        t.shell.input.send(ShellIn::Close).unwrap();
+    }
+}
+
+#[test]
+fn a_server_that_hangs_does_not_say_what_runs_within_a_second() {
+    let Some(sshd) = sshd() else { return };
+    let net = Net::to(sshd.port);
+    let (remote, d) = (remote(), sshd.device("runs-hung", "sh", net.port));
+    connect(&remote, &d).unwrap();
+    let mut t = Term::open(&remote, &d);
+    t.send("echo one''two\r");
+    t.until("onetwo");
+    let pid = t.shell.pid.load(Ordering::SeqCst);
+    net.hang();
+    let started = Instant::now();
+    assert_eq!(remote.shell_foreground(&d, pid), None);
+    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    net.back();
 }
 
 // ----- 06: a flood ------------------------------------------------------------

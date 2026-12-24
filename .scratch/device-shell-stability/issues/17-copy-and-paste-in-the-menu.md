@@ -1,6 +1,6 @@
 # 17: The Shell's right-click menu has no Copy or Paste
 
-**Status:** ready-for-agent
+**Status:** built, not run
 
 **Blocked by:** 16 (Paste goes through its question)
 
@@ -24,3 +24,20 @@ Menu, in this order: **Copy**, **Paste**, **Copy all**, then **Clear**, **New Sh
 - [ ] Paste sends the same bytes as the shortcut, with bracketed paste on and off.
 - [ ] Copy and Paste are disabled as said above.
 - [ ] Clear while a program runs sends it nothing (once 15 is in).
+
+## Comments
+
+**2026-12-24, built, not run.** Nothing was compiled or run (agents in parallel).
+
+- **The menu** (`shell`, `devices/tab.rs`) is nsh-base's `context_menu` with the kit's menu rows, as Device Files has: arrow keys and Return work in it. Esc is bound by the tab while the menu is open, because the app's own Esc in `lib.rs` hears the key first.
+- **Copy** takes what was selected as the menu opened. `on_text_selection_change` reports only from the outermost selectable view, so one was put around the Terminal, whose list selects by itself. That also fixes something the ticket did not know: by nsh-core's rule (`context_menu_target`), a right click on the text itself went to the system's edit menu, and the app's menu came only on empty ground.
+- **Paste** encodes the clipboard's text as nsh's `encode_paste` does (a copy in `devices/paste.rs`, since that one is private) and goes through `send_text`, so the question of 16 comes too. Whether bracketed paste is on comes from the emulator: `kit::ansi::PasteMode`, given above the Terminal, picked up by `Lit::new` and set in `feed`.
+- **Clear** asks the check of 15 first. Busy: nothing is sent, and only the lines above the screen go; what is on the screen stays, since redrawing it is the program's. Not known (ADB, no answer in a second): as today, `^L` is sent.
+- **Shortcuts are not from the Keymap:** it leaves out editing keys on purpose, and Copy and Paste are no Commands. The menu shows the Terminal's own keys (⌘C / ⌘V, Ctrl+Shift+C / Ctrl+Shift+V) through `key_label`.
+
+Tests, from `crates/log_nsh`:
+
+- `../../scripts/agent-cargo.sh cargo nextest run --test devices_files device_shell_menu device_shell_input devices::`
+- `../../scripts/agent-cargo.sh cargo nextest run --lib devices::paste kit::ansi`
+
+To look at in the app, which no headless test shows: a right click on selected text on macOS opens this menu and keeps the selection.

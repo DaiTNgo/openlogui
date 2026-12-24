@@ -627,7 +627,8 @@ fn uploaded(w: Ws, key: Key, tid: u64, sig: Option<Sig>, step: Step) {
     after_change(w, &name);
 }
 
-/// Closes the Device's tab once nothing is left to upload, when it waited for that.
+/// Closes the Device's tab once nothing is left to upload, when it waited for that; a command that
+/// runs in its Shell is asked about then.
 fn after_change(w: Ws, name: &str) {
     if !CLOSING.with(|c| c.borrow().contains(name)) {
         return;
@@ -635,7 +636,7 @@ fn after_change(w: Ws, name: &str) {
     let waiting = SESSIONS.with(|m| m.borrow().iter().any(|(k, s)| k.0 == name && (s.unsaved() || s.busy)));
     if !waiting {
         CLOSING.with(|c| c.borrow_mut().remove(name));
-        super::conn::close_tab(w, name);
+        super::end_shell(w, name, super::End::CloseTab);
     }
 }
 
@@ -675,13 +676,14 @@ fn ask_unsaved(w: Ws, key: &Key) {
 }
 
 /// The user (or an agent for them) closes the tab of `p`: a Log Format with changes not saved
-/// asks first, and so does a Device with changes not uploaded. True: the tab stays for now.
+/// asks first, and so does a Device with changes not uploaded, or with a command running in its
+/// Shell. True: the tab stays for now; a Device whose Shell turns out to be idle closes by itself.
 /// `formats` sits below `devices`, so the two checks meet here; `shell` and `mcp` both call it.
 pub fn ask_before_close_page(w: Ws, p: &Page) -> bool {
     if crate::formats::editor::ask_before_close(w, p) {
         return true;
     }
-    matches!(p, Page::Device(n) if ask_before_close(w, n))
+    matches!(p, Page::Device(n) if ask_before_close(w, n) || super::ending::ask_before_close(w, n))
 }
 
 /// The Device's tab is closing: with changes not uploaded it asks (Upload or

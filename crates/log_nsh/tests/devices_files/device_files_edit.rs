@@ -9,7 +9,7 @@
 //! the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_core::device::{self, FakeRemote, Remote, Store};
+use log_core::device::{self, FakeRemote, Foreground, Remote, Store};
 use log_nsh::devices as device_edit;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -295,10 +295,20 @@ fn device_files_edit() {
     let hosts = copy_of("hosts");
     std::fs::write(&hosts, "changed\n").unwrap();
     until(&mut app, "failure said", |a| has(a, "Upload failed: Permission denied. Your edit is kept."));
+    // A command runs in the Shell as well: that question comes after this one.
+    fake.run_in_shells(Foreground::Busy(Some("make".into())), 0);
     app.press("id:close-tab-page-device-prod-2").unwrap();
     until(&mut app, "asked on close", |a| shows(a, "id:dev-edit-unsaved"));
     assert!(shows(&app, "id:tab-page-device-prod-2"), "the tab stays until it is answered");
+    assert!(!shows(&app, "id:dev-ending"), "one question at a time");
     app.press("id:dev-edit-discard").unwrap();
+    until(&mut app, "asked about the command", |a| shows(a, "id:dev-ending"));
+    app.press("id:dev-ending-cancel").unwrap();
+    until(&mut app, "kept", |a| !shows(a, "id:dev-ending"));
+    assert!(shows(&app, "id:tab-page-device-prod-2"), "Cancel in the second keeps the tab");
+    app.press("id:close-tab-page-device-prod-2").unwrap();
+    until(&mut app, "asked again", |a| shows(a, "id:dev-ending"));
+    app.press("id:dev-ending-go").unwrap();
     until(&mut app, "tab closed", |a| !shows(a, "id:tab-page-device-prod-2"));
     assert!(!hosts.exists(), "the discarded copy is deleted");
 }

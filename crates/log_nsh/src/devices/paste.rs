@@ -4,6 +4,7 @@
 use super::shell::{focus_term, shell_input};
 use super::{Conn, side};
 use crate::kit::*;
+use crate::kit::ansi::PasteMode;
 use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use log_core::device::ShellIn;
@@ -17,6 +18,7 @@ use std::time::Duration;
 
 /// How a program that asked for bracketed paste gets one: as one piece, which it does not run.
 const BRACKETED: &str = "\x1b[200~";
+const BRACKETED_END: &str = "\x1b[201~";
 /// The most rows of the text shown at once; the rest scrolls.
 const ROWS: usize = 10;
 /// The most characters of a line shown: a longer one is cut in its middle, and sent whole.
@@ -57,6 +59,53 @@ pub(crate) fn send_text(w: Ws, name: &str, data: &str) {
     } else {
         shell_input(name, ShellIn::Data(data.as_bytes().to_vec()));
     }
+}
+
+/// `text` as the Terminal's own paste sends it (nsh-base keeps its `encode_paste` to itself): line
+/// breaks as Enter sends them, between the markers when the program asked for `bracketed` paste. The
+/// markers in the text go, each as it completes, so that none can end the paste early.
+fn encode(text: &str, bracketed: bool) -> String {
+    let mut out = String::with_capacity(text.len() + BRACKETED.len() + BRACKETED_END.len());
+    if bracketed {
+        out.push_str(BRACKETED);
+    }
+    let from = out.len();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                chars.next_if_eq(&'\n');
+                out.push('\r');
+            }
+            '\n' => out.push('\r'),
+            c => out.push(c),
+        }
+        // Both markers are the same length.
+        if out[from..].ends_with(BRACKETED) || out[from..].ends_with(BRACKETED_END) {
+            out.truncate(out.len() - BRACKETED.len());
+        }
+    }
+    if bracketed {
+        out.push_str(BRACKETED_END);
+    }
+    out
+}
+
+/// Paste of the Shell's menu: the clipboard's text goes the way of the shortcut's.
+pub(crate) fn paste_clipboard(w: Ws, name: &str, mode: &PasteMode) {
+    let (name, mode) = (name.to_string(), mode.clone());
+    // The window's: the menu that asked closes meanwhile.
+    w.root.run(|| {
+        let text = clipboard_text();
+        spawn(async move {
+            let text = text.await;
+            if text.is_empty() {
+                return;
+            }
+            focus_term(&name);
+            send_text(w, &name, &encode(&text, mode.bracketed()));
+        });
+    });
 }
 
 /// The paste that waits, while the Shell it was meant for runs.
@@ -136,6 +185,17 @@ mod tests {
         }
         for data in ["\r", "\n", "a", "ls -l", "tiếng Việt", "\x1b[200~one\rtwo\x1b[201~", "\x1b[200~ls\r\x1b[201~", "\x1b[1;3R", "\x1b[A", ""] {
             assert!(!runs_at_once(data), "{data:?}");
+        }
+    }
+
+    #[test]
+    fn a_paste_is_encoded_as_the_terminal_does() {
+        assert_eq!(encode("one\r\ntwo\nthree\r", false), "one\rtwo\rthree\r");
+        assert_eq!(encode("one\ntwo", true), "\x1b[200~one\rtwo\x1b[201~");
+        // The markers in the text go, also one that dropping another joins up.
+        for text in ["a\x1b[201~b\x1b[200~c", "ab\x1b[20\x1b[201~1~c"] {
+            assert_eq!(encode(text, false), "abc", "{text:?}");
+            assert_eq!(encode(text, true), "\x1b[200~abc\x1b[201~", "{text:?}");
         }
     }
 

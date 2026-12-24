@@ -13,7 +13,7 @@
 //! config folder, so they run one at a time.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_core::device::{self, FakeRemote, Store};
+use log_core::device::{self, FakeRemote, Foreground, Store};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -466,4 +466,60 @@ fn terminal_commands_run_by_name_on_devices_agents_may_use() {
     }
     assert_eq!(*fake.cancelled.lock().unwrap(), vec!["tail -f /var/log/api.log".to_string()], "the fake saw the exec cancelled");
     settle(&mut app, 100);
+}
+
+/// A command in the user's Device Shell is not cut by an agent without the user
+/// (`.scratch/device-shell-stability/issues/15-*.md`).
+#[test]
+fn an_agent_does_not_cut_a_command_in_the_users_shell() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let port = free_port();
+    seed(port, true, true);
+    let (mut app, fake) = app();
+    let c = Client::new(port);
+    fn shows(app: &Headless, sel: &str) -> bool {
+        app.screen().count(sel).unwrap_or(0) > 0
+    }
+    fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
+        for _ in 0..80 {
+            if f(app) {
+                return;
+            }
+            settle(app, 50);
+        }
+        panic!("never: {what}\n{:?}", texts(app));
+    }
+    let tab = "id:tab-page-device-test-gw";
+    app.press("id:dock-devices").unwrap();
+    settle(&mut app, 200);
+    app.press("id:dev-test-gw").unwrap();
+    app.press("id:dev-test-gw").unwrap();
+    until(&mut app, "the Shell", |a| texts(a).iter().any(|t| t.contains("@test-gw:~$")));
+    fake.run_in_shells(Foreground::Busy(Some("make".into())), 100);
+
+    // ---- close_tab: the user is asked, and the agent is told so.
+    let r = c.call(&mut app, "close_tab", json!({ "target": "user" })).unwrap();
+    assert_eq!((&r["closed"], &r["asked"]), (&json!(false), &json!("a command runs in its Shell")), "{r}");
+    assert!(shows(&app, "id:dev-ending") && shows(&app, tab));
+    app.press("id:dev-ending-cancel").unwrap();
+    until(&mut app, "kept", |a| !shows(a, "id:dev-ending"));
+
+    // ---- Disconnect: the same.
+    let r = c.call(&mut app, "run_command", json!({ "id": "devices.disconnect", "target": "user", "args": { "device": "test-gw" } })).unwrap();
+    until(&mut app, "asked", |a| shows(a, "id:dev-ending"));
+    assert!(fake.disconnected.lock().unwrap().is_empty(), "{r}");
+    assert!(texts(&app).iter().any(|t| t == "Disconnect test-gw?"), "{:?}", texts(&app));
+    app.press("id:dev-ending-go").unwrap();
+    until(&mut app, "disconnected", |_| fake.disconnected.lock().unwrap().iter().any(|d| d == "test-gw"));
+    assert!(shows(&app, tab), "Disconnect keeps the tab");
+
+    // ---- An idle Shell: the tab closes, and the answer says so.
+    fake.run_in_shells(Foreground::Idle, 100);
+    app.press("id:dev-test-gw").unwrap();
+    app.press("id:dev-test-gw").unwrap();
+    until(&mut app, "the Shell again", |a| texts(a).iter().any(|t| t.contains("@test-gw:~$")));
+    let r = c.call(&mut app, "close_tab", json!({ "target": "user" })).unwrap();
+    assert_eq!(r["closed"], "user", "{r}");
+    until(&mut app, "closed", |a| !shows(a, tab));
 }
