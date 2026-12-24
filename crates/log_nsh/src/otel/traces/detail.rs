@@ -1,5 +1,6 @@
 //! The chosen span's details, the diagnostics, and the empty states.
 
+use crate::kit::overlay::tip_wrapped;
 use crate::kit::tokens::AppTheme;
 use crate::otel::traces::CHOOSE_READER;
 use crate::otel::traces::TELEMETRY_READER;
@@ -9,15 +10,18 @@ use crate::otel::traces::duration_text;
 use crate::otel::traces::empty_text;
 use crate::otel::traces::fold_key;
 use crate::otel::traces::go_to_line;
+use crate::otel::traces::link::show_span;
 use crate::otel::traces::no_telemetry_text;
 use crate::otel::traces::node_hint;
 use crate::otel::traces::share_of_trace;
 use crate::otel::traces::time_text;
 use log_core::telemetry::AttrValue;
 use log_core::telemetry::Attrs;
+use log_core::telemetry::SpanId;
 use log_core::telemetry::SpanRec;
 use log_core::telemetry::Src;
 use log_core::telemetry::StatusCode;
+use log_core::telemetry::TraceId;
 use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::assemble::TraceTree;
 use log_core::telemetry::assemble::TreeRow;
@@ -28,12 +32,20 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use std::collections::HashSet;
 
-/// One line of the details: a heading, a key and its value, a log record, or a button.
+/// The attribute of an `exception` event whose value is a whole stack trace.
+const STACKTRACE: &str = "exception.stacktrace";
+
+/// One line of the details: a heading, a key and its value, an attribute of the
+/// event or link above it, a link, a log record, or a note.
 #[derive(Clone, PartialEq)]
 pub(super) enum Line {
     Head(String),
     Kv(String, String),
+    Sub(String, String),
+    /// The `at`th link of the span; `read`: its trace is in the Log Space.
+    Link { at: usize, trace: TraceId, span: SpanId, read: bool },
     Log(String, Src),
     Note(String),
 }
@@ -44,6 +56,21 @@ pub(super) fn attrs_lines(out: &mut Vec<Line>, title: &str, attrs: &Attrs) {
     }
     out.push(Line::Head(title.to_string()));
     out.extend(attrs.iter().map(|(k, v): &(String, AttrValue)| Line::Kv(k.clone(), v.to_string())));
+}
+
+/// The attributes of an event or a link, under its line.
+fn sub_lines(out: &mut Vec<Line>, attrs: &Attrs) {
+    out.extend(attrs.iter().map(|(k, v): &(String, AttrValue)| Line::Sub(k.clone(), v.to_string())));
+}
+
+/// Which of the traces `full` links to the Log Space has: one walk over the
+/// traces, made when the details' lines are, not when a row is drawn.
+fn linked_traces_read(tab: Tab, full: &SpanRec) -> HashSet<TraceId> {
+    let Some(m) = tab.model.get_untracked() else { return HashSet::new() };
+    let wanted: HashSet<TraceId> = full.links.iter().map(|l| l.trace_id).collect();
+    let snap = m.snapshot();
+    let read = snap.all().map(|t| t.trace_id).filter(|id| wanted.contains(id)).collect();
+    read
 }
 
 /// What the details say of the span chosen: its own fields first, then
@@ -82,6 +109,15 @@ pub(super) fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&S
             out.push(Line::Head("Events".into()));
             for e in &f.events {
                 out.push(Line::Kv(format!("+{}", duration_text(e.time_ns.saturating_sub(r.start_ns))), e.name.clone()));
+                sub_lines(&mut out, &e.attrs);
+            }
+        }
+        if !f.links.is_empty() {
+            out.push(Line::Head(format!("Links ({})", f.links.len())));
+            let read = linked_traces_read(tab, f);
+            for (at, l) in f.links.iter().enumerate() {
+                out.push(Line::Link { at, trace: l.trace_id, span: l.span_id, read: read.contains(&l.trace_id) });
+                sub_lines(&mut out, &l.attrs);
             }
         }
     } else if r.kind == NodeKind::Span {
@@ -148,28 +184,91 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
         .child(list)
 }
 
-pub(super) fn detail_line(w: Ws, _tab: Tab, i: usize, l: Line) -> View {
+pub(super) fn detail_line(w: Ws, tab: Tab, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(cap(t)),
         Line::Note(t) => view().px_2().child(note(t, NoteTone::Hint)),
-        Line::Kv(k, v) => {
-            let copy = v.clone();
-            list_row(format!("otel-kv-{i}"))
-                .grows()
-                .on_press(move || {
-                    let _ = set_clipboard_text(copy.clone());
-                    w.say("Copied".to_string());
-                })
-                .label("Click to copy the value")
-                .child(mono(k).w(px(110.0)).flex_none().truncate().text_xs().text_color(theme().muted_foreground))  // token-ok: the width of the attribute key column
-                .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
-        }
+        Line::Kv(k, v) => kv_row(w, i, list_row(format!("otel-kv-{i}")), k, v),
+        // A stack trace takes the whole width, under its key.
+        Line::Sub(k, v) if k == STACKTRACE => stack_row(w, k, v),
+        Line::Sub(k, v) => kv_row(w, i, list_row(format!("otel-kv-{i}")).indent(sp::XL), k, v),
+        Line::Link { at, trace, span, read } => link_row(w, tab, at, trace, span, read),
         Line::Log(t, src) => list_row(format!("otel-detail-log-{i}"))
             .grows()
             .on_press(move || go_to_line(w, src))
             .label("Open its line in the view above")
             .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
     }
+}
+
+fn copy_value(w: Ws, v: String) {
+    let _ = set_clipboard_text(v);
+    w.say("Copied".to_string());
+}
+
+/// A key and its value; a press copies the value. A key the column cuts is whole in its tooltip.
+fn kv_row(w: Ws, i: usize, row: ListRow, k: String, v: String) -> View {
+    let copy = v.clone();
+    row.grows()
+        .on_press(move || copy_value(w, copy.clone()))
+        .label("Click to copy the value")
+        .child(
+            view()
+                .w(px(110.0))  // token-ok: the width of the attribute key column
+                .flex_none()
+                .flex_row()
+                .tooltip(tip_wrapped(k.clone()))
+                .test_id(&format!("otel-key-{i}"))
+                .child(mono(k).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground)),
+        )
+        .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
+}
+
+/// `exception.stacktrace`: each of its lines on a line of its own, none cut; a press copies all of it.
+fn stack_row(w: Ws, k: String, v: String) -> View {
+    let copy = v.clone();
+    let mut text = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_col()
+        .test_id("otel-stacktrace")
+        .child(mono(k).text_xs().text_color(theme().muted_foreground));
+    for line in v.lines() {
+        // A blank line keeps its height.
+        let line = if line.is_empty() { " " } else { line };
+        text = text.child(mono(line.to_string()).whitespace_normal().text_xs());
+    }
+    list_row("otel-stack")
+        .indent(sp::XL)
+        .grows()
+        .on_press(move || copy_value(w, copy.clone()))
+        .label("Click to copy the value")
+        .child(text)
+}
+
+/// A link of the span. A press opens the linked span; for a trace not read it copies the ids.
+fn link_row(w: Ws, tab: Tab, at: usize, trace: TraceId, span: SpanId, read: bool) -> View {
+    let mut ids = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_col()
+        .child(mono(format!("trace {trace}")).whitespace_normal().text_xs())
+        .child(mono(format!("span {span}")).whitespace_normal().text_xs());
+    if !read {
+        ids = ids.child(note("Trace not read: a press copies its ids", NoteTone::Hint));
+    }
+    list_row(format!("otel-link-{at}"))
+        .grows()
+        .on_press(move || {
+            if read {
+                show_span(tab, trace, Some(span));
+            } else {
+                let _ = set_clipboard_text(format!("trace id {trace}\nspan id {span}"));
+                w.say("Trace not read: ids copied".to_string());
+            }
+        })
+        .label(if read { "Open the linked span" } else { "Click to copy the ids" })
+        .child(ids)
 }
 
 // ----- diagnostics, the empty state, keys --------------------------------------------
