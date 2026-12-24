@@ -43,3 +43,5 @@ Kept as they are: the Inspector's and the Bookmarks' empty text, the first page'
 - No GUI test opens the Scope panel of a one-way source: its words are tested in `log_core`.
 
 2026-12-23, after the merge (`claude/resp-integration`): compiled, tests pass.
+
+2026-12-24 (`right-dock-consistency/01`): the empty Highlights panel keeps "No rules yet." and loses its own New rule button: the head's is right above it.

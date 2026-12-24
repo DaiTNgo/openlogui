@@ -56,8 +56,9 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
     let Up { format, choose_format } = up;
     let format_row = list_row("cols-format")
         .passive()
-        .indent(sp::SM)
+        .rounded()
         .face()
+        .in_dock()
         .child(ui("Log Format").text_xs().text_color(theme().faint()))
         .child(mono(move || SharedString::from(format(w).unwrap_or_else(|| "Auto-detect".to_string()))).flex_1().truncate().text_color(theme().foreground).test_id("cols-format-name"))
         .child(link_btn("Change…", "cols-format-change").name("Choose the Log Format this Log Space reads with").flush().on_press(move || choose_format(w)));
@@ -66,7 +67,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         let _ = shape.get();
         let (c, fields, m) = (cols.get_untracked(), fmt.get(), merged.get());
         let listed = log_core::view_cols::Cols::listed(&fields, m);
-        let mut list = view();
+        let mut list = compact_card().in_dock();
         for x in listed {
             list = list.child(match &x {
                 ViewCol::Time => always(rows, "time", "TIMESTAMP", "col-time"),
@@ -83,7 +84,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         }
         list.child(always(rows, "message", "MESSAGE", "col-message"))
     });
-    view().child(head).child(format_row).child(view().mt_1().child(fixed)).child(detected(rows, fmt))
+    view().child(head).child(dock_body().child(format_row).child(fixed).child(detected(rows, fmt)))
 }
 
 /// TIMESTAMP or MESSAGE: no switch. MESSAGE takes the rest of the width.
@@ -91,9 +92,7 @@ fn always(rows: Rows, key: &str, label: &'static str, id: &'static str) -> View 
     let end = if key == "message" { view() } else { width_button(rows, key.to_string(), label.to_string()) };
     list_row(id)
         .inert()
-        .indent(sp::SM)
         .face()
-        .mx_1p5()
         .child(mono(label).flex_1().text_color(theme().foreground))
         .child(end)
         // Where the other rows have their switch, so the widths line up.
@@ -113,9 +112,7 @@ fn col_row(rows: Rows, key: String, label: String, sample: Option<Memo<String>>,
     list_row(format!("col-row-{key}"))
         .passive()
         .grows()
-        .indent(sp::SM)
         .face()
-        .mx_1p5()
         .child(name)
         .child(width)
         .child(sw)
@@ -181,11 +178,10 @@ fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
     });
     dynamic(move || {
         let keys = names.get();
-        let mut v = view();
         if keys.is_empty() {
-            return v;
+            return view();
         }
-        v = v.child(cap("Detected").ml(px(crate::filter::panel::NAME_X)).mt_2().mb_0p5().test_id("cols-detected"));
+        let mut v = compact_card().in_dock();
         for key in keys {
             let (k_on, k_flip, k_sample) = (key.clone(), key.clone(), key.clone());
             let on = computed(move || w.vw.det_cols().with(|v| v.contains(&k_on)));
@@ -199,6 +195,6 @@ fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
             let sw = switch(key.clone(), format!("col-det-{key}")).checked(move || on.get()).on_change(move |_| w.vw.toggle_det_col(&k_flip));
             v = v.child(col_row(rows, key.clone(), key, Some(sample), move || on.get(), sw));
         }
-        v
+        view().child(cap("Detected").in_dock().test_id("cols-detected")).child(v)
     })
 }

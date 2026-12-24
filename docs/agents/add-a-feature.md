@@ -98,6 +98,7 @@ the matches to complete. For `Page::Compare(u64)`:
 A `Panel` of the right dock: the variant in `ws/ids.rs`, its arms there (`label`, `icon`, `tip`, `button_id`), the
 entry in `Panel::FOOTER`, and its draw in `shell/right_dock.rs`. The screen itself is in your folder (`view.rs`,
 `panel.rs`, named by CONTEXT words, no `_ui`/`_tab` suffix) and exposes `page(w, id)` or `panel(w)` from `mod.rs`.
+A panel is `kit::panel_head` over `kit::dock_body`, and each block in it is `.in_dock()`: no margins of its own.
 
 A screen reads signals and calls actions; it writes no signal. Effects that run once at start are an `install(w)` in
 `mod.rs` (`compare/mod.rs:36`) called from `lib.rs:197`.
