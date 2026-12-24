@@ -65,11 +65,17 @@ impl Scope {
     /// The conditions as the chip counts them: values and texts shown or
     /// hidden (an unticked source is one of them).
     pub fn condition_count(&self) -> usize {
-        self.columns
-            .iter()
-            .map(|c| c.condition.values.len() + c.condition.custom.len() + c.hidden.len() + c.hidden_custom.len())
-            .sum::<usize>()
-            + self.patterns.len()
+        self.columns.iter().map(ColumnFilter::condition_count).sum::<usize>() + self.patterns.len()
+    }
+
+    /// How many sources are unticked. "Clear all" leaves them alone.
+    pub fn sources_count(&self) -> usize {
+        self.column(SOURCE_COLUMN).map_or(0, ColumnFilter::condition_count)
+    }
+
+    /// Whether "Clear all" has something to clear.
+    pub fn can_clear(&self) -> bool {
+        self.condition_count() > self.sources_count()
     }
 
     /// Hide the lines of `pattern`. Returns whether it was added (not already hidden).
@@ -720,10 +726,12 @@ mod tests {
         scope.set_value(SOURCE_COLUMN, "worker.log", ValueState::Hide);
         assert_eq!(kept(&scope, &[a.clone(), b.clone()]), vec![1]);
         assert_eq!(scope.value_state(SOURCE_COLUMN, "WORKER.log"), ValueState::Hide);
-        // "Clear all" keeps the ticks of the sources.
+        // "Clear all" keeps the ticks of the sources, and has nothing to do when only they are left.
+        assert!(!scope.can_clear() && !scope.is_empty());
         scope.set_value("module", "t", ValueState::Hide);
+        assert_eq!((scope.condition_count(), scope.sources_count(), scope.can_clear()), (2, 1, true));
         scope.clear_all_but_sources();
-        assert_eq!(scope.condition_count(), 1);
+        assert_eq!((scope.condition_count(), scope.sources_count(), scope.can_clear()), (1, 1, false));
         assert_eq!(kept(&scope, &[a, b]), vec![1]);
     }
 

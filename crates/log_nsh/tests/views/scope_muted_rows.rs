@@ -125,5 +125,20 @@ fn a_scope_change_draws_the_rows_shown_again() {
     settle(&mut app, 600);
     let c = log_nsh::diagnostics::probe::take();
     assert!(!c.main_rows.is_empty(), "rows drawn again after the drop");
+
+    // A source unticked is said in the panel, which opens Sources; "Clear all" leaves it alone, so it does not show for it alone.
+    assert!(shows(&app, "scope-clear-all") && !shows(&app, "scope-sources") && has(&app, "1 on"), "{:?}", texts(&app));
+    app.press("id:live-more").unwrap();
+    app.choose_menu_item("Sources…").unwrap();
+    until(&mut app, "Sources", |a| shows(a, "live-source-app.log"));
+    app.press("id:live-source-app.log").unwrap();
+    app.press_key("escape").unwrap();
+    until(&mut app, "the source is said", |a| has(a, "1 source is not kept") && has(a, "2 on"));
+    app.press("id:scope-clear-all").unwrap();
+    until(&mut app, "only the source is left", |a| has(a, "1 on") && !shows(a, "scope-clear-all"));
+    app.press("id:scope-show-all").unwrap();
+    until(&mut app, "off", |a| has(a, "1 on · off") && has(a, "1 source unticked"));
+    app.press("id:scope-sources").unwrap();
+    until(&mut app, "Sources from the panel", |a| shows(a, "live-source-app.log"));
     let _ = std::fs::remove_dir_all(&root);
 }

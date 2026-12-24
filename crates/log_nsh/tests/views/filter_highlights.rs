@@ -63,9 +63,30 @@ fn wait_listed(app: &mut Headless, want: &[usize]) {
     panic!("listed {:?}, not {want:?}: {:?}", listed(app), texts(app));
 }
 
-/// The Filter panel's head says "paused" (and nothing else while the Filter runs).
+/// The Filter panel's head says "paused" after how many conditions are on.
 fn says_paused(app: &Headless) -> bool {
-    has(app, "paused")
+    texts(app).iter().any(|t| t.ends_with(" · paused"))
+}
+
+/// The Highlights head says no count: no rule is on.
+fn wait_none_on(app: &mut Headless) {
+    for _ in 0..40 {
+        if !texts(app).iter().any(|t| t.ends_with(" on")) {
+            return;
+        }
+        app.wait(Duration::from_millis(50)).unwrap();
+    }
+    panic!("a rule is still on: {:?}", texts(app));
+}
+
+fn until_paused(app: &mut Headless) {
+    for _ in 0..40 {
+        if says_paused(app) {
+            return;
+        }
+        app.wait(Duration::from_millis(50)).unwrap();
+    }
+    panic!("never paused: {:?}", texts(app));
 }
 
 /// The texts that are only a number.
@@ -235,7 +256,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
 
     // Paused: the head says "paused", every line passes; Resume.
     app.press("id:filter-pause").unwrap();
-    wait_for_text(&mut app, "paused");
+    until_paused(&mut app);
     app.press("id:filter-pause").unwrap();
     wait_listed(&mut app, &[1, 2, 3]);
     assert!(!says_paused(&app), "{:?}", texts(&app));
@@ -267,7 +288,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
 
     let (orange, green, blue, purple) = (row_paint(Hue::Orange), row_paint(Hue::Green), row_paint(Hue::Blue), row_paint(Hue::Purple));
     // Highlights: LEVEL = ERROR paints rows 4 and 5 in the first color.
-    assert!(has(&app, "0 on"), "{:?}", texts(&app));
+    assert!(!texts(&app).iter().any(|t| t.ends_with(" on")), "{:?}", texts(&app));
     app.press("id:hl-new").unwrap();
     type_in(&mut app, "id:hl-new-input", "LEVEL = ERROR");
     app.press("id:hl-add").unwrap();
@@ -290,7 +311,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     wait_for_text(&mut app, "1 on");
     wait_for_bg(&mut app, 3, WHITE);
     app.press("id:hl-remove-2").unwrap();
-    wait_for_text(&mut app, "0 on");
+    wait_none_on(&mut app);
     wait_for_bg(&mut app, 2, WHITE);
     assert!(!shows(&app, "hl-rule-2"), "{:?}", texts(&app));
 
@@ -413,7 +434,7 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     app.submit("id:pk-input").unwrap();
     wait_for_text(&mut app, "label:2 lines");
     app.press("id:panel-highlights").unwrap();
-    wait_for_text(&mut app, "0 on");
+    wait_none_on(&mut app);
     assert!(!has(&app, "LEVEL = ERROR") && !has(&app, "failed"), "{:?}", texts(&app));
     assert_eq!(background(&app, 1), Some(WHITE));
     // Its own rules: ERROR in the first color, then a rule on region, a field of these lines only.

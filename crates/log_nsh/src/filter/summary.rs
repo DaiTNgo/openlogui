@@ -19,9 +19,9 @@ impl Filter {
         clear_time_range(w, shown);
     }
 
-    /// How many conditions are on: columns with one, and the Time Range.
+    /// How many conditions are on: each value and text shown or hidden, each pattern, and the Time Range as one.
     pub fn active(self, w: Ws) -> usize {
         let time = !w.filter.time_from().get().trim().is_empty() || !w.filter.time_to().get().trim().is_empty();
-        self.filter.with(|f| f.columns.iter().filter(|c| c.is_active()).count() + f.patterns.len()) + time as usize
+        self.filter.with(|f| f.columns.iter().map(|c| c.condition_count()).sum::<usize>() + f.patterns.len()) + time as usize
     }
 }

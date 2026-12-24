@@ -93,8 +93,15 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
 fn scope_panel(w: Ws) -> View {
     let typed = signal(String::new());
     let id_of = move || crate::spaces::show::view_key(w).map(|(id, _)| id);
-    let off = move || id_of().is_some_and(|id| crate::live::scope::scope_tracked(w, id).off);
-    let summary = move || SharedString::from(if off() { "off" } else { "" });
+    // (how many conditions, how many of them unticked sources, off). A memo: a Live batch sets `w.spaces`.
+    let state = computed(move || {
+        let scope = id_of().map(|id| crate::live::scope::scope_tracked(w, id)).unwrap_or_default();
+        (scope.condition_count(), scope.sources_count(), scope.off)
+    });
+    let summary = move || {
+        let (on, _, off) = state.get();
+        on_count(on, off.then_some("off"))
+    };
     let actions = dynamic(move || {
         let Some(id) = id_of() else { return view() };
         let scope = crate::live::scope::scope_tracked(w, id);
@@ -104,7 +111,8 @@ fn scope_panel(w: Ws) -> View {
                 crate::live::scope::show_all_lines(w, id);
             }));
         }
-        if !scope.is_empty() {
+        // Not for the ticks of the Sources, which it leaves alone.
+        if scope.can_clear() {
             row = row.child(link_btn("Clear all", "scope-clear-all").on_press(move || {
                 crate::live::scope::clear_all(w, id);
             }));
@@ -170,6 +178,33 @@ fn scope_panel(w: Ws) -> View {
             .on_submit(move |_: &str| add())
             .test_id("scope-add-text")
     };
+    // Lines may be missing because of a source unticked in Sources, which no card here shows.
+    // Files read once have no Sources list: there the row itself keeps them again.
+    let listed = computed(move || crate::live::shown(w).is_some());
+    let sources = dynamic(move || {
+        let (_, n, off) = state.get();
+        let Some(id) = id_of().filter(|_| n > 0) else { return view() };
+        let said = match (n, off) {
+            (1, false) => "1 source is not kept".to_string(),
+            (n, false) => format!("{n} sources are not kept"),
+            (n, true) => format!("{} unticked", plural(n, "source")),
+        };
+        let listed = listed.get();
+        view().child(
+            list_row("scope-sources")
+                .rounded()
+                .on_press(move || {
+                    if listed {
+                        crate::live::open_sources(w);
+                    } else {
+                        crate::live::scope::change(w, id, |s| s.clear_column(log_core::scope::SOURCE_COLUMN), |_| "Every source is kept again".to_string());
+                    }
+                })
+                .in_dock()
+                .child(ui(said).flex_1().truncate().text_color(theme().foreground))
+                .child(ui(if listed { "Sources…" } else { "Keep them" }).flex_none().text_color(theme().primary)),
+        )
+    });
     // Saved Scopes: a button that opens the menu, and the name field that "Save current Scope…" and "Rename…" open.
     let naming = w.share.scope_naming();
     let saved_button = dynamic(move || {
@@ -255,15 +290,17 @@ fn scope_panel(w: Ws) -> View {
     let columns = view().child(each(move || cols.get(), |c: &(String, String)| c.clone(), move |c: ReadSignal<(String, String)>, _| {
         let (key, name) = c.get_untracked();
         let (card_id, head_id) = (format!("sisland-{key}"), format!("scol-{key}"));
-        let k_body = key.clone();
+        let (k_body, k_on) = (key.clone(), key.clone());
+        let on = computed(move || id_of().map_or(0, |id| crate::live::scope::scope_tracked(w, id).column(&k_on).map_or(0, |c| c.condition_count())));
         accordion_card(key, move || name.clone(), open_cols)
             .ids(card_id, head_id)
+            .conditions(move || on.get(), move || state.get().2)
             .body(move || scope_values(w, k_body.clone(), finds))
             .in_dock()
     }));
     view()
         .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(dock_body().child(notice).child(hint).child(add).child(saved_button).child(name_field).child(patterns).child(columns))
+        .child(dock_body().child(notice).child(hint).child(add).child(sources).child(saved_button).child(name_field).child(patterns).child(columns))
 }
 
 /// The value list of column `key`, over the Scope of the Log Space shown; `finds` keeps what is typed in each.

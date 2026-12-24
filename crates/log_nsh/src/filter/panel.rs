@@ -23,7 +23,7 @@ pub(crate) struct Up {
 }
 
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
-/// No counts: how many lines pass is read in the Focus Tab's Find bar.
+/// No counts of lines: how many pass is read in the Focus Tab's Find bar.
 pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
     let fh = w.filter;
     let (time_from, time_to) = (fh.time_from, fh.time_to);
@@ -42,15 +42,8 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
             .on_change(move |s: &str| sig.set(s.to_string()))
             .test_id(id)
     };
-    // "paused" while the Filter is paused and has a condition, nothing otherwise:
-    // the panel shows actions, not hints.
-    let summary = move || {
-        SharedString::from(if fh.active(w) > 0 && fh.paused() {
-            "paused"
-        } else {
-            ""
-        })
-    };
+    // How many conditions are on (never how many lines pass), and "paused" while they are kept but not applied.
+    let summary = move || on_count(fh.active(w), fh.paused().then_some("paused"));
     // "Clear all", while the Filter has a condition or a Time Range: every condition goes, with an Undo.
     let clear_all = dynamic(move || {
         if fh.active(w) == 0 {
@@ -222,10 +215,13 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
             fh.open.set(fh.open.get_untracked().into_iter().filter(|x| *x != k).collect());
         });
     let (k_gone, k_body) = (key.clone(), key.clone());
+    let k_on = key.clone();
+    let on = computed(move || fh.filter.with(|f| f.column(&k_on).map_or(0, |c| c.condition_count())));
     // `fh.open` stays the app's list of open columns.
     accordion_card(key.clone(), move || name.get(), fh.open)
         .ids(format!("fisland-{key}"), format!("fcol-{key}"))
         .action(remove)
+        .conditions(move || on.get(), move || fh.paused())
         // Its column is not in the Log Format any more: kept, matching nothing.
         .dim_when(move || (up.column_gone)(w, &k_gone))
         .body(move || values(w, k_body.clone()))

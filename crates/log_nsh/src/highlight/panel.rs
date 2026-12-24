@@ -541,7 +541,7 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
     let sum = move || {
         let off = w.marks.hl_off().get();
         let texts = w.marks.kept().with(|k| k.highlights.iter().filter(|h| !off.contains(&h.key())).count());
-        SharedString::from(format!("{} on", fh.rules.with(|r| r.iter().filter(|r| r.on).count()) + texts))
+        on_count(fh.rules.with(|r| r.iter().filter(|r| r.on).count()) + texts, None)
     };
     let new_btn = btn("New rule", "hl-new")
         .size(BtnSize::Small)

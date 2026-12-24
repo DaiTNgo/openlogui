@@ -406,10 +406,15 @@ pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
 fn more_menu(w: Ws) {
     let Some((id, _, _)) = super::shown(w) else { return };
     let items = vec![
-        MenuItem::new("Sources…").on_select(move || w.live.sources.open.set(true)),
+        MenuItem::new("Sources…").on_select(move || open_list(w)),
         MenuItem::new("Add source…").on_select(move || follow_other_in(w, id)),
     ];
     let _ = popup_menu(items);
+}
+
+/// Opens the Sources of the Log Space shown, as ⋯ › "Sources…" does (the Scope panel's row).
+pub fn open_list(w: Ws) {
+    w.live.sources.open.set(true);
 }
 
 /// The panel, an overlay on the button: out of the flow, so it takes no room.
