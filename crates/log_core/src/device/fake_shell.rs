@@ -144,6 +144,13 @@ impl Sh {
 
     /// One line sent to the shell. `false`: it is gone.
     fn line(&mut self, line: &str) -> bool {
+        // The start's first part is done: it edits no line.
+        if let Some(n) = line.strip_prefix("printf '\\036LNS").and_then(|l| l.strip_suffix("Q\\n'")) {
+            if !self.s.rc_hangs {
+                self.out(&format!("$ \u{1e}LNS{n}Q\r\n"));
+            }
+            return true;
+        }
         if let Some(rest) = line.strip_prefix("__lnsb_") {
             self.nonce = rest.split("()").next().unwrap_or("").to_string();
             return true;

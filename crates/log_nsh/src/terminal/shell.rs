@@ -101,10 +101,22 @@ pub(crate) fn nonce() -> &'static str {
 /// `s` as one shell word: in single quotes, a `'` as `'\''`.
 pub(crate) use log_core::remote::shell_quote as quote;
 
-/// What the shell is sent once it started, a line at a time (each shorter
-/// than a terminal's line, 1024 bytes on some systems): no job control, no
-/// line editing, no history file, pagers that do not wait for a key; the
-/// functions a command (`__lns_<n>`), the end of a command a ⌃C cut short
+/// The first the shell is sent: no job control, no line editing, no history file, and a mark that
+/// says so. [`init_block`] waits for the mark: a Mac's terminal loses input past 1024 bytes that
+/// comes while zsh still edits its lines.
+pub(crate) fn quiet_block(n: &str) -> String {
+    let mut s = String::new();
+    s.push_str("set +m 2>/dev/null; set +o emacs +o vi 2>/dev/null; unset HISTFILE; HISTSIZE=0; SAVEHIST=0; PS2=; PS4=; PROMPT_COMMAND=; RPROMPT=\n");
+    s.push_str("if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions=(); preexec_functions=()'; unsetopt zle prompt_sp prompt_cr prompt_subst 2>/dev/null; PROMPT_EOL_MARK=; fi\n");
+    // The third line editor of ksh and mksh (Android's shell); another shell does not know it.
+    s.push_str("if [ -n \"$KSH_VERSION\" ]; then set +o gmacs 2>/dev/null; fi\n");
+    s.push_str(&format!("printf '\\036LNS{n}Q\\n'\n"));
+    s
+}
+
+/// What the shell is sent once it is quiet, a line at a time (each shorter
+/// than a terminal's line, 1024 bytes on some systems): pagers that do not
+/// wait for a key; the functions a command (`__lns_<n>`), the end of a command a ⌃C cut short
 /// (`__lnse_<n>`) and a Tab (`__lnsc_<n>`) run through; the folder to go back
 /// to when it is started again; the mark that says it is ready, with its pid
 /// (for a Stop that must kill it); last, the prompt as a mark.
@@ -114,10 +126,6 @@ pub(crate) use log_core::remote::shell_quote as quote;
 /// an `eval`: dash reads a whole line first.
 pub(crate) fn init_block(n: &str, cwd: Option<&str>) -> String {
     let mut s = String::new();
-    s.push_str("set +m 2>/dev/null; set +o emacs +o vi 2>/dev/null; unset HISTFILE; HISTSIZE=0; SAVEHIST=0; PS2=; PS4=; PROMPT_COMMAND=; RPROMPT=\n");
-    s.push_str("if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions=(); preexec_functions=()'; unsetopt zle prompt_sp prompt_cr prompt_subst 2>/dev/null; PROMPT_EOL_MARK=; fi\n");
-    // The third line editor of ksh and mksh (Android's shell); another shell does not know it.
-    s.push_str("if [ -n \"$KSH_VERSION\" ]; then set +o gmacs 2>/dev/null; fi\n");
     s.push_str("export PAGER=cat GIT_PAGER=cat SYSTEMD_PAGER=cat MANPAGER=cat\n");
     let end = format!("printf '\\n\\036LNS{n}E %s %s\\t%s\\n' \"$__lns_s\" \"$PWD\" \"$HOME\"");
     s.push_str(&format!("__lnsb_{n}() {{ eval \"$1\"; }}\n"));
@@ -201,6 +209,7 @@ pub(crate) struct End {
 /// `\r` inside (a progress bar) keeps what is after the last. A line that
 /// gets very long comes in pieces ([`Lines`]).
 pub(crate) struct Reader {
+    q: String,
     e: String,
     r: String,
     g: String,
@@ -215,6 +224,8 @@ pub(crate) struct Reader {
     /// The prompt came: the shell waits for a line again.
     pub prompt: bool,
     pub ready: Option<u32>,
+    /// The shell edits no line any more: it can take [`init_block`].
+    pub quiet: bool,
     /// The folder to go back to was gone when it started again.
     pub gone: bool,
     /// The login shell does not speak the protocol: its name.
@@ -226,6 +237,7 @@ impl Reader {
     pub(crate) fn new(n: &str, sent: Option<&str>) -> Self {
         let m = |k: &str| format!("\u{1e}LNS{n}{k}");
         Reader {
+            q: m("Q"),
             e: m("E "),
             r: m("R "),
             g: m("G"),
@@ -237,6 +249,7 @@ impl Reader {
             end: None,
             prompt: false,
             ready: None,
+            quiet: false,
             gone: false,
             unsupported: None,
         }
@@ -271,6 +284,8 @@ impl Reader {
         if self.starting {
             if let Some(at) = line.find(&self.r) {
                 self.ready = line[at + self.r.len()..].trim().parse().ok();
+            } else if line.contains(&self.q) {
+                self.quiet = true;
             } else if line.contains(&self.g) {
                 self.gone = true;
             } else if line.contains(&self.p) {
@@ -579,7 +594,8 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Result<Live, NoS
         }
     };
     let n = nonce();
-    let _ = pipe.input.send(ShellIn::Data(init_block(n, cwd.as_ref().map(|c| c.0.as_str())).into_bytes()));
+    let _ = pipe.input.send(ShellIn::Data(quiet_block(n).into_bytes()));
+    let mut init = Some(init_block(n, cwd.as_ref().map(|c| c.0.as_str())));
     let mut rd = Reader::new(n, None);
     let mut output = pipe.output;
     let until = Instant::now() + START_WAIT;
@@ -602,6 +618,11 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Result<Live, NoS
         match next(&mut output, TICK).await {
             Some(Some(b)) => {
                 rd.feed(&b);
+                if rd.quiet
+                    && let Some(rest) = init.take()
+                {
+                    let _ = pipe.input.send(ShellIn::Data(rest.into_bytes()));
+                }
                 breathe(&output).await;
             }
             Some(None) => {
@@ -1232,11 +1253,17 @@ mod tests {
                 assert!(r.done(), "{exe}: no prompt; got {got:?}");
                 got
             };
-            for l in init_block(n, Some(dir.join("gone").to_str().unwrap())).lines() {
-                input.write_all(format!("{l}\n").as_bytes()).unwrap();
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
+            // All at once, as over a network, but the rest only once it is quiet.
+            input.write_all(quiet_block(n).as_bytes()).unwrap();
             let mut start = Reader::new(n, None);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !start.quiet && std::time::Instant::now() < until {
+                if let Ok(b) = rx.recv_timeout(std::time::Duration::from_millis(50)) {
+                    start.feed(&b);
+                }
+            }
+            assert!(start.quiet, "{exe}: not quiet");
+            input.write_all(init_block(n, Some(dir.join("gone").to_str().unwrap())).as_bytes()).unwrap();
             read(&mut start);
             assert!(start.gone && start.ready.is_some(), "{exe}: ready, and the folder to go back to is gone");
             let mut send = |line: String, typed: Option<&str>| {

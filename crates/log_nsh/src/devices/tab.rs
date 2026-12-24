@@ -12,6 +12,7 @@ use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
 use super::{Conn, DPanel, Retry, View as DView};
 use log_core::device::{Device, Kind, ShellIn};
+use crate::kit::key_label;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;

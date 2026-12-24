@@ -593,7 +593,8 @@ mod tests {
     /// Through `Lit`, as the Shells have it: the text keeps its accents, in the Theme's colors.
     #[test]
     fn a_shells_line_keeps_accents_sent_apart() {
-        let mut t = Lit::new(TerminalSize::new(20, 2), 10, Shared::default());
+        // Not `Lit::new`: it asks for what is provided above it, and nothing runs here.
+        let mut t = Lit(Alacritty::new(TerminalSize::new(20, 2), 10), Shared::default(), None);
         t.feed("\x1b[31mtie\u{302}\u{301}ng\x1b[0m".as_bytes());
         let line = t.line(0);
         assert_eq!(line.text(), "tie\u{302}\u{301}ng");

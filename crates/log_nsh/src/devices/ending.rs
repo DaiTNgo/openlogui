@@ -3,6 +3,7 @@
 
 use super::shell::{focus_term, shell_again, start_shell};
 use super::{Conn, side};
+use crate::kit::Appearance;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::device::{self, Foreground};

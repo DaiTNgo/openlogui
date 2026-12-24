@@ -171,7 +171,8 @@ fn preview(data: &str) -> View {
     .content_padding_top(px(sp::SM))
     .content_padding_bottom(px(sp::SM))
     .size_full();
-    compact_card().h(px(rows.min(ROWS as f32) * size::LINE_MONO + 2.0 * sp::SM)).label("Text to paste").test_id("dev-paste-text").child(list)
+    let high = rows.min(ROWS as f32) * size::LINE_MONO + 2.0 * sp::SM;
+    view().h(px(high)).child(compact_card().flex_1().label("Text to paste").test_id("dev-paste-text").child(list))
 }
 
 #[cfg(test)]
