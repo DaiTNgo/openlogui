@@ -475,6 +475,16 @@ fn commands_run_from_where_they_are_managed() {
     settle(&mut app, 200);
     assert_eq!(texts(&app).into_iter().filter(|t| t == "edited").count(), 0, "the Shell has nothing more");
     assert!(shell_before.iter().any(|t| t.contains("Connected")));
+    // ---- Pressed on prod-2's Device tab: the dock runs it there, no "Run on" (the Device tab shown is the one it runs on).
+    click(&mut app, "tab-page-device-prod-2");
+    settle(&mut app, 200);
+    if !shows(&app, "id:cmds-row-disk") {
+        click(&mut app, "dock-commands");
+    }
+    let before = ran(&fake).len();
+    double(&mut app, "cmds-row-disk");
+    until(&mut app, "ran on the shown Device", |a| ran(&fake).len() > before && status(a) == "done · exit 0");
+    assert!(!shows(&app, "id:cmd-pick") && has(&app, "on prod-2"), "{:?}", texts(&app));
     click(&mut app, "close-tab-page-command-disk");
     app.press("id:tab-1").unwrap();
     settle(&mut app, 200);

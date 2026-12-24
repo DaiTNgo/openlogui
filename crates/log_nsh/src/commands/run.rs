@@ -157,16 +157,26 @@ fn why_not_run(w: Ws, c: &TermCmd) -> Option<String> {
     why_not(w, set.as_ref(), c).or_else(|| (c.from == Source::Built && terminal_only(&c.name)).then(|| format!("/{} works only in a Log Space's Terminal", c.name)))
 }
 
+/// The Device of the Device tab shown now, if one is.
+pub fn shown_device(w: Ws) -> Option<String> {
+    match w.page.get_untracked() {
+        Some(Page::Device(n)) => Some(n),
+        _ => None,
+    }
+}
+
 /// A double click in the Commands dock (or a Shortcut where no Terminal
 /// is): its Commands tab on the result view, and the Device asked each
-/// time there is more than one. One that cannot run here says why and runs nothing.
-pub fn run_in_tab(w: Ws, c: &TermCmd) {
+/// time there is more than one. `shown` is the Device tab it was pressed
+/// on, which runs it when it can (no "Run on"). One that cannot run here
+/// says why and runs nothing.
+pub fn run_in_tab(w: Ws, c: &TermCmd, shown: Option<String>) {
     if let Some(y) = why_not_run(w, c) {
         return w.say(y);
     }
     edit(w, c);
     set_draft(w, &c.name, |d| d.view = CmdView::Result);
-    choose(w, &c.name, true, false);
+    choose(w, &c.name, true, false, shown);
 }
 
 /// Run in the tab (its form's Run, or Run again with `again`): on the Device
@@ -177,12 +187,13 @@ pub fn run_here(w: Ws, page: &str, again: bool) {
         return w.say(y);
     }
     set_draft(w, page, |d| d.view = CmdView::Result);
-    choose(w, page, false, again);
+    choose(w, page, false, again, None);
 }
 
 /// The Device to run on: none says why; one runs at once; more are listed
-/// (unless `ask` is off and the tab has one chosen).
-fn choose(w: Ws, page: &str, ask: bool, again: bool) {
+/// (unless `ask` is off and the tab has one chosen). `shown`, the Device
+/// tab the run was pressed on, is taken when it can run the command.
+fn choose(w: Ws, page: &str, ask: bool, again: bool, shown: Option<String>) {
     let Some(c) = command(w, page) else { return };
     match devices_for(w, &c) {
         Err(e) => {
@@ -198,7 +209,8 @@ fn choose(w: Ws, page: &str, ask: bool, again: bool) {
         }
         Ok(v) => {
             let kept = draft(w, page).and_then(|d| d.dev).filter(|n| v.iter().any(|d| &d.name == n));
-            let pick = if v.len() == 1 { Some(v[0].name.clone()) } else if ask { None } else { kept };
+            let shown = shown.filter(|n| v.iter().any(|d| &d.name == n));
+            let pick = if v.len() == 1 { Some(v[0].name.clone()) } else { shown.or(if ask { None } else { kept }) };
             match pick {
                 Some(n) => picked(w, page, &n, again),
                 None => set_draft(w, page, |d| {

@@ -26,7 +26,7 @@ mod store;
 pub(crate) mod tab;
 
 pub use loaded::{all, project_name, reload_now, watch};
-pub use run::run_in_tab;
+pub use run::{run_in_tab, shown_device};
 
 
 mod actions;

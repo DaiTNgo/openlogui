@@ -88,6 +88,9 @@ pub struct Cmds {
     pub(in crate::commands) loaded: Signal<Loaded>,
     /// The apps of the open Logcats, by Device name (made in `ws/`).
     pub(in crate::commands) apps: Memo<BTreeMap<String, Vec<String>>>,
+    /// The Device tab shown at a dock row's first press (its edit opens the
+    /// Commands tab, so the second press, the double click, cannot read it).
+    pub(in crate::commands) pressed_on: Signal<Option<String>>,
 }
 
 impl Cmds {
@@ -121,6 +124,7 @@ impl Cmds {
             saving: signal(None),
             runs: signal(BTreeMap::new()),
             loaded: signal(Loaded::default()),
+            pressed_on: signal(None),
         }
     }
 }

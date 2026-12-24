@@ -38,7 +38,7 @@ pub(super) fn register(w: Ws) {
 fn run_bound(w: Ws, name: &str) {
     let Some(c) = all(w).into_iter().find(|c| c.name == name) else { return };
     if !has_terminal(w) {
-        return crate::commands::run_in_tab(w, &c);
+        return crate::commands::run_in_tab(w, &c, crate::commands::shown_device(w));
     }
     show(w);
     run_pinned(w, &c);

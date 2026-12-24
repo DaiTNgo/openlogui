@@ -40,6 +40,7 @@ use super::model::SetKind;
 use super::model::Source;
 use super::model::TermCmd;
 use super::run::run_in_tab;
+use super::run::shown_device;
 use nsh_core::prelude::*;
 
 use crate::kit::tokens::AppTheme;
@@ -382,6 +383,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
     };
     // The row holds the command without its steps: a press asks for them then.
     let (run_c, menu_c, edit_c, pin_c) = (c.clone(), c.clone(), c.clone(), c.clone());
+    let pressed = w.cmds.pressed_on;
     let pin_on = pinned(w, &c.name);
     let mut r = list_row(format!("cmds-row-{}", c.name))
         .appearance(RowAppearance::Sidebar)
@@ -391,7 +393,14 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
         .element_ref(&rf.item(&row_key(&c)))
         .on_focus(rf.on_focus(&row_key(&c)))
         .on_blur(rf.on_blur(&row_key(&c)))
-        .on_press(move |e: &PressEvent| if e.clicks >= 2 { run_in_tab(w, &run_c) } else { edit(w, &whole(w, &edit_c)) })
+        .on_press(move |e: &PressEvent| {
+            if e.clicks >= 2 {
+                run_in_tab(w, &run_c, pressed.get_untracked())
+            } else {
+                pressed.set(shown_device(w));
+                edit(w, &whole(w, &edit_c))
+            }
+        })
         .on_context_menu(move |_: &ContextMenuEvent| row_menu(w, &whole(w, &menu_c)))
         .child(icon(Lucide::Play, PLAY_ICON).text_color(if usable { theme().ok_text() } else { theme().ghost() }))
         .child(mono(format!("/{}", c.name)).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(if hidden.is_some() { theme().ghost() } else { theme().primary }))
