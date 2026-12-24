@@ -479,6 +479,10 @@ fn bars_and_rows() -> Group {
                 wide().child(disclosure_trigger(row_btn().h(px(size::ROW_H)).px_2().label("Advanced").on_press(flip), move || open.get()).child(ui("Advanced")))
             }),
             item(&["strip", "guide_line"], "A column's resize handle, and the line that follows the pointer.", "", || wide().h(px(DEMO_H)).relative().bg(theme().muted).child(strip(|| true)).child(guide_line("r4", || DEMO_W / 2.0, sp::XS, || DEMO_W / 2.0))),
+            item(&["split_strip", "split_drag"], "A splitter between two parts: the guide line moves, the size is set when let go; a double click puts the usual one back.", "", || {
+                let drag = split_drag(signal(None::<()>), signal(0.0f32), || ((), DEMO_W / 2.0), |_, start, dx| start + dx, |_, _| {});
+                wide().h(px(DEMO_H)).relative().bg(theme().muted).child(split_strip(&drag, || {}).left(px(DEMO_W / 2.0)))
+            }),
             item(&["drag_cursor"], "The pointer of a handle that is held, over the whole window: drag the strip.", "", || wide().h(px(DEMO_H)).relative().bg(theme().muted).child(Drag::new(nsh_core::Cursor::ColResize, || true, |_, _| {}, |_| {}).strip().left(px(DEMO_W / 2.0))).child(drag_cursor())),
         ],
     }

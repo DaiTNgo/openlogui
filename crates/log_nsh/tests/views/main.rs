@@ -59,6 +59,7 @@ mod palette_scope;
 mod patterns_details;
 mod patterns_hover;
 mod patterns_peek;
+mod patterns_narrow;
 mod patterns_resort;
 mod patterns_scope;
 mod patterns_tab;

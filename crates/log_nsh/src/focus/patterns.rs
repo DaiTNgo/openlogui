@@ -15,6 +15,7 @@ use crate::spaces::{SharedSpace};
 pub(crate) mod cmds;
 mod details;
 mod head;
+mod layout;
 mod list;
 mod peek;
 
@@ -292,6 +293,16 @@ struct Tab {
     // patterns-ux/05
     /// The pattern whose `∅` chip shows its card: its row is not drawn again meanwhile.
     peek: Signal<Option<PatternId>>,
+    // patterns-ux/04
+    /// The group's width as measured (a usual desktop one until the first layout), and whether it takes
+    /// the details beside the list rather than under it.
+    width: Signal<f32>,
+    beside: Memo<bool>,
+    /// The details' width the user set (`None`: the usual one), and the splitter held, with its range,
+    /// and its guide.
+    kept: Signal<Option<f32>>,
+    split: Signal<Option<(f32, f32)>>,
+    guide: Signal<f32>,
 }
 
 /// The Patterns group's body.
@@ -307,6 +318,8 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         }
         w.file.with(|f| f.as_ref().and_then(|f| read_since(&typed, &f.space)))
     });
+    let width = signal(layout::UNMEASURED_W);
+    let beside = computed(move || layout::is_beside(width.get()));
     let tab = Tab {
         shown,
         since,
@@ -332,6 +345,11 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         details_ref: element_ref(),
         scroller: element_ref(),
         peek: signal(None),
+        width,
+        beside,
+        kept: signal(layout::load()),
+        split: signal(None),
+        guide: signal(0.0),
     };
     follow(w, tab);
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
@@ -423,18 +441,21 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         on_key_with("shift+enter", o, move |_| step(w, tab, false));
         view()
     });
-    // Only while the keyboard is in the details: elsewhere Esc is not theirs.
-    let escape = when(move || tab.open.get() && tab.in_details.get(), move || {
+    // Only while the keyboard is in the details: elsewhere Esc is not theirs. While the splitter is held
+    // Esc leaves the drag, not the details.
+    let escape = when(move || tab.open.get() && tab.in_details.get() && tab.split.get().is_none(), move || {
         let o = KeyOptions { for_focus: true, ..KeyOptions::default() };
         on_key_with("escape", o, move |_| close_details(tab));
         view()
     });
+    // Under the list, the details leave it its titles and some rows.
+    let below = move || tab.open.get() && !tab.beside.get();
     let list = view()
         .flex_1()
         .min_w(px(0.0))
-        .min_h(px(0.0))
         .flex_col()
-        .child(table_view(w, tab, shown, fresh, stale))
+        .style_with(move |s| if below() { s } else { s.min_h(px(0.0)) })
+        .child(view().flex_1().flex_col().style_with(move |s| s.min_h(px(layout::list_min_h(below())))).child(table_view(w, tab, shown, fresh, stale)))
         .child(hidden_section(w));
     view()
         .flex_1()
@@ -445,7 +466,24 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         .child(keys)
         .child(escape)
         .child(head(w, tab))
-        .child(view().flex_1().min_h(px(0.0)).flex_row().child(list).child(when(move || tab.open.get(), move || pane(w, tab))))
+        .child(
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .relative()
+                .style_with(move |s| if tab.beside.get() { s.flex_row() } else { s.flex_col() })
+                .on_layout(move |b: &Bounds<Points>| {
+                    let v = b.size.width.0;
+                    if tab.width.get_untracked() != v {
+                        tab.width.set(v);
+                    }
+                })
+                .test_id("patterns-parts")
+                .child(list)
+                .child(when(move || tab.open.get(), move || pane(w, tab)))
+                .child(when(move || tab.open.get() && tab.beside.get(), move || layout::splitter(tab)))
+                .child(layout::guide(tab)),
+        )
 }
 
 // ----- the model and its Scan ------------------------------------------------------------

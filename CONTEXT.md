@@ -514,7 +514,7 @@ A template mined from the MESSAGE of Parent Lines: the message is masked (Compar
 _Avoid_: Cluster, group of similar lines, signature, template (for the thing the user sees).
 
 **Patterns**:
-The group of the Bottom View, one tab, always there, listing each Pattern of a Log Space with its count and share, highest LEVEL, template, first and last time and a 32-column sparkline, counted over the Main View by default or over the Focus. Sorted by count, level, first or last; "Find in patterns" narrows only the list. Selecting a row (or one of its `∅` chips) opens the Pattern's details beside the list (its whole text, Focus, Hide, previous and next line, chart, values behind each wildcard; × closes them) and goes to the pattern's first line; N and ⇧N step through its lines. Counting is a background Scan started when the group is first shown.
+The group of the Bottom View, one tab, always there, listing each Pattern of a Log Space with its count and share, highest LEVEL, template, first and last time and a 32-column sparkline, counted over the Main View by default or over the Focus. Sorted by count, level, first or last; "Find in patterns" narrows only the list. Selecting a row (or one of its `∅` chips) opens the Pattern's details beside the list, or under it when the group is narrower than 660 (its whole text, Focus, Hide, previous and next line, chart, values behind each wildcard; × closes them; beside, a splitter sets their width, kept for the whole app, and a double click on it puts the usual one back) and goes to the pattern's first line; N and ⇧N step through its lines. Counting is a background Scan started when the group is first shown.
 _Avoid_: Pattern pane, log clustering, Loki Patterns.
 
 **Pattern Condition**:

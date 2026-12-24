@@ -14,9 +14,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How long the pattern must stay the chosen one before its lines are read.
 const READ_WAIT: Duration = Duration::from_millis(150);
-/// The details' share of the group's width, and the widest they get.
-const DETAILS_W: f32 = 0.44;
-const DETAILS_MAX_W: f32 = 520.0; // token-ok: the widest the details grow beside the list
+/// The details' usual share of the group's width, and the widest that gets.
+pub(super) const DETAILS_W: f32 = 0.44;
+pub(super) const DETAILS_MAX_W: f32 = 520.0; // token-ok: the widest the details grow beside the list
 /// Values listed for a varied wildcard.
 const SHOWN: usize = 5;
 /// The wait for a wildcard's part to be laid out before it is scrolled to.
@@ -232,12 +232,16 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
         }
     });
     view()
-        .flex_none()
-        .w(relative(DETAILS_W))
-        .max_w(px(DETAILS_MAX_W))
         .min_h(px(0.0))
         .flex_col()
-        .border_l(px(1.0))
+        // Beside the list, or under it: the same views either way, so nothing is read or made again.
+        .style_with(move |s| {
+            if tab.beside.get() {
+                s.flex_none().w(px(layout::details_w(tab.width.get(), tab.kept.get()))).border_l(px(1.0))
+            } else {
+                s.flex_shrink_1().h(relative(layout::BELOW_MAX)).border_t(px(1.0))
+            }
+        })
         .border_color(theme().line_soft())
         .element_ref(&tab.details_ref)
         .test_id("patterns-details")
