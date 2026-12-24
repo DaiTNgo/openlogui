@@ -141,9 +141,9 @@ fn the_details_of_a_pattern() {
     settle(&mut app, 800);
     app.press("id:patterns-details-hide").unwrap();
     settle(&mut app, 1800);
-    assert!(bar_says(&app, "6 lines") && !shows(&app, "id:patterns-details") && !shows(&app, "id:patterns-row-2"), "{:?}", texts(&app));
+    assert!(has(&app, "2 patterns in 6 lines") && !shows(&app, "id:patterns-details") && !shows(&app, "id:patterns-row-2"), "{:?}", texts(&app));
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1800);
-    assert!(bar_says(&app, "9 lines") && shows(&app, "id:patterns-row-2"), "{:?}", texts(&app));
+    assert!(has(&app, "3 patterns in 9 lines") && shows(&app, "id:patterns-row-2"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
