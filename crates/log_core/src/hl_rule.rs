@@ -85,9 +85,16 @@ pub fn parse_rule(id: u64, typed: &str, color: u32, columns: &[ColInfo]) -> Resu
     }
     let hc = HighlightColor::Custom(crate::palette::format_hex(color));
     if let Some((left, right)) = t.split_once(['=', ':']) {
-        let (left, right) = (left.trim(), right.trim().trim_matches('"'));
+        let raw_right = right.trim();
+        let (left, right) = (left.trim(), raw_right.trim_matches('"'));
         let key = left.to_lowercase().replace(' ', "_");
         let known = key == MESSAGE_COLUMN || columns.iter().any(|c| c.key == key || c.name.eq_ignore_ascii_case(left));
+        // A column value is one literal: `LEVEL = ERROR && timeout` would
+        // otherwise match the text "ERROR && timeout" and nothing else.
+        let quoted = raw_right.len() >= 2 && raw_right.starts_with('"') && raw_right.ends_with('"');
+        if known && !right.is_empty() && !quoted && raw_right.contains(['&', '|', '(', ')']) {
+            return Err("A column value is one value: LEVEL = ERROR. For words, use && or || (timeout && payment)".to_string());
+        }
         if known && !right.is_empty() {
             let key = columns.iter().find(|c| c.name.eq_ignore_ascii_case(left)).map_or(key, |c| c.key.clone());
             let (values, custom) = if key == MESSAGE_COLUMN { (vec![], vec![right.to_string()]) } else { (vec![right.to_string()], vec![]) };
@@ -100,5 +107,29 @@ pub fn parse_rule(id: u64, typed: &str, color: u32, columns: &[ColInfo]) -> Resu
         Ok(Some(_)) => Ok(Rule { id, kind: RuleKind::Expr(t.to_string()), text: t.to_string(), color, on: true, pinned: false }),
         Ok(None) => Err("Type a column value (LEVEL = ERROR) or words to find".to_string()),
         Err(e) => Err(e.message()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cols() -> Vec<ColInfo> {
+        vec![ColInfo { key: "level".into(), name: "LEVEL".into(), values: vec![], overflow: false, lines: 1 }]
+    }
+
+    #[test]
+    fn column_value_with_operator_is_refused_not_misread() {
+        let err = parse_rule(1, "LEVEL = ERROR && timeout", 0xff0000, &cols()).unwrap_err();
+        assert!(err.contains("one value"), "{err}");
+        assert!(parse_rule(2, "LEVEL = ERROR || WARN", 0xff0000, &cols()).is_err());
+        assert!(parse_rule(3, "LEVEL = (ERROR)", 0xff0000, &cols()).is_err());
+    }
+
+    #[test]
+    fn plain_column_value_and_expression_still_parse() {
+        assert!(matches!(parse_rule(1, "LEVEL = ERROR", 0xff0000, &cols()).unwrap().kind, RuleKind::Column(_)));
+        assert!(matches!(parse_rule(2, "timeout && payment", 0xff0000, &cols()).unwrap().kind, RuleKind::Expr(_)));
+        assert!(matches!(parse_rule(3, "LEVEL = \"a && b\"", 0xff0000, &cols()).unwrap().kind, RuleKind::Column(_)));
     }
 }
