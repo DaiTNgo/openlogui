@@ -202,8 +202,8 @@ pub(super) fn head(w: Ws, tab: Tab, fresh: Memo<Rc<Vec<usize>>>) -> View {
         .value(move || tab.find.get())
         .on_change(move |s: &str| tab.find.set(s.to_string()))
         .test_id("patterns-find")
-        .flex_grow(1.0)
-        .min_w(px(size::NAME_SM_W));
+        .w(px(size::NAME_SM_W))
+        .flex_grow(1.0);
     let summary = mono(move || SharedString::from(summary_text(w, tab, fresh)))
         .text_xs()
         .text_color(theme().muted_foreground)

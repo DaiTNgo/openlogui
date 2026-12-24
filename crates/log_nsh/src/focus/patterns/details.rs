@@ -348,7 +348,10 @@ fn chart(w: Ws, item: Option<Item>, timed: bool) -> View {
     let Some(it) = item else {
         return view().child(note("No line of this pattern is counted now.", NoteTone::Hint).test_id("patterns-details-none"));
     };
-    let end = |time: Option<f64>, row: Option<usize>| time.map(full_time).or_else(|| row.map(|r| format!("line {}", grouped(line_number(w, r))))).unwrap_or_default();
+    // The date once is enough, and not here: with it the two ends take two lines from the values.
+    let day = |t: Option<f64>| t.map(|t| (t / 86_400.0).floor());
+    let same_day = day(it.first_time) == day(it.last_time);
+    let end = |time: Option<f64>, row: Option<usize>| time.map(|t| if same_day { clock(Some(t)) } else { full_time(t) }).or_else(|| row.map(|r| format!("line {}", grouped(line_number(w, r))))).unwrap_or_default();
     let said = |t: String| mono(t).text_xs().text_color(theme().muted_foreground);
     let mut chart = view()
         .flex_col()

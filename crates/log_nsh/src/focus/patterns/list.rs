@@ -185,7 +185,9 @@ fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl 
             v = v.child(peek::with_card(w, tab, id, k, chip));
         }
         if !part.is_empty() {
-            v = v.child(mono(part.to_string()).text_xs());
+            // A space at the end of a text takes no width: before a chip it must.
+            let part = part.strip_suffix(' ').map_or_else(|| part.to_string(), |p| format!("{p}\u{a0}"));
+            v = v.child(mono(part).text_xs());
         }
     }
     v
@@ -193,7 +195,7 @@ fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl 
 
 /// The 32 columns of a pattern: a row's, or `large`, across the details.
 pub(super) fn spark(bars: [f32; SPARK], large: bool) -> View {
-    let (height, full) = if large { (size::BAR_H, size::BAR_H - 2.0) } else { (size::ROW_H - 8.0, size::ROW_H - 10.0) };
+    let (height, full) = if large { (size::ROW_H, size::ROW_H - 2.0) } else { (size::ROW_H - 8.0, size::ROW_H - 10.0) };
     let mut v = view().flex_row().items_end().flex_none().h(px(height)).gap(px(1.0));
     v = if large { v.w_full() } else { v.w(px(WHEN_W)) };
     for b in bars {
