@@ -5,10 +5,35 @@ use crate::search_color::{phrase_hues, phrase_rgb};
 use crate::search_expr::{self, Matcher};
 use regex::Regex;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 enum Engine {
     Expr(Matcher),
-    Regex(Regex),
+    Regex(ScanRegex),
+}
+
+/// A regex run on millions of short lines by every thread of the pool at once.
+/// Threads that share one `Regex` queue for its scratch memory on each call,
+/// which costs more than the match itself; a clone has scratch of its own (and
+/// shares the compiled program), so each pool thread gets one.
+struct ScanRegex {
+    re: Regex,
+    /// By the thread's index in the pool; made by the first scan.
+    per_thread: OnceLock<Vec<Regex>>,
+}
+
+impl ScanRegex {
+    fn new(re: Regex) -> Self {
+        Self { re, per_thread: OnceLock::new() }
+    }
+
+    fn is_match(&self, line: &str) -> bool {
+        // Off the pool the shared one does, and the pool is not started for its size.
+        let own = rayon::current_thread_index().and_then(|i| {
+            self.per_thread.get_or_init(|| vec![self.re.clone(); rayon::current_num_threads()]).get(i)
+        });
+        own.unwrap_or(&self.re).is_match(line)
+    }
 }
 
 /// A Search ready to run on lines: a Search Expression or one regex, and the
@@ -36,7 +61,7 @@ impl Compiled {
             Ok(None) => Ok(None),
             Ok(Some(search_expr::Compiled::Regex(re))) => {
                 let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
-                Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }))
+                Ok(Some(Compiled { engine: Engine::Regex(ScanRegex::new(re)), colors, source: (text.to_string(), true) }))
             }
             Ok(Some(search_expr::Compiled::Expr(m))) => {
                 let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, tone)).collect();
@@ -68,7 +93,7 @@ impl Compiled {
     pub fn ranges(&self, s: &str) -> Vec<(usize, usize, usize)> {
         match &self.engine {
             Engine::Expr(m) => m.find_phrase_ranges(s).into_iter().map(|r| (r.start, r.end, r.phrase)).collect(),
-            Engine::Regex(r) => r.find_iter(s).filter(|m| !m.is_empty()).map(|m| (m.start(), m.end(), 0)).collect(),
+            Engine::Regex(r) => r.re.find_iter(s).filter(|m| !m.is_empty()).map(|m| (m.start(), m.end(), 0)).collect(),
         }
     }
 
@@ -99,5 +124,24 @@ impl PartialEq for Matches {
             _ => false,
         };
         self.space == o.space && same_c && std::sync::Arc::ptr_eq(&self.rows, &o.rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rayon::prelude::*;
+
+    #[test]
+    fn a_regex_matches_the_same_on_and_off_the_pool() {
+        let c = Compiled::compile(r"took=2\d{3}ms", true, Tone::Light).unwrap_or_else(|e| panic!("{}", e.message)).unwrap();
+        let lines: Vec<String> = (0..50_000).map(|i| format!("charged TOOK={i}ms")).collect();
+        let want: Vec<bool> = (0..50_000).map(|i| (2000..3000).contains(&i)).collect();
+        assert_eq!(lines.iter().map(|l| c.is_match(l)).collect::<Vec<_>>(), want);
+        // Pools of different sizes, the smaller first: a thread with no copy of its own uses the shared one.
+        for threads in [2, 5] {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            assert_eq!(pool.install(|| lines.par_iter().map(|l| c.is_match(l)).collect::<Vec<_>>()), want, "{threads} threads");
+        }
     }
 }

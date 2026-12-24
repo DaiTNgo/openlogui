@@ -34,7 +34,7 @@ impl Space {
                 },
                 match_line,
             )?;
-            let mut out: crate::row_set::RowSet = lines.into_iter().collect();
+            let mut out = crate::row_set::RowSet::from(lines);
             out.optimize();
             return Some(out);
         }
@@ -43,7 +43,7 @@ impl Space {
         if span < 4_096 {
             let rows: Vec<usize> = (range.start..end).collect();
             let hits = self.scan_listed(&rows, cancel, on_progress, match_line)?;
-            let mut out: crate::row_set::RowSet = hits.into_iter().collect();
+            let mut out = crate::row_set::RowSet::from(hits);
             out.optimize();
             return Some(out);
         }
@@ -119,7 +119,7 @@ impl Space {
             let d = done.fetch_add(count, Ordering::Relaxed) + count;
             on_progress(d, total_work);
         })?;
-        let mut out: crate::row_set::RowSet = matched.into_iter().collect();
+        let mut out = crate::row_set::RowSet::from(matched);
         out.optimize();
         Some(out)
     }
