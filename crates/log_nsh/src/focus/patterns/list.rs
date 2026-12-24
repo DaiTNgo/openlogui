@@ -1,6 +1,7 @@
 //! The list of patterns: its titles, rows, `∅` chips, sparklines and the patterns the Scope hides.
 
 use super::*;
+use super::columns::Columns;
 use super::peek;
 
 // ----- the list --------------------------------------------------------------------------
@@ -31,15 +32,16 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
     // As wide as the widest pattern: the text is never cut, the list scrolls sideways.
     let content_w = computed(move || {
         let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
-        COUNT_W + LEVEL_W + widest.max(PATTERN_MIN_W) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
+        let c = tab.cols.get();
+        let (level, level_gap) = if c.level { (LEVEL_W, 1.0) } else { (0.0, 0.0) };
+        let (ends, end_gaps) = if c.ends { (2.0 * TIME_W, 2.0) } else { (0.0, 0.0) };
+        COUNT_W + level + widest.max(PATTERN_MIN_W) + ends + WHEN_W + (2.0 + level_gap + end_gaps) * sp::SM + 2.0 * sp::MD
     });
-    let titles = titles_row()
-        .child(sort_title(tab.sort, "Lines", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
-        .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
-        .child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
-        .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
-        .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"))
-        .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
+    // Titles and rows take the same `Tab::cols`, so they stay under each other.
+    let titles = view().flex_none().flex_col().child(dynamic(move || {
+        let c = tab.cols.get();
+        untracked(|| titles(tab, c))
+    }));
     let list = nsh_core::element::list(move || shown.with(|v| v.len()), move |at| {
         let i = at.index();
         let last: RefCell<Option<Item>> = RefCell::new(None);
@@ -59,7 +61,8 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
         view().child(dynamic(move || match item.get() {
             Some(it) => {
                 let new = ordering::is_new(&it, tab.since_at.get());
-                untracked(|| pattern_row(w, tab, i, it, new))
+                let cols = tab.cols.get();
+                untracked(|| pattern_row(w, tab, i, it, new, cols))
             }
             None => view(),
         }))
@@ -114,6 +117,21 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
         ),
     )
     .child(chip)
+}
+
+fn titles(tab: Tab, c: Columns) -> View {
+    let mut row = titles_row().child(sort_title(tab.sort, "Lines", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"));
+    if c.level {
+        row = row.child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"));
+    }
+    row = row.child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)));
+    if c.ends {
+        row = row
+            .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
+            .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"));
+    }
+    // Without times the columns of the chart are by line number, and say so.
+    row.child(sort_title(tab.sort, if c.time { "When" } else { "When, by line" }, None, Some(WHEN_W), "patterns-col-when"))
 }
 
 /// Why no row shows: what was typed, the level, or New since.
@@ -186,7 +204,7 @@ pub(super) fn spark(bars: [f32; SPARK], large: bool) -> View {
     v
 }
 
-fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
+fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool, cols: Columns) -> View {
     let id = it.id;
     let total = tab.snap.with_untracked(|s| s.as_ref().map_or(0, |s| s.total));
     let chosen = move || tab.chosen.get() == Some(id);
@@ -213,7 +231,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
         None => view(),
     });
-    list_row(format!("patterns-row-{i}"))
+    let mut row = list_row(format!("patterns-row-{i}"))
         .selected(chosen)
         .face()
         .px_2().gap_1p5() // style-ok: the columns stand under `titles_row`, which has these insets
@@ -229,9 +247,11 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
             first_line.set(line.map(|(l, _)| l.trim_end().to_string()));
         })
         .tooltip(tooltip)
-        .child(count)
-        .child(mono(level_text(it.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(level_color(it.level)))
-        .child(
+        .child(count);
+    if cols.level {
+        row = row.child(mono(level_text(it.level)).w(px(LEVEL_W)).flex_none().text_xs().text_color(level_color(it.level)));
+    }
+    row = row.child(
             view()
                 .flex_1()
                 .min_w(px(PATTERN_MIN_W))
@@ -246,10 +266,13 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                     chip("New", theme().primary, theme().primary_soft()).test_id(&format!("patterns-new-{i}"))
                 }))
                 .child(place),
-        )
-        .child(mono(clock(it.first_time)).w(px(TIME_W)).flex_none().text_xs())
-        .child(mono(clock(it.last_time)).w(px(TIME_W)).flex_none().text_xs())
-        .child(spark(it.counted.bars(), false))
+        );
+    if cols.ends {
+        row = row
+            .child(mono(clock(it.first_time)).w(px(TIME_W)).flex_none().text_xs())
+            .child(mono(clock(it.last_time)).w(px(TIME_W)).flex_none().text_xs());
+    }
+    row.child(spark(it.counted.bars(), false))
 }
 
 

@@ -214,7 +214,8 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
     });
     let chart = dynamic(move || {
         let it = item.get();
-        untracked(|| chart(w, it))
+        let timed = tab.cols.get().time;
+        untracked(|| chart(w, it, timed))
     });
     // The pattern has lines the values were not read from, or says more wildcards than they were read for.
     let newer = computed(move || {
@@ -331,18 +332,22 @@ fn line_number(w: Ws, row: usize) -> usize {
 }
 
 /// The list's chart, larger, between the first and the last time (line numbers where lines have none).
-fn chart(w: Ws, item: Option<Item>) -> View {
+fn chart(w: Ws, item: Option<Item>, timed: bool) -> View {
     let Some(it) = item else {
         return view().child(note("No line of this pattern is counted now.", NoteTone::Hint).test_id("patterns-details-none"));
     };
     let end = |time: Option<f64>, row: Option<usize>| time.map(full_time).or_else(|| row.map(|r| format!("line {}", grouped(line_number(w, r))))).unwrap_or_default();
     let said = |t: String| mono(t).text_xs().text_color(theme().muted_foreground);
-    view()
+    let mut chart = view()
         .flex_col()
         .gap_0p5()
         .test_id("patterns-details-chart")
         .child(spark(it.counted.bars(), true))
-        .child(view().flex_row().flex_wrap().justify_between().gap_1p5().child(said(format!("first {}", end(it.first_time, it.counted.first)))).child(said(format!("last {}", end(it.last_time, it.counted.last)))))
+        .child(view().flex_row().flex_wrap().justify_between().gap_1p5().child(said(format!("first {}", end(it.first_time, it.counted.first)))).child(said(format!("last {}", end(it.last_time, it.counted.last)))));
+    if !timed {
+        chart = chart.child(note("By line number: these lines have no times.", NoteTone::Hint).test_id("patterns-details-by-line"));
+    }
+    chart
 }
 
 // ----- the wildcards -------------------------------------------------------------------------
