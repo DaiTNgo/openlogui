@@ -263,6 +263,8 @@ pub struct Rt {
     pub shell_menu: bool,
     /// The Shell ended (exit): New Shell starts another.
     pub shell_ended: bool,
+    /// A paste whose lines would run at once: the tab asks first.
+    pub(super) paste: Option<super::paste::Pasted>,
     /// The Shell's folder when last asked: Files moves when it changes.
     pub shell_cwd: Option<String>,
     /// A Device Browser: the tabs its hub lists, what is ticked and typed.

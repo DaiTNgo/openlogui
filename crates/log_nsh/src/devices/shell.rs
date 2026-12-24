@@ -145,7 +145,7 @@ pub(super) fn focus_term(name: &str) {
 /// What is typed in a Device tab's Shell. While connecting it answers the
 /// question printed there (a passphrase is not echoed, as `ssh` does;
 /// ⌃C cancels); once a connection failed or was cancelled, Enter connects
-/// again; else it goes to the Device's shell.
+/// again; else it goes to the Device's shell ([`super::send_text`]).
 pub fn term_input(w: Ws, name: &str, data: &str) {
     set_list_focus(w.dev, name, false);
     let rt = w.dev.rt_of(name);
@@ -203,11 +203,12 @@ pub fn term_input(w: Ws, name: &str, data: &str) {
             }
         }
         Conn::Off => {
-            if data.contains(['\r', '\n']) {
+            // Enter alone: a paste is dropped, as there is no Shell.
+            if matches!(data, "\r" | "\n") {
                 connect(w, name);
             }
         }
-        Conn::On | Conn::Lost => shell_input(name, ShellIn::Data(data.as_bytes().to_vec())),
+        Conn::On | Conn::Lost => super::send_text(w, name, data),
     }
 }
 

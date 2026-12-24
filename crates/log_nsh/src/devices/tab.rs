@@ -349,6 +349,7 @@ fn shell(w: Ws, name: String) -> View {
                 .child(menu),
         )
         .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(lost))
+        .child(super::paste_ask(w, &name))
 }
 
 /// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names

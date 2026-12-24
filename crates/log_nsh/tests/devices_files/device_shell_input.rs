@@ -1,6 +1,7 @@
 //! What goes into the Device Shell (headless, `nsh-testing`, over a `FakeRemote` whose Shell the
 //! test plays: it prints what the test says and notes what it is sent). Coming back to the tab types
-//! nothing, and a new Shell shows nothing of the old one.
+//! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
+//! asks first.
 
 use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
@@ -191,6 +192,15 @@ fn settings_and_back(app: &mut Headless) {
     settle(app, 300);
 }
 
+/// Pastes `text` in the Shell, as from the clipboard.
+fn paste(app: &mut Headless, text: &str) {
+    let mut p = nsh_core::PasteEvent::default();
+    p.text = text.to_string();
+    app.paste("id:dev-shell", &p).unwrap();
+    // The dialog, if there is one, is up and has put its focus.
+    settle(app, 200);
+}
+
 fn new_shell(app: &mut Headless, played: &Played) {
     let before = played.shells();
     app.right_click("id:dev-shell").unwrap();
@@ -258,4 +268,85 @@ fn a_new_shell_shows_nothing_of_the_old_one() {
     assert!(!has_part(&app, "ready$") && !has_part(&app, "old and late"), "{:?}", texts(&app));
     settings_and_back(&mut app);
     assert!(has_part(&app, "second$") && !has_part(&app, "ready$") && !has_part(&app, "old and late"), "nor once replayed: {:?}", texts(&app));
+}
+
+#[test]
+fn a_paste_that_would_run_at_once_asks_first() {
+    let _serial = crate::serial();
+    let root = tempfile::tempdir().unwrap();
+    let (mut app, played) = start_shell(root.path());
+
+    // ---- Two lines: Cancel and Esc send nothing.
+    paste(&mut app, "one\ntwo");
+    assert!(shows(&app, "id:dev-paste") && has_part(&app, "Paste 2 lines into prod-2?"), "{:?}", texts(&app));
+    assert!(has_part(&app, "one") && has_part(&app, "two"), "the text shows: {:?}", texts(&app));
+    assert_eq!(played.got(0), "", "nothing before the answer");
+    app.press("id:dev-paste-cancel").unwrap();
+    until(&mut app, "cancelled", |a| !shows(a, "id:dev-paste"));
+    paste(&mut app, "one\ntwo");
+    app.press_key("escape").unwrap();
+    until(&mut app, "cancelled by Esc", |a| !shows(a, "id:dev-paste"));
+    settle(&mut app, 100);
+    assert_eq!(played.got(0), "");
+
+    // ---- Paste sends what the Terminal says: line breaks as Enter's.
+    paste(&mut app, "one\r\ntwo");
+    app.press("id:dev-paste-go").unwrap();
+    until(&mut app, "pasted", |a| !shows(a, "id:dev-paste") && played.got(0) == "one\rtwo");
+
+    // ---- One line that ends with a break would run too; Paste has the focus, so Enter pastes.
+    paste(&mut app, "ls\n");
+    assert!(has_part(&app, "Paste 1 line into prod-2?"), "{:?}", texts(&app));
+    app.press_key("enter").unwrap();
+    until(&mut app, "pasted by Enter", |a| !shows(a, "id:dev-paste") && played.got(0) == "one\rtwols\r");
+}
+
+#[test]
+fn what_does_not_run_at_once_is_not_asked() {
+    let _serial = crate::serial();
+    let root = tempfile::tempdir().unwrap();
+    let (mut app, played) = start_shell(root.path());
+
+    paste(&mut app, "ls -l");
+    assert!(!shows(&app, "id:dev-paste"));
+    until(&mut app, "one line", |_| played.got(0) == "ls -l");
+
+    // ---- Enter, and an input method.
+    app.type_text("id:dev-shell", "\n").unwrap();
+    app.compose("id:dev-shell", "vie").unwrap();
+    app.compose("id:dev-shell", "việt").unwrap();
+    app.type_text("id:dev-shell", "việt\n").unwrap();
+    settle(&mut app, 200);
+    assert!(!shows(&app, "id:dev-paste"), "{:?}", texts(&app));
+    assert!(played.got(0).contains('\r') && played.got(0).ends_with("việt\r"), "{:?}", played.got(0));
+
+    // ---- The program asked for bracketed paste: it gets one piece, and runs none of it.
+    played.print(0, "\x1b[?2004h");
+    settle(&mut app, 200);
+    paste(&mut app, "one\ntwo\n");
+    assert!(!shows(&app, "id:dev-paste"));
+    until(&mut app, "one piece", |_| played.got(0).ends_with("\x1b[200~one\rtwo\r\x1b[201~"));
+}
+
+#[test]
+fn a_paste_never_reaches_another_shell() {
+    let _serial = crate::serial();
+    let root = tempfile::tempdir().unwrap();
+    let (mut app, played) = start_shell(root.path());
+
+    // ---- The Shell ends while the dialog asks: it goes.
+    paste(&mut app, "one\ntwo");
+    assert!(shows(&app, "id:dev-paste"));
+    played.outs.lock().unwrap()[0] = None;
+    until(&mut app, "the dialog gone", |a| !shows(a, "id:dev-paste") && has_part(a, "The shell ended"));
+
+    // ---- With no Shell a paste is dropped, with no question.
+    paste(&mut app, "three\nfour");
+    assert!(!shows(&app, "id:dev-paste"));
+
+    // ---- A new Shell gets none of it, and no question comes back.
+    new_shell(&mut app, &played);
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:dev-paste"));
+    assert_eq!((played.got(0), played.got(1)), (String::new(), String::new()));
 }
