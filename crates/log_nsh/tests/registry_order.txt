@@ -89,7 +89,7 @@ focus_tab.open|Focus Tab|Open||None|true|false|false|View|3
 focus_tab.close|Focus Tab|Close||None|true|false|false|View|1
 focus_tab.duplicate|Focus Tab|Duplicate||None|true|false|false|View|1
 focus_tab.switch|Focus Tab|Switch||None|true|false|false|View|1
-patterns.list|Patterns|List||None|true|false|false|View|6
+patterns.list|Patterns|List||None|true|false|false|View|7
 patterns.values|Patterns|Values||None|true|false|false|View|3
 patterns.go|Patterns|Go to||None|true|false|false|View|3
 patterns.focus|Patterns|Focus on Pattern||None|true|false|false|View|3

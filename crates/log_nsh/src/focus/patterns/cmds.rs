@@ -46,6 +46,7 @@ pub const LIST: &[Arg] = &[
     OVER,
     Arg::optional("sort", ArgKind::OneOf(&["count", "level", "first", "last"]), "count (default): most lines first; level: highest level first; first: started last first (what started late); last: seen last first (what is still happening)."),
     Arg::optional("find", ArgKind::Text, "Only patterns whose text contains this, in any case."),
+    Arg::optional("level", ArgKind::Text, "Only patterns whose highest level is one of these, separated by commas: fatal, error, warn, info, debug, verbose, none (no level)."),
     Arg::optional("since", ArgKind::Time, "New since: a time of the log (10:05, -15m back from the newest line, a date); patterns first seen at or after it are `new`."),
     Arg::optional("only_new", ArgKind::Bool, "true: only the new patterns (needs `since`)."),
     Arg::optional("limit", ArgKind::Int, "How many patterns to give (default 50, at most 500)."),
@@ -218,9 +219,29 @@ fn secs(t: Option<f64>) -> Value {
     t.map_or(Value::Null, |s| Value::String(full_time(s)))
 }
 
+/// The `level` argument: names separated by commas, empty for all levels.
+fn levels_of(typed: &str) -> Result<Vec<log_core::model::LogLevel>, String> {
+    use log_core::model::LogLevel::*;
+    typed
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| match s.to_ascii_lowercase().as_str() {
+            "fatal" => Ok(Fatal),
+            "error" => Ok(Error),
+            "warn" => Ok(Warn),
+            "info" => Ok(Info),
+            "debug" => Ok(Debug),
+            "verbose" => Ok(Verbose),
+            "none" => Ok(Unknown),
+            _ => Err(format!("`level` \"{s}\" is not one of fatal, error, warn, info, debug, verbose, none")),
+        })
+        .collect()
+}
+
 // ----- List ----------------------------------------------------------------------------------
 
-/// Patterns: List: the rows of the Patterns tab, as its sort, Find and New since narrow them.
+/// Patterns: List: the rows of the Patterns tab, as its sort, Find, level and New since narrow them.
 fn list(cx: &Ctx) -> Result<Value, String> {
     let r = match ready(cx)? {
         Ok(r) => r,
@@ -242,7 +263,8 @@ fn list(cx: &Ctx) -> Result<Value, String> {
     if only_new && since.is_none() {
         return Err("`only_new` needs `since`".into());
     }
-    let narrow = Narrow { find: cx.text("find").unwrap_or_default().to_string(), since, only_new };
+    let levels = levels_of(cx.text("level").unwrap_or_default())?;
+    let narrow = Narrow { find: cx.text("find").unwrap_or_default().to_string(), since, only_new, levels };
     let order = ordering::arrange(&snap.items, sort, &narrow);
     let limit = cx.arg("limit").and_then(Value::as_i64).map_or(LIMIT, |n| (n.max(1) as usize).min(LIMIT_MAX));
     let table = r.m.table.read();
