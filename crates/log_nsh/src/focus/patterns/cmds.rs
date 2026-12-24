@@ -242,7 +242,7 @@ fn list(cx: &Ctx) -> Result<Value, String> {
         return Err("`only_new` needs `since`".into());
     }
     let narrow = Narrow { find: cx.text("find").unwrap_or_default().to_string(), since, only_new };
-    let order = list::arrange(&snap.items, sort, &narrow);
+    let order = ordering::arrange(&snap.items, sort, &narrow);
     let limit = cx.arg("limit").and_then(Value::as_i64).map_or(LIMIT, |n| (n.max(1) as usize).min(LIMIT_MAX));
     let table = r.m.table.read();
     let focus = r.v.filter.get_untracked();
@@ -264,7 +264,7 @@ fn list(cx: &Ctx) -> Result<Value, String> {
                 "level": Some(level_text(it.level)).filter(|l| !l.is_empty()),
                 "rhythm": it.counted.spark,
                 "wildcards": it.text.matches(WILD).count(),
-                "new": since.is_some() && list::is_new(it, since),
+                "new": since.is_some() && ordering::is_new(it, since),
                 "focused": focused,
                 "hideable": it.hideable,
                 "other": it.id.is_other(),
