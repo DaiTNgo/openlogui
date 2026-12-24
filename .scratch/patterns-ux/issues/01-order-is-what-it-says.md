@@ -32,3 +32,5 @@ In the user's screenshots Level is marked as the sort, the Level column is empty
 **Seen on the way, not changed (not this symptom):** if the pointer enters before the first snapshot, `resort` sets `held` to an empty list: "Re-sort" shows although the rows are sorted, and the order is not held until it is pressed.
 
 2026-12-25, by the coordinator. `re_sort_is_over_the_list_and_takes_a_press` was run without the fix: it fails, "`id:patterns-resort` is covered". With the fix it passes, with `patterns_tab`, `patterns_hover` and `patterns_scope`. Still open: whether this is what the user's screenshots show.
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

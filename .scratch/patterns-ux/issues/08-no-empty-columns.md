@@ -35,3 +35,5 @@
 2026-12-25. Built, not compiled or run (parallel agents: code only). To run: `cargo test` of `log_core` `other_format_reads`, `log_nsh` unit tests `focus::patterns::columns`, then nextest `patterns_columns` (new), `patterns_head`, `patterns_narrow`, `patterns_details`, `patterns_tab`, `text_fits`, `no_own_looks`, `no_literals`. By eye: the line, "When, by line" in its column, and the columns beside the details.
 
 Choices: "has levels / times" is what any counted pattern has had since its table was made. "Choose log format…" reads the first 200 lines and asks for more than half of them to have what is missing; it is never offered for a Log Space with telemetry. The Pattern table is now also made again when the Log Format changes (before, a new format kept the old patterns).
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

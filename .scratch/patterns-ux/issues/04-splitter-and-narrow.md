@@ -21,3 +21,5 @@
 2026-12-24. Model: `otel/traces/widths.rs` with `kit::Drag`, `kit::strip` and `guide_line`. What both need goes into `kit`, not a copy.
 
 2026-12-25. Implemented on `claude/patterns-ux-04`; nothing compiled or run. `tests/views/patterns_narrow.rs` and the unit tests of `focus/patterns/layout.rs` are written; the last box waits for a run, and the other ticks mean "written", to be confirmed by it. The shared splitter is `kit::split_drag` / `split_strip`; the OpenTelemetry tab uses it too.
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

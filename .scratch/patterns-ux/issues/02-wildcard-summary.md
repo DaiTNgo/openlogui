@@ -20,3 +20,5 @@
 2026-12-24. `ValueTally::finish` already has every distinct value before it keeps 10 (`TOP`), so the count costs nothing more.
 
 2026-12-24. Implemented: `log_core::pattern::slots` (`ValueKind`, `slot_names`, `group_order`) and `SlotValues::{distinct, first, kind}`. The tests were not run (parallel agents: code only).
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

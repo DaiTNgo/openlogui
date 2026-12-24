@@ -23,3 +23,5 @@
 2026-12-24. Use `kit::dropdown` and the kit's menu. The spec's requirement "New since" says the field is at the top of the list: change it with this ticket.
 
 2026-12-25. Built, not compiled or run (parallel agents: code only). To run: `cargo nextest run` of `patterns_head`, `patterns_tab`, the `log_core` pattern::list tests, the registry order test, `widget_book`, `text_fits`, `no_own_looks`. The head test checks the narrowest window (720), not a group of exactly 360 pt: check that by eye. Choices made: a pattern with no known level shows under All levels and under "No level" only; Level is a `kit::dropdown` with `checked_by`; "At a time…" is a popover with the field. The column title "Count" is now "Lines". The box about First and Last moved to ticket 08.
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

@@ -24,3 +24,5 @@
 A second reading, not 1,000 values kept per wildcard. The details keep reading 10. Keeping 1,000 for every wildcard of every pattern chosen would hold, for a pattern with 30 wildcards of long values, tens of MB (each value is stored as its text and again in its `fix`) for a list that is rarely opened; it would also make `read_now` and its cache carry them. The list reads at most 100,000 lines again, in the background, keeps one wildcard's values and drops them when it closes. The price: a short "Reading the lines…", and in a Live Log Space its counts can be newer than those under it.
 
 The details stay under the list, `invisible`, so their scroll is kept without being saved and put back.
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

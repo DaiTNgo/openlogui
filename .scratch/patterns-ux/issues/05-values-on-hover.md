@@ -19,3 +19,5 @@
 2026-12-24. Reading can take up to 100 000 lines per pattern. Three values need fewer, but a smaller sample would give other shares than the details, so both use one reading.
 
 2026-12-25. Implemented in `focus/patterns/peek.rs`; ticked boxes are written, not compiled or run. The test is written (`tests/views/patterns_peek.rs`) and stays open until it passes. While a card is open its row of the list is not drawn again (a Live recount would take the card away). Within NSH's grace period the next chip shows, and reads, at once, as any tooltip does.
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.

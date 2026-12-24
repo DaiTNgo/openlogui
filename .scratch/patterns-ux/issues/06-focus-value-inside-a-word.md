@@ -22,3 +22,5 @@ Today `Template::fixed` returns `None` for `SlotKind::Inner`, so there is nothin
 2026-12-24. `Token::Exact` on the whole word would be enough for `user=∅`, but for `∅/∅` it would fix both values, so it is not used. Spec scenario to add: `request user=∅ path=∅`, Focus on `u41`.
 
 2026-12-25. Done with `Token::Inner { masked, fixed }`. The tests were written but not run (parallel agents commit only), and nothing was compiled. The "from the line" matching is `Analyzed::original_wild`. A quoted value is compared with its quotes, spaces and any `∅` in it. `patterns.focus` and the values list build on the pattern's own template, so one action fixes one value; fixing a second on the same condition is in `Template::fixed` only, and two actions give two conditions (either passes).
+
+2026-12-25. Merged into `claude/patterns-ux`; the related tests pass there (log_nsh lib and views, log_core pattern). Looked at in the app: the details beside the list, a log with and one without times and levels, light theme only. Boxes still open were not checked.
