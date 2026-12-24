@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn bars_and_log_dots_sit_on_the_traces_time_axis() {
         let mut r = row(1, 1, 1_250, 1_750, false);
-        r.logs.push(log_core::telemetry::assemble::LogRef { time_ns: 1_380, span_id: None, severity: Default::default(), src: Src { file: 0, line: 9 }, count: 1 });
+        r.logs.push(log_core::telemetry::assemble::LogRef { time_ns: 1_380, span_id: None, severity: Default::default(), src: Src { file: 0, line: 9 }, count: 1, nth: 0 });
         let t = tree(vec![row(0, 0, 1000, 2000, true), r.clone()]);
         assert_eq!(bar(&t, &t.rows[0]), Bar { left: 0.0, width: 1.0 });
         assert_eq!(bar(&t, &r), Bar { left: 0.25, width: 0.5 });
