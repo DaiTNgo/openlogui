@@ -130,6 +130,12 @@ fn read_now(w: Ws, tab: Tab, id: PatternId, turn: u64) {
         return;
     }
     stop_reading();
+    // Read for a chip's card or here before, from these lines: not read again.
+    if let Some(values) = super::peek::cached(tab, id, &template) {
+        tab.values.set(Some(ByPtr(Rc::new(ValuesView { id, turn, template, values }))));
+        return;
+    }
+    let Some(lines) = super::peek::counted_now(tab) else { return };
     let stop = Arc::new(AtomicBool::new(false));
     READING.with(|r| *r.borrow_mut() = Some(stop.clone()));
     let space = sp.space.clone();
@@ -138,6 +144,7 @@ fn read_now(w: Ws, tab: Tab, id: PatternId, turn: u64) {
         let Ok(values) = blocking(move || tally_values(&space, t, &walk, of, Some(flag))).await else { return };
         // Stopped: another pattern is shown now.
         if !stop.load(Ordering::Relaxed) {
+            super::peek::keep(tab, lines, id, &template, &values);
             tab.values.set(Some(ByPtr(Rc::new(ValuesView { id, turn, template, values }))));
         }
     });

@@ -16,6 +16,7 @@ pub(crate) mod cmds;
 mod details;
 mod head;
 mod list;
+mod peek;
 
 use details::{close_details, follow, mark, open_details, pane, select, tally_values};
 use head::head;
@@ -288,6 +289,9 @@ struct Tab {
     in_details: Signal<bool>,
     details_ref: ElementRef,
     scroller: ElementRef,
+    // patterns-ux/05
+    /// The pattern whose `∅` chip shows its card: its row is not drawn again meanwhile.
+    peek: Signal<Option<PatternId>>,
 }
 
 /// The Patterns group's body.
@@ -327,6 +331,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         in_details: signal(false),
         details_ref: element_ref(),
         scroller: element_ref(),
+        peek: signal(None),
     };
     follow(w, tab);
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
