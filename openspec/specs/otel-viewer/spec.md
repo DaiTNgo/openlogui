@@ -26,7 +26,7 @@ Telemetry Model của một Log Space SHALL chỉ được dựng khi cần: lú
 - **THEN** danh sách trace bắt đầu có dòng trước khi đọc hết file, và góc tab hiện tiến độ đọc
 
 ### Requirement: Bố cục tab Traces
-Tab Traces SHALL có ba cột từ trái sang phải: danh sách trace, waterfall của trace đang chọn, và chi tiết span đang chọn. Khi bề rộng tab không đủ, cột chi tiết span SHALL đè lên phần phải của waterfall. Đầu tab SHALL có ô lọc danh sách trace và số trace đang hiện trên tổng số trace.
+Tab Traces SHALL có ba cột từ trái sang phải: danh sách trace, waterfall của trace đang chọn, và chi tiết span đang chọn. Khi bề rộng tab không đủ, cột chi tiết span SHALL đè lên phần phải của waterfall. Đầu tab SHALL có ô lọc danh sách trace và số trace: "120 traces" khi không lọc, "3 of 120 traces" (số đang hiện trên tổng) khi đang lọc.
 
 #### Scenario: Ba cột
 - **WHEN** tab Traces đang mở, một trace và một span của nó đang được chọn
@@ -59,22 +59,30 @@ Danh sách trace hẹp hơn 300 px SHALL chỉ hiện cột Root span và Durati
 - **THEN** thang có ba nhãn: 0, giữa, và tổng thời gian ở cuối phần thanh
 
 ### Requirement: Danh sách trace
-Mỗi dòng của danh sách trace SHALL có: tên root span (hoặc "(thiếu span gốc)"), service của root, thời điểm bắt đầu, duration, số span và số span lỗi. Trace có span lỗi SHALL có dấu lỗi. Danh sách SHALL sắp mặc định theo thời điểm bắt đầu và SHALL sắp được theo duration hoặc số lỗi khi bấm tiêu đề cột. Ô lọc SHALL lọc theo trace id, tên span, service, hoặc theo điều kiện "chỉ trace có lỗi". Phím `j`/`k` SHALL chuyển dòng chọn khi danh sách đang có focus, và `Enter` SHALL mở trace đó trong waterfall.
+Mỗi dòng của danh sách trace SHALL có: tên root span (hoặc "(thiếu span gốc)"), service của root, thời điểm bắt đầu, duration, số span và số span lỗi. Trace có span lỗi SHALL có dấu lỗi. Danh sách SHALL sắp mặc định theo thời điểm bắt đầu và SHALL sắp được theo duration hoặc số lỗi khi bấm tiêu đề cột. Ô lọc SHALL giữ những trace có trace id bắt đầu bằng chữ đã gõ, hoặc có một span bất kỳ (không chỉ root) mà tên hay service chứa nó, không phân biệt hoa thường; và SHALL lọc được theo điều kiện "chỉ trace có lỗi". Việc so khớp SHALL NOT chạy trên UI thread. Lệnh `otel.traces` và `otel.filter` SHALL so khớp y như vậy. Phím `j`/`k` SHALL chuyển dòng chọn khi danh sách đang có focus, và `Enter` SHALL mở trace đó trong waterfall.
 
 #### Scenario: Sắp theo duration
 - **WHEN** người dùng bấm tiêu đề cột duration
 - **THEN** trace chậm nhất lên đầu danh sách
+
+#### Scenario: Lọc theo span con
+- **WHEN** một trace gọi service `payment` ở dưới root và người dùng gõ `payment` vào ô lọc
+- **THEN** danh sách còn giữ trace đó
 
 #### Scenario: Lọc theo trace id
 - **WHEN** người dùng gõ `5b8e` vào ô lọc
 - **THEN** danh sách chỉ còn những trace có trace id bắt đầu bằng `5b8e`
 
 ### Requirement: Waterfall
-Waterfall SHALL vẽ cây span của trace đang chọn: mỗi span một hàng, thụt lề theo độ sâu, với thanh có vị trí và độ dài theo start và end trên trục thời gian của trace. Màu thanh SHALL theo service. Span lỗi SHALL có thanh màu lỗi. Hàng có con SHALL gập/mở được (`←`/`→` khi waterfall có focus). Log Record gắn vào span SHALL hiện là chấm nhỏ trên thanh, đúng thời điểm của log. Span đang mở (chưa có end) SHALL có thanh nét đứt. Root ảo và nhóm "Span không tìm thấy cha" SHALL có viền nét đứt kèm một câu giải thích khi rê chuột. Span bị lệch đồng hồ SHALL có biểu tượng cảnh báo. Trace có trên 10.000 span SHALL mặc định gập từ độ sâu 3 và SHALL chỉ vẽ những hàng đang thấy.
+Waterfall SHALL vẽ cây span của trace đang chọn: mỗi span một hàng, thụt lề theo độ sâu, với thanh có vị trí và độ dài theo start và end trên trục thời gian của trace. Màu thanh SHALL theo service. Span lỗi SHALL có thanh màu lỗi. Hàng có con SHALL gập/mở được (`←`/`→` khi waterfall có focus). Log Record gắn vào span SHALL hiện là chấm nhỏ trên thanh, đúng thời điểm của log. Span đang mở (chưa có end) SHALL có thanh nét đứt. Root ảo và nhóm "Span không tìm thấy cha" SHALL có viền nét đứt kèm một câu giải thích khi rê chuột. Span bị lệch đồng hồ SHALL có biểu tượng cảnh báo. Log Record của trace mà không gắn vào span nào (không có span id, hoặc span đó không đọc được) SHALL nằm ở một hàng làm ra, "Logs with no span (n)", ở cuối waterfall, với các chấm của chúng; hàng này SHALL NOT đổi start, end hay duration của trace, chấm nằm ngoài khoảng của trace SHALL vẫn ở trong phần thanh, và chi tiết của hàng SHALL liệt kê các log đó. Trên một hàng có hơn 200 log, các chấm trùng chỗ MAY được vẽ thành một. Số span ghi ở đầu waterfall SHALL NOT tính các hàng làm ra. Trace có trên 10.000 span SHALL mặc định gập từ độ sâu 3 và SHALL chỉ vẽ những hàng đang thấy.
 
 #### Scenario: Span lỗi
 - **WHEN** span `payment` có status ERROR
 - **THEN** thanh của `payment` có màu lỗi
+
+#### Scenario: Log không có span
+- **WHEN** trace đang chọn có một Log Record không có span id
+- **THEN** waterfall có hàng cuối "Logs with no span (1)" với một chấm, và bấm dòng log đó ở Main View chọn hàng này
 
 #### Scenario: Log trên thanh
 - **WHEN** span `POST /orders` có một Log Record lúc 380 ms sau khi span bắt đầu
@@ -134,11 +142,15 @@ Khi chẩn đoán telemetry của Log Space có lỗi hoặc cảnh báo, đầu
 - **THEN** Main View tới dòng đầu tiên gặp lỗi đó
 
 ### Requirement: Trạng thái trống
-Khi Log Space không có Span nào nhưng chẩn đoán có lỗi, tab SHALL nói rằng không dựng được span nào, hiện lỗi phổ biến nhất, và có nút "Telemetry Reader…" mở Log Format của file trong trình soạn ở phần Telemetry. Khi lỗi là Reader Plugin chưa cài, tab SHALL nói tên plugin đó và có nút mở Settings › Plugins thay cho nút kia. Khi ô lọc không khớp trace nào, danh sách SHALL nói điều đó và có nút xoá lọc.
+Khi Log Space không có Span nào nhưng chẩn đoán có lỗi, tab SHALL nói rằng không dựng được span nào, hiện lỗi phổ biến nhất, và có nút "Telemetry Reader…" mở Log Format của file trong trình soạn ở phần Telemetry. Khi lỗi là Reader Plugin chưa cài, tab SHALL nói tên plugin đó và có nút mở Settings › Plugins thay cho nút kia. Khi ô lọc không khớp trace nào, danh sách SHALL nói điều đó và có nút xoá lọc. Khi đọc được Log Record mà không có Span nào và không có lỗi, tab SHALL nói đã đọc bao nhiêu log record ("1,204 log records were read, but no spans."). Đầu tab SHALL nói, chỉ khi lớn hơn 0, bao nhiêu trace chỉ có log và bao nhiêu log không có trace id; Lệnh `otel.traces` và `otel.spans` SHALL trả các số đó.
 
 #### Scenario: Plugin đọc sai hết
 - **WHEN** mọi span plugin trả về đều bị bỏ vì "span id: thiếu"
 - **THEN** tab Traces ghi rằng không có span nào, hiện lỗi "span id: thiếu", và có nút "Telemetry Reader…"
+
+#### Scenario: Chỉ có log
+- **WHEN** các file chỉ có Log Record, không có span
+- **THEN** tab Traces ghi số log record đã đọc và rằng không có span nào
 
 #### Scenario: Plugin chưa cài
 - **WHEN** Log Format của Log Space chỉ định `logcat-otel` mà plugin không có

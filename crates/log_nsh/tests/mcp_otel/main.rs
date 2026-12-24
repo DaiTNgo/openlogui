@@ -23,3 +23,4 @@ mod mcp_set_format_every;
 mod otel_model;
 mod otel_plugin;
 mod otel_tab;
+mod otel_tab_logs;

@@ -11,6 +11,7 @@
 
 use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::space_view::ParsedFile;
+use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::{ReaderRef, SpanKey, Src, TraceId};
 use log_nsh::otel::{self, ListFilter, ListView, Model, Phase, Snapshot, SortBy};
 use log_nsh::spaces::{Reading, Space, SpaceFile};
@@ -297,6 +298,61 @@ fn asking_for_another_sort_or_filter_gives_a_new_snapshot() {
     model.set_view(ListView { sort: SortBy::Errors, filter: ListFilter { text: String::new(), errors_only: true } });
     std::thread::sleep(otel::PUBLISH_EVERY * 2);
     assert_eq!(model.snapshot().version, v);
+}
+
+#[test]
+fn the_filter_finds_a_trace_by_a_span_below_its_root() {
+    let _serial = crate::serial();
+    let text = [
+        span_line(0, 0, None, "POST /orders", 0, 100, false),
+        span_line(0, 1, Some(0), "Charge card", 10, 20, false),
+        span_line(1, 2, None, "GET /health", 200, 210, false),
+    ]
+    .join("\n");
+    let model = Model::start(held("filter.jsonl", &text), false);
+    ready(&model);
+    let view = |text: &str| ListView { sort: SortBy::Start, filter: ListFilter { text: text.into(), errors_only: false } };
+    let names = |s: &Snapshot| s.visible().map(|t| t.root_name.to_string()).collect::<Vec<_>>();
+    model.set_view(view("charge"));
+    let s = snapshot_when(&model, "the filter", |s| s.view.filter.text == "charge");
+    assert_eq!(names(&s), ["POST /orders"]);
+    assert_eq!((s.len(), s.trace_count), (1, 2));
+
+    // A list of its own (`otel.traces`) matches the same way and leaves the tab's alone.
+    let wait = Duration::from_secs(20);
+    let listed = |text: &str| model.list(view(text), wait).expect("answered").1.iter().map(|t| t.root_name.to_string()).collect::<Vec<_>>();
+    assert_eq!(listed("SVC"), ["POST /orders", "GET /health"], "the service of any span");
+    assert_eq!(listed("health"), ["GET /health"]);
+    assert_eq!(listed(""), ["POST /orders", "GET /health"]);
+    assert!(listed("nothing-like-it").is_empty());
+    assert_eq!(model.snapshot().view.filter.text, "charge");
+}
+
+/// An OTLP line of one log record: its trace and span are numbers as in
+/// [`span_line`].
+fn log_line(trace: Option<u32>, span: Option<u32>, body: &str, at_ms: u64) -> String {
+    let trace = trace.map_or(String::new(), |t| format!("{:032x}", t + 1));
+    let span = span.map_or(String::new(), |s| format!("{:016x}", s + 1));
+    format!(
+        r#"{{"resourceLogs":[{{"scopeLogs":[{{"logRecords":[{{"timeUnixNano":"{}","body":{{"stringValue":"{body}"}},"traceId":"{trace}","spanId":"{span}"}}]}}]}}]}}"#,
+        1_765_900_000_000_000_000u64 + at_ms * 1_000_000,
+    )
+}
+
+#[test]
+fn the_snapshot_counts_the_logs_no_list_shows() {
+    let _serial = crate::serial();
+    let text = [span_line(0, 0, None, "root", 0, 100, false), log_line(Some(0), None, "on no span", 500), log_line(Some(1), None, "a trace of logs", 1), log_line(None, None, "of no trace", 2)].join("\n");
+    let model = Model::start(held("left_out.jsonl", &text), false);
+    ready(&model);
+    let s = model.snapshot();
+    assert_eq!((s.trace_count, s.log_only_traces, s.untraced_logs, s.log_count), (1, 1, 1, 3));
+    model.choose(Some(trace_no(0)));
+    let tree = snapshot_when(&model, "the chosen trace's tree", |s| s.tree.is_some()).tree_of(trace_no(0)).unwrap();
+    let last = tree.rows.last().unwrap();
+    assert_eq!((last.kind, last.logs.len()), (NodeKind::LogGroup, 1));
+    // The list's times are the spans'.
+    assert_eq!(s.visible().map(|t| t.duration_ns()).collect::<Vec<_>>(), [100_000_000]);
 }
 
 #[test]

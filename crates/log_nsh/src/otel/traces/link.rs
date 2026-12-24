@@ -94,6 +94,26 @@ thread_local! {
 /// The Main View's current line chose a line of a span or of a log record
 /// of one: that span is shown. The tab's own move does not come back (decision 8).
 pub(super) fn link_from_main_view(w: Ws, tab: Tab) {
+    // A line of a log record on no span: its group is chosen once the trace's tree is here.
+    let waiting = signal(None::<(TraceId, Option<SpanId>)>);
+    effect(move || {
+        let (Some((id, span)), Some(t)) = (waiting.get(), tab.tree.get()) else { return };
+        untracked(|| {
+            // Another trace chosen since: the wait is over.
+            if tab.trace.get() != Some(id) {
+                waiting.set(None);
+            } else if t.trace_id == id {
+                if t.rows.iter().any(|r| r.kind == NodeKind::LogGroup && r.logs.iter().any(|l| l.span_id == span)) {
+                    waiting.set(None);
+                    tab.reveal.set(None);
+                    tab.span.set(Some(FoldKey::LogGroup));
+                } else if span.is_some_and(|s| t.rows.iter().any(|r| r.kind == NodeKind::Span && r.span.span_id == s)) {
+                    waiting.set(None);
+                }
+                // Else the record is not in this tree yet (a Live trace): the next one.
+            }
+        });
+    });
     effect(move || {
         let Some(row) = w.selected.get() else { return };
         untracked(|| {
@@ -107,9 +127,12 @@ pub(super) fn link_from_main_view(w: Ws, tab: Tab) {
                 Some(FoldKey::Span(id)) => Some(id),
                 _ => None,
             };
+            waiting.set(None);
             let chosen = tab.trace.get().map(|trace_id| SpanKey { trace_id, span_id });
             let Some(key) = m.snapshot().lookup_keeping(src, chosen) else { return };
             show_span(tab, key.trace_id, key.span_id);
+            // Only a log names no span, or one that was not read.
+            waiting.set(Some((key.trace_id, key.span_id)));
         });
     });
 }

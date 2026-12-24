@@ -3,8 +3,8 @@
 use crate::kit::*;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};
 use log_core::telemetry::diag::DiagGroup;
-use log_core::telemetry::{SpanId, StatusCode, TraceId};
-use std::collections::HashSet;
+use log_core::telemetry::{Severity, SpanId, StatusCode, TraceId};
+use std::collections::{BTreeMap, HashSet};
 
 /// What the status bar says when the group is asked for on a Log Space with none
 /// and no Log Format reads it (else [`no_telemetry_text`] names the Log Format).
@@ -33,13 +33,24 @@ pub fn diag_text(plugin: Option<&str>, g: &DiagGroup) -> String {
     }
 }
 
+/// What the head says of the records the tab does not show, each only when
+/// there are any; empty when there are none.
+pub fn left_out_text(log_only_traces: usize, untraced_logs: u64) -> String {
+    let traces = (log_only_traces > 0).then(|| format!("{} with only logs", counted(log_only_traces as u64, "trace")));
+    let logs = (untraced_logs > 0).then(|| format!("{} with no trace id", counted(untraced_logs, "log")));
+    [traces, logs].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
 /// What the empty tab says: the plugin not installed first, else how many lines
-/// could not be read and the most common reason.
-pub fn empty_text(missing: Option<&str>, errors: u64, top: Option<&str>) -> String {
+/// could not be read and the most common reason, else that only log records
+/// (`logs` of them) were read.
+pub fn empty_text(missing: Option<&str>, errors: u64, top: Option<&str>, logs: u64) -> String {
     if let Some(name) = missing {
         return format!("Plugin {name} is not installed");
     }
     match (errors, top) {
+        (0, _) if logs == 1 => "1 log record was read, but no spans.".to_string(),
+        (0, _) if logs > 1 => format!("{} were read, but no spans.", counted(logs, "log record")),
         (0, _) => "No span was read from this Log Space's lines.".to_string(),
         (e, Some(t)) => format!("No span was read: {} could not be read. The most common: {t}", plural(e as usize, "line")),
         (e, None) => format!("No span was read: {} could not be read.", plural(e as usize, "line")),
@@ -63,9 +74,24 @@ pub(crate) use crate::otel::{ListFilter, SortBy};
 /// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.
 #[cfg(test)]
 pub fn visible_traces(all: &[TraceSummary], filter: &ListFilter, sort: SortBy) -> Vec<TraceSummary> {
-    let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t)).cloned().collect();
+    // As if each trace had its root span only.
+    let q = filter.query();
+    let named = |t: &TraceSummary| t.root_name.to_lowercase().contains(&q) || t.root_service.to_lowercase().contains(&q);
+    let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t, named(t))).cloned().collect();
     out.sort_by(|a, b| crate::otel::trace_cmp(a, b, sort));
     out
+}
+
+/// `n` of `word`, grouped as the user's locale writes it: "1 trace", "1,204 traces".
+pub fn counted(n: u64, word: &str) -> String {
+    let s = if n == 1 { "" } else { "s" };
+    format!("{} {word}{s}", grouped(n))
+}
+
+/// The head's count: "120 traces", and while filtered "3 of 120 traces".
+pub fn count_text(shown: usize, total: usize, filtered: bool) -> String {
+    let total = counted(total as u64, "trace");
+    if filtered { format!("{} of {total}", grouped(shown)) } else { total }
 }
 
 /// What the list's row says for a trace's root: its name, or that it has none.
@@ -95,6 +121,7 @@ pub enum FoldKey {
     Span(SpanId),
     VirtualRoot,
     OrphanGroup,
+    LogGroup,
 }
 
 pub fn fold_key(r: &TreeRow) -> FoldKey {
@@ -102,6 +129,7 @@ pub fn fold_key(r: &TreeRow) -> FoldKey {
         NodeKind::Span => FoldKey::Span(r.span.span_id),
         NodeKind::VirtualRoot => FoldKey::VirtualRoot,
         NodeKind::OrphanGroup => FoldKey::OrphanGroup,
+        NodeKind::LogGroup => FoldKey::LogGroup,
     }
 }
 
@@ -220,6 +248,29 @@ pub fn log_dots(tree: &TraceTree, r: &TreeRow) -> Vec<f32> {
     r.logs.iter().map(|l| at(tree, l.time_ns)).collect()
 }
 
+/// Above this many logs on a row, those falling on one place get one mark.
+pub const MARKS_ALL: usize = 200;
+/// The places a lane is cut in for that: finer than a mark is wide.
+const MARK_SLOTS: f32 = 400.0;
+
+/// The marks a row draws, as (place, which of its logs): all of them, or above
+/// [`MARKS_ALL`] one for each place, an error before the others.
+pub fn log_marks(tree: &TraceTree, r: &TreeRow) -> Vec<(f32, usize)> {
+    let all = log_dots(tree, r).into_iter().enumerate().map(|(j, x)| (x, j));
+    if r.logs.len() <= MARKS_ALL {
+        return all.collect();
+    }
+    let error = |j: usize| r.logs[j].severity.0 >= Severity::ERROR.0;
+    let mut slots: BTreeMap<u32, (f32, usize)> = BTreeMap::new();
+    for (x, j) in all {
+        let held = slots.entry((x * MARK_SLOTS) as u32).or_insert((x, j));
+        if error(j) && !error(held.1) {
+            *held = (x, j);
+        }
+    }
+    slots.into_values().collect()
+}
+
 /// A span's share of its trace's duration, as a percent ("42%").
 pub fn share_of_trace(tree: &TraceTree, r: &TreeRow) -> u32 {
     let total = tree.end_ns.saturating_sub(tree.start_ns);
@@ -277,6 +328,7 @@ pub fn node_hint(kind: NodeKind) -> Option<&'static str> {
         NodeKind::Span => None,
         NodeKind::VirtualRoot => Some("This trace's root span is in none of the files read; this row stands for it."),
         NodeKind::OrphanGroup => Some("These spans name a parent that is in none of the files read."),
+        NodeKind::LogGroup => Some("These log records name no span of this trace that was read."),
     }
 }
 
@@ -356,14 +408,25 @@ pub fn shows_service(tree: &TraceTree, i: usize) -> bool {
     parent_row(tree, i).is_none_or(|p| tree.rows[p].kind != NodeKind::Span || tree.rows[p].span.service != r.span.service)
 }
 
+/// The name a waterfall row writes: the group of logs says how many it holds.
+pub fn row_name(r: &TreeRow) -> String {
+    match r.kind {
+        NodeKind::LogGroup => format!("{} ({})", r.span.name, grouped(r.logs.len())),
+        _ => r.span.name.to_string(),
+    }
+}
+
 /// The label of a row, for screen readers and the pointer: all of it, the
 /// service of every span included.
 pub fn row_says(r: &TreeRow) -> String {
-    let mut out = r.span.name.to_string();
+    let mut out = row_name(r);
     if r.kind == NodeKind::Span && !r.span.service.is_empty() {
         out.push_str(&format!(" · {}", r.span.service));
     }
-    out.push_str(&format!(" · {}", duration_text(r.end_ns.saturating_sub(r.start_ns))));
+    // The group of logs has no duration: it is no span.
+    if r.kind != NodeKind::LogGroup {
+        out.push_str(&format!(" · {}", duration_text(r.end_ns.saturating_sub(r.start_ns))));
+    }
     if r.open {
         out.push_str(" so far");
     }

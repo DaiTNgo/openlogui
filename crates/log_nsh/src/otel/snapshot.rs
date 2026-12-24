@@ -5,6 +5,7 @@ use log_core::telemetry::diag::{DiagGroup, Level};
 use log_core::telemetry::model::Lines;
 use log_core::telemetry::{SpanKey, Src, TraceId, TraceSummary, TraceTree};
 use std::cmp::Ordering as CmpOrdering;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 // ----- the Assembler thread and its snapshot ----------------------------------------
@@ -33,18 +34,21 @@ impl ListFilter {
         self.text.trim().is_empty() && !self.errors_only
     }
 
-    /// A trace is kept when its trace id starts with the text, or its root
-    /// span's name or service holds it (case ignored); and, with "errors
-    /// only", when it has an error span.
-    pub fn keeps(&self, t: &TraceSummary) -> bool {
+    /// The text as it is matched: trimmed, in lower case.
+    pub fn query(&self) -> String {
+        self.text.trim().to_lowercase()
+    }
+
+    /// A trace is kept when its trace id starts with the text, or `named`: the
+    /// name or service of one of its spans holds it (case ignored;
+    /// `Assembler::traces_naming`); and, with "errors only", when it has an
+    /// error span.
+    pub fn keeps(&self, t: &TraceSummary, named: bool) -> bool {
         if self.errors_only && t.error_count == 0 {
             return false;
         }
-        let q = self.text.trim().to_lowercase();
-        if q.is_empty() {
-            return true;
-        }
-        t.trace_id.to_string().starts_with(&q) || t.root_name.to_lowercase().contains(&q) || t.root_service.to_lowercase().contains(&q)
+        let q = self.query();
+        q.is_empty() || named || t.trace_id.to_string().starts_with(&q)
     }
 }
 
@@ -64,10 +68,11 @@ pub struct ListView {
     pub filter: ListFilter,
 }
 
-/// The numbers of the traces `view` shows, in its order.
-pub fn trace_order(table: &Summaries, view: &ListView) -> Vec<u32> {
-    let q = ListFilter { text: view.filter.text.trim().to_lowercase(), errors_only: view.filter.errors_only };
-    let mut order: Vec<u32> = table.iter().enumerate().filter(|(_, t)| matches!(t, Some(t) if q.keeps(t))).map(|(i, _)| i as u32).collect();
+/// The numbers of the traces `view` shows, in its order. `named`: the traces
+/// its filter text names a span of.
+pub fn trace_order(table: &Summaries, view: &ListView, named: &HashSet<u32>) -> Vec<u32> {
+    let q = ListFilter { text: view.filter.query(), errors_only: view.filter.errors_only };
+    let mut order: Vec<u32> = table.iter().enumerate().filter(|(i, t)| matches!(t, Some(t) if q.keeps(t, named.contains(&(*i as u32))))).map(|(i, _)| i as u32).collect();
     let at = |i: &u32| table.get(*i as usize).and_then(Option::as_ref).expect("a kept trace has a summary");
     order.sort_by(|a, b| trace_cmp(at(a), at(b), view.sort));
     order
@@ -88,6 +93,12 @@ pub struct Snapshot {
     pub(super) order: Arc<[u32]>,
     /// Traces with at least one span.
     pub trace_count: usize,
+    /// Traces with log records and no span: not in the list.
+    pub log_only_traces: usize,
+    /// Log records with no trace id: not kept.
+    pub untraced_logs: u64,
+    /// Every log record read.
+    pub log_count: u64,
     /// The trace chosen, and its tree.
     pub chosen: Option<TraceId>,
     pub tree: Option<Arc<TraceTree>>,
@@ -104,6 +115,9 @@ impl Default for Snapshot {
             summaries: Summaries::default(),
             order: Arc::from(Vec::new()),
             trace_count: 0,
+            log_only_traces: 0,
+            untraced_logs: 0,
+            log_count: 0,
             chosen: None,
             tree: None,
             diagnostics: Arc::from(Vec::new()),

@@ -80,12 +80,12 @@ pub(super) fn keys(w: Ws, tab: Tab) -> View {
 mod tests {
     use super::*;
     use crate::otel::{ListFilter, SortBy};
-    use crate::otel::traces::{Bar, LabelAt, LabelSide, bar_label, date_time_text, day_time_text, label_at, lane_width, of_many_days, row_says, shows_service, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
+    use crate::otel::traces::{count_text, fold_key, left_out_text, log_marks, row_says, FoldKey, MARKS_ALL, Bar, LabelAt, LabelSide, bar_label, date_time_text, day_time_text, label_at, lane_width, of_many_days, shows_service, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
     use log_core::telemetry::{SpanId, TraceId};
     use log_core::telemetry::assemble::{NodeKind, TraceSummary, TreeRow};
     use log_core::telemetry::diag::{DiagGroup, Level};
-    use log_core::telemetry::assemble::SpanCore;
-    use log_core::telemetry::{Src, SpanKind, StatusCode};
+    use log_core::telemetry::assemble::{LogRef, SpanCore};
+    use log_core::telemetry::{Severity, Src, SpanKind, StatusCode};
     use std::sync::Arc;
 
     fn summary(id: u8, name: &str, service: &str, start: u64, dur: u64, errors: usize) -> TraceSummary {
@@ -158,6 +158,39 @@ mod tests {
         assert_eq!(by("CHECK", false), 1);
         assert_eq!(by("", true), 1);
         assert_eq!(by("api", true), 0);
+    }
+
+    #[test]
+    fn the_group_of_logs_says_how_many_and_keeps_its_marks_in_the_trace() {
+        let log = |time_ns, severity, line| LogRef { time_ns, span_id: None, severity, src: Src { file: 0, line }, count: 1, nth: 0 };
+        let mut r = row(0, 0, 500, 2_500, false);
+        r.kind = NodeKind::LogGroup;
+        r.span.name = Arc::from("Logs with no span");
+        r.logs = vec![log(500, Severity::INFO, 1), log(2_500, Severity::INFO, 2)];
+        let t = tree(vec![r.clone()]);
+        assert_eq!(row_says(&r), "Logs with no span (2). These log records name no span of this trace that was read.");
+        assert_eq!(fold_key(&r), FoldKey::LogGroup);
+        assert_eq!(log_marks(&t, &r), [(0.0, 0), (1.0, 1)], "outside the trace's times: at its ends");
+        assert_eq!(bar(&t, &r), Bar { left: 0.0, width: 1.0 });
+        // Many on one place: one mark, the error's.
+        r.logs = (0..=MARKS_ALL as u64).map(|i| log(1_500, if i == 7 { Severity::ERROR } else { Severity::INFO }, i)).collect();
+        assert_eq!(log_marks(&t, &r), [(0.5, 7)]);
+    }
+
+    #[test]
+    fn the_head_says_what_is_in_no_list_only_when_there_is_any() {
+        assert_eq!(left_out_text(0, 0), "");
+        assert_eq!(left_out_text(1, 0), "1 trace with only logs");
+        assert_eq!(left_out_text(0, 1_204), "1,204 logs with no trace id");
+        assert_eq!(left_out_text(2, 1), "2 traces with only logs · 1 log with no trace id");
+    }
+
+    #[test]
+    fn the_count_is_of_all_traces_while_filtered() {
+        assert_eq!(count_text(120, 120, false), "120 traces");
+        assert_eq!(count_text(3, 120, true), "3 of 120 traces");
+        assert_eq!(count_text(1, 1, true), "1 of 1 trace");
+        assert_eq!(count_text(0, 1_204, true), "0 of 1,204 traces");
     }
 
     #[test]
@@ -373,9 +406,11 @@ mod tests {
 
     #[test]
     fn the_empty_tab_names_a_plugin_not_installed_before_any_error() {
-        assert_eq!(empty_text(Some("logcat-otel"), 1, Some("plugin: logcat-otel is not installed")), "Plugin logcat-otel is not installed");
-        assert_eq!(empty_text(None, 3, Some("span id: missing")), "No span was read: 3 lines could not be read. The most common: span id: missing");
-        assert_eq!(empty_text(None, 0, None), "No span was read from this Log Space's lines.");
+        assert_eq!(empty_text(Some("logcat-otel"), 1, Some("plugin: logcat-otel is not installed"), 3), "Plugin logcat-otel is not installed");
+        assert_eq!(empty_text(None, 3, Some("span id: missing"), 9), "No span was read: 3 lines could not be read. The most common: span id: missing");
+        assert_eq!(empty_text(None, 0, None, 0), "No span was read from this Log Space's lines.");
+        assert_eq!(empty_text(None, 0, None, 1), "1 log record was read, but no spans.");
+        assert_eq!(empty_text(None, 0, None, 1_204), "1,204 log records were read, but no spans.");
     }
 
     #[test]

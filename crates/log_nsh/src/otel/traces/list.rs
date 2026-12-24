@@ -3,6 +3,7 @@
 /// The Spans and Errors columns: a count.
 const COUNT_W: f32 = 40.0; // token-ok: four digits
 
+use crate::kit::overlay::tip_wrapped;
 use crate::kit::tokens::AppTheme;
 use crate::otel::ListFilter;
 use crate::otel::SortBy;
@@ -10,8 +11,10 @@ use crate::otel::traces::LIST_FULL;
 use crate::otel::traces::Pane;
 use crate::otel::traces::Tab;
 use crate::otel::traces::Visible;
+use crate::otel::traces::count_text;
 use crate::otel::traces::day_time_text;
 use crate::otel::traces::duration_text;
+use crate::otel::traces::left_out_text;
 use crate::otel::traces::of_many_days;
 use crate::otel::traces::root_label;
 use crate::otel::traces::time_text;
@@ -34,9 +37,10 @@ pub(super) fn head(tab: Tab) -> View {
         .flex_1()
         .min_w(px(0.0))
         .max_w(px(360.0));  // token-ok: the widest the search field grows
+    // Of the list as published: its filter may be a moment behind the box.
     let count = mono(move || {
-        let n = tab.traces.with(Visible::len);
-        SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
+        let text = tab.traces.with(|v| v.0.as_ref().map_or_else(|| count_text(0, 0, false), |s| count_text(s.len(), s.trace_count, !s.view.filter.is_empty())));
+        SharedString::from(text)
     })
     .text_xs()
     .text_color(theme().muted_foreground)
@@ -78,13 +82,21 @@ pub(super) fn head(tab: Tab) -> View {
     .text_xs()
     .text_color(theme().faint())
     .test_id("otel-progress");
+    // What was read and is in no list: quiet, and first to be cut in a narrow tab.
+    let left_out = dynamic(move || {
+        let text = tab.traces.with(|v| v.0.as_ref().map_or_else(String::new, |s| left_out_text(s.log_only_traces, s.untraced_logs)));
+        if text.is_empty() {
+            return view();
+        }
+        view().flex_row().min_w(px(0.0)).tooltip(tip_wrapped(text.clone())).test_id("otel-left-out").child(note_line(text, NoteTone::Hint).min_w(px(0.0)))
+    });
     small_bar(false)
         .child(ui("Traces").font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
         .child(filter)
         .child(errors_only)
         .child(clear)
         .child(count)
-        .child(spacer())
+        .child(view().flex_1().min_w(px(0.0)).flex_col().child(left_out))
         .child(diag)
         .child(progress)
 }
