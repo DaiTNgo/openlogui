@@ -108,7 +108,7 @@ fn a_log_with_neither_has_one_line_that_closes() {
     press(&mut app, "patterns-missing-close");
     assert!(!shows(&app, "patterns-missing"));
     // The group drawn again keeps it closed.
-    press(&mut app, "bv-tab-bm");
+    press(&mut app, "fp-bookmarks");
     press(&mut app, "bv-tab-pat");
     settle(&mut app, 1000);
     assert!(shows(&app, "patterns-row-0") && !shows(&app, "patterns-missing"), "{:?}", texts(&app));

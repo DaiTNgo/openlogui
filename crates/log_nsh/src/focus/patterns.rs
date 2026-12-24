@@ -316,8 +316,6 @@ struct Tab {
     /// What was read for that list, and what is typed to narrow it.
     all_read: Signal<Option<ByPtr<all_values::Read>>>,
     all_find: Signal<String>,
-    /// The wildcard whose "Show all" takes the keyboard back.
-    all_back: Signal<Option<usize>>,
     // patterns-ux/07
     /// Level: the chosen levels, empty for all (`Unknown`: no level). Not kept over a restart.
     levels: Signal<Vec<log_core::model::LogLevel>>,
@@ -389,7 +387,6 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         all: signal(None),
         all_read: signal(None),
         all_find: signal(String::new()),
-        all_back: signal(None),
         levels: signal(Vec::new()),
     };
     follow(w, tab);

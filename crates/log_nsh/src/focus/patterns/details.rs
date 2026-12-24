@@ -429,20 +429,9 @@ fn varied(w: Ws, tab: Tab, v_id: PatternId, template: &Template, n: usize, name:
         col = col.child(value_row(w, tab, template, (n, k), &name, val, slot.total, "patterns-value"));
     }
     if slot.distinct > SHOWN {
-        let at = element_ref();
-        // Back from the list: the keyboard returns to the button that opened it, so Esc still closes.
-        effect(move || {
-            if tab.all_back.get() == Some(n) {
-                set_timeout(REVEAL_WAIT, move || {
-                    at.focus();
-                    tab.all_back.set(None);
-                    take_keys(tab);
-                });
-            }
-        });
         let of = all_values::Open { id: v_id, slot: n, name, template: template.clone() };
         let button = link_btn(format!("Show all {}", grouped(slot.distinct)), format!("patterns-all-open-{n}")).on_press(move || all_values::open(tab, of.clone()));
-        col = col.child(view().flex_row().child(button.element_ref(&at)));
+        col = col.child(view().flex_row().child(button));
     }
     col
 }

@@ -47,8 +47,8 @@ pub(super) fn open(tab: Tab, of: Open) {
 
 /// Back to the details, at the place they were.
 pub(super) fn back(tab: Tab) {
-    let slot = tab.all.with_untracked(|a| a.as_ref().map(|a| a.slot));
-    tab.all_back.set(slot);
+    // While "Find in values" still has the keyboard: once the field is gone, the details cannot take it.
+    tab.details_ref.focus();
     tab.all.set(None);
 }
 

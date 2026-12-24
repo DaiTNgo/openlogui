@@ -81,12 +81,23 @@ fn all_the_values_of_a_wildcard() {
     settle(&mut app, 800);
     assert!(shows(&app, "id:patterns-all") && shows(&app, "id:patterns-all-value-on-0-11"), "{:?}", texts(&app));
     assert!(has(&app, "Focus on after worker = zeta"), "{:?}", texts(&app));
-    app.clear("id:patterns-all-find").unwrap();
+
+    // Esc after a press goes back to the details first, then closes them.
+    app.press_key("escape").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:patterns-all") && shows(&app, "id:patterns-details"), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:patterns-details"), "{:?}", texts(&app));
+
+    // The same from what is being typed.
+    app.press("id:patterns-row-0").unwrap();
+    settle(&mut app, 800);
+    app.press("id:patterns-all-open-0").unwrap();
+    settle(&mut app, 800);
     app.type_text("id:patterns-all-find", "nobody").unwrap();
     settle(&mut app, 300);
     assert!(shows(&app, "id:patterns-all-empty"), "{:?}", texts(&app));
-
-    // Esc goes back to the details first, then closes them.
     app.press_key("escape").unwrap();
     settle(&mut app, 300);
     assert!(!shows(&app, "id:patterns-all") && shows(&app, "id:patterns-details"), "{:?}", texts(&app));
