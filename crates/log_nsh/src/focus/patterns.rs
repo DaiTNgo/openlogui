@@ -1061,6 +1061,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
     .flex_1()
     .min_h(px(0.0));
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
+    // It comes after the list: NSH draws a later sibling over an earlier one, absolute or not.
     let chip = when(move || stale.get(), move || {
         view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
             btn("Re-sort", "patterns-resort")
@@ -1079,7 +1080,6 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
             tab.pointer.set(false);
             tab.held.set(None);
         })
-        .child(chip)
         .child(
         scroll().horizontal().flex_1().min_h(px(0.0)).child(
             view()
@@ -1096,6 +1096,7 @@ fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<u
                 .child(list),
         ),
     )
+    .child(chip)
 }
 
 /// The pattern's text with its `∅` as chips. Pressing the `k`-th chip (0-based,
