@@ -1,7 +1,7 @@
 //! The engine of the app's terminals: `alacritty_terminal`'s grid behind nsh-base's
 //! `TerminalEmulator` (a trial: `.scratch/device-shell-stability/issues/12`). It keeps the marks of
 //! width 0 (accents sent apart from their letter) in the cell of the character before them, which
-//! nsh's own `VtEmulator` drops. `ansi::Lit` gives its lines the Theme's colors.
+//! nsh's own `VtEmulator` drops, and knows the DEC line drawing set (13). `ansi::Lit` gives its lines the Theme's colors.
 //!
 //! Only the engine is used: not the crate's PTY, nor its event loop. What a program may ask of it is
 //! what `Screen` hands on: a sequence that is not there does nothing.
@@ -32,7 +32,7 @@ impl Alacritty {
         let events = Events::default();
         let config = Config { scrolling_history: scrollback, osc52: Osc52::Disabled, ..Config::default() };
         let term = Term::new(config, &Cells::of(size), events.clone());
-        Self { parser: Processor::new(), screen: Screen { term, events } }
+        Self { parser: Processor::new(), screen: Screen { term, events, set: CharsetIndex::G0, saved_set: [CharsetIndex::G0; 2] } }
     }
 }
 
@@ -224,9 +224,24 @@ impl EventListener for Events {
 struct Screen {
     term: Term<Events>,
     events: Events,
+    /// Which of the character sets is in use (SO, SI). The engine saves what the sets are with the
+    /// cursor, but not this, so it is kept here: now, and as saved on the primary and the alternate
+    /// screen.
+    set: CharsetIndex,
+    saved_set: [CharsetIndex; 2],
 }
 
 impl Screen {
+    /// Where `saved_set` has the screen that shows.
+    fn saved_at(&self) -> usize {
+        self.term.mode().contains(TermMode::ALT_SCREEN) as usize
+    }
+
+    fn use_set(&mut self, set: CharsetIndex) {
+        self.set = set;
+        Handler::set_active_charset(&mut self.term, set);
+    }
+
     /// Shows the alternate screen or leaves it. `restore`: the cursor goes back to where it was
     /// (1049), else it stays (47, 1047, which the engine does not know).
     fn alternate(&mut self, on: bool, restore: bool) {
@@ -235,7 +250,12 @@ impl Screen {
         }
         let left = self.term.grid().cursor.clone();
         self.term.swap_alt();
-        if !on && !restore {
+        if on {
+            // The engine saves the primary screen's cursor here too.
+            self.saved_set[0] = self.set;
+        } else if restore {
+            self.use_set(self.saved_set[0]);
+        } else {
             self.term.grid_mut().cursor = left;
         }
         // Neither screen gives the other its scroll region (setting it moves the cursor) or a wrap to come.
@@ -290,18 +310,35 @@ impl Handler for Screen {
         erase_chars(count: usize);
         clear_line(mode: LineClearMode);
         decaln();
-        save_cursor_position();
-        restore_cursor_position();
-        reset_state();
         set_mode(mode: Mode);
         unset_mode(mode: Mode);
         configure_charset(index: CharsetIndex, set: StandardCharset);
-        set_active_charset(index: CharsetIndex);
         device_status(what: usize);
         bell();
         set_title(title: Option<String>);
         push_title();
         pop_title();
+    }
+
+    fn set_active_charset(&mut self, index: CharsetIndex) {
+        self.use_set(index);
+    }
+
+    fn save_cursor_position(&mut self) {
+        let at = self.saved_at();
+        self.saved_set[at] = self.set;
+        Handler::save_cursor_position(&mut self.term);
+    }
+
+    fn restore_cursor_position(&mut self) {
+        self.use_set(self.saved_set[self.saved_at()]);
+        Handler::restore_cursor_position(&mut self.term);
+    }
+
+    fn reset_state(&mut self) {
+        self.set = CharsetIndex::G0;
+        self.saved_set = [CharsetIndex::G0; 2];
+        Handler::reset_state(&mut self.term);
     }
 
     fn clear_screen(&mut self, mode: ClearMode) {
@@ -445,6 +482,79 @@ mod tests {
         let line = t.line(0);
         assert_eq!(line.runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["e\u{301}", "x"]);
         assert_eq!(line.runs[0].style.fg, Some(TerminalColor::Indexed(1)));
+    }
+
+    // ----- the line drawing set (ticket 13) ----------------------------------
+
+    #[test]
+    fn line_drawing_shows_boxes_and_text_after_it_is_plain() {
+        every_cut(20, 2, b"\x1b(0lqqk\x1b(B lqqk", |t| {
+            assert_eq!(t.line(0).text(), "┌──┐ lqqk");
+            assert_eq!(at(t), (9, 0));
+        });
+    }
+
+    #[test]
+    fn shift_out_and_in_choose_the_set() {
+        every_cut(20, 2, b"\x1b)0a\x0elqk\x0flqk", |t| assert_eq!(t.line(0).text(), "a┌─┐lqk"));
+        // The other way round: G0 draws lines, G1 is plain.
+        every_cut(20, 2, b"\x1b(0\x1b)Bq\x0eq\x0fq", |t| assert_eq!(t.line(0).text(), "─q─"));
+    }
+
+    #[test]
+    fn every_character_of_the_line_drawing_set() {
+        let mut t = term(40, 1);
+        t.feed(b"\x1b(0");
+        t.feed(&(b'`'..=b'~').collect::<Vec<u8>>());
+        assert_eq!(t.line(0).text(), "◆▒␉␌␍␊°±␤␋┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·");
+        // Capitals and digits are not in it.
+        t.feed(b"\r\x1b[KAZ09");
+        assert_eq!(t.line(0).text(), "AZ09");
+    }
+
+    #[test]
+    fn the_saved_cursor_keeps_the_sets() {
+        for (save, restore) in [("\x1b7", "\x1b8"), ("\x1b[s", "\x1b[u")] {
+            // What G0 is.
+            let mut t = term(20, 1);
+            t.feed(format!("\x1b(0{save}\x1b(Bq{restore}q").as_bytes());
+            assert_eq!(t.line(0).text(), "─", "{save:?}");
+            // Which set is in use.
+            let mut t = term(20, 1);
+            t.feed(format!("\x1b)0\x0e{save}\x0fq{restore}q").as_bytes());
+            assert_eq!(t.line(0).text(), "─", "{save:?}");
+            let mut t = term(20, 1);
+            t.feed(format!("\x1b)0{save}\x0eq{restore}q").as_bytes());
+            assert_eq!(t.line(0).text(), "q", "{save:?}");
+        }
+    }
+
+    #[test]
+    fn the_alternate_screen_takes_the_sets_and_gives_them_back() {
+        let mut t = term(20, 1);
+        t.feed(b"\x1b(0q\x1b[?1049h\rq");
+        assert_eq!(t.line(0).text(), "─");
+        // Changed there, a cursor saved there: neither is the shell's.
+        t.feed(b"\x1b(B\x1b)0\x0e\x1b7\x1b[?1049lq");
+        assert_eq!(t.line(0).text(), "──");
+        // In use through G1 before it, G0 in it.
+        let mut t = term(20, 1);
+        t.feed(b"\x1b)0\x0eq\x1b[?1049h\x0f\rq");
+        assert_eq!(t.line(0).text(), "q");
+        t.feed(b"\x1b[?1049lq");
+        assert_eq!(t.line(0).text(), "──");
+    }
+
+    #[test]
+    fn a_reset_puts_plain_text_back() {
+        for before in ["\x1b(0", "\x1b)0\x0e", "\x1b)0\x0e\x1b7", "\x1b(0\x1b[?1049h"] {
+            let mut t = term(20, 1);
+            t.feed(format!("{before}q\x1bcq\x1b8q").as_bytes());
+            // `ESC 8` goes to the first column, in the plain set too.
+            assert_eq!(texts(&t), ["q"], "{before:?}");
+            t.feed(b"\x1b)0q\x0eq");
+            assert_eq!(texts(&t), ["qq─"], "{before:?}");
+        }
     }
 
     // ----- the same as nsh's own ---------------------------------------------
