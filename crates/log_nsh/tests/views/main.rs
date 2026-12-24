@@ -57,6 +57,7 @@ mod no_own_looks;
 mod palette;
 mod palette_scope;
 mod patterns_hover;
+mod patterns_resort;
 mod patterns_scope;
 mod patterns_tab;
 mod perf_monitor_log;
