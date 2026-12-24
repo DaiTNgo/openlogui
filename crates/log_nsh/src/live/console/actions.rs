@@ -171,6 +171,7 @@ fn run_now(w: Ws, line: String) {
     t.busy.set(true);
     let dev = server(w);
     let space = w.file.with_untracked(|f| f.as_ref().map(|f| f.id));
+    t.run_space.set(space.filter(|_| steps.iter().any(|s| matches!(s, Step::Typed(_)))));
     // A Stop after this moves `run_gen` on: this run is no longer live.
     let run_id = t.run_gen.get_untracked();
     let live = move || t.run_gen.get_untracked() == run_id;
@@ -233,12 +234,13 @@ impl Sink for TermSink {
     fn shell_space(&self) -> Option<u64> {
         self.space
     }
-    // The shell's folder is its state, not output: kept after a Stop too.
+    // Not after a Stop, which cleared it: a run started since may own it.
     fn feeding(&self, what: Option<&str>) {
-        if self.live() || what.is_none() {
+        if self.live() {
             self.w.term.feeding.set(what.map(str::to_string));
         }
     }
+    // The shell's folder is its state, not output: kept after a Stop too.
     fn cwd(&self, device: &str, dir: &str, home: &str) {
         if let Some(space) = self.space {
             self.w.term.cwd.update(|m| {

@@ -75,6 +75,9 @@ pub struct Term {
     /// Which runs are still wanted: Stop moves it on, and every run started
     /// before it is no longer live (its step ends on the Device).
     pub(super) run_gen: Signal<u64>,
+    /// The Log Space whose own shell the `!` line running runs in (None: a
+    /// Terminal Command): closing it ends the run ([`Term::forget_shells`]).
+    pub(super) run_space: Signal<Option<u64>>,
     /// The folder and home of each own shell (`term_shell`), by Log Space id
     /// and Device name, for the prompt: in memory only, never in a file.
     pub(in crate::live::console) cwd: Signal<HashMap<(u64, String), (String, String)>>,
@@ -99,9 +102,17 @@ impl Term {
         self.bookmark_asked.set(Some((n, note.to_string())));
     }
 
-    /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten.
+    /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten,
+    /// and a `!` line running there is stopped, so the prompt takes a line again at once.
     pub fn forget_shells(self, id: u64) {
         self.cwd.update(|m| m.retain(|(space, _), _| *space != id));
+        if self.busy.get_untracked() && self.run_space.get_untracked() == Some(id) {
+            self.run_gen.update(|g| *g += 1);
+            self.busy.set(false);
+            self.feeding.set(None);
+            log::info!("terminal command stopped: its Log Space {id} was closed or went Dormant");
+            self.lines.update(|v| v.push(Line { kind: Kind::Note, text: "Stopped".into(), link: None }));
+        }
     }
 }
 
@@ -130,6 +141,7 @@ impl Term {
             ask_focused: signal(false),
             ask_back: signal(false),
             run_gen: signal(0),
+            run_space: signal(None),
             cwd: signal(HashMap::new()),
             comp: signal(None),
             comp_gen: signal(0),
