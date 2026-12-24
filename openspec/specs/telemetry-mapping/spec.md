@@ -4,7 +4,7 @@
 Đọc dòng log thành bản ghi OpenTelemetry: Telemetry Mapping khai báo gắn với Log Format, bộ đọc OTLP dựng sẵn, và Assembler dựng trace từ các bản ghi.
 ## Requirements
 ### Requirement: Field bắt buộc và field thiếu
-Span SHALL cần trace id, span id, name, và start hoặc end. Log Record SHALL cần time và body. Bản ghi từ bất kỳ bộ đọc nào (OTLP JSON Lines hay Reader Plugin) thiếu field bắt buộc SHALL bị bỏ và đếm vào chẩn đoán. Field không bắt buộc bị thiếu SHALL lấy giá trị mặc định: không có parent (root), kind INTERNAL, status UNSET, service name "unknown", không có attribute.
+Span SHALL cần trace id, span id, name, và start hoặc end. Log Record SHALL chỉ cần time: body là tùy chọn, như trong mô hình dữ liệu log của OpenTelemetry. Bản ghi từ bất kỳ bộ đọc nào (OTLP JSON Lines hay Reader Plugin) thiếu field bắt buộc SHALL bị bỏ và đếm vào chẩn đoán. Field không bắt buộc bị thiếu SHALL lấy giá trị mặc định: không có parent (root), kind INTERNAL, status UNSET, service name "unknown", không có attribute.
 
 #### Scenario: Span thiếu span id
 - **WHEN** một Reader Plugin trả về một Span có span id rỗng từ dòng 7
@@ -14,8 +14,22 @@ Span SHALL cần trace id, span id, name, và start hoặc end. Log Record SHALL
 - **WHEN** một Reader Plugin trả về một Span không ghi kind và không ghi service
 - **THEN** Span có kind INTERNAL và service name "unknown"
 
+#### Scenario: Log không có body
+- **WHEN** một Log Record OTLP có time, `eventName` và attributes nhưng không có `body`
+- **THEN** Telemetry Model có Log Record đó với body rỗng và event name đó, và chẩn đoán không đếm gì thêm
+
+#### Scenario: Log không có time
+- **WHEN** một Log Record OTLP không có cả `timeUnixNano` lẫn `observedTimeUnixNano`
+- **THEN** không có Log Record nào, và chẩn đoán đếm thêm một lỗi "time: thiếu"
+
 ### Requirement: Bộ đọc OTLP JSON Lines dựng sẵn
 App SHALL đọc được file OTLP JSON Lines (mỗi dòng có một khoá gốc `resourceSpans`, `resourceLogs` hoặc `resourceMetrics`, theo đặc tả OTLP/JSON) mà không cần mapping người dùng viết. Một dòng SHALL sinh ra mọi Span và Log Record bên trong nó, giữ nguyên resource attributes, scope, events và links. Bộ đọc SHALL được dùng khi Log Format của file chỉ định OTLP JSON Lines (kể cả Log Format dựng sẵn "OTLP JSON Lines"), hoặc khi Log Format của file không chỉ định bộ đọc nào và dòng không rỗng đầu tiên của file bắt đầu bằng `{"resourceSpans"`, `{"resourceLogs"` hay `{"resourceMetrics"`. Khi Log Format của file chỉ định một Reader Plugin, plugin đó SHALL đọc file, dù dòng đầu là OTLP. Dòng `resourceMetrics` SHALL được bỏ qua trong change này và SHALL NOT bị đếm là lỗi. Bộ đọc SHALL chấp nhận id base64 (đổi sang hex), `parentSpanId` toàn số 0 (coi là rỗng) và số nguyên 64-bit ghi dạng number thay vì chuỗi; mỗi lần gặp những trường hợp này SHALL được ghi vào chẩn đoán ở dạng cảnh báo.
+
+Bộ đọc SHALL giữ trong bản ghi đầy đủ: `droppedAttributesCount`, `droppedEventsCount`, `droppedLinksCount` của span; `droppedAttributesCount` của event, link và log (số hoặc chuỗi); tên, version và attributes của scope; event name của log (`eventName`, nếu không có thì attribute `event.name` đã bỏ dùng); và `observedTimeUnixNano` của log, riêng với time. `traceState`, `flags` và `schemaUrl` SHALL NOT được đọc.
+
+#### Scenario: Dữ liệu bị SDK bỏ bớt
+- **WHEN** một span OTLP có `droppedAttributesCount` là `3` và `droppedEventsCount` là `"2"`
+- **THEN** Span ghi 3 attribute và 2 event bị bỏ
 
 #### Scenario: File OTLP không cần chọn format
 - **WHEN** người dùng mở `telemetry.jsonl` có dòng đầu `{"resourceSpans":[…]}` chứa ba span
