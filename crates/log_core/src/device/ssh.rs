@@ -6,13 +6,13 @@ use crate::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandl
 use crate::remote::browse;
 use russh_sftp::client::SftpSession;
 use crate::remote::server::Server;
-use crate::remote::{ConnectError, Gate, Keychain, KnownHosts, RemoteHub, RemoteSession, SecretStore, TestStep, TestStepKind};
+use crate::remote::{ConnectError, Gate, Keychain, KnownHosts, RemoteHub, RemoteSession, SecretStore, ShellInput, TestStep, TestStepKind};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 /// How often a running [`Remote::exec`] looks at its `stop` while the
 /// command prints nothing.
@@ -179,6 +179,34 @@ impl SshRemote {
         let store = Store::load().servers;
         let id = d.server_id.clone().ok_or("Not an SSH Device")?;
         self.hub.handle().block_on(self.hub.session_with(&store, &id, false)).map_err(|e| e.message())
+    }
+
+    /// Sends what comes on the channel given back to `input` in a task of its own, so typing (a
+    /// ⌃C) goes out whatever the output does. The `Notify` tells the reader that the app closed it:
+    /// `ShellIn::Close`, or nobody left to type.
+    fn join_input(&self, input: ShellInput) -> (mpsc::UnboundedSender<ShellIn>, Arc<Notify>) {
+        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let closed = Arc::new(Notify::new());
+        let tell = closed.clone();
+        self.hub.spawn(async move {
+            loop {
+                match irx.recv().await {
+                    Some(ShellIn::Data(b)) => {
+                        // The connection is gone: the reader says so.
+                        if input.write(&b).await.is_err() {
+                            return;
+                        }
+                    }
+                    Some(ShellIn::Resize(c, r)) => {
+                        let _ = input.resize(c, r).await;
+                    }
+                    Some(ShellIn::Close) | None => break,
+                }
+            }
+            input.close().await;
+            tell.notify_one();
+        });
+        (itx, closed)
     }
 
     /// The Files SFTP session of `d`, opened when there is none or the
@@ -771,8 +799,8 @@ impl Remote for SshRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let s = self.session(d)?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(cols, rows, Some(SHELL_COMMAND)))?;
-        let (otx, orx) = mpsc::unbounded_channel();
-        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let (printed, output) = output();
+        let (itx, closed) = self.join_input(input);
         let pid = Arc::new(AtomicU32::new(0));
         let p = pid.clone();
         let (end, ended) = oneshot::channel();
@@ -780,68 +808,45 @@ impl Remote for SshRemote {
         let on = Arc::downgrade(&s);
         self.hub.spawn(async move {
             let mut head = PidLine::default();
-            while let Some(bytes) = out.next().await {
-                let bytes = head.pass(bytes, &p);
-                if !bytes.is_empty() && otx.send(bytes).is_err() {
-                    return;
+            let closing = closed.notified();
+            tokio::pin!(closing);
+            // Without room the channel is not read, and the Server stops sending on it once its
+            // window is used up; the other channels of the session go on. A Close is heard then too.
+            let read = async {
+                while let Some(bytes) = out.next().await {
+                    if !printed.send(&head.pass(bytes, &p)).await {
+                        return;
+                    }
                 }
+                printed.send(&head.rest()).await;
+            };
+            tokio::select! {
+                _ = read => {}
+                _ = &mut closing => {}
             }
-            let rest = head.rest();
-            if !rest.is_empty() {
-                let _ = otx.send(rest);
-            }
+            drop(printed);
             let alive = || on.upgrade().is_some_and(|s| !s.is_closed());
             let _ = end.send(out.end().unwrap_or_else(|| if alive() { ShellEnd::Exited { status: None, signal: None } } else { ShellEnd::Lost }));
         });
-        self.hub.spawn(async move {
-            while let Some(m) = irx.recv().await {
-                match m {
-                    ShellIn::Data(b) => {
-                        if input.write(&b).await.is_err() {
-                            break;
-                        }
-                    }
-                    ShellIn::Resize(c, r) => {
-                        let _ = input.resize(c, r).await;
-                    }
-                    ShellIn::Close => {
-                        input.close().await;
-                        break;
-                    }
-                }
-            }
-        });
-        Ok(Shell { output: orx, input: itx, pid, ended })
+        Ok(Shell { output, input: itx, pid, ended })
     }
 
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(PIPE_COLS, PIPE_ROWS, Some(command)))?;
         let (otx, orx) = mpsc::unbounded_channel();
-        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let (itx, closed) = self.join_input(input);
         self.hub.spawn(async move {
-            while let Some(b) = out.next().await {
-                if otx.send(ExecOut::Stdout(b)).is_err() {
-                    break;
-                }
-            }
-        });
-        self.hub.spawn(async move {
-            while let Some(m) = irx.recv().await {
-                match m {
-                    ShellIn::Data(b) => {
-                        if input.write(&b).await.is_err() {
-                            break;
-                        }
-                    }
-                    ShellIn::Resize(c, r) => {
-                        let _ = input.resize(c, r).await;
-                    }
-                    ShellIn::Close => {
-                        input.close().await;
+            let read = async {
+                while let Some(b) = out.next().await {
+                    if otx.send(ExecOut::Stdout(b)).is_err() {
                         break;
                     }
                 }
+            };
+            tokio::select! {
+                _ = read => {}
+                _ = closed.notified() => {}
             }
         });
         Ok(Pipe { output: orx, input: itx })

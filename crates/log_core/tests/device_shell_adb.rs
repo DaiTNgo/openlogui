@@ -5,9 +5,9 @@ use log_core::device::{AdbHost, AdbRemote, ConnEvent, Device, Kind, Remote, Shel
 use log_core::remote::{Gate, MemorySecrets};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const SERIAL: &str = "emulator-5554";
@@ -21,7 +21,15 @@ struct Phone {
     plugged: AtomicBool,
     /// Every service asked on the device, oldest first.
     asked: Mutex<Vec<String>>,
+    /// What `flood` got rid of so far, in bytes, and whether it ended.
+    flooded: Arc<AtomicUsize>,
+    flood_over: Arc<AtomicBool>,
+    /// A ⌃C came.
+    interrupted: Arc<AtomicBool>,
 }
+
+/// How much `flood` prints when it is all read.
+const FLOOD: usize = 200_000_000;
 
 fn block(text: &str) -> Vec<u8> {
     format!("{:04x}{text}", text.len()).into_bytes()
@@ -46,7 +54,7 @@ fn read_service(s: &mut TcpStream) -> Option<String> {
 impl Phone {
     /// Starts the server; its port.
     fn start(v2: bool) -> (Arc<Phone>, u16) {
-        let phone = Arc::new(Phone { v2, plugged: AtomicBool::new(true), asked: Mutex::default() });
+        let phone = Arc::new(Phone { v2, plugged: AtomicBool::new(true), asked: Mutex::default(), flooded: Arc::default(), flood_over: Arc::default(), interrupted: Arc::default() });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let p = phone.clone();
@@ -107,7 +115,8 @@ impl Phone {
         if self.v2 { packet(1, text) } else { text.to_vec() }
     }
 
-    /// An interactive shell: it echoes what is typed; `exit 3` ends it, unplugging cuts it.
+    /// An interactive shell: it echoes what is typed; `exit 3` ends it, `flood`
+    /// prints 200 MB while it goes on reading, unplugging cuts it.
     fn terminal(&self, mut s: TcpStream) -> std::io::Result<()> {
         s.write_all(&self.printed(b"$ "))?;
         s.set_read_timeout(Some(Duration::from_millis(20)))?;
@@ -121,6 +130,10 @@ impl Phone {
                 Err(e) => return Err(e),
             }
             let typed = if self.v2 { stdin_of(&mut wire) } else { std::mem::take(&mut wire) };
+            if typed.contains(&3) {
+                self.interrupted.store(true, Ordering::SeqCst);
+                continue;
+            }
             s.write_all(&self.printed(&typed))?;
             line.push_str(&String::from_utf8_lossy(&typed));
             let Some(at) = line.find('\r') else { continue };
@@ -130,6 +143,16 @@ impl Phone {
                     s.write_all(&packet(3, &[status.parse().unwrap()]))?;
                 }
                 return Ok(());
+            }
+            if command.trim() == "flood" {
+                let (mut to, piece) = (s.try_clone()?, self.printed(&[b'x'; 64 * 1024]));
+                let (flooded, over) = (self.flooded.clone(), self.flood_over.clone());
+                std::thread::spawn(move || {
+                    while flooded.load(Ordering::SeqCst) < FLOOD && to.write_all(&piece).is_ok() {
+                        flooded.fetch_add(piece.len(), Ordering::SeqCst);
+                    }
+                    over.store(true, Ordering::SeqCst);
+                });
             }
         }
         Ok(())
@@ -245,4 +268,41 @@ fn close_ends_the_shell_and_its_socket() {
     until(&mut shell, "$ ");
     shell.input.send(ShellIn::Close).unwrap();
     assert_ne!(end(shell), ShellEnd::Lost);
+}
+
+// ----- 06: a flood ------------------------------------------------------------
+
+fn wait_for(what: &str, within: Duration, f: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !f() {
+        assert!(started.elapsed() < within, "never: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_flood_nobody_reads_waits_on_the_device_and_keys_still_go_out() {
+    for v2 in [true, false] {
+        let (phone, port) = Phone::start(v2);
+        let (remote, d) = (remote(), device(port));
+        connect(&remote, &d);
+        let mut shell = remote.shell(&d, 80, 24).unwrap();
+        until(&mut shell, "$ ");
+        send(&shell, "flood\r");
+        wait_for("the flood starts", Duration::from_secs(5), || phone.flooded.load(Ordering::SeqCst) > 0);
+        std::thread::sleep(Duration::from_secs(2));
+        let held = phone.flooded.load(Ordering::SeqCst);
+        // What the app holds (under 1 MB) and the socket buffers of the system.
+        assert!(held < 20_000_000, "v2: {v2}: {held} bytes left the device");
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(phone.flooded.load(Ordering::SeqCst), held, "v2: {v2}: it stands still");
+
+        send(&shell, "\u{3}");
+        wait_for("the \u{2303}C on the device", Duration::from_secs(1), || phone.interrupted.load(Ordering::SeqCst));
+
+        // Close is heard though the reader waits for room: the socket closes.
+        shell.input.send(ShellIn::Close).unwrap();
+        wait_for("the end of the flood", Duration::from_secs(5), || phone.flood_over.load(Ordering::SeqCst));
+        assert!(phone.flooded.load(Ordering::SeqCst) < FLOOD, "v2: {v2}: it was cut, not read to its end");
+    }
 }

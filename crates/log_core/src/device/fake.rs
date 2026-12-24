@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
 /// Where a fake Shell's output goes, and why it ended; emptied, the Shell ends.
-type ShellSlot = Arc<Mutex<Option<(mpsc::UnboundedSender<Vec<u8>>, oneshot::Sender<ShellEnd>)>>>;
+type ShellSlot = Arc<Mutex<Option<(OutputSender, oneshot::Sender<ShellEnd>)>>>;
 
 /// Ends the Shell of `slot`, saying why.
 fn end_shell(slot: &ShellSlot, why: ShellEnd) {
@@ -1435,13 +1435,13 @@ impl Remote for FakeRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let sizes = self.shell_sizes.clone();
         sizes.lock().unwrap().push((cols, rows));
-        let (otx, orx) = mpsc::unbounded_channel();
+        let (printed, output) = output();
         let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
         let prompt = format!("{}@{}:~$ ", d.user, d.name);
-        let _ = otx.send(prompt.clone().into_bytes());
+        printed.push(prompt.as_bytes());
         let (end, ended) = oneshot::channel();
         // The output's only sender sits in a slot: emptying it ends the Shell.
-        let slot: ShellSlot = Arc::new(Mutex::new(Some((otx, end))));
+        let slot: ShellSlot = Arc::new(Mutex::new(Some((printed, end))));
         self.shells.lock().unwrap().push(slot.clone());
         // Echo each line typed; a line ends with a new prompt, `exit` with the end of the Shell.
         std::thread::spawn(move || {
@@ -1467,7 +1467,7 @@ impl Remote for FakeRemote {
                         if text.ends_with('\n') && exit.is_none() {
                             out.push_str(&prompt);
                         }
-                        let sent = slot.lock().unwrap().as_ref().is_some_and(|(o, _)| o.send(out.into_bytes()).is_ok());
+                        let sent = slot.lock().unwrap().as_ref().is_some_and(|(o, _)| o.push(out.as_bytes()));
                         if exit.is_some() {
                             end_shell(&slot, ShellEnd::Exited { status: exit, signal: None });
                         }
@@ -1480,7 +1480,7 @@ impl Remote for FakeRemote {
                 }
             }
         });
-        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(4242)), ended })
+        Ok(Shell { output, input: itx, pid: Arc::new(AtomicU32::new(4242)), ended })
     }
 
     fn pipe(&self, d: &Device, _command: &str) -> Result<Pipe, String> {

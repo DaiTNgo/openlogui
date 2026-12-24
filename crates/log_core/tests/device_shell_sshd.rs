@@ -6,8 +6,9 @@
 //! `--success-output immediate` to see it.
 #![cfg(unix)]
 
-use log_core::device::{Device, ExecOut, Remote, Shell, ShellEnd, ShellIn, SshRemote};
-use std::io::Read;
+use log_core::device::{Device, ExecOut, Follow, Remote, Shell, ShellEnd, ShellIn, SshRemote};
+use log_core::live::SourceEvent;
+use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -261,4 +262,69 @@ fn a_hung_connection_is_lost_after_the_keepalive_limit() {
     let started = Instant::now();
     assert_eq!(t.end(Duration::from_secs(30)), ShellEnd::Lost);
     assert!(started.elapsed() > Duration::from_secs(8), "lost too soon: {:?}", started.elapsed());
+}
+
+// ----- 06: a flood ------------------------------------------------------------
+
+#[test]
+fn a_flood_nobody_reads_waits_on_the_server_and_a_follow_goes_on() {
+    let Some(sshd) = sshd() else { return };
+    let (remote, d) = (remote(), sshd.device("flood-1", "sh", sshd.port));
+    let at = |name: &str| sshd.dir.join(format!("flood-{}-{name}", std::process::id()));
+    let (count, done, log) = (at("count"), at("done"), at("app.log"));
+    std::fs::write(&log, "first\n").unwrap();
+    connect(&remote, &d).unwrap();
+    let follow = remote.follow(&d, &Follow::File(log.to_string_lossy().into_owned()), 1000).unwrap();
+    // Whether the follow gave a line `want` by now.
+    let followed = |want: &str| {
+        let mut found = false;
+        while let Ok(ev) = follow.events.try_recv() {
+            if let SourceEvent::Tail { lines, .. } | SourceEvent::Append { lines, .. } = ev {
+                found |= lines.iter().any(|l| l == want);
+            }
+        }
+        found
+    };
+    wait_for("the follow's first lines", Duration::from_secs(10), || followed("first"));
+
+    let mut t = Term::open(&remote, &d);
+    t.send("echo one''two\r");
+    t.until("onetwo");
+    // Pieces of 1 MB, 200 of them; the file says how many got out.
+    let (c, e) = (count.display(), done.display());
+    t.send(&format!("i=0; while [ $i -lt 200 ]; do head -c 1000000 /dev/zero | tr '\\0' x; i=$((i+1)); echo $i > '{c}'; done\r"));
+    let out = || std::fs::read_to_string(&count).ok().and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0);
+    wait_for("the flood starts", Duration::from_secs(10), || out() > 0);
+    std::thread::sleep(Duration::from_secs(3));
+    let held = out();
+    // Up to 5 MB held by the app, and what the sshd and the system hold.
+    assert!(held < 12, "{held} MB left the shell with nobody reading");
+
+    // The same connection still carries a Live follow.
+    let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    for line in ["second", "third"] {
+        writeln!(file, "{line}").unwrap();
+        wait_for("a line followed during the flood", Duration::from_secs(10), || followed(line));
+    }
+    assert!(out() < 12, "it still stands");
+
+    // Read again, the flood goes on; a ⌃C ends it, and the shell takes the next command.
+    let Term { shell, rt, .. } = &mut t;
+    let mut read_until = |what: &str, within: Duration, f: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !f() {
+            assert!(started.elapsed() < within, "never: {what}");
+            rt.block_on(async {
+                let _ = tokio::time::timeout(Duration::from_millis(20), shell.output.recv()).await;
+            });
+        }
+    };
+    read_until("the flood goes on", Duration::from_secs(20), &|| out() > held);
+    shell.input.send(ShellIn::Data(vec![3])).unwrap();
+    shell.input.send(ShellIn::Data(format!(": > '{e}'\r").into_bytes())).unwrap();
+    read_until("the end of the flood after a ⌃C", Duration::from_secs(1), &|| done.exists());
+    assert!(out() < 200, "it was ended, not read to its end");
+    for f in [&count, &done, &log] {
+        let _ = std::fs::remove_file(f);
+    }
 }

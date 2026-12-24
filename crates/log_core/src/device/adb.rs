@@ -163,7 +163,7 @@ const LIST_WITHIN: Duration = Duration::from_secs(1);
 
 /// A terminal on a device joined to the app: what it prints, what it is sent, why it ended.
 struct Joined {
-    output: mpsc::UnboundedReceiver<Vec<u8>>,
+    output: OutputReceiver,
     input: mpsc::UnboundedSender<ShellIn>,
     ended: tokio::sync::oneshot::Receiver<ShellEnd>,
 }
@@ -173,7 +173,7 @@ struct Joined {
 /// `ShellIn::Close`, and when the app let go of `input` or `output`.
 fn join_pty(rt: &tokio::runtime::Handle, exec: AdbExec, session: &Arc<AdbSession>) -> Joined {
     let (mut reader, mut writer) = exec.split();
-    let (output, orx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (printed, output) = output();
     let (itx, mut input) = mpsc::unbounded_channel::<ShellIn>();
     let (end, ended) = tokio::sync::oneshot::channel();
     // Either task ending tells the other.
@@ -188,7 +188,12 @@ fn join_pty(rt: &tokio::runtime::Handle, exec: AdbExec, session: &Arc<AdbSession
             tokio::select! {
                 ev = reader.next() => match ev {
                     Some(ExecEvent::Stdout(b)) | Some(ExecEvent::Stderr(b)) => {
-                        if output.send(b).is_err() {
+                        // Without room the socket is not read: the device slows down.
+                        let wanted = tokio::select! {
+                            sent = printed.send(&b) => sent,
+                            _ = &mut write_ended => false,
+                        };
+                        if !wanted {
                             break Some(exited(None));
                         }
                     }
@@ -201,7 +206,7 @@ fn join_pty(rt: &tokio::runtime::Handle, exec: AdbExec, session: &Arc<AdbSession
             }
         };
         let _ = read_done.send(());
-        drop((reader, output));
+        drop((reader, printed));
         let why = match why {
             Some(why) => why,
             None if left_the_list(&on).await => ShellEnd::Lost,
@@ -232,7 +237,7 @@ fn join_pty(rt: &tokio::runtime::Handle, exec: AdbExec, session: &Arc<AdbSession
         }
         let _ = write_done.send(());
     });
-    Joined { output: orx, input: itx, ended }
+    Joined { output, input: itx, ended }
 }
 
 /// Whether the device of a session left adb's list, now or within [`LIST_WITHIN`]; a session

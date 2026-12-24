@@ -61,7 +61,8 @@ pub enum ShellIn {
 /// the process id of the shell (0 until known), to find its folder, and why
 /// it ended (told once `output` ended; nothing is asked of the Device).
 pub struct Shell {
-    pub output: mpsc::UnboundedReceiver<Vec<u8>>,
+    /// Bounded: a flood waits on the Device while it is not read.
+    pub output: OutputReceiver,
     pub input: mpsc::UnboundedSender<ShellIn>,
     pub pid: Arc<AtomicU32>,
     pub ended: oneshot::Receiver<ShellEnd>,

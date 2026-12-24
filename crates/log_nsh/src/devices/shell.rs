@@ -24,6 +24,10 @@ use super::nav::list;
 
 // ----- the Shell --------------------------------------------------------------
 
+/// How long a Shell that prints faster than it is shown leaves the app to itself between two
+/// pieces: about a frame's half, so one piece is drawn once.
+const FLOOD_PAUSE: Duration = Duration::from_millis(8);
+
 /// Starts a Shell (a new one replaces the current): its output goes to the
 /// Terminal. A Shell that ends says why: `exit` (then New Shell), or the
 /// connection dropped (then it reconnects by itself).
@@ -76,6 +80,11 @@ pub fn start_shell(w: Ws, name: &str) {
                     return;
                 }
                 write_term(&n, &bytes);
+                // More came while this was shown: a flood. The app draws and hears keys (a ⌃C)
+                // before the next piece, which takes all that came until then.
+                if sh.output.is_waiting() {
+                    timer(FLOOD_PAUSE).await;
+                }
             }
             if side(&n, |s| s.shell_gen) != generation {
                 return;
