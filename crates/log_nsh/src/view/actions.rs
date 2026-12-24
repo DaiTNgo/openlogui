@@ -102,6 +102,11 @@ pub fn show_column_in(_w: Ws, v: TabView, key: &str) -> Option<String> {
     Some(key.to_string())
 }
 
+/// The Gutter shows its line numbers, or not: in every Log Space, kept over a restart.
+pub fn show_line_numbers(w: Ws, on: bool) {
+    crate::settings::set_value(w, log_core::prefs::LINE_NUMBERS_HIDDEN, (!on).to_string());
+}
+
 /// "Show all" of Columns: every column of the Log Format (and SOURCE)
 /// switched off shows again; Detected Fields stay as they are. Undone with ⌘Z.
 pub fn show_all_columns(w: Ws) {

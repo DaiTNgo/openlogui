@@ -474,6 +474,16 @@ pub fn show_all_columns(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "showed": n, "columns": drawn(v) }))
 }
 
+/// What Columns: Toggle Line Numbers takes.
+pub const LINE_NUMBERS: &[Arg] = &[Arg::optional("on", ArgKind::Bool, "true: the Gutter shows line numbers (in every Log Space), false: it does not; left out: switched.")];
+
+/// Columns: Toggle Line Numbers: the "Line numbers" switch of Columns.
+pub fn toggle_line_numbers(cx: &Ctx) -> Result<Value, String> {
+    let on = cx.flag("on").unwrap_or(!nsh_core::prelude::untracked(|| crate::view::grid::line_numbers(cx.w)));
+    crate::view::actions::show_line_numbers(cx.w, on);
+    Ok(json!({ "on": on }))
+}
+
 // ----- 5.4 Going to and selecting rows -------------------------------------------
 
 /// What Navigate: Go to Row takes.
@@ -1026,6 +1036,8 @@ pub fn columns() -> Vec<Command> {
         vc::both("columns.show_all", "Columns", "Show All", &[], vc::show_all_columns),
         // Every column back to Auto-fit (column-resize): on the View shown.
         Command { log_only: true, ..Command::window("columns.auto_fit_all", "Columns", "Auto-fit All", crate::view::columns::auto_fit_all) },
+        // The Gutter's numbers, in every Log Space.
+        Command { on: Some(crate::view::grid::line_numbers), ..vc::both("columns.toggle_line_numbers", "Columns", "Toggle Line Numbers", vc::LINE_NUMBERS, vc::toggle_line_numbers) },
     ]
 }
 

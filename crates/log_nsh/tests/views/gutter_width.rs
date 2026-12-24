@@ -2,7 +2,10 @@
 //! room for 4, 6, 8 or 10 digits, the least that holds the Log Space's largest
 //! line number, the same in the Main View and the Bottom View, and the columns
 //! start where it ends. A Live Log Space takes the next step when its lines
-//! need it and does not go back after Clear. The Live part runs over a
+//! need it and does not go back after Clear. With line numbers off (the Columns
+//! panel's switch, or the palette) both views have a narrow Gutter without
+//! numbers that still selects and bookmarks, in every Log Space and after a
+//! restart. The Live part runs over a
 //! `FakeRemote`: no network.
 
 use log_core::device::{self, FakeRemote};
@@ -58,6 +61,19 @@ fn gutter(app: &Headless, pre: &str, row: usize) -> f32 {
     wide
 }
 
+fn start() -> Headless {
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(1000.0) };
+    config.environment.window = config.viewport;
+    Headless::start(config).unwrap()
+}
+
+/// Whether a number is drawn in the Gutter `id`.
+fn numbered(app: &Headless, id: &str, number: &str) -> bool {
+    app.screen().count(&format!("id:{id} >> text:{number}")).unwrap_or(0) > 0
+}
+
 fn open(app: &mut Headless, path: &str) {
     app.press_key("mod+o").unwrap();
     settle(app, 150);
@@ -84,12 +100,8 @@ fn the_gutter_is_as_wide_as_its_line_numbers_need() {
     fake.put(APP, &lines(0, 6));
     device::set_remote(fake.clone() as Arc<dyn device::Remote>);
 
-    log_nsh::set_open_path(Some(short));
-    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1400.0), height: Points(1000.0) };
-    config.environment.window = config.viewport;
-    let mut app = Headless::start(config).unwrap();
+    log_nsh::set_open_path(Some(short.clone()));
+    let mut app = start();
     until(&mut app, "9,999 lines", |a| shows(a, "cell-time-1"));
     settle(&mut app, 1000);
 
@@ -134,6 +146,46 @@ fn the_gutter_is_as_wide_as_its_line_numbers_need() {
     until(&mut app, "lines after Clear", |a| shows(a, "cell-time-2"));
     settle(&mut app, 500);
     assert_eq!(gutter(&app, "", 2), six, "Live: not narrower after Clear");
+
+    // ---- Line numbers off, from the Columns panel: every Log Space, both views.
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "the first Log Space", |a| shows(a, "cell-time-1") && shows(a, "fp-time-9999"));
+    assert!(numbered(&app, "gutter-1", "1") && numbered(&app, "fp-gutter-9999", "9999"));
+    app.press("id:panel-columns").unwrap();
+    until(&mut app, "the switch", |a| shows(a, "col-line-numbers"));
+    app.press("id:col-line-numbers").unwrap();
+    settle(&mut app, 400);
+    let bare = gutter(&app, "", 1);
+    assert_eq!(bare, 32.0, "no numbers");
+    assert_eq!(gutter(&app, "fp-", 9_999), bare, "the Bottom View too");
+    assert!(!numbered(&app, "gutter-1", "1") && !numbered(&app, "fp-gutter-9999", "9999"));
+    assert!(!shows(&app, "cols-show-all"), "no column is hidden");
+    assert!(app.screen().count("label:Line 2. Click, drag or Shift-click to select lines").unwrap() > 0, "the Gutter says the number");
+    // It still selects and bookmarks.
+    app.press("id:gutter-2").unwrap();
+    app.press_key("b").unwrap();
+    settle(&mut app, 300);
+    assert!(app.screen().texts().iter().any(|t| t.starts_with("Bookmarked")), "{:?}", app.screen().texts());
+    app.press("id:tab-2").unwrap();
+    until(&mut app, "the second Log Space", |a| shows(a, "cell-time-1") && !shows(a, "fp-time-9999"));
+    settle(&mut app, 300);
+    assert_eq!(gutter(&app, "", 1), bare, "the second Log Space too");
+    drop(app);
+
+    // ---- Kept over a restart; the palette shows them again.
+    log_nsh::set_open_path(Some(short));
+    let mut app = start();
+    until(&mut app, "open again", |a| shows(a, "cell-time-1"));
+    settle(&mut app, 1000);
+    assert_eq!(gutter(&app, "", 1), bare, "kept");
+    app.press_key("mod+k").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:pal-input", "Toggle Line Numbers").unwrap();
+    settle(&mut app, 200);
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(gutter(&app, "", 1), four, "shown again");
+    assert!(numbered(&app, "gutter-1", "1"));
 
     drop(app);
     let _ = std::fs::remove_dir_all(&root);

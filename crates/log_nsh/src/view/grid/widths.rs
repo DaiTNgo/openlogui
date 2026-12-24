@@ -22,6 +22,8 @@ pub(crate) const COL_DETECTED: f32 = 110.0;
 pub(crate) struct ColWidths {
     /// The Gutter's, no column's: room for the digits of the line numbers ([`gutter_width`]).
     pub gutter: f32,
+    /// The Gutter shows its line numbers (the Columns panel's switch).
+    pub numbers: bool,
     pub time: f32,
     pub source: f32,
     pub level: f32,
@@ -32,7 +34,7 @@ pub(crate) struct ColWidths {
 
 impl Default for ColWidths {
     fn default() -> Self {
-        ColWidths { gutter: gutter_width(GUTTER_DIGITS), time: COL_TIME, source: COL_SOURCE, level: COL_LEVEL, module: COL_MODULE, det: Vec::new() }
+        ColWidths { gutter: gutter_width(GUTTER_DIGITS), numbers: true, time: COL_TIME, source: COL_SOURCE, level: COL_LEVEL, module: COL_MODULE, det: Vec::new() }
     }
 }
 
@@ -71,6 +73,9 @@ const GUTTER_STEP: usize = 2;
 /// The Gutter beside its number: the Error / Warn triangle with the space
 /// around it (6 + 8 + 4), 8 on the right, and the Gutter's own border (1).
 const GUTTER_REST: f32 = 27.0;
+/// The Gutter without its numbers: the + (2 to 18), the triangle after it
+/// (20 to 28), 3 on the right and the border.
+const GUTTER_BARE: f32 = 32.0;
 
 /// How many digits the Gutter has room for when its largest number is `number`.
 pub(crate) fn gutter_digits(number: usize) -> usize {
@@ -134,6 +139,7 @@ struct Basis {
     pub(crate) look: (u32, u32),
     pub(crate) cols: Vec<ViewCol>,
     manual: std::collections::BTreeMap<String, ManualWidth>,
+    numbers: bool,
 }
 
 /// How wide a column is shown. `fit` is what Auto-fit gives it now, `seen`
@@ -156,15 +162,28 @@ pub(crate) fn col_widths(w: Ws) -> ColWidths {
     measure(w).0
 }
 
+/// The Gutter shows line numbers: one choice for every Log Space, kept over a
+/// restart (`prefs::LINE_NUMBERS_HIDDEN`).
+pub(crate) fn line_numbers(w: Ws) -> bool {
+    w.set.prefs().with(|p| !p.switch(log_core::prefs::LINE_NUMBERS_HIDDEN))
+}
+
 /// [`col_widths`] and what it depended on.
 fn measure(w: Ws) -> (ColWidths, Basis) {
     let cols = crate::view::actions::view_cols(w);
     let manual = w.vw.cols.with(|c| c.widths.clone());
     let font = font_now(w);
     let look = (font.to_bits(), w.set.prefs().with(|p| crate::view::grid::row_h(p)).to_bits());
+    let numbers = line_numbers(w);
     let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars(), f.space.largest_number())));
-    let basis = Basis { key: found.as_ref().map_or(0, |(k, ..)| *k), look, cols: cols.clone(), manual: manual.clone() };
-    let Some((key, max, number)) = found else { return (ColWidths::default(), basis) };
+    let basis = Basis { key: found.as_ref().map_or(0, |(k, ..)| *k), look, cols: cols.clone(), manual: manual.clone(), numbers };
+    let Some((key, max, number)) = found else {
+        let mut none = ColWidths { numbers, ..ColWidths::default() };
+        if !numbers {
+            none.gutter = GUTTER_BARE;
+        }
+        return (none, basis);
+    };
     let det: Vec<&ViewCol> = cols.iter().filter(|c| matches!(c, ViewCol::Field(_) | ViewCol::Detected(_))).collect();
     // A cell's padding (8 on each side), and a character to spare.
     let fit = |chars: usize, name: &str, detected: bool| (2.0 * sp::MD + (chars as f32 + 1.0) * crate::kit::data_font::char_w()).max(header_width(name, detected)).max(FLOOR).ceil();
@@ -175,11 +194,12 @@ fn measure(w: Ws) -> (ColWidths, Basis) {
         }
         let digits = memo.gutter.entry(key).or_default();
         *digits = (*digits).max(gutter_digits(number));
-        let gutter = gutter_width(*digits);
+        let gutter = if numbers { gutter_width(*digits) } else { GUTTER_BARE };
         let seen = memo.seen.entry(key).or_default();
         let mut one = |k: &str, fit: f32| shown_width(manual.get(k).copied(), font, fit, seen.entry(k.to_string()).or_insert(0.0));
         ColWidths {
             gutter,
+            numbers,
             // With a Clock Offset in force, room for it beside the time (` +1.20s`); and room for
             // the ↩ of a Late Line.
             time: one("time", fit(max.timestamp + crate::live::ui::time_extra_chars(w) + late_extra_chars(w), "TIMESTAMP", false)),

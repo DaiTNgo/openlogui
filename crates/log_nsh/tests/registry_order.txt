@@ -43,6 +43,7 @@ columns.hide|Columns|Hide||None|true|false|false|View|1
 columns.show|Columns|Show||None|true|false|false|View|1
 columns.show_all|Columns|Show All||None|true|false|true|View|0
 columns.auto_fit_all|Columns|Auto-fit All||None|true|false|true|Window|0
+columns.toggle_line_numbers|Columns|Toggle Line Numbers||None|true|false|true|View|1
 navigate.go_to_time|Navigate|Go to Time…||Some(GoToTime)|true|true|true|View|1
 navigate.next_error|Navigate|Next Error||Some(GoNextError)|true|false|true|View|0
 navigate.prev_error|Navigate|Previous Error||Some(GoPrevError)|true|false|true|View|0
