@@ -57,12 +57,14 @@ pub enum ShellIn {
     Close,
 }
 
-/// An interactive shell on a Device: what it prints, what it is sent, and
-/// the process id of the shell (0 until known), to find its folder.
+/// An interactive shell on a Device: what it prints, what it is sent,
+/// the process id of the shell (0 until known), to find its folder, and why
+/// it ended (told once `output` ended; nothing is asked of the Device).
 pub struct Shell {
     pub output: mpsc::UnboundedReceiver<Vec<u8>>,
     pub input: mpsc::UnboundedSender<ShellIn>,
     pub pid: Arc<AtomicU32>,
+    pub ended: oneshot::Receiver<ShellEnd>,
 }
 
 /// A command that keeps reading what it is sent, on a terminal: the

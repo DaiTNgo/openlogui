@@ -775,6 +775,9 @@ impl Remote for SshRemote {
         let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
         let pid = Arc::new(AtomicU32::new(0));
         let p = pid.clone();
+        let (end, ended) = oneshot::channel();
+        // The session the Shell runs on: only it is looked at, never a new one.
+        let on = Arc::downgrade(&s);
         self.hub.spawn(async move {
             let mut head = PidLine::default();
             while let Some(bytes) = out.next().await {
@@ -787,6 +790,8 @@ impl Remote for SshRemote {
             if !rest.is_empty() {
                 let _ = otx.send(rest);
             }
+            let alive = || on.upgrade().is_some_and(|s| !s.is_closed());
+            let _ = end.send(out.end().unwrap_or_else(|| if alive() { ShellEnd::Exited { status: None, signal: None } } else { ShellEnd::Lost }));
         });
         self.hub.spawn(async move {
             while let Some(m) = irx.recv().await {
@@ -806,7 +811,7 @@ impl Remote for SshRemote {
                 }
             }
         });
-        Ok(Shell { output: orx, input: itx, pid })
+        Ok(Shell { output: orx, input: itx, pid, ended })
     }
 
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {

@@ -6,97 +6,17 @@
 //! `--success-output immediate` to see it.
 #![cfg(unix)]
 
-use log_core::device::{Device, ExecOut, Remote, Shell, ShellIn, SshRemote, Store};
-use log_core::device::ConnEvent;
-use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_core::remote::{Gate, MemorySecrets};
-use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use log_core::device::{Device, ExecOut, Remote, Shell, ShellEnd, ShellIn, SshRemote};
+use std::io::Read;
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+
+mod ssh_support;
+use ssh_support::*;
 
 /// The login shells a Device may have; those not installed here are skipped by name.
 const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "dash", "csh", "tcsh", "fish"];
-
-fn skipped(what: &str) {
-    let _ = writeln!(std::io::stderr(), "SKIPPED: {what}");
-}
-
-/// The test sshd: its folder (keys, settings), its port, and the port of the one with no SFTP.
-struct Sshd {
-    dir: PathBuf,
-    /// The app's config folder of this process, so the user's Devices are not touched.
-    cfg: PathBuf,
-    port: u16,
-    no_sftp: u16,
-}
-
-fn sshd() -> Option<Sshd> {
-    let Ok(dir) = std::env::var("SSH_TEST_DIR") else {
-        skipped("the test sshd is not running (SSH_TEST_DIR is not set)");
-        return None;
-    };
-    let port = |name: &str, default: u16| std::env::var(name).ok().and_then(|p| p.parse().ok()).unwrap_or(default);
-    let main = port("SSH_TEST_PORT", 2222);
-    let dir = PathBuf::from(dir);
-    let cfg = dir.join(format!("cfg-{}", std::process::id()));
-    static CONFIG: std::sync::Once = std::sync::Once::new();
-    // SAFETY: every test comes here first, before any Remote is made.
-    CONFIG.call_once(|| unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) });
-    Some(Sshd { dir, cfg, port: main, no_sftp: port("SSH_TEST_NO_SFTP_PORT", main + 1) })
-}
-
-impl Sshd {
-    /// Whether `shell` can be a login shell here; says so when not.
-    fn has(&self, shell: &str) -> bool {
-        let there = self.dir.join(format!("key_{shell}")).exists();
-        if !there {
-            skipped(&format!("{shell} is not installed"));
-        }
-        there
-    }
-
-    /// A saved Device named `name` that reaches `port` and signs in with the key of `shell`.
-    fn device(&self, name: &str, shell: &str, port: u16) -> Device {
-        self.device_with(name, shell, port, |_| {})
-    }
-
-    fn device_with(&self, name: &str, shell: &str, port: u16, change: impl FnOnce(&mut Server)) -> Device {
-        static SAVED: Mutex<Option<ServerStore>> = Mutex::new(None);
-        let mut saved = SAVED.lock().unwrap_or_else(|e| e.into_inner());
-        let store = saved.get_or_insert_with(ServerStore::default);
-        let key = self.dir.join(format!("key_{shell}")).to_string_lossy().into_owned();
-        let mut server = Server::new(name, "127.0.0.1", &std::env::var("USER").unwrap(), AuthMethod::Key { path: key });
-        server.port = port;
-        change(&mut server);
-        store.save(server).unwrap();
-        store.save_to(&self.cfg.join("servers.json")).unwrap();
-        Store::load().devices().into_iter().find(|d| d.name == name).unwrap()
-    }
-}
-
-fn remote() -> SshRemote {
-    SshRemote::guarded(Arc::new(MemorySecrets::default()), Gate::default())
-}
-
-fn connect(remote: &SshRemote, d: &Device) -> Result<(), String> {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    remote.connect(d, tx);
-    while let Some(ev) = rx.blocking_recv() {
-        match ev {
-            ConnEvent::HostKey { reply, .. } => {
-                let _ = reply.send(true);
-            }
-            ConnEvent::Ready(_) => return Ok(()),
-            ConnEvent::Failed(e) => return Err(e),
-            _ => {}
-        }
-    }
-    Err("no answer".into())
-}
 
 /// What `command` prints on `d`.
 fn exec(remote: &SshRemote, d: &Device, command: &str) -> Result<String, String> {
@@ -153,71 +73,23 @@ impl Term {
             }
         }
     }
-}
 
-const THROUGH: u8 = 0;
-const CUT: u8 = 1;
-const HUNG: u8 = 2;
-
-/// A TCP proxy in front of the sshd whose connections can break, as a network does.
-struct Net {
-    port: u16,
-    state: Arc<AtomicU8>,
-    open: Arc<Mutex<Vec<TcpStream>>>,
-}
-
-impl Net {
-    fn to(target: u16) -> Net {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let net = Net { port, state: Arc::default(), open: Arc::default() };
-        let (state, open) = (net.state.clone(), net.open.clone());
-        std::thread::spawn(move || {
-            for near in listener.incoming().flatten() {
-                if state.load(Ordering::SeqCst) == CUT {
-                    continue;
-                }
-                let Ok(far) = TcpStream::connect(("127.0.0.1", target)) else { continue };
-                open.lock().unwrap().extend([near.try_clone().unwrap(), far.try_clone().unwrap()]);
-                pump(near.try_clone().unwrap(), far.try_clone().unwrap(), state.clone());
-                pump(far, near, state.clone());
-            }
-        });
-        net
-    }
-
-    /// Every connection is closed, and new ones are refused until [`Net::back`].
-    fn cut(&self) {
-        self.state.store(CUT, Ordering::SeqCst);
-        for s in self.open.lock().unwrap().drain(..) {
-            let _ = s.shutdown(Shutdown::Both);
-        }
-    }
-
-    /// No byte passes and nothing is closed.
-    fn hang(&self) {
-        self.state.store(HUNG, Ordering::SeqCst);
-    }
-
-    fn back(&self) {
-        self.state.store(THROUGH, Ordering::SeqCst);
+    /// Reads to the end of the Shell, up to `within`; why it ended.
+    fn end(self, within: Duration) -> ShellEnd {
+        let Term { mut shell, rt, .. } = self;
+        rt.block_on(async {
+            tokio::time::timeout(within, async {
+                while shell.output.recv().await.is_some() {}
+                shell.ended.await.expect("the reason is always told")
+            })
+            .await
+            .expect("the Shell ends")
+        })
     }
 }
 
-/// Carries bytes one way; what was read while hung waits.
-fn pump(mut from: TcpStream, mut to: TcpStream, state: Arc<AtomicU8>) {
-    std::thread::spawn(move || {
-        let mut buf = vec![0u8; 64 * 1024];
-        while let Ok(n) = from.read(&mut buf) {
-            while state.load(Ordering::SeqCst) == HUNG {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            if n == 0 || to.write_all(&buf[..n]).is_err() {
-                break;
-            }
-        }
-        let _ = to.shutdown(Shutdown::Both);
-    });
+fn exited(status: u32) -> ShellEnd {
+    ShellEnd::Exited { status: Some(status), signal: None }
 }
 
 // ----- 01: the parts themselves -----------------------------------------------
@@ -319,4 +191,74 @@ fn a_refused_account_says_why() {
     let (remote, d) = (remote(), sshd.device("nologin-1", "nologin", sshd.port));
     connect(&remote, &d).unwrap();
     Term::open(&remote, &d).until("This account is currently not available.");
+}
+
+// ----- 04: why it ended -------------------------------------------------------
+
+#[test]
+fn exit_ends_the_shell_with_and_without_sftp() {
+    let Some(sshd) = sshd() else { return };
+    let remote = remote();
+    for (name, port) in [("exit-sftp", sshd.port), ("exit-no-sftp", sshd.no_sftp)] {
+        let d = sshd.device(name, "sh", port);
+        connect(&remote, &d).unwrap();
+        for (typed, status) in [("true; exit\r", 0), ("exit 3\r", 3)] {
+            let mut t = Term::open(&remote, &d);
+            t.send("echo one''two\r");
+            t.until("onetwo");
+            t.send(typed);
+            assert_eq!(t.end(Duration::from_secs(10)), exited(status), "{name}: {typed:?}");
+        }
+    }
+}
+
+#[test]
+fn a_killed_shell_ended_too() {
+    let Some(sshd) = sshd() else { return };
+    let (remote, d) = (remote(), sshd.device("killed-1", "sh", sshd.port));
+    connect(&remote, &d).unwrap();
+    let t = Term::open(&remote, &d);
+    t.send("kill -KILL $$\r");
+    // 137 when the account's own shell stayed above it to run the forced command.
+    let end = t.end(Duration::from_secs(10));
+    assert!(end == ShellEnd::Exited { status: None, signal: Some("KILL".into()) } || end == exited(137), "{end:?}");
+}
+
+#[test]
+fn a_cut_connection_is_lost_also_when_it_is_back_at_once() {
+    let Some(sshd) = sshd() else { return };
+    let net = Net::to(sshd.port);
+    let (remote, d) = (remote(), sshd.device("cut-1", "sh", net.port));
+    for back_at_once in [false, true] {
+        net.back();
+        connect(&remote, &d).unwrap();
+        let mut t = Term::open(&remote, &d);
+        t.send("echo one''two\r");
+        t.until("onetwo");
+        net.cut();
+        if back_at_once {
+            net.back();
+        }
+        assert_eq!(t.end(Duration::from_secs(10)), ShellEnd::Lost, "back at once: {back_at_once}");
+    }
+}
+
+#[test]
+fn a_hung_connection_is_lost_after_the_keepalive_limit() {
+    let Some(sshd) = sshd() else { return };
+    let net = Net::to(sshd.port);
+    // The shortest a Device may have: asked at 5 s of silence, lost at 10 s.
+    let d = sshd.device_with("hung-1", "sh", net.port, |s| {
+        s.keepalive_interval_secs = 5;
+        s.keepalive_max_missed = 1;
+    });
+    let remote = remote();
+    connect(&remote, &d).unwrap();
+    let mut t = Term::open(&remote, &d);
+    t.send("echo one''two\r");
+    t.until("onetwo");
+    net.hang();
+    let started = Instant::now();
+    assert_eq!(t.end(Duration::from_secs(30)), ShellEnd::Lost);
+    assert!(started.elapsed() > Duration::from_secs(8), "lost too soon: {:?}", started.elapsed());
 }

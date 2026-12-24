@@ -13,6 +13,7 @@ use crate::devices::trust;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device::Kind;
+use log_core::device::ShellEnd;
 use log_core::device::ShellIn;
 use log_core::device;
 use nsh_base::Terminal;
@@ -24,8 +25,8 @@ use super::nav::list;
 // ----- the Shell --------------------------------------------------------------
 
 /// Starts a Shell (a new one replaces the current): its output goes to the
-/// Terminal, and a Shell that ends while connected means the connection dropped
-/// (or `exit` was typed: then New Shell).
+/// Terminal. A Shell that ends says why: `exit` (then New Shell), or the
+/// connection dropped (then it reconnects by itself).
 pub fn start_shell(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     let (old, generation) = side(name, |s| {
@@ -79,13 +80,19 @@ pub fn start_shell(w: Ws, name: &str) {
             if side(&n, |s| s.shell_gen) != generation {
                 return;
             }
-            // The Shell ended: the connection dropped, unless the session is still fine (`exit`).
-            let d = w.dev.get(&n);
-            let alive = match d {
-                Some(d) => blocking(move || device::remote().list(&d, "/").is_ok()).await.unwrap_or(false),
-                None => false,
+            let exited = match sh.ended.await {
+                Ok(end) => end != ShellEnd::Lost,
+                // Over ADB it does not say yet: the session is still fine after an `exit`.
+                Err(_) => match w.dev.get(&n) {
+                    Some(d) => blocking(move || device::remote().list(&d, "/").is_ok()).await.unwrap_or(false),
+                    None => false,
+                },
             };
-            if alive {
+            // Another Shell was started, or the tab closed, meanwhile.
+            if side(&n, |s| s.shell_gen) != generation {
+                return;
+            }
+            if exited {
                 side(&n, |s| s.shell = None);
                 write_term(&n, b"\r\n[The shell ended. Right-click: New Shell]\r\n");
                 w.dev.update(&n, |rt| rt.shell_ended = true);

@@ -9,14 +9,21 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
-/// Where a fake Shell's output goes; emptied, the Shell ends.
-type ShellSlot = Arc<Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>>>;
+/// Where a fake Shell's output goes, and why it ended; emptied, the Shell ends.
+type ShellSlot = Arc<Mutex<Option<(mpsc::UnboundedSender<Vec<u8>>, oneshot::Sender<ShellEnd>)>>>;
+
+/// Ends the Shell of `slot`, saying why.
+fn end_shell(slot: &ShellSlot, why: ShellEnd) {
+    if let Some((_, end)) = slot.lock().unwrap().take() {
+        let _ = end.send(why);
+    }
+}
 
 /// A Device in memory, for tests and demos: folders and files are whatever
 /// [`FakeRemote::put`] adds; a host with `ask` in it asks a verification
 /// code, one with `pw` a password (files cannot be read before it is given), one with `down` cannot be reached,
-/// one with `newkey` shows a host key never seen (until trusted); the Shell echoes what is typed
-/// and [`FakeRemote::drop_shells`] loses the connection.
+/// one with `newkey` shows a host key never seen (until trusted); the Shell echoes what is typed,
+/// `exit` (or `exit 3`) ends it and [`FakeRemote::drop_shells`] loses the connection.
 #[derive(Default)]
 pub struct FakeRemote {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -287,10 +294,17 @@ impl FakeRemote {
     /// Ends every Shell, as a lost connection does.
     pub fn drop_shells(&self) {
         for slot in self.shells.lock().unwrap().drain(..) {
-            slot.lock().unwrap().take();
+            end_shell(&slot, ShellEnd::Lost);
         }
         for p in self.pipes.lock().unwrap().drain(..) {
             p.kill.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Ends every Device Shell as `exit` does; the connection stays.
+    pub fn exit_shells(&self, status: u32) {
+        for slot in self.shells.lock().unwrap().drain(..) {
+            end_shell(&slot, ShellEnd::Exited { status: Some(status), signal: None });
         }
     }
 
@@ -1425,20 +1439,38 @@ impl Remote for FakeRemote {
         let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
         let prompt = format!("{}@{}:~$ ", d.user, d.name);
         let _ = otx.send(prompt.clone().into_bytes());
+        let (end, ended) = oneshot::channel();
         // The output's only sender sits in a slot: emptying it ends the Shell.
-        let slot: ShellSlot = Arc::new(Mutex::new(Some(otx)));
+        let slot: ShellSlot = Arc::new(Mutex::new(Some((otx, end))));
         self.shells.lock().unwrap().push(slot.clone());
-        // Echo each line typed; a line ends with a new prompt.
+        // Echo each line typed; a line ends with a new prompt, `exit` with the end of the Shell.
         std::thread::spawn(move || {
+            let mut line = String::new();
             while let Some(m) = irx.blocking_recv() {
                 match m {
                     ShellIn::Data(b) => {
-                        let text = String::from_utf8_lossy(&b).replace('\r', "\r\n");
+                        let typed = String::from_utf8_lossy(&b).into_owned();
+                        let mut exit = None;
+                        for c in typed.chars() {
+                            if !matches!(c, '\r' | '\n') {
+                                line.push(c);
+                                continue;
+                            }
+                            let mut words = line.split_whitespace();
+                            if words.next() == Some("exit") {
+                                exit = Some(words.next().and_then(|w| w.parse().ok()).unwrap_or(0));
+                            }
+                            line.clear();
+                        }
+                        let text = typed.replace('\r', "\r\n");
                         let mut out = text.clone();
-                        if text.ends_with('\n') {
+                        if text.ends_with('\n') && exit.is_none() {
                             out.push_str(&prompt);
                         }
-                        let sent = slot.lock().unwrap().as_ref().is_some_and(|o| o.send(out.into_bytes()).is_ok());
+                        let sent = slot.lock().unwrap().as_ref().is_some_and(|(o, _)| o.send(out.into_bytes()).is_ok());
+                        if exit.is_some() {
+                            end_shell(&slot, ShellEnd::Exited { status: exit, signal: None });
+                        }
                         if !sent {
                             break;
                         }
@@ -1448,7 +1480,7 @@ impl Remote for FakeRemote {
                 }
             }
         });
-        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(4242)) })
+        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(4242)), ended })
     }
 
     fn pipe(&self, d: &Device, _command: &str) -> Result<Pipe, String> {

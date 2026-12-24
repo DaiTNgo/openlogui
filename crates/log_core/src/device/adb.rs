@@ -579,7 +579,9 @@ impl Remote for AdbRemote {
             }
             let _ = write_done.send(());
         });
-        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(0)) })
+        // Not told yet (ticket 05): the app asks the device.
+        let (_, ended) = tokio::sync::oneshot::channel();
+        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(0)), ended })
     }
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         None

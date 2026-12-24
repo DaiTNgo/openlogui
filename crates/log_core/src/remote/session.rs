@@ -176,27 +176,80 @@ impl RemoteSession {
             None => channel.request_shell(true).await.map_err(|e| e.to_string())?,
         }
         let (read, write) = channel.split();
-        Ok((ShellOutput { read }, ShellInput { write }))
+        Ok((ShellOutput { read, status: None, signal: None, eof: false, over: false, cut: false }, ShellInput { write }))
     }
 }
+
+/// Why an interactive shell ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellEnd {
+    /// It ended by itself (`exit`, a signal), with its exit status or the signal's name (`KILL`)
+    /// when the Server said it.
+    Exited { status: Option<u32>, signal: Option<String> },
+    /// The connection under it was lost.
+    Lost,
+}
+
+/// How long the end of a shell is waited for after its last output: the exit status may come
+/// after the end of the output, and a Server may never close the channel.
+const END_WITHIN: Duration = Duration::from_secs(2);
 
 /// What a shell prints (its pseudo-terminal merges stdout and stderr).
 pub struct ShellOutput {
     read: russh::ChannelReadHalf,
+    status: Option<u32>,
+    signal: Option<String>,
+    /// The output ended; the exit status may still come.
+    eof: bool,
+    /// Nothing more comes.
+    over: bool,
+    /// The channel ended and the Server did not close it: the session under it is gone.
+    cut: bool,
 }
 
 impl ShellOutput {
     /// The next bytes the shell printed; `None` once it ended or the
-    /// connection dropped.
+    /// connection dropped ([`Self::end`] says which).
     pub async fn next(&mut self) -> Option<Vec<u8>> {
-        loop {
-            match self.read.wait().await? {
-                russh::ChannelMsg::Data { data } => return Some(data.to_vec()),
-                russh::ChannelMsg::ExtendedData { data, .. } => return Some(data.to_vec()),
-                russh::ChannelMsg::Close | russh::ChannelMsg::Eof => return None,
-                _ => {}
+        while !self.over {
+            let msg = if self.eof {
+                match tokio::time::timeout(END_WITHIN, self.read.wait()).await {
+                    Ok(msg) => msg,
+                    // A Server that does not close the channel: the shell is over all the same.
+                    Err(_) => break,
+                }
+            } else {
+                self.read.wait().await
+            };
+            match msg {
+                Some(russh::ChannelMsg::Data { data }) => return Some(data.to_vec()),
+                Some(russh::ChannelMsg::ExtendedData { data, .. }) => return Some(data.to_vec()),
+                Some(russh::ChannelMsg::ExitStatus { exit_status }) => self.status = Some(exit_status),
+                Some(russh::ChannelMsg::ExitSignal { signal_name, .. }) => self.signal = Some(signal_word(&signal_name)),
+                Some(russh::ChannelMsg::Eof) => self.eof = true,
+                Some(russh::ChannelMsg::Close) => self.over = true,
+                None => (self.over, self.cut) = (true, true),
+                Some(_) => {}
             }
         }
+        None
+    }
+
+    /// Once `next` gave `None`: why the shell ended, when that is known. `None`: the Server closed
+    /// the channel and gave no status; the session being closed then means that it was lost.
+    pub fn end(&self) -> Option<ShellEnd> {
+        if self.status.is_some() || self.signal.is_some() {
+            return Some(ShellEnd::Exited { status: self.status, signal: self.signal.clone() });
+        }
+        self.cut.then_some(ShellEnd::Lost)
+    }
+}
+
+/// A signal's name without `SIG`, as SSH writes it.
+fn signal_word(signal: &russh::Sig) -> String {
+    match signal {
+        russh::Sig::Custom(name) => name.clone(),
+        known => format!("{known:?}"),
     }
 }
 
