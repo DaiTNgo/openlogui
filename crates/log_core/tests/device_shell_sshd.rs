@@ -286,3 +286,37 @@ fn a_connection_can_be_cut_hung_and_brought_back() {
     raw.read_exact(&mut banner).unwrap();
     assert_eq!(&banner, b"SSH-");
 }
+
+// ----- 02: any login shell ----------------------------------------------------
+
+#[test]
+fn the_shell_starts_with_any_login_shell() {
+    let Some(sshd) = sshd() else { return };
+    let remote = remote();
+    for shell in SHELLS {
+        if !sshd.has(shell) {
+            continue;
+        }
+        let d = sshd.device(&format!("starts-{shell}"), shell, sshd.port);
+        connect(&remote, &d).unwrap();
+        let mut t = Term::open(&remote, &d);
+        t.send("echo one''two\r");
+        let said = t.until("onetwo");
+        assert!(!said.contains("LOG_NSH_PID"), "{shell}: the pid line is not shown: {said:?}");
+        // The pid is the shell's own, so its folder is found (Files follows it).
+        let pid = t.shell.pid.load(Ordering::SeqCst);
+        assert_ne!(pid, 0, "{shell}");
+        t.send("cd /usr/lib && echo mo''ved\r");
+        t.until("moved");
+        assert_eq!(remote.shell_cwd(&d, pid).as_deref(), Some("/usr/lib/"), "{shell}");
+        t.shell.input.send(ShellIn::Close).unwrap();
+    }
+}
+
+#[test]
+fn a_refused_account_says_why() {
+    let Some(sshd) = sshd() else { return };
+    let (remote, d) = (remote(), sshd.device("nologin-1", "nologin", sshd.port));
+    connect(&remote, &d).unwrap();
+    Term::open(&remote, &d).until("This account is currently not available.");
+}
