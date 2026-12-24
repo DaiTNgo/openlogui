@@ -179,10 +179,10 @@ impl Command {
             Command::ShowScope => ("panel.scope", "Panel: Scope", &["cmd-alt-4"]),
             Command::ToggleFocusPane => ("focus_pane.toggle", "Bottom View: Show / Hide", &["cmd-j"]),
             Command::ToggleTerminal => ("terminal.toggle", "Terminal: Show / Hide", &["ctrl-`"]),
-            Command::ToggleInspector => ("inspector.toggle", "Inspector: Show / Hide", &["cmd-i"]),
+            Command::ToggleInspector => ("inspector.toggle", "Inspector: Show / Hide", &["cmd-i", "q"]),
             Command::ToggleInspectorPretty => ("inspector.toggle_pretty", "Inspector: Toggle Pretty", &[]),
             Command::ShowBookmarks => ("focus_pane.bookmarks", "Bottom View: Bookmarks", &["cmd-shift-b"]),
-            Command::NewFocusTab => ("focus_pane.new_tab", "Bottom View: New Focus Tab", &["cmd-shift-f"]),
+            Command::NewFocusTab => ("focus_pane.new_tab", "Bottom View: New Focus Tab", &[]),
             Command::CopyFocusLines => ("focus_pane.copy_lines", "Bottom View: Copy All Lines", &["cmd-shift-c"]),
             Command::SaveFocusLines => ("focus_pane.save_lines", "Bottom View: Export Lines…", &[]),
             Command::ToggleSearch => ("search.find", "Search: Find in Log", &["cmd-f"]),
@@ -191,21 +191,22 @@ impl Command {
             Command::PrevMatch => ("search.prev_match", "Search: Previous Match", if mac { &["cmd-shift-g", "shift-f3"] } else { &["shift-f3"] }),
             Command::ToggleRegex => ("search.regex", "Search: Regex", &["cmd-alt-r"]),
             Command::ShowSearchHistory => ("search.show_history", "Search: Show History", &[]),
-            // No Shortcut of its own: ⌘F (Search: Find in Log) runs it while the
-            // keyboard is in the Bottom View (log_nsh).
-            Command::FocusFind => ("focus_pane.find", "Focus Find: Focus the Find Field", &[]),
+            // VS Code's Find in Files, which lists what it finds under the text; ⌘F runs it
+            // too while the keyboard is in the Bottom View (log_nsh).
+            Command::FocusFind => ("focus_pane.find", "Focus Find: Focus the Find Field", &["cmd-shift-f"]),
             Command::ShowFindHistory => ("focus_find.show_history", "Focus Find: Show History", &[]),
             Command::ToggleFindFilter => ("focus_pane.toggle_find_filter", "Bottom View: Find Filter", &[]),
             Command::ToggleSearchHighlight => ("focus_pane.toggle_search_highlight", "Bottom View: Search Highlight", &[]),
             Command::GoToTime => ("navigate.go_to_time", "Navigate: Go to Time…", &["ctrl-g"]),
-            Command::GoNextError => ("navigate.next_error", "Navigate: Next Error", &["f8"]),
-            Command::GoPrevError => ("navigate.prev_error", "Navigate: Previous Error", &["shift-f8"]),
-            // One letter, Shift for the other way (lnav's `u`/`U`, `w`/`W`); they run only
+            Command::GoNextError => ("navigate.next_error", "Navigate: Next Error", &["f8", "e"]),
+            Command::GoPrevError => ("navigate.prev_error", "Navigate: Previous Error", &["shift-f8", "shift-e"]),
+            // One letter, Shift for the other way (lnav's `e`, `w` and `u`; `v` is next to `b`,
+            // Bookmark), under the left hand while the right one has the mouse. They run only
             // where no text is typed (the Main View and the Bottom View), as M, H and B do.
             Command::GoNextWarning => ("navigate.next_warning", "Navigate: Next Warning", &["w"]),
             Command::GoPrevWarning => ("navigate.prev_warning", "Navigate: Previous Warning", &["shift-w"]),
-            Command::GoNextBookmark => ("navigate.next_bookmark", "Navigate: Next Bookmark", &["u"]),
-            Command::GoPrevBookmark => ("navigate.prev_bookmark", "Navigate: Previous Bookmark", &["shift-u"]),
+            Command::GoNextBookmark => ("navigate.next_bookmark", "Navigate: Next Bookmark", &["v", "u"]),
+            Command::GoPrevBookmark => ("navigate.prev_bookmark", "Navigate: Previous Bookmark", &["shift-v", "shift-u"]),
             Command::GoNextMarker => ("navigate.next_marker", "Navigate: Next Marker", &["cmd-alt-down"]),
             Command::GoPrevMarker => ("navigate.prev_marker", "Navigate: Previous Marker", &["cmd-alt-up"]),
             // `r` for rotated / reconnected: no precedent in lnav, the user can change it.
@@ -217,7 +218,7 @@ impl Command {
             Command::AddBookmark => ("bookmark.add_lines", "Bookmark: Add Lines", &["b"]),
             Command::AddToLastBookmark => ("bookmark.add_to_last", "Bookmark: Add to Last Used", &["shift-b"]),
             Command::ToggleFollow => ("live.follow", "Live: Follow newest lines", &["cmd-alt-f"]),
-            Command::TogglePause => ("live.pause", "Live: Pause / Resume", &["cmd-alt-p"]),
+            Command::TogglePause => ("live.pause", "Live: Pause / Resume", &["f5", "cmd-alt-p"]),
             Command::ZoomIn => ("view.zoom_in", "View: Larger Text", &["cmd-=", "cmd-shift-="]),
             Command::ZoomOut => ("view.zoom_out", "View: Smaller Text", &["cmd--"]),
             Command::ResetZoom => ("view.zoom_reset", "View: Reset Text Size", &["cmd-0"]),
@@ -503,6 +504,8 @@ mod tests {
             (Command::GoNextError, "f8", "f8"),
             (Command::GoPrevError, "shift-f8", "shift-f8"),
             (Command::NextTab, "ctrl-tab", "cmd-tab"),
+            (Command::FocusFind, "cmd-shift-f", "cmd-shift-f"),
+            (Command::TogglePause, "f5", "f5"),
         ] {
             assert_eq!((first(c, true).as_str(), first(c, false).as_str()), (mac, other), "{}", c.id());
         }
@@ -530,13 +533,14 @@ mod tests {
     #[test]
     fn the_jumps_have_a_letter_and_shift_for_the_other_way() {
         let keymap = Keymap::default();
-        for (next, prev, key) in [
-            (Command::GoNextBookmark, Command::GoPrevBookmark, "u"),
-            (Command::GoNextBreak, Command::GoPrevBreak, "r"),
-            (Command::GoNextWarning, Command::GoPrevWarning, "w"),
+        for (next, prev, keys) in [
+            (Command::GoNextError, Command::GoPrevError, &["f8", "e"][..]),
+            (Command::GoNextBookmark, Command::GoPrevBookmark, &["v", "u"]),
+            (Command::GoNextBreak, Command::GoPrevBreak, &["r"]),
+            (Command::GoNextWarning, Command::GoPrevWarning, &["w"]),
         ] {
-            assert_eq!(keymap.shortcuts(next), vec![sc(key)], "{}", next.id());
-            assert_eq!(keymap.shortcuts(prev), vec![sc(&format!("shift-{key}"))], "{}", prev.id());
+            assert_eq!(keymap.shortcuts(next), keys.iter().map(|k| sc(k)).collect::<Vec<_>>(), "{}", next.id());
+            assert_eq!(keymap.shortcuts(prev), keys.iter().map(|k| sc(&format!("shift-{k}"))).collect::<Vec<_>>(), "{}", prev.id());
         }
         assert_eq!(Command::GoNextWarning.id(), "navigate.next_warning");
         assert_eq!(Command::GoPrevWarning.id(), "navigate.prev_warning");
@@ -556,10 +560,10 @@ mod tests {
         .unwrap();
         let keymap = Keymap::load(&path).unwrap();
         assert_eq!(keymap.shortcuts(Command::ZoomIn), vec![sc("u"), sc("cmd-=")]);
-        assert!(keymap.shortcuts(Command::GoNextBookmark).is_empty(), "`u` stays with the user's Command");
+        assert_eq!(keymap.shortcuts(Command::GoNextBookmark), vec![sc("v")], "`u` stays with the user's Command");
         assert!(keymap.shortcuts(Command::GoPrevWarning).is_empty(), "so does ⇧W");
         // The others keep theirs, and `u` runs the user's Command, once.
-        assert_eq!(keymap.shortcuts(Command::GoPrevBookmark), vec![sc("shift-u")]);
+        assert_eq!(keymap.shortcuts(Command::GoPrevBookmark), vec![sc("shift-v"), sc("shift-u")]);
         assert_eq!(keymap.shortcuts(Command::GoNextWarning), vec![sc("w")]);
         assert_eq!(keymap.command_for(&sc("u")), Some(Command::ZoomIn));
         let _ = std::fs::remove_dir_all(&dir);

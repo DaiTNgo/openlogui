@@ -144,7 +144,7 @@ pub fn set_open(w: Ws, on: bool) {
     w.bottom.open.set(on);
 }
 
-/// Shows the Bottom View on group `k` (⌘⇧F, ⇧⌘B, ⌃`, ⌘I, a tab's press).
+/// Shows the Bottom View on group `k` (⇧⌘F, ⇧⌘B, ⌃`, ⌘I, a tab's press).
 pub fn open_on(w: Ws, k: FpTab) {
     if !present(w, k) {
         match k {

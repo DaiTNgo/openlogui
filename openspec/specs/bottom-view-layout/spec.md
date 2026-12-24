@@ -107,7 +107,7 @@ Command Palette và trang Keymap SHALL có, cho Inspector và cho Terminal, các
 - **THEN** Inspector tách thành cột mới bên phải
 
 ### Requirement: Bottom View mặc định ẩn
-Khi một Log Space được mở (lần đầu, mở lại sau khi đóng, hay sau khi app khởi động), Bottom View của nó SHALL ẩn và SHALL NOT chiếm chỗ. ⌘J và nút Bottom View ở status bar SHALL bật tắt Bottom View bất cứ lúc nào, kể cả khi Search rỗng và Filter không có điều kiện. Hàng tab của Bottom View SHALL NOT có nút ẩn Bottom View. Trạng thái hiện/ẩn SHALL được giữ khi người dùng chuyển sang tab Log Space khác rồi quay lại trong cùng một lần chạy app. Lệnh mở một phần cụ thể (⌘I cho Inspector, ⌃` cho Terminal, New Focus Tab) SHALL mở Bottom View ở phần đó. Phần đang ở Window SHALL NOT bị ẩn theo.
+Khi một Log Space được mở (lần đầu, mở lại sau khi đóng, hay sau khi app khởi động), Bottom View của nó SHALL ẩn và SHALL NOT chiếm chỗ. ⌘J và nút Bottom View ở status bar SHALL bật tắt Bottom View bất cứ lúc nào, kể cả khi Search rỗng và Filter không có điều kiện. Hàng tab của Bottom View SHALL NOT có nút ẩn Bottom View. Trạng thái hiện/ẩn SHALL được giữ khi người dùng chuyển sang tab Log Space khác rồi quay lại trong cùng một lần chạy app. Lệnh mở một phần cụ thể (⌘I cho Inspector, ⌃` cho Terminal, ⇧⌘F cho Find của Focus Tab, New Focus Tab) SHALL mở Bottom View ở phần đó. Phần đang ở Window SHALL NOT bị ẩn theo.
 
 #### Scenario: Mở file
 - **WHEN** người dùng mở `api.log` thành một Log Space mới

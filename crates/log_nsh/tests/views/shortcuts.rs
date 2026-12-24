@@ -170,3 +170,77 @@ fn windows_has_its_own_tab_numbers() {
     assert!(shows(&app, "settings-search"), "Ctrl+Tab: {:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The keys of the left hand, for what VS Code does not have.
+#[test]
+fn one_letter_jumps_between_errors_and_opens_the_inspector() {
+    let _serial = crate::serial();
+    let (mut app, root) = app(Os::MacOs, "letters");
+    press(&mut app, "e");
+    until(&mut app, "E", |a| has(a, "2 of 4"));
+    press(&mut app, "e");
+    until(&mut app, "E again", |a| has(a, "4 of 4"));
+    press(&mut app, "shift+e");
+    until(&mut app, "⇧E", |a| has(a, "2 of 4"));
+    // B adds a Bookmark on the line, V comes back to it from another.
+    app.press("id:gutter-3").unwrap();
+    press(&mut app, "b");
+    press(&mut app, "e");
+    until(&mut app, "E from line 3", |a| has(a, "4 of 4"));
+    press(&mut app, "shift+v");
+    until(&mut app, "⇧V", |a| has(a, "3 of 4"));
+    press(&mut app, "shift+e");
+    until(&mut app, "⇧E from line 3", |a| has(a, "2 of 4"));
+    press(&mut app, "v");
+    until(&mut app, "V", |a| has(a, "3 of 4"));
+    press(&mut app, "q");
+    assert!(shows(&app, "inspector"), "Q: {:?}", texts(&app));
+    press(&mut app, "q");
+    assert!(!shows(&app, "inspector"), "Q again: {:?}", texts(&app));
+    // In a field they are letters.
+    app.type_text("id:search", "e").unwrap();
+    press(&mut app, "q");
+    assert!(!shows(&app, "inspector"), "Q in the Search field");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn find_takes_the_selected_text_and_next_match_follows_the_field_used_last() {
+    let _serial = crate::serial();
+    let (mut app, root) = app(Os::MacOs, "find");
+    let held = |a: &Headless, id: &str| a.screen().input_text(id).unwrap().unwrap_or_default().to_string();
+
+    // ⇧⌘F, the Bottom View hidden: it opens on the Find field, which has the keyboard.
+    assert!(!shows(&app, "fp-find"));
+    press(&mut app, "mod+shift+f");
+    until(&mut app, "⇧⌘F", |a| shows(a, "fp-find"));
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert!(!shows(&app, "focus-tab-2"), "no new Focus Tab");
+    // Find looks in the lines the Search lists: 1 and 2.
+    app.type_text("id:search", "api").unwrap();
+    app.wait(Duration::from_millis(800)).unwrap();
+    press(&mut app, "mod+shift+f");
+    app.type_text("id:fp-find", "failure").unwrap();
+    app.wait(Duration::from_millis(800)).unwrap();
+    // ⌘G goes through the finds, then, once Search was used, through its Matches.
+    press(&mut app, "mod+g");
+    until(&mut app, "⌘G in Find", |a| has(a, "2 of 4"));
+    press(&mut app, "mod+g");
+    assert!(has(&app, "2 of 4"), "the only find: {:?}", texts(&app));
+    app.clear("id:search").unwrap();
+    app.type_text("id:search", "api").unwrap();
+    app.wait(Duration::from_millis(800)).unwrap();
+    press(&mut app, "mod+g");
+    until(&mut app, "⌘G in Search", |a| has(a, "1 of 4"));
+
+    // ⌘F with text selected in a line: Search holds it.
+    app.press("id:row-2").unwrap();
+    let b = app.screen().layout("id:msg-2").unwrap().unwrap().bounds;
+    let to = b.size.width.0 / 2.0 + 20.0;
+    app.drag("id:msg-2", nsh_core::geometry::point(Points(to), Points(0.0)), Default::default()).unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    press(&mut app, "mod+f");
+    let picked = held(&app, "id:search");
+    assert!(picked.len() > 3 && "api first failure".contains(&picked), "{picked:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}

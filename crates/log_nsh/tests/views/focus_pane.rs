@@ -282,10 +282,10 @@ fn lists_search_and_filter_finds_and_bookmarks() {
     // One Focus Tab: numbered too, so a second one never widens it.
     assert!(has(&app, "Focus Tab 1") && !has(&app, "Focus Tab 2"), "{:?}", texts(&app));
 
-    // ⌘⇧F: a new Focus Tab, numbered with the first; its Find is empty and its
+    // +: a new Focus Tab, numbered with the first; its Find is empty and its
     // Find Filter off, so it lists what Search and Filter let through. Search
     // is the Log Space's: the field and the view's Matches stay.
-    app.press_key("mod+shift+f").unwrap();
+    app.press("id:new-focus-tab").unwrap();
     wait_until(&mut app, "tab 2", |a| shows(a, "focus-tab-2") && listed(a) == vec![2, 3, 4, 8]);
     assert!(has(&app, "Focus Tab 1") && has(&app, "Focus Tab 2"), "{:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:fp-find").unwrap(), Some(""));

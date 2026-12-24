@@ -390,7 +390,10 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
             on_enter(true);
             history::note(w, Which::Search);
         })
-        .on_focus(move || search.set_focused(true))
+        .on_focus(move || {
+            search.set_focused(true);
+            w.fp.search_used();
+        })
         .on_blur(move || {
             search.set_focused(false);
             history::note(w, Which::Search);

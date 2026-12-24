@@ -29,8 +29,17 @@ pub fn step_commands() -> Vec<Command> {
     ]
 }
 
-/// Search: Next / Previous Match: the row now selected and where it is among the Matches ("2 of 5").
+/// Search: Next / Previous Match by the user: Focus Find's hits while its field was used last (⌘G follows the
+/// field, as in VS Code). An agent names what it wants: always the Matches.
 fn match_step(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    if cx.actor.is_none() && cx.on_screen() && crate::focus::tabs::steps_finds(cx.w) {
+        return find_hit(cx, forward);
+    }
+    step_matches(cx, forward)
+}
+
+/// The next (or previous) Match: the row now selected and where it is among the Matches ("2 of 5").
+fn step_matches(cx: &Ctx, forward: bool) -> Result<Value, String> {
     let stepped = super::step(cx, forward)?;
     let v = cx.tab_view()?;
     let rows = v.found.with_untracked(|m| m.rows.clone());

@@ -285,6 +285,21 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// The Search text that finds `text` as it is (⌘F on selected text), and whether it is a regex:
+/// quoted when it holds a sign of the grammar, a regex when `regex` is on already or `text` holds
+/// a `"`, which a phrase cannot. None for blank text, for more than one line and for a very long one.
+pub fn literal(text: &str, regex: bool) -> Option<(String, bool)> {
+    const LONGEST: usize = 500;
+    let text = text.trim();
+    if text.is_empty() || text.contains(['\n', '\r']) || text.len() > LONGEST {
+        return None;
+    }
+    if regex || text.contains('"') {
+        return Some((regex::escape(text), true));
+    }
+    Some(if text.contains(['&', '|', '(', ')']) { (format!("\"{text}\""), false) } else { (text.to_string(), false) })
+}
+
 /// The Phrases of `input` with the byte range each occupies in it, in order
 /// of appearance, each tagged with its case-folded key. Words next to each
 /// other form one Phrase, as in `parse`. Empty when `input` does not tokenize.
@@ -708,5 +723,28 @@ mod bench {
         let m = Matcher::compile(&parse("user=u42 || ERROR worker-7").unwrap().unwrap());
         let (t, n) = best(5, || lines.iter().map(|l| m.find_phrase_ranges(l).len()).sum::<usize>());
         println!("find_phrase_ranges (2 phrases)     1 thread {t:>10.2?}   [{n} ranges]");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_text_is_searched_as_it_is() {
+        assert_eq!(literal(" req-42 ", false), Some(("req-42".into(), false)));
+        assert_eq!(literal(" \n", false), None);
+        assert_eq!(literal("a\nb", false), None);
+        assert_eq!(literal(&"x".repeat(501), false), None);
+        for (text, regex, now) in [("a.b", true, true), ("get(a) && b", false, false), (r#"{"id":"7"}"#, false, true)] {
+            let (q, rx) = literal(text, regex).unwrap();
+            assert_eq!(rx, now, "{text}");
+            let found = |line: &str| match compile(&q, rx).unwrap().unwrap() {
+                Compiled::Regex(r) => r.is_match(line),
+                Compiled::Expr(m) => m.is_match(line),
+            };
+            assert!(found(&format!("x {text} y")), "{text}: {q}");
+            assert!(!found("x get a b axb id 7 y"), "{text}: {q}");
+        }
     }
 }

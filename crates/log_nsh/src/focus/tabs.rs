@@ -128,6 +128,8 @@ pub struct Fp {
     pub(in crate::focus) keys_here: Signal<bool>,
     /// The Find field has the keyboard: ⌘F selects what it holds.
     pub(in crate::focus) find_focused: Signal<bool>,
+    /// Focus Find's field had the keyboard after Search's: ⌘G follows it ([`steps_finds`]).
+    pub(in crate::focus) find_last: Signal<bool>,
     /// Why the Find field holds no valid Find (the hits of the last valid one stay).
     pub(in crate::focus) find_error: Signal<Option<Bad>>,
     pub(in crate::focus) hits: Signal<Hits>,
@@ -262,6 +264,13 @@ impl Fp {
     /// The Find field gained or lost the keyboard focus.
     pub fn set_find_focused(self, on: bool) {
         self.find_focused.set(on);
+        if on {
+            self.find_last.set(true);
+        }
+    }
+    /// Search's field has the keyboard: ⌘G goes through its Matches again.
+    pub fn search_used(self) {
+        self.find_last.set(false);
     }
     /// The Find's text was typed: the hit the pane stood on is gone.
     pub fn type_find(self, text: String) {
@@ -310,6 +319,7 @@ impl Fp {
             find_filter: signal(false),
             keys_here: signal(false),
             find_focused: signal(false),
+            find_last: signal(false),
             find_error: signal(None),
             hits: signal(Hits::default()),
             find_at: signal(None),
@@ -1237,8 +1247,8 @@ fn select_text(f: ElementRef, text: &str) {
 }
 
 /// Focus Find: Focus the Find Field. The keyboard goes to the open Focus
-/// Tab's Find field (the Bottom View shows on it first); already there, what
-/// it holds is selected.
+/// Tab's Find field (the Bottom View shows on it first), which takes the text
+/// selected in a line; already there, what it holds is selected.
 pub fn focus_find(w: Ws) {
     let fp = w.fp;
     fp.keys_here.set(true);
@@ -1249,14 +1259,23 @@ pub fn focus_find(w: Ws) {
     if !crate::bottom::in_sight(w, FpTab::Focus) {
         crate::bottom::open_on(w, FpTab::Focus);
     }
+    if let Some((text, regex)) = picked_text(w, fp.find_regex.get_untracked()) {
+        fp.recall_find(text, regex);
+    }
     set_timeout(std::time::Duration::from_millis(30), move || {
         f.focus();
         select_text(f, &fp.find.get_untracked());
     });
 }
 
+/// The text selected in a line or the Inspector, as what finds it (VS Code's ⌘F does so).
+fn picked_text(w: Ws, regex: bool) -> Option<(String, bool)> {
+    let (_, text) = w.marks.sel_text().get_untracked()?;
+    log_core::search_expr::literal(&text, regex)
+}
+
 /// ⌘F where the keyboard is: in the Bottom View, the Focus Tab's Find field;
-/// elsewhere the Search field (what it holds selected).
+/// elsewhere the Search field, which takes the text selected in a line (what it holds is selected).
 pub fn find_here(w: Ws) {
     if w.fp.keys_here.get_untracked() && w.focus_open.get_untracked() && !w.search.focused().get_untracked() {
         return focus_find(w);
@@ -1264,6 +1283,10 @@ pub fn find_here(w: Ws) {
     let (f, q) = (w.search.field(), w.search.query());
     if w.search.focused().get_untracked() {
         return select_text(f, &q.get_untracked());
+    }
+    if let Some((text, regex)) = picked_text(w, w.search.regex().get_untracked()) {
+        w.search.regex_binding().set(regex);
+        w.search.query_binding().set(text);
     }
     set_timeout(std::time::Duration::from_millis(30), move || {
         f.focus();
@@ -1346,7 +1369,7 @@ pub fn switch_tab(w: Ws, i: usize) {
     show_find(w, &t);
 }
 
-/// New Focus Tab (+, ⌘⇧F): numbered one more than the largest, with an
+/// New Focus Tab (+): numbered one more than the largest, with an
 /// empty Find and the Find Filter off (it lists what the others list); the
 /// keyboard goes to its Find field.
 pub fn new_tab(w: Ws) {
@@ -1664,6 +1687,12 @@ pub(crate) fn empty_text(w: Ws) -> Option<String> {
     }
     let listed = fp.listed.with(|l| l.rows.len());
     (listed > 0 && fp.shown.with(|v| v.is_empty())).then(|| format!("Find matches none of the {} lines", grouped(listed)))
+}
+
+/// Whether ⌘G and F3 go through Focus Find's hits: its field was used after Search's, holds a
+/// Find, and shows.
+pub fn steps_finds(w: Ws) -> bool {
+    w.fp.find_last.get_untracked() && !w.fp.find.with_untracked(|t| t.trim().is_empty()) && crate::bottom::in_sight(w, FpTab::Focus)
 }
 
 /// ↑↓: the next (or previous) Find hit after the line selected, wrapping

@@ -35,7 +35,7 @@
 //! in a file. It shows by itself once per opening, on the first Search or
 //! the first Filter condition added by hand; never again once it did or once
 //! ⌘J or the log status bar's button showed or hid it. Hidden, it keeps its
-//! columns. ⌘⇧F, ⇧⌘B, ⌃` and ⌘I open it on their group. The columns, open
+//! columns. ⇧⌘F, ⇧⌘B, ⌃` and ⌘I open it on their group. The columns, open
 //! groups and sizes are kept in `bottom_view.tsv` in the config folder;
 //! "Reset Panel Layout" puts the first ones back. The Bookmarks lists (and
 //! the names given to them: a double click on a list's tab, or "Rename…",
