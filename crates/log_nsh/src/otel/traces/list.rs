@@ -10,6 +10,7 @@ use crate::otel::traces::LIST_FULL;
 use crate::otel::traces::Pane;
 use crate::otel::traces::Tab;
 use crate::otel::traces::Visible;
+use crate::otel::traces::count_text;
 use crate::otel::traces::day_time_text;
 use crate::otel::traces::duration_text;
 use crate::otel::traces::of_many_days;
@@ -34,9 +35,10 @@ pub(super) fn head(tab: Tab) -> View {
         .flex_1()
         .min_w(px(0.0))
         .max_w(px(360.0));  // token-ok: the widest the search field grows
+    // Of the list as published: its filter may be a moment behind the box.
     let count = mono(move || {
-        let n = tab.traces.with(Visible::len);
-        SharedString::from(if tab.filter.with(ListFilter::is_empty) { plural(n, "trace") } else { format!("{} shown", plural(n, "trace")) })
+        let text = tab.traces.with(|v| v.0.as_ref().map_or_else(|| count_text(0, 0, false), |s| count_text(s.len(), s.trace_count, !s.view.filter.is_empty())));
+        SharedString::from(text)
     })
     .text_xs()
     .text_color(theme().muted_foreground)

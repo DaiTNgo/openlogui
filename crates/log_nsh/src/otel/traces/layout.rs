@@ -63,9 +63,24 @@ pub(crate) use crate::otel::{ListFilter, SortBy};
 /// Assembler thread orders them (`otel::trace_order`). Ties keep the older first.
 #[cfg(test)]
 pub fn visible_traces(all: &[TraceSummary], filter: &ListFilter, sort: SortBy) -> Vec<TraceSummary> {
-    let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t)).cloned().collect();
+    // As if each trace had its root span only.
+    let q = filter.query();
+    let named = |t: &TraceSummary| t.root_name.to_lowercase().contains(&q) || t.root_service.to_lowercase().contains(&q);
+    let mut out: Vec<TraceSummary> = all.iter().filter(|t| filter.keeps(t, named(t))).cloned().collect();
     out.sort_by(|a, b| crate::otel::trace_cmp(a, b, sort));
     out
+}
+
+/// `n` of `word`, grouped as the user's locale writes it: "1 trace", "1,204 traces".
+pub fn counted(n: u64, word: &str) -> String {
+    let s = if n == 1 { "" } else { "s" };
+    format!("{} {word}{s}", grouped(n))
+}
+
+/// The head's count: "120 traces", and while filtered "3 of 120 traces".
+pub fn count_text(shown: usize, total: usize, filtered: bool) -> String {
+    let total = counted(total as u64, "trace");
+    if filtered { format!("{} of {total}", grouped(shown)) } else { total }
 }
 
 /// What the list's row says for a trace's root: its name, or that it has none.

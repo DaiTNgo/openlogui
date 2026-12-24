@@ -53,7 +53,9 @@ pub use snapshot::ListFilter;
 pub use snapshot::ListView;
 pub use snapshot::Snapshot;
 pub use snapshot::SortBy;
-pub(crate) use snapshot::{trace_cmp, trace_order};
+#[cfg(test)]
+pub(crate) use snapshot::trace_cmp;
+use snapshot::trace_order;
 use assembler::{QUEUE, ToAsm, assemble};
 
 use crate::spaces::timeline::Space;

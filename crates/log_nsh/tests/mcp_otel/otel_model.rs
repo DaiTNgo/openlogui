@@ -300,6 +300,34 @@ fn asking_for_another_sort_or_filter_gives_a_new_snapshot() {
 }
 
 #[test]
+fn the_filter_finds_a_trace_by_a_span_below_its_root() {
+    let _serial = crate::serial();
+    let text = [
+        span_line(0, 0, None, "POST /orders", 0, 100, false),
+        span_line(0, 1, Some(0), "Charge card", 10, 20, false),
+        span_line(1, 2, None, "GET /health", 200, 210, false),
+    ]
+    .join("\n");
+    let model = Model::start(held("filter.jsonl", &text), false);
+    ready(&model);
+    let view = |text: &str| ListView { sort: SortBy::Start, filter: ListFilter { text: text.into(), errors_only: false } };
+    let names = |s: &Snapshot| s.visible().map(|t| t.root_name.to_string()).collect::<Vec<_>>();
+    model.set_view(view("charge"));
+    let s = snapshot_when(&model, "the filter", |s| s.view.filter.text == "charge");
+    assert_eq!(names(&s), ["POST /orders"]);
+    assert_eq!((s.len(), s.trace_count), (1, 2));
+
+    // A list of its own (`otel.traces`) matches the same way and leaves the tab's alone.
+    let wait = Duration::from_secs(20);
+    let listed = |text: &str| model.list(view(text), wait).expect("answered").1.iter().map(|t| t.root_name.to_string()).collect::<Vec<_>>();
+    assert_eq!(listed("SVC"), ["POST /orders", "GET /health"], "the service of any span");
+    assert_eq!(listed("health"), ["GET /health"]);
+    assert_eq!(listed(""), ["POST /orders", "GET /health"]);
+    assert!(listed("nothing-like-it").is_empty());
+    assert_eq!(model.snapshot().view.filter.text, "charge");
+}
+
+#[test]
 fn live_adds_spans_to_the_chosen_trace_without_losing_it() {
     let _serial = crate::serial();
     use log_core::index::BytesSource;

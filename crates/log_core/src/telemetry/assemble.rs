@@ -700,6 +700,23 @@ impl Assembler {
         self.store.len()
     }
 
+    /// The numbers (as in [`Assembler::summary_table`]) of the traces with a
+    /// span whose name or service holds `text` (any case). The interned names
+    /// are matched once; then each trace's spans are looked through for one
+    /// of those.
+    pub fn traces_naming(&self, text: &str) -> HashSet<u32> {
+        let q = text.to_lowercase();
+        let hit: Vec<bool> = self.names.iter().map(|n| n.to_lowercase().contains(&q)).collect();
+        if !hit.contains(&true) {
+            return HashSet::new();
+        }
+        let named = |&g: &u32| {
+            let s = self.store.get(g);
+            hit[s.name as usize] || hit[s.service as usize]
+        };
+        (0u32..).zip(&self.traces).filter(|(_, t)| t.spans.iter().any(named)).map(|(n, _)| n).collect()
+    }
+
     /// The number of trace `id`, for [`Assembler::summary_table`].
     pub fn trace_number(&self, id: TraceId) -> Option<u32> {
         self.trace_ix.get(&id).copied()

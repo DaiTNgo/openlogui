@@ -393,6 +393,30 @@ fn an_open_span_ends_at_the_newest_time_in_its_summary() {
     assert_eq!(a.summary_table().get(n).cloned().flatten().map(|s| s.end_ns), Some(900));
 }
 
+#[test]
+fn a_filter_text_names_a_trace_by_any_of_its_spans() {
+    let mut a = Assembler::new();
+    a.push(Record::Span(span(1, None, "POST /orders", 100, 400, 0)));
+    let mut child = span(2, Some(1), "Charge card", 150, 200, 1);
+    child.service = "Payment".into();
+    a.push(Record::Span(child));
+    let mut other = span(3, None, "GET /health", 500, 600, 2);
+    other.trace_id = Some(TraceId([7; 16]));
+    a.push(Record::Span(other));
+    let n = a.trace_number(T).unwrap();
+    let m = a.trace_number(TraceId([7; 16])).unwrap();
+    let named = |text: &str| {
+        let mut v: Vec<u32> = a.traces_naming(text).into_iter().collect();
+        v.sort_unstable();
+        v
+    };
+    assert_eq!(named("payment"), [n], "a child's service, any case");
+    assert_eq!(named("CHARGE"), [n], "a child's name");
+    assert_eq!(named("health"), [m]);
+    assert_eq!(named("checkout"), [n, m]);
+    assert!(named("nothing").is_empty());
+}
+
 /// 1 million spans: run by hand (`cargo test --test telemetry_assemble -- --ignored --nocapture`).
 #[test]
 #[ignore]

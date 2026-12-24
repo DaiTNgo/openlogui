@@ -209,6 +209,11 @@ impl Model {
         let _ = self.asm_tx.try_send(ToAsm::Wake);
     }
 
+    /// Sends the Assembler thread a message; false when its queue is full or it is gone.
+    pub(super) fn send_asm(&self, msg: ToAsm) -> bool {
+        self.asm_tx.try_send(msg).is_ok()
+    }
+
     /// Every trace with at least one span, in the order of trace numbers
     /// (the order they were first seen), as last published.
     pub fn summaries(&self) -> Vec<TraceSummary> {

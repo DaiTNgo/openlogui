@@ -4,15 +4,15 @@
 //! (`palette: false`, they mean nothing without `args`).
 //!
 //! The reads work on the Log Space of the Command's tab, an Agent Tab's too, from the
-//! Telemetry Model's published snapshot: the list is filtered and sorted here from its
-//! `args`, never through the tab's own filter. A trace's spans need its tree, which the
+//! Telemetry Model's published snapshot: the list is filtered and sorted from its
+//! `args` (`Model::list`), never through the tab's own filter. A trace's spans need its tree, which the
 //! Assembler thread makes only for the trace chosen: the read chooses it, waits a moment
 //! for the snapshot, and puts the tab's choice back.
 //!
 //! The filter box and the sort are the tab's (the window's), so `otel.filter`, `otel.sort`
 //! and `otel.clear` run only on the tab shown.
 
-use super::{ListFilter, Model, Phase, Snapshot, SortBy, model_for, trace_cmp};
+use super::{ListFilter, ListView, Model, Phase, Snapshot, SortBy, model_for};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::{Command, Scope};
@@ -35,7 +35,7 @@ const SPANS_MAX: usize = 5000;
 const SORTS: &[&str] = &["start", "duration", "errors"];
 
 const TRACES_ARGS: &[Arg] = &[
-    Arg::optional("filter", ArgKind::Text, "Keeps the traces whose trace id starts with it, or whose root span's name or service holds it (any case)."),
+    Arg::optional("filter", ArgKind::Text, "Keeps the traces whose trace id starts with it, or that have a span whose name or service holds it (any case)."),
     Arg::optional("errors_only", ArgKind::Bool, "true: only the traces with an error span."),
     Arg::optional("sort", ArgKind::OneOf(SORTS), "start (default): oldest first; duration: slowest first; errors: most error spans first."),
     Arg::optional("limit", ArgKind::Int, "How many traces to give (default 50, at most 1000)."),
@@ -55,7 +55,7 @@ const GO_TO_ARGS: &[Arg] = &[
 ];
 
 const FILTER_ARGS: &[Arg] = &[
-    Arg::optional("text", ArgKind::Text, "The Traces tab's filter box (a trace id's start, a root span's name or service); \"\" empties it."),
+    Arg::optional("text", ArgKind::Text, "The Traces tab's filter box (a trace id's start, or the name or service of any span); \"\" empties it."),
     Arg::optional("errors_only", ArgKind::Bool, "The tab's \"Errors only\" switch."),
 ];
 
@@ -214,16 +214,13 @@ fn sort_of(word: &str) -> SortBy {
 fn traces(cx: &Ctx) -> Result<Value, String> {
     let (m, _) = model_of(cx)?;
     settle(&m);
-    let snap = m.snapshot();
-    let f = ListFilter { text: cx.text("filter").unwrap_or("").trim().to_lowercase(), errors_only: cx.flag("errors_only").unwrap_or(false) };
+    let filter = ListFilter { text: cx.text("filter").unwrap_or("").to_string(), errors_only: cx.flag("errors_only").unwrap_or(false) };
     let sort = sort_of(cx.text("sort").unwrap_or("start"));
     let limit = cx.arg("limit").and_then(Value::as_u64).map_or(TRACES_DEFAULT, |n| (n as usize).clamp(1, TRACES_MAX));
-    let mut kept: Vec<&TraceSummary> = snap.all().filter(|t| f.keeps(t)).collect();
-    kept.sort_by(|a, b| trace_cmp(a, b, sort));
-    let total = kept.len();
+    let (snap, kept) = m.list(ListView { sort, filter }, WAIT).ok_or("the traces are still being assembled: ask again")?;
     Ok(json!({
-        "total": total,
-        "traces": kept.into_iter().take(limit).map(trace_json).collect::<Vec<_>>(),
+        "total": kept.len(),
+        "traces": kept.iter().take(limit).map(trace_json).collect::<Vec<_>>(),
         "all_traces": snap.trace_count,
         "spans": snap.span_count,
         "model": progress(&m),

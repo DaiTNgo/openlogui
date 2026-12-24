@@ -80,7 +80,7 @@ pub(super) fn keys(w: Ws, tab: Tab) -> View {
 mod tests {
     use super::*;
     use crate::otel::{ListFilter, SortBy};
-    use crate::otel::traces::{Bar, LabelAt, LabelSide, bar_label, date_time_text, day_time_text, label_at, lane_width, of_many_days, row_says, shows_service, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
+    use crate::otel::traces::{count_text, Bar, LabelAt, LabelSide, bar_label, date_time_text, day_time_text, label_at, lane_width, of_many_days, row_says, shows_service, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
     use log_core::telemetry::{SpanId, TraceId};
     use log_core::telemetry::assemble::{NodeKind, TraceSummary, TreeRow};
     use log_core::telemetry::diag::{DiagGroup, Level};
@@ -158,6 +158,14 @@ mod tests {
         assert_eq!(by("CHECK", false), 1);
         assert_eq!(by("", true), 1);
         assert_eq!(by("api", true), 0);
+    }
+
+    #[test]
+    fn the_count_is_of_all_traces_while_filtered() {
+        assert_eq!(count_text(120, 120, false), "120 traces");
+        assert_eq!(count_text(3, 120, true), "3 of 120 traces");
+        assert_eq!(count_text(1, 1, true), "1 of 1 trace");
+        assert_eq!(count_text(0, 1_204, true), "0 of 1,204 traces");
     }
 
     #[test]
