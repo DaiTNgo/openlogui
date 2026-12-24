@@ -73,7 +73,8 @@ pub struct Shell {
 /// on `output`, as one stream (a pseudo-terminal); the channel closing (the command
 /// ended, the connection dropped) ends `output`. `ShellIn::Close` ends it.
 pub struct Pipe {
-    pub output: mpsc::UnboundedReceiver<ExecOut>,
+    /// Bounded: a flood waits on the Device while it is not read.
+    pub output: OutputReceiver,
     pub input: mpsc::UnboundedSender<ShellIn>,
 }
 
@@ -221,6 +222,10 @@ pub trait Remote: Send + Sync {
     /// the command is ended on the Device (asked to stop, then its channel
     /// closed) and this returns soon after, with `Ok(None)`. It is looked at
     /// while the command prints nothing too.
+    ///
+    /// `out` runs on the caller's thread and may block it
+    /// ([`OutputSender::send_blocking`]): the Device then waits. One that
+    /// blocks must return once `stop` is on.
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         let _ = (command, stop, out);
         Err(format!("{} cannot run commands", d.name))
@@ -230,8 +235,8 @@ pub trait Remote: Send + Sync {
     /// the Device Shell runs (so what it starts sees a terminal): what is
     /// sent on [`Pipe::input`] it reads (a `\x03` is a ⌃C), what it prints
     /// (stdout, stderr and the terminal's echo, as one) comes on
-    /// [`Pipe::output`] as `ExecOut::Stdout` until it ends. The Terminal's
-    /// own shell (`term_shell`).
+    /// [`Pipe::output`] until it ends. The Terminal's own shell
+    /// (`term_shell`).
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let _ = command;
         Err(format!("{} cannot run commands", d.name))

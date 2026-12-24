@@ -834,12 +834,13 @@ impl Remote for SshRemote {
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(PIPE_COLS, PIPE_ROWS, Some(command)))?;
-        let (otx, orx) = mpsc::unbounded_channel();
+        let (printed, output) = output();
         let (itx, closed) = self.join_input(input);
         self.hub.spawn(async move {
+            // Bounded, as in `shell`: a Close is heard while it waits for room.
             let read = async {
                 while let Some(b) = out.next().await {
-                    if otx.send(ExecOut::Stdout(b)).is_err() {
+                    if !printed.send(&b).await {
                         break;
                     }
                 }
@@ -849,7 +850,7 @@ impl Remote for SshRemote {
                 _ = closed.notified() => {}
             }
         });
-        Ok(Pipe { output: orx, input: itx })
+        Ok(Pipe { output, input: itx })
     }
 
     fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {

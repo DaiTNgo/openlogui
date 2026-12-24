@@ -50,6 +50,7 @@ pub enum Status {
 
 /// What a run from a Commands tab printed: each line with its kind (`You`
 /// is a step's command line, filled in), on which Device, where it is now.
+/// Of many lines the newest are kept ([`crate::terminal::keep`]).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Run {
     pub dev: String,
@@ -444,7 +445,16 @@ impl Sink for TabSink {
             (Kind::Note, Some(cmd)) => (Kind::You, cmd.to_string()),
             _ => (kind, text),
         };
-        update_run(self.w, &self.page, self.id, |r| r.lines.push(line));
+        update_run(self.w, &self.page, self.id, |r| {
+            crate::terminal::keep(&mut r.lines, [line]);
+        });
+    }
+    fn say_all(&self, kind: Kind, lines: Vec<String>) {
+        if !lines.is_empty() {
+            update_run(self.w, &self.page, self.id, |r| {
+                crate::terminal::keep(&mut r.lines, lines.into_iter().map(|t| (kind, t)));
+            });
+        }
     }
     fn built(&self, name: &str, _args: &str) {
         self.say(Kind::Note, format!("Skipped /{name}: only in a Log Space's Terminal"));

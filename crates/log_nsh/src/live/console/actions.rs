@@ -20,8 +20,15 @@ use crate::terminal::{Kind, prompt_dir, prompt_name, shell_device};
 // ----- running -------------------------------------------------------------------
 
 pub(super) fn say(w: Ws, kind: Kind, text: impl Into<String>) {
-    let text = text.into();
-    w.term.lines.update(|v| v.push(Line { kind, text, link: None }));
+    say_all(w, kind, vec![text.into()]);
+}
+
+/// The lines of one piece of output: the console changes once for all of them.
+fn say_all(w: Ws, kind: Kind, lines: Vec<String>) {
+    if lines.is_empty() {
+        return;
+    }
+    w.term.add(kind, lines);
     let s = w.term.scroller;
     set_timeout(Duration::from_millis(20), move || s.scroll_to_end(false));
 }
@@ -188,7 +195,7 @@ fn run_now(w: Ws, line: String) {
             t.busy.set(false);
             if ok || on.is_some() {
                 let head = ran_head(on.as_deref());
-                let i = t.lines.with_untracked(Vec::len);
+                let i = t.moved.get_untracked() + t.lines.with_untracked(Vec::len);
                 say(w, Kind::Caused, head.clone());
                 set_timeout(SETTLE, move || {
                     let c = at.map(|(space, id, part, m)| Caused { space, id, part, lines: crate::live::lines_since(id, part, &m), what: line });
@@ -221,6 +228,11 @@ impl Sink for TermSink {
     fn say(&self, kind: Kind, text: String) {
         if self.live() {
             say(self.w, kind, text);
+        }
+    }
+    fn say_all(&self, kind: Kind, lines: Vec<String>) {
+        if self.live() {
+            say_all(self.w, kind, lines);
         }
     }
     fn built(&self, name: &str, args: &str) {
@@ -261,8 +273,8 @@ fn ran_head(on: Option<&str>) -> String {
     }
 }
 
-/// The result line at `i` (said as `head` when the command ended) gets the
-/// count; one `/clear` took meanwhile is left gone.
+/// The result line at `i` (its place plus `Term::moved`; said as `head` when
+/// the command ended) gets the count; one `/clear` took meanwhile is left gone.
 pub(super) fn caused(w: Ws, i: usize, head: &str, c: Option<Caused>) {
     let n = c.as_ref().map_or(0, |c| c.lines.len());
     let mut text = head.to_string();
@@ -274,6 +286,7 @@ pub(super) fn caused(w: Ws, i: usize, head: &str, c: Option<Caused>) {
         text.push_str(" · /bookmark keeps them");
     }
     let mut there = false;
+    let i = i.checked_sub(w.term.moved.get_untracked()).unwrap_or(usize::MAX);
     w.term.lines.update(|v| {
         if let Some(l) = v.get_mut(i).filter(|l| l.kind == Kind::Caused && l.text == head) {
             *l = Line { kind: Kind::Caused, text, link };

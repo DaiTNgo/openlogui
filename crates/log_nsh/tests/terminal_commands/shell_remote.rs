@@ -159,6 +159,11 @@ pub fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
 /// The app over `remote`, with prod-2 saved (an SSH Device) and `settings`
 /// in `settings.tsv`; the test's folder, to remove at its end.
 pub fn start_app(test: &str, settings: &str, remote: &Arc<ShellRemote>) -> (Headless, PathBuf) {
+    start_app_with(test, settings, "", remote)
+}
+
+/// [`start_app`], with the user's own Commands (`commands.toml`).
+pub fn start_app_with(test: &str, settings: &str, commands: &str, remote: &Arc<ShellRemote>) -> (Headless, PathBuf) {
     let root = std::env::temp_dir().join(format!("log_nsh_{test}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let cfg = root.join("cfg");
@@ -174,7 +179,13 @@ pub fn start_app(test: &str, settings: &str, remote: &Arc<ShellRemote>) -> (Head
     servers.save_to(&cfg.join("servers.json")).unwrap();
     assert!(Store::load().devices().iter().any(|d| d.name == "prod-2"));
     std::fs::write(cfg.join("settings.tsv"), settings).unwrap();
+    std::fs::write(cfg.join("commands.toml"), commands).unwrap();
     device::set_remote(remote.clone() as Arc<dyn Remote>);
+    (launch(), root)
+}
+
+/// The app, with no Log Space open.
+pub fn launch() -> Headless {
     log_nsh::set_open_path(None);
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
@@ -182,7 +193,7 @@ pub fn start_app(test: &str, settings: &str, remote: &Arc<ShellRemote>) -> (Head
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 600);
-    (app, root)
+    app
 }
 
 /// The Log Space ids of the tabs there are.
@@ -192,15 +203,19 @@ fn tabs(app: &Headless) -> Vec<u64> {
 
 /// Follows the file `path` of prod-2 in a new Live Log Space: its id.
 pub fn follow(app: &mut Headless, path: &str) -> u64 {
+    follow_on(app, "prod-2", path)
+}
+
+pub fn follow_on(app: &mut Headless, device: &str, path: &str) -> u64 {
     let before = tabs(app);
     app.press_key("mod+o").unwrap();
     settle(app, 150);
     app.clear("id:pk-input").unwrap();
-    app.type_text("id:pk-input", &format!("prod-2:{path}")).unwrap();
+    app.type_text("id:pk-input", &format!("{device}:{path}")).unwrap();
     settle(app, 250);
     until(app, "the file listed", |a| has(a, "the newest lines"));
     app.press("id:pk-follow").unwrap();
-    until(app, "a new Live Log Space", |a| tabs(a).iter().any(|t| !before.contains(t)) && has(a, "Live · prod-2"));
+    until(app, "a new Live Log Space", |a| tabs(a).iter().any(|t| !before.contains(t)) && has(a, &format!("Live · {device}")));
     settle(app, 200);
     tabs(app).into_iter().find(|t| !before.contains(t)).unwrap()
 }

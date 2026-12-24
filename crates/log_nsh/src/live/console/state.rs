@@ -1,6 +1,6 @@
 //! The console's own memory: its lines, what is typed, the question asked, the prompt's folders.
 
-use crate::terminal::Kind;
+use crate::terminal::{Kind, Said};
 use nsh_core::prelude::*;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -17,6 +17,15 @@ pub struct Line {
     /// A command's result line: the part of `text` saying "12 new lines in
     /// api-prod" (when more than 0), and the lines it means.
     pub link: Option<(std::ops::Range<usize>, Caused)>,
+}
+
+impl Said for Line {
+    fn said(kind: Kind, text: String) -> Self {
+        Line { kind, text, link: None }
+    }
+    fn text(&self) -> &str {
+        &self.text
+    }
 }
 
 /// The lines a command caused in the Live Log Space `id` (file `part`
@@ -40,6 +49,9 @@ pub struct Term {
     /// The picked row of the `/` list.
     pub(in crate::live::console) sel: Signal<usize>,
     pub(in crate::live::console) lines: Signal<Vec<Line>>,
+    /// How many places the lines moved up since the start, as old ones went
+    /// ([`crate::terminal::keep`]): a line's place plus this never changes.
+    pub(super) moved: Signal<usize>,
     pub(in crate::live::console) caused: Signal<Option<Caused>>,
     /// Lines typed before (oldest first), and where ↑ is among them: in
     /// memory for this run of the app only, never written to a file.
@@ -102,6 +114,15 @@ impl Term {
         self.bookmark_asked.set(Some((n, note.to_string())));
     }
 
+    /// Adds lines to the console, which keeps the newest ones.
+    pub(super) fn add(self, kind: Kind, lines: impl IntoIterator<Item = String>) {
+        let mut moved = 0;
+        self.lines.update(|v| moved = crate::terminal::keep(v, lines.into_iter().map(|t| Line::said(kind, t))));
+        if moved > 0 {
+            self.moved.update(|m| *m += moved);
+        }
+    }
+
     /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten,
     /// and a `!` line running there is stopped, so the prompt takes a line again at once.
     pub fn forget_shells(self, id: u64) {
@@ -111,7 +132,7 @@ impl Term {
             self.busy.set(false);
             self.feeding.set(None);
             log::info!("terminal command stopped: its Log Space {id} was closed or went Dormant");
-            self.lines.update(|v| v.push(Line { kind: Kind::Note, text: "Stopped".into(), link: None }));
+            self.add(Kind::Note, ["Stopped".to_string()]);
         }
     }
 }
@@ -127,6 +148,7 @@ impl Term {
             q: signal(String::new()),
             sel: signal(0),
             lines: signal(Vec::new()),
+            moved: signal(0),
             caused: signal(None),
             history: signal(Vec::new()),
             hist_at: signal(None),
