@@ -80,19 +80,12 @@ pub fn start_shell(w: Ws, name: &str) {
             if side(&n, |s| s.shell_gen) != generation {
                 return;
             }
-            let exited = match sh.ended.await {
-                Ok(end) => end != ShellEnd::Lost,
-                // Over ADB it does not say yet: the session is still fine after an `exit`.
-                Err(_) => match w.dev.get(&n) {
-                    Some(d) => blocking(move || device::remote().list(&d, "/").is_ok()).await.unwrap_or(false),
-                    None => false,
-                },
-            };
+            let exited = matches!(sh.ended.await, Ok(ShellEnd::Exited { .. }));
             // Another Shell was started, or the tab closed, meanwhile.
             if side(&n, |s| s.shell_gen) != generation {
                 return;
             }
-            if exited {
+            if exited && w.dev.rt_of(&n).conn == Conn::On {
                 side(&n, |s| s.shell = None);
                 write_term(&n, b"\r\n[The shell ended. Right-click: New Shell]\r\n");
                 w.dev.update(&n, |rt| rt.shell_ended = true);

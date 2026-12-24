@@ -2,7 +2,7 @@
 //! gets a new Shell by itself, and nothing is asked of the Device to tell the two apart
 //! (`.scratch/device-shell-stability/issues/04-*.md`, `05-*.md`).
 
-use log_core::device::{FakeRemote, Remote};
+use log_core::device::{Device, FakeRemote, Kind, Remote, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device;
 use nsh_core::element::Root;
@@ -64,7 +64,7 @@ fn open(app: &mut Headless, name: &str) {
 
 const ENDED: &str = "The shell ended";
 
-/// An SSH Device `prod-2`, over a fake network.
+/// An SSH Device `prod-2` and an ADB one `pixel-7`, over a fake network.
 fn setup(name: &str) -> (std::path::PathBuf, Arc<FakeRemote>) {
     let root = std::env::temp_dir().join(format!("log_nsh_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -78,6 +78,9 @@ fn setup(name: &str) -> (std::path::PathBuf, Arc<FakeRemote>) {
     servers.save(Server::new("prod-2", "10.20.4.12", "deploy", agent)).unwrap();
     std::fs::create_dir_all(root.join("cfg")).unwrap();
     servers.save_to(&root.join("cfg/servers.json")).unwrap();
+    let mut pixel = Device::new("pixel-7", Kind::Adb);
+    pixel.adb_serial = "R58N123ABC".into();
+    Store::load().put("pixel-7", &pixel).unwrap();
     let fake = FakeRemote::new();
     fake.put("/var/log/syslog", "boot\n");
     device::set_remote(fake.clone() as Arc<dyn Remote>);
@@ -139,5 +142,29 @@ fn disconnect_by_the_user_does_not_reconnect() {
     settle(&mut app, 5000);
     assert_eq!(fake.shell_sizes.lock().unwrap().len(), sizes, "no Shell was started again");
     assert!(!shows(&app, "id:dev-lost"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_replugged_adb_device_gets_a_new_shell_and_exit_ends_it() {
+    let _serial = crate::serial();
+    let (root, fake) = setup("shell_adb");
+    let mut app = start();
+    open(&mut app, "pixel-7");
+    prompt(&mut app, "pixel-7");
+    settle(&mut app, 600);
+    fake.drop_shells();
+    until(&mut app, "lost", 5, |a| shows(a, "id:dev-lost"));
+    until(&mut app, "connected again", 15, |a| !shows(a, "id:dev-lost"));
+    settle(&mut app, 600);
+    app.type_text("id:dev-shell", "echo again\n").unwrap();
+    until(&mut app, "the new Shell takes a command", 5, |a| says(a, "echo again"));
+
+    fake.set_down(true);
+    app.type_text("id:dev-shell", "exit\n").unwrap();
+    until(&mut app, "the Shell ended", 5, |a| says(a, ENDED));
+    // Longer than the wait before a USB device is tried again (2 s).
+    settle(&mut app, 3000);
+    assert!(says(&app, ENDED) && !shows(&app, "id:dev-lost"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
