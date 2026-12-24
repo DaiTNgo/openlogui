@@ -1,6 +1,7 @@
 //! The list of patterns: its titles, rows, `∅` chips, sparklines and the patterns the Scope hides.
 
 use super::*;
+use super::peek;
 
 // ----- the list --------------------------------------------------------------------------
 
@@ -41,10 +42,19 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
         .child(sort_title(tab.sort, "When", None, Some(WHEN_W), "patterns-col-when"));
     let list = nsh_core::element::list(move || shown.with(|v| v.len()), move |at| {
         let i = at.index();
+        let last: RefCell<Option<Item>> = RefCell::new(None);
         let item = computed(move || {
+            // The row whose chip shows its card stays as it is: a Live recount would draw it again.
+            if let Some(peeked) = tab.peek.get() {
+                if let Some(held) = last.borrow().as_ref().filter(|it| it.id == peeked) {
+                    return Some(held.clone());
+                }
+            }
             let order = shown.get();
             let pos = *order.get(i)?;
-            tab.snap.with(|s| s.as_ref().and_then(|s| s.items.get(pos).cloned()))
+            let now = tab.snap.with(|s| s.as_ref().and_then(|s| s.items.get(pos).cloned()));
+            *last.borrow_mut() = now.clone();
+            now
         });
         view().child(dynamic(move || match item.get() {
             Some(it) => {
@@ -124,13 +134,14 @@ pub(super) fn wildcard_chip(id: String, marked: impl Fn() -> bool + Clone + 'sta
 
 /// The pattern's text with its `∅` as chips. Pressing the `k`-th chip (0-based,
 /// as the wildcards of the template are numbered) calls `open(k)`; the chip is
-/// `patterns-chip-{row}-{k}`.
-fn chip_text(text: &str, row: usize, open: impl Fn(usize) + Clone + 'static) -> View {
+/// `patterns-chip-{row}-{k}`, with its card ([`peek::with_card`]) for pattern `id`.
+fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl Fn(usize) + Clone + 'static) -> View {
     let mut v = view().flex_row().items_center().flex_none().w(px(text_w(text)));
     for (n, part) in text.split(WILD).enumerate() {
         if n > 0 {
             let (k, open) = (n - 1, open.clone());
-            v = v.child(wildcard_chip(format!("patterns-chip-{row}-{k}"), || false, move || open(k)));
+            let chip = wildcard_chip(format!("patterns-chip-{row}-{k}"), || false, move || open(k));
+            v = v.child(peek::with_card(w, tab, id, k, chip));
         }
         if !part.is_empty() {
             v = v.child(mono(part.to_string()).text_xs());
@@ -204,7 +215,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1p5()
-                .child(chip_text(&it.text, i, move |k| {
+                .child(chip_text(w, tab, id, &it.text, i, move |k| {
                     choose(w, tab, id);
                     mark(tab, k);
                 }))

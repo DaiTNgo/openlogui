@@ -1,7 +1,7 @@
 //! The groups of the Widget Book. A builder goes in the group of its purpose, beside those it could be taken for.
 
 use super::{Group, item};
-use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
+use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, peek_bubble, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::{menu, theme};
@@ -503,12 +503,13 @@ fn menus() -> Group {
             item(&["menu_choice_row"], "One of a few; a row off says why.", "", || {
                 line().child(menu_of("Set", || menu_list("m7").child(menu_choice_row("Mine", "every Project", true, true, "m8", || {})).child(menu_choice_row("prod", "not connected", false, false, "m9", || {}))))
             }),
-            item(&["tip", "tip_live", "tip_wrapped", "tip_bubble"], "One line; following a signal; the whole of a cut text; the bubble.", "tip is tip_live with a fixed text.", || {
+            item(&["tip", "tip_live", "tip_wrapped", "tip_bubble", "peek_bubble"], "One line; following a signal; the whole of a cut text; the bubble; a card of one width.", "tip is tip_live with a fixed text.", || {
                 line()
                     .child(btn("tip", "m10").on_press(|| {}).tooltip(tip("One line")))
                     .child(btn("tip_live", "m11").on_press(|| {}).tooltip(tip_live(|| SharedString::from("Follows a signal"))))
                     .child(btn("tip_wrapped", "m12").on_press(|| {}).tooltip(tip_wrapped("A long text that the page cuts is shown whole here, on as many lines as it takes to read all of it.")))
                     .child(btn("tip_bubble", "m13").on_press(|| {}).tooltip(tip_bubble().child(ui("Any content").text_color(theme().background))))
+                    .child(btn("peek_bubble", "m-peek").on_press(|| {}).tooltip(peek_bubble().child(ui("A card of values").text_color(theme().background))))
             }),
         ],
     }

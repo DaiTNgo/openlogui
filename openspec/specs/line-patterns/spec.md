@@ -77,6 +77,21 @@ Mỗi chỗ thay đổi SHALL còn có: số giá trị khác nhau (kể cả c�
 - **WHEN** mẫu `request user=∅ path=∅` và người dùng bấm giá trị `u41`
 - **THEN** điều kiện ghi `request user=u41 path=∅`, Focus Tab liệt kê các dòng có `user=u41`, không có dòng `user=u4` hay `user=u410`
 
+### Requirement: Thẻ giá trị khi trỏ vào `∅`
+Con trỏ nghỉ trên một chip `∅` của danh sách, hoặc bàn phím đặt focus vào chip, SHALL hiện một thẻ mà không chọn mẫu và không làm danh sách xê dịch: tên của chỗ thay đổi, rồi tối đa 3 giá trị nhiều nhất kèm tỷ lệ và "+n more" (nhóm Varied), "always <giá trị>" (Same) hoặc "different on every line" (Different). Thẻ SHALL giữ nguyên bề rộng và hiện "Reading…" tới khi có giá trị. Dòng SHALL chỉ được đọc khi thẻ sắp hiện (sau thời gian chờ thường lệ của tooltip), và việc đọc SHALL dừng khi thẻ đóng; việc đọc này không dừng việc đọc của phần chi tiết. Giá trị của tối đa 4 mẫu đọc gần nhất SHALL được giữ tới khi các dòng được đếm đổi, và phần chi tiết dùng chung. Trên Log Space Live, thẻ đang mở SHALL không nhấp nháy hay đọc lại. Thẻ của chip SHALL thay cho tooltip dòng đầu của hàng, không bao giờ hiện cả hai. Esc SHALL đóng thẻ mở bằng bàn phím mà không đóng phần chi tiết. Chip trong phần chi tiết không có thẻ.
+
+#### Scenario: Trỏ vào chip
+- **WHEN** con trỏ nghỉ trên chip `∅` mà phía sau là `alpha` 3 dòng và `beta` 1 dòng
+- **THEN** thẻ hiện "after worker", `alpha` 75% và `beta` 25%, và không hiện tooltip dòng đầu
+
+#### Scenario: Chỉ lướt qua
+- **WHEN** con trỏ đi qua các chip nhanh hơn thời gian chờ của tooltip
+- **THEN** không thẻ nào hiện và không dòng nào được đọc
+
+#### Scenario: Bàn phím
+- **WHEN** người dùng Tab tới một chip rồi nhấn Esc
+- **THEN** thẻ hiện rồi đóng, phần chi tiết vẫn mở
+
 ### Requirement: Danh sách mẫu
 Mỗi mẫu SHALL là một hàng gồm: số lần (kèm tỉ lệ trên số dòng được đếm), LEVEL cao nhất trong các dòng của nó (màu như Level Marker), văn bản mẫu, thời gian dòng đầu và dòng cuối, và một sparkline 32 cột theo thời gian. Văn bản mẫu SHALL là các từ cố định của mẫu, mỗi chỗ thay đổi hiện thành một chip `∅` mờ; nó SHALL nằm trên một dòng, SHALL NOT bị cắt và SHALL NOT xuống dòng: danh sách cuộn ngang. Sparkline SHALL trải trên khoảng thời gian của các dòng được đếm và SHALL được co theo giá trị lớn nhất của chính mẫu đó. Khi log không có timestamp, First và Last SHALL là số dòng và sparkline chia theo vị trí dòng. Đầu danh sách SHALL ghi số mẫu và số dòng được đếm. Danh sách SHALL được sắp theo số lần giảm dần mặc định, và người dùng SHALL sắp được theo Level (cao trước), First (mới nhất trước) hoặc Last (mới nhất trước) bằng cách bấm tiêu đề cột. Trường **Find in patterns** SHALL thu hẹp danh sách theo văn bản mẫu (chứa, không phân biệt hoa thường như Search) và SHALL NOT thu hẹp Main View hay Focus.
 
