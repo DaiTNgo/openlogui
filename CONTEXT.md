@@ -446,7 +446,7 @@ The top-anchored label area of a data column providing title identification and 
 _Avoid_: Column title, table header.
 
 **Gutter**:
-The leftmost margin of the Main View and of the Bottom View, displaying line numbers and row markers. It never scrolls sideways: the columns scroll under it, so line numbers stay in view while a long MESSAGE is read. It is the only part of a view that stays put; no column is pinned. While the columns are scrolled sideways, a soft shadow on its right edge says some are hidden under it. Clicking or dragging in it makes a Line Selection; a bar in it marks lines that are in a Bookmark.
+The leftmost margin of the Main View and of the Bottom View, displaying line numbers and row markers. It is as wide as the Log Space's largest line number needs, in steps of two digits from four, the same in both views, and does not get narrower while the Log Space is open. It never scrolls sideways: the columns scroll under it, so line numbers stay in view while a long MESSAGE is read. It is the only part of a view that stays put; no column is pinned. While the columns are scrolled sideways, a soft shadow on its right edge says some are hidden under it. Clicking or dragging in it makes a Line Selection; a bar in it marks lines that are in a Bookmark.
 _Avoid_: Margin, line number bar.
 
 **Unified Canvas**:
