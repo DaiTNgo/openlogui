@@ -68,6 +68,16 @@ pub struct Shell {
     pub ended: oneshot::Receiver<ShellEnd>,
 }
 
+/// What has the terminal of a [`Shell`] in the foreground.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Foreground {
+    /// The login shell: it is at its prompt. A job in the background does not count.
+    #[default]
+    Idle,
+    /// A program, with its name when it is known.
+    Busy(Option<String>),
+}
+
 /// A command that keeps reading what it is sent, on a terminal: the
 /// Terminal's own shell on a Device ([`Remote::pipe`]). What it prints comes
 /// on `output`, as one stream (a pseudo-terminal); the channel closing (the command
@@ -213,6 +223,12 @@ pub trait Remote: Send + Sync {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
+    /// What runs in the foreground of the shell `pid`; `None` when the Device cannot tell, or
+    /// not within a second. Blocks.
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        let _ = (d, pid);
+        None
+    }
     /// Runs `command` on the Device (no terminal, its input closed), handing
     /// what it prints to `out` as it comes; then its exit status (`None`
     /// when it was killed or the connection dropped). The Terminal's `!`.
@@ -722,6 +738,9 @@ impl Remote for Router {
     }
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
         self.of(d).shell_cwd(d, pid)
+    }
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        self.of(d).shell_foreground(d, pid)
     }
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         self.of(d).exec(d, command, stop, out)

@@ -119,3 +119,41 @@ fn exit_ends_and_a_cut_connection_comes_back() {
     app.type_text("id:dev-shell", "echo three''four\n").unwrap();
     until(&mut app, "the new Shell takes a command", 10, |a| says(a, "threefour"));
 }
+
+#[test]
+fn closing_a_tab_whose_shell_runs_a_command_asks() {
+    let _serial = crate::serial();
+    let Some(sshd) = sshd() else { return };
+    let d = sshd.device("busy", "sh", sshd.port);
+    let first = remote();
+    connect(&first, &d).unwrap();
+    first.disconnect(&d);
+    device::set_remote(Arc::new(remote()) as Arc<dyn Remote>);
+    let mut app = start();
+    let (tab, close) = ("id:tab-page-device-busy", "id:close-tab-page-device-busy");
+    open(&mut app, "busy");
+    until(&mut app, "connected", 15, |a| says(a, "Connected."));
+    settle(&mut app, 1000);
+    app.type_text("id:dev-shell", "echo one''two; sleep 100\n").unwrap();
+    until(&mut app, "it runs", 10, |a| says(a, "onetwo"));
+    settle(&mut app, 500);
+
+    // ---- Cancel keeps the command: it still has the terminal.
+    app.press(close).unwrap();
+    until(&mut app, "asked", 5, |a| shows(a, "id:dev-ending") && says(a, "sleep is running"));
+    app.press("id:dev-ending-cancel").unwrap();
+    until(&mut app, "kept", 5, |a| !shows(a, "id:dev-ending"));
+    assert!(shows(&app, tab));
+    app.press(close).unwrap();
+    until(&mut app, "asked again", 5, |a| shows(a, "id:dev-ending"));
+    app.press("id:dev-ending-go").unwrap();
+    until(&mut app, "closed", 5, |a| !shows(a, tab));
+
+    // ---- At its prompt it closes with no question.
+    open(&mut app, "busy");
+    until(&mut app, "connected", 15, |a| says(a, "Connected."));
+    settle(&mut app, 1500);
+    app.press(close).unwrap();
+    until(&mut app, "closed", 5, |a| !shows(a, tab));
+    assert!(!shows(&app, "id:dev-ending"));
+}

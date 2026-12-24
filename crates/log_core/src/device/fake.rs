@@ -32,6 +32,9 @@ pub struct FakeRemote {
     /// The columns and rows each Shell was opened with, then each change of them.
     pub shell_sizes: Arc<Mutex<Vec<(u32, u32)>>>,
     cwd: Mutex<String>,
+    /// What runs in the Shells ([`FakeRemote::run_in_shells`]), and how long asking takes, in ms.
+    foreground: Mutex<Foreground>,
+    foreground_ms: std::sync::atomic::AtomicU64,
     pub downloads: Mutex<Vec<String>>,
     /// The network is down: nothing connects or lists.
     down: std::sync::atomic::AtomicBool,
@@ -289,6 +292,12 @@ impl FakeRemote {
     /// The folder the Shell says it is in.
     pub fn set_cwd(&self, dir: &str) {
         *self.cwd.lock().unwrap() = dir.to_string();
+    }
+
+    /// What every SSH Shell says it runs from now on; asking takes `ms`.
+    pub fn run_in_shells(&self, what: Foreground, ms: u64) {
+        *self.foreground.lock().unwrap() = what;
+        self.foreground_ms.store(ms, Ordering::SeqCst);
     }
 
     /// Ends every Shell, as a lost connection does.
@@ -1544,6 +1553,12 @@ impl Remote for FakeRemote {
 
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         Some(self.cwd.lock().unwrap().clone())
+    }
+
+    fn shell_foreground(&self, d: &Device, _pid: u32) -> Option<Foreground> {
+        std::thread::sleep(std::time::Duration::from_millis(self.foreground_ms.load(Ordering::SeqCst)));
+        // Not over ADB, as the real one.
+        (d.kind != Kind::Adb).then(|| self.foreground.lock().unwrap().clone())
     }
 
     /// `echo …` prints what follows, `false` or `exit N` fails, `tail -f

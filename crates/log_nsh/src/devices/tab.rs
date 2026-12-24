@@ -94,6 +94,8 @@ pub fn center(w: Ws, name: String) -> View {
     set_interval(std::time::Duration::from_millis(1500), move || super::sync_cwd(w, &n, false));
     let n = name.clone();
     let strip = super::forwards::strip(w, n.clone());
+    // Over Device Settings too: the Shell runs on behind it.
+    let ending = super::ending_ask(w, &n);
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("device-tab").child(strip).child(view().flex_1().min_h(px(0.0)).child(dynamic(move || match mode.get() {
         Mode::Missing => view().flex_1().p_6().child(note(format!("{n} is not a saved Device any more."), NoteTone::Muted)),
         Mode::Settings => super::settings::form(w, n.clone()),
@@ -101,7 +103,7 @@ pub fn center(w: Ws, name: String) -> View {
         Mode::Off => off(w, n.clone()),
         Mode::Shell => shell(w, n.clone()),
         Mode::Reads => reads(w, n.clone()),
-    })))
+    }))).child(ending)
 }
 
 pub(super) fn centered(c: View) -> View {
@@ -319,8 +321,7 @@ fn shell(w: Ws, name: String) -> View {
                             let n = n.clone();
                             move || {
                                 devs.update(&n, |rt| rt.shell_menu = false);
-                                // Not connected: that comes first, as with Enter.
-                                if devs.rt_with(&n, |rt| rt.conn) == Conn::On { super::start_shell(w, &n) } else { super::shell_again(w, &n) }
+                                super::end_shell(w, &n, super::End::NewShell)
                             }
                         }))),
                 )

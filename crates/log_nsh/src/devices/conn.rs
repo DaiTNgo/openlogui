@@ -396,6 +396,7 @@ pub(super) fn disconnect_connection(w: Ws, name: &str) {
             rt.menu = None;
             rt.shell_ended = false;
             rt.shell_menu = false;
+            rt.ending = None;
             rt.browser.state = None;
             rt.browser.ticks.clear();
         });
@@ -415,8 +416,7 @@ pub fn watch_tabs(w: Ws) {
     });
 }
 
-/// Closes the Device's tab from inside `devices` (a removal, a rename, the close that waited for an
-/// upload) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
+/// Closes the Device's tab from inside `devices` (a removal, a rename) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
 /// and a `show_page` of the same Device in one batch would not show up there.
 pub(super) fn close_tab(w: Ws, name: &str) {
     crate::ws::close_page(w, &Page::Device(name.to_string()));

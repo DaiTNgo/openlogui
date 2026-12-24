@@ -527,12 +527,16 @@ fn connect(cx: &Ctx) -> Result<Value, String> {
 }
 
 /// Disconnect: the Device's connection ends (a Live Log Space reading it
-/// keeps its own until it closes), its tab shows it off.
+/// keeps its own until it closes), its tab shows it off. A command running in
+/// its Shell is the user's: they are asked first.
 fn disconnect(cx: &Ctx) -> Result<Value, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    super::disconnect(cx.w, &d.name);
-    Ok(json!({ "device": d.name, "connected": false }))
+    super::end_shell(cx.w, &d.name, super::End::Disconnect);
+    if cx.w.dev.rt_of(&d.name).conn == super::Conn::Off {
+        return Ok(json!({ "device": d.name, "connected": false }));
+    }
+    Ok(json!({ "device": d.name, "connected": true, "disconnecting": true, "next": "it disconnects within a second, unless a command runs in its Shell: then the user is asked first (get_state tells)" }))
 }
 
 /// Open a browser: starts the Chrome or Edge the Device's Settings name (the

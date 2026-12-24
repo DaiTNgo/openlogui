@@ -44,6 +44,7 @@ mod device_row_menu;
 mod device_save_keeps_server;
 mod device_shell_again;
 mod device_shell_end;
+mod device_shell_ending;
 mod device_shell_folder;
 mod device_shell_input;
 mod device_shell_sshd;
