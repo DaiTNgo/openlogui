@@ -129,11 +129,12 @@ fn model_of(w: Ws, sp: &SharedSpace) -> ByPtr<Model> {
     let sources = sources_of(&sp.space);
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
+    let format = format_key(sp);
     let lineage = sp.space.lineage();
     let key = sp.key();
     let kept = KEPT.with(|k| k.borrow().clone());
     let own = HEADLESS.with(|h| h.borrow().get(&key).cloned());
-    for m in [kept, own].into_iter().flatten().filter(|m| m.key == key && m.scope == scope) {
+    for m in [kept, own].into_iter().flatten().filter(|m| m.key == key && m.scope == scope && m.format == format) {
         let Some(plan) = reconcile(&m.seen.borrow(), &now) else { continue };
         let same = m.lineage.get() == lineage && *m.seen.borrow() == now;
         if !same && !m.scanning() {
@@ -141,7 +142,7 @@ fn model_of(w: Ws, sp: &SharedSpace) -> ByPtr<Model> {
         }
         return m;
     }
-    let m = ByPtr(Rc::new(new_model(sp, scope, sources, now)));
+    let m = ByPtr(Rc::new(new_model(sp, scope, format, sources, now)));
     HEADLESS.with(|h| {
         let mut h = h.borrow_mut();
         if h.len() >= KEEP {

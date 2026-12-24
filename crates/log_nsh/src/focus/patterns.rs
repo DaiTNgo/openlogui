@@ -548,7 +548,7 @@ fn ensure(w: Ws, tab: Tab) {
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
     let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
-    let format = format!("{:?}", sp.space.reading.format);
+    let format = format_key(&sp);
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
     let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope && m.format == format).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
@@ -582,6 +582,11 @@ fn ensure(w: Ws, tab: Tab) {
         }
     }
     poll(w, tab);
+}
+
+/// The Log Format the lines of `sp` were read with, to compare.
+fn format_key(sp: &SharedSpace) -> String {
+    format!("{:?}", sp.space.reading.format)
 }
 
 /// A model of Log Space `sp` with its Scan started.
