@@ -31,7 +31,7 @@ mod markdown;
 pub(crate) use model::{Bookmark, Kept, RowMarks};
 #[cfg(test)]
 pub(crate) use model::Gone;
-pub(crate) use state::{HoverCell, Marks, TextSel};
+pub(crate) use state::{GutterDrag, HoverCell, Marks, TextSel};
 pub(crate) use selection::keys;
 use selection::merge_rows;
 pub(crate) use markers::{CellAt, SWATCH_NAMES, TextMenu, add_to_items, move_to_items, paint_rgb, painted, swatch};
