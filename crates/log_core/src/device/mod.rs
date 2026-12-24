@@ -511,13 +511,14 @@ impl Device {
         LogcatSpec { buffers: self.logcat_buffers.clone(), packages: self.apps(), advanced: self.logcat_advanced.clone() }
     }
 
-    /// The status bar's words for a Device that lost its connection: "Connection lost · retrying",
-    /// and for an ADB Device that goes through an SSH Device, that one named: "Connection lost ·
-    /// lab-box is not reachable".
-    pub fn lost_words(&self) -> String {
+    /// The status bar's words for a Device that lost its connection: "Connection lost · retrying"
+    /// while another try is coming (`retrying`), else "Connection lost"; and for an ADB Device that
+    /// goes through an SSH Device, that one named: "Connection lost · lab-box is not reachable".
+    pub fn lost_words(&self, retrying: bool) -> String {
         match (self.kind, self.adb_server.ssh_device()) {
             (Kind::Adb, Some(ssh)) => format!("Connection lost · {ssh} is not reachable"),
-            _ => "Connection lost · retrying".to_string(),
+            _ if retrying => "Connection lost · retrying".to_string(),
+            _ => "Connection lost".to_string(),
         }
     }
 
@@ -995,11 +996,12 @@ mod tests {
     #[test]
     fn a_lost_adb_device_names_the_ssh_device_it_goes_through() {
         let mut d = Device::new("pixel-7", Kind::Adb);
-        assert_eq!(d.lost_words(), "Connection lost · retrying");
+        assert_eq!(d.lost_words(true), "Connection lost · retrying");
+        assert_eq!(d.lost_words(false), "Connection lost");
         d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
-        assert_eq!(d.lost_words(), "Connection lost · lab-box is not reachable");
+        assert_eq!(d.lost_words(true), "Connection lost · lab-box is not reachable");
         d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
-        assert_eq!(d.lost_words(), "Connection lost · retrying");
+        assert_eq!(d.lost_words(true), "Connection lost · retrying");
     }
 
     #[test]

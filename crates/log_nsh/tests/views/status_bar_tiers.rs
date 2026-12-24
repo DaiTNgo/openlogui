@@ -364,7 +364,7 @@ fn upload_and_hide_dock(app: &mut Headless, root: &Path, fake: &FakeRemote) {
     until(app, "the transfers chip", |a| shows(a, "dev-xchip") && shows(a, "dev-show-dock"));
 }
 
-const DEVICE_KEPT: [&str; 7] = ["dock-spaces", "dock-devices", "dock-commands", "dev-state", "dev-xchip", "dev-gear", "dev-show-dock"];
+const DEVICE_KEPT: [&str; 6] = ["dock-spaces", "dock-devices", "dock-commands", "dev-state", "dev-xchip", "dev-show-dock"];
 
 fn device_bar_at(tier: (f32, &str)) {
     let _serial = crate::serial();
@@ -374,7 +374,10 @@ fn device_bar_at(tier: (f32, &str)) {
     set_bar(&mut app, "statusbar-device", &mut window, tier);
     let mut shown = DEVICE_KEPT.to_vec();
     let mut gone = vec![];
-    if matches!(tier.1, "Full" | "Medium") { &mut shown } else { &mut gone }.push("dev-addr");
+    // Under Medium the address goes, and a transfer keeps its icon and percentage only.
+    let wide = matches!(tier.1, "Full" | "Medium");
+    if wide { &mut shown } else { &mut gone }.push("dev-addr");
+    assert_eq!(shows(&app, "dev-xnumbers"), wide, "{}: the bar and its numbers are inside dev-xchip", tier.1);
     check(&app, "statusbar-device", tier.1, &shown, &gone);
     assert_eq!([name(&app, "dev-state"), name(&app, "dev-xchip")], full_names, "{}", tier.1);
     let _ = std::fs::remove_dir_all(root);
@@ -418,7 +421,7 @@ fn device_bar_note_button_is_never_cut() {
     until(&mut app, "the Device's bar with the note", |a| shows(a, "undo") && shows(a, "statusbar-device"));
     for tier in [NARROW, TIGHT] {
         set_bar(&mut app, "statusbar-device", &mut window, tier);
-        check(&app, "statusbar-device", tier.1, &["dock-spaces", "dev-state", "toast", "dev-xchip", "dev-gear"], &["dev-addr"]);
+        check(&app, "statusbar-device", tier.1, &["dock-spaces", "dev-state", "toast", "dev-xchip"], &["dev-addr"]);
         whole(&app, "undo");
     }
     let _ = std::fs::remove_dir_all(root);
@@ -432,10 +435,9 @@ fn long_texts_are_cut_before_the_right_group() {
     let (mut app, mut window, root, fake) = device_tab("long");
     upload_and_hide_dock(&mut app, &root, &fake);
     set_bar(&mut app, "statusbar-device", &mut window, MEDIUM);
-    let gear = whole(&app, "dev-gear");
+    let chip = whole(&app, "dev-xchip");
     let addr = app.screen().layout("id:dev-addr").unwrap().unwrap().bounds;
-    assert!(addr.origin.x.0 + addr.size.width.0 <= gear.0, "the address lies over the gear: {addr:?} {gear:?}");
-    assert!(gear.0 - (addr.origin.x.0 + addr.size.width.0) <= 16.0, "the gear stands right after the address: {addr:?} {gear:?}");
+    assert!(addr.origin.x.0 + addr.size.width.0 <= chip.0, "the address lies over the transfer: {addr:?} {chip:?}");
     check(&app, "statusbar-device", "Medium", &DEVICE_KEPT, &[]);
     let _ = std::fs::remove_dir_all(root);
 }

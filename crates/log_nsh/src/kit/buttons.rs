@@ -219,6 +219,8 @@ pub(crate) struct Btn {
     badge: Option<Reactive<SharedString>>,
     badge_dot: Option<(String, DotColor)>,
     secondary: Option<SharedString>,
+    label_color: Option<Rc<dyn Fn() -> AdaptiveColor>>,
+    tail: Option<Rc<dyn Fn() -> View>>,
     attention: Option<Flag>,
     dimmed: bool,
     cut: bool,
@@ -262,6 +264,8 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         badge: None,
         badge_dot: None,
         secondary: None,
+        label_color: None,
+        tail: None,
         attention: None,
         dimmed: false,
         cut: false,
@@ -424,6 +428,18 @@ impl Btn {
     /// Faint text after the label: what the action takes.
     pub(crate) fn secondary(mut self, text: impl Into<SharedString>) -> Self {
         self.secondary = Some(text.into());
+        self
+    }
+
+    /// The color of the label where it says a state (connected, lost), not a tone.
+    pub(crate) fn label_color(mut self, color: impl Fn() -> AdaptiveColor + 'static) -> Self {
+        self.label_color = Some(Rc::new(color));
+        self
+    }
+
+    /// What stands right after the label (a progress bar and its percentage).
+    pub(crate) fn tail(mut self, tail: impl Fn() -> View + 'static) -> Self {
+        self.tail = Some(Rc::new(tail));
         self
     }
 
@@ -804,7 +820,13 @@ impl Btn {
                 ui(label)
             };
             let text = if self.cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{}-label", self.id)) } else { text };
-            e = e.child(text.text_color(tinted(fg)));
+            e = e.child(match self.label_color.clone() {
+                Some(color) => text.text_color(move || color()),
+                None => text.text_color(tinted(fg)),
+            });
+        }
+        if let Some(tail) = &self.tail {
+            e = e.child(tail());
         }
         if let Some(text) = self.secondary.clone() {
             let text = if self.mono { mono(text).text_xs() } else { ui(text) };

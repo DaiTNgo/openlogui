@@ -206,9 +206,14 @@ pub struct Rt {
     pub log: bool,
     /// Why the last connection failed.
     pub error: String,
+    /// The last round trip measured, in ms; `None` until there is one.
     pub latency: Option<u64>,
     pub lost_at: String,
     pub retries: u32,
+    /// Lost, and no other try is coming: the tries ran out, or the Device asks when signing in.
+    pub gave_up: bool,
+    /// Failed Transfers the user has seen in the Transfers panel: the status bar says them no more.
+    pub fails_seen: Vec<u64>,
     pub view: View,
     /// The right dock shows (else the Shell takes the whole tab).
     pub dock: bool,

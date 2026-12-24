@@ -1,17 +1,16 @@
 //! The Device tab: laid out like a log tab. Its Shell is the middle (where
 //! a log tab has its log); the right dock (Files / Transfers) runs the full
-//! height beside it; its own status bar (state, address, transfers, the
-//! gear of Device Settings) replaces the Log Space's. No thin bar on top:
+//! height beside it; its own status bar ([`super::status_bar`]) replaces the
+//! Log Space's. No thin bar on top:
 //! the Device's name is on its tab.
 //!
 //! Before it is connected, the middle shows where connecting is (each step,
 //! a question the Device asks, a new host key, and Cancel), or Connect.
-//! There is no Disconnect: closing the tab disconnects (`devices::tab_closed`).
+//! Closing the tab disconnects (`devices::tab_closed`), and so does the menu of the status bar's state.
 
 use nsh_icon_lucide::Lucide;
-use super::dock::dot_color;
 use super::{Conn, DPanel, View as DView};
-use log_core::device::{Device, Kind, ShellIn};
+use log_core::device::{Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
@@ -21,8 +20,6 @@ use crate::kit::tokens::AppTheme;
 
 /// Width of the Shell's right-click menu: fits "New Shell" with its padding, like no other menu.
 const MENU_W: f32 = 180.0;
-/// The status bar's connection dot, a notch bigger than `size::DOT` so its color reads at a glance.
-const STATE_DOT: f32 = 8.0;
 
 /// What the middle shows; it is made again only when this changes (the Terminal stays).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -93,8 +90,7 @@ pub fn center(w: Ws, name: String) -> View {
     let n = name.clone();
     set_interval(std::time::Duration::from_millis(1500), move || super::sync_cwd(w, &n, false));
     let n = name.clone();
-    let strip = super::forwards::strip(w, n.clone());
-    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("device-tab").child(strip).child(view().flex_1().min_h(px(0.0)).child(dynamic(move || match mode.get() {
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("device-tab").child(view().flex_1().min_h(px(0.0)).child(dynamic(move || match mode.get() {
         Mode::Missing => view().flex_1().p_6().child(note(format!("{n} is not a saved Device any more."), NoteTone::Muted)),
         Mode::Settings => super::settings::form(w, n.clone()),
         Mode::Unsupported => unsupported(w, n.clone()),
@@ -261,6 +257,8 @@ fn shell(w: Ws, name: String) -> View {
                     SharedString::from(devs.rt_with(&n, |rt| {
                         if asks {
                             format!("Connection lost at {} — {n} asks questions when signing in, so it waits for you.", rt.lost_at)
+                        } else if rt.gave_up {
+                            format!("Connection lost at {} — stopped retrying after {}. Files shows what was there then.", rt.lost_at, if rt.retries == 1 { "1 try".to_string() } else { format!("{} tries", rt.retries) })
                         } else {
                             format!("Connection lost at {} — retrying ({}). Files shows what was there then.", rt.lost_at, rt.retries + 1)
                         }
@@ -349,145 +347,4 @@ fn shell(w: Ws, name: String) -> View {
                 .child(menu),
         )
         .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(lost))
-}
-
-/// The address the status bar shows. An ADB Device that is any USB device (or any emulator) names
-/// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
-pub fn address_with_phone(d: &Device, conn: Conn) -> String {
-    let phone = match (d.adb_any, conn) {
-        (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
-        _ => None,
-    };
-    match phone {
-        Some((any, p)) => {
-            let on = d.adb_server.on_words().map(|o| format!(" {o}")).unwrap_or_default();
-            format!("adb · {} · {p}{on}", any.short_label())
-        }
-        None => d.address(),
-    }
-}
-
-/// The Device tab's status bar: the dock icons, then ● state and address,
-/// (it gives way by the bar's own width, ADR-0050: under `Medium` the address
-/// is hidden, at `Tight` the state is in short words (no latency) and the chip is an icon and a count;
-/// while the note has a button the state is its dot)
-/// the gear of Device Settings; at the far end the transfers chip and (while the right
-/// dock is hidden) the button that shows it. Connect and Cancel are in the
-/// middle of the tab; closing the tab disconnects.
-pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
-    let Ws { left, dev: devs, .. } = w;
-    let width = BarWidth::new(w.toast_has_button());
-    // In the order they give way; what stays at every tier: the docks, the state and the gear.
-    let no_addr = width.below(BarTier::Medium);
-    let tight = width.below(BarTier::Narrow);
-    let noted = width.noted();
-    // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
-    // a cwd tick or another Device's write runs neither of its two regions.
-    let n = name.clone();
-    let linked = computed(move || devs.rt_with(&n, |rt| (rt.conn, rt.latency)));
-    let n = name.clone();
-    let state = dynamic(move || {
-        let Some(d) = devs.get(&n) else { return view() };
-        let (conn, latency) = linked.get();
-        let (t, c) = match (d.supported(), conn) {
-            (false, _) => (format!("{} · not built yet", d.kind.label()), theme().hint()),
-            (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), theme().ok_text()),
-            (_, Conn::Lost) => (d.lost_words(), theme().warn_text()),
-            (_, Conn::Connecting) => ("Connecting…".to_string(), theme().hint()),
-            (_, Conn::Off) => ("Not connected".to_string(), theme().hint()),
-        };
-        // At `Tight` in short words, and while the note has a button the dot alone: the label and the
-        // tooltip still say all of it.
-        let brief = match (d.supported(), conn) {
-            _ if !tight.get() => None,
-            (false, _) => Some("Not built yet"),
-            (_, Conn::On) => latency.map(|_| "Connected"),
-            (_, Conn::Lost) => Some("Connection lost"),
-            _ => None,
-        };
-        let mut v = view().flex_row().items_center().gap_2().min_w(px(0.0)).flex_shrink(1.0);
-        if noted.get() {
-            v = v.child(
-                view()
-                    .flex_none()
-                    .flex_row()
-                    .items_center()
-                    .justify_center()
-                    .w(px(size::BADGE_H))
-                    .h(px(size::BADGE_H))
-                    .child(dot(dot_color(conn), STATE_DOT))
-                    .label(t.clone())
-                    .tooltip(crate::kit::overlay::tip(t))
-                    .test_id("dev-state"),
-            );
-        } else {
-            let mut said = view().flex_none().child(ui(brief.map_or_else(|| t.clone(), str::to_string)).text_xs().text_color(c).label(t.clone()).test_id("dev-state"));
-            if brief.is_some() {
-                said = said.tooltip(crate::kit::overlay::tip(t));
-            }
-            v = v.child(dot(dot_color(conn), STATE_DOT)).child(said);
-        }
-        // Cut with "…" while it shows.
-        if !no_addr.get() {
-            v = v.child(mono(address_with_phone(&d, conn)).text_xs().min_w(px(0.0)).flex_shrink(1.0).truncate().text_color(theme().faint()).label("Address and user of this Device").test_id("dev-addr"));
-        }
-        v
-    });
-    let n = name.clone();
-    let shape = computed(move || devs.rt_with(&n, |rt| (rt.view, rt.running(), rt.dock, rt.panel)));
-    // The gear stands right after the Device it is about, not alone at the far end.
-    let n = name.clone();
-    let gear = dynamic(move || {
-        let Some(d) = devs.get(&n) else { return view() };
-        let settings = shape.get().0 == DView::Settings;
-        let n = n.clone();
-        let said = if !settings {
-            "Settings of this Device"
-        } else if d.kind.has_shell() {
-            "Back to the Shell and Files"
-        } else {
-            "Back to what is read"
-        };
-        view().flex_none().child(
-            dock_btn(Lucide::Settings, said, "dev-gear", settings).on_press(move || devs.update(&n, |rt| rt.view = if rt.view == DView::Settings { DView::Shell } else { DView::Settings })),
-        )
-    });
-    let n = name.clone();
-    let right = dynamic(move || {
-        let Some(d) = devs.get(&n) else { return view() };
-        let (vw, running, dock_on, panel) = shape.get();
-        let settings = vw == DView::Settings;
-        let mut v = view().flex_row().items_center().gap_1p5();
-        // Uploads do not take over the dock: this chip says they run, and opens Transfers.
-        let yields = w.dock_hidden.get().1;
-        let transfers_shown = dock_on && !yields && panel == DPanel::Transfers && !settings && d.supported() && d.kind.has_files();
-        if running > 0 && !transfers_shown {
-            let n2 = n.clone();
-            let said = format!("↑↓ {}", plural(running, "transfer"));
-            let compact = tight.get();
-            let mut chip = btn(if compact { running.to_string() } else { said.clone() }, "dev-xchip").tone(BtnTone::Accent).size(BtnSize::Xs).name("Show Transfers");
-            if compact {
-                chip = chip.icon(Lucide::ArrowDownUp).tip(said);
-            }
-            v = v.child(chip.on_press(move || {
-                devs.update(&n2, |rt| {
-                    rt.dock = true;
-                    rt.panel = DPanel::Transfers;
-                    rt.view = DView::Shell;
-                });
-                w.dock_front.set(Dock::Right);
-            }));
-        }
-        // In the corner where the dock's own hide button sits while it shows.
-        if (!dock_on || yields) && !settings && d.supported() && d.kind.has_files() {
-            let n4 = n.clone();
-            v = v.child(dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", crate::kit::key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || {
-                devs.update(&n4, |rt| rt.dock = true);
-                w.dock_front.set(Dock::Right);
-            }));
-        }
-        v
-    });
-    let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, width, Some(view().child(state).child(gear)), toast, Some(view().child(right))))
 }

@@ -1,5 +1,5 @@
-//! Device Settings, opened and closed by the gear of the Device tab's
-//! status bar: Connect with (SSH, ADB, Serial, Telnet, Browser), then three groups: Connection
+//! Device Settings, opened by a click on the Device in the dock or from the menu of the status bar's
+//! state, left by Back at its head: Connect with (SSH, ADB, Serial, Telnet, Browser), then three groups: Connection
 //! (Address, Sign in), Network (Route through a Jump Server or proxy, Keepalive, Port forwards) and
 //! Device (Tags (no Device Group), Agents (may an agent use it over MCP)); then where it came from and
 //! Remove. Add Device's form has no Device group: its name dialog asks Tags and Agents. The form edits

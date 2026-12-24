@@ -117,6 +117,11 @@ pub trait Remote: Send + Sync {
     fn live_settings(&self, _d: &Device) -> Option<Device> {
         None
     }
+    /// The last round trip measured on the connection to `d`, in ms (SSH: its keepalive's). `None`:
+    /// none yet, or this type does not go on measuring. Does not block.
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
     /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
     /// (a port in use), and the rule stays off.
     fn forward_on(&self, _d: &Device, _rule: &crate::remote::server::Forward) -> Result<(), String> {
@@ -665,6 +670,9 @@ impl Remote for Router {
     }
     fn live_settings(&self, d: &Device) -> Option<Device> {
         self.of(d).live_settings(d)
+    }
+    fn latency(&self, d: &Device) -> Option<u64> {
+        self.of(d).latency(d)
     }
     fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
         self.of(d).forward_on(d, rule)

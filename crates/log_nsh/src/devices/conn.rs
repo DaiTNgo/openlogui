@@ -109,6 +109,7 @@ pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -
     let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().live_settings(&d).unwrap_or(d)));
     w.dev.update(name, |rt| {
         rt.connected_with = with;
+        rt.gave_up = false;
         if !was_lost {
             rt.conn = Conn::Connecting;
             if shell {
@@ -321,6 +322,13 @@ pub fn disconnect(w: Ws, name: &str) {
 /// [`disconnect`] without the Port Forward rules: the tab was closed, and a rule that is on keeps
 /// the Device connected ([`release`] sees it).
 pub(super) fn disconnect_connection(w: Ws, name: &str) {
+    end_connection(w, name);
+    release(w, name);
+}
+
+/// What the tab uses of the connection ends (its Shell, its questions); the connection itself is
+/// let go by the caller.
+fn end_connection(w: Ws, name: &str) {
     // Files being edited stop being watched; what was not uploaded is kept.
     edit::end_device(w, name);
     let (shell, ask, key) = side(name, |s| {
@@ -355,7 +363,34 @@ pub(super) fn disconnect_connection(w: Ws, name: &str) {
             rt.browser.ticks.clear();
         });
     }
-    release(w, name);
+}
+
+/// Reconnect: ends the connection and makes it again. The Port Forward rules stay on. The old one is
+/// gone before the new one starts, unless a Live Log Space or a rule uses it: then it is used again.
+pub fn reconnect(w: Ws, name: &str) {
+    let Some(d) = w.dev.get(name) else { return };
+    end_connection(w, name);
+    if d.kind == Kind::Browser {
+        release(w, name);
+        super::open(w, name);
+        return;
+    }
+    let shared = followed(w, name) || forwards::holds(w, name);
+    let (n, generation) = (name.to_string(), side(name, |s| s.conn_gen));
+    w.dev.update(name, |rt| rt.conn = Conn::Connecting);
+    w.root.run(|| {
+        spawn(async move {
+            if !shared {
+                let _ = blocking(move || device::remote().disconnect(&d)).await;
+            }
+            // Disconnected, closed or connected again meanwhile: that stands.
+            if side(&n, |s| s.conn_gen) != generation {
+                return;
+            }
+            w.dev.update(&n, |rt| rt.conn = Conn::Off);
+            open(w, &n);
+        })
+    });
 }
 
 /// A Device's tab closes (its x, a removal, a rename): that is its disconnect (`tab_closed`).
@@ -511,6 +546,7 @@ pub(super) fn retry_later(w: Ws, name: &str) {
     let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
     let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
     if d.asks || (!usb && retries >= limit) {
+        w.dev.update(name, |rt| rt.gave_up = true);
         return;
     }
     let name = name.to_string();

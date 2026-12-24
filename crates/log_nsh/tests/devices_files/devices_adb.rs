@@ -262,7 +262,9 @@ fn adb_devices_in_the_dock() {
     assert!(shows(&app, "id:dev-install"), "Install APK… is on an ADB Device's Files: {:?}", texts(&app));
 
     // ---- On its own Settings the fix of a missing adb is a link to Settings › Devices.
-    app.press("id:dev-gear").unwrap();
+    app.press("id:dev-state").unwrap();
+    settle(&mut app, 150);
+    app.press("id:dev-m-settings").unwrap();
     until(&mut app, "its Settings", |a| shows(a, "id:dev-settings") && shows(a, "id:set-adb-found"));
     fake.adb_found(Err("adb was not found.".to_string()));
     until(&mut app, "the fix is a link", |a| shows(a, "id:set-adb-settings-link"));
@@ -270,8 +272,8 @@ fn adb_devices_in_the_dock() {
     until(&mut app, "Settings › Devices", |a| shows(a, "id:row-adbProgram"));
     fake.adb_found(Ok(vec![FakeRemote::adb_device("R58Nunauth", "Pixel_7", DeviceState::Device)]));
     app.press("id:dev-pixel").unwrap();
-    until(&mut app, "back on the Device", |a| shows(a, "id:dev-gear"));
-    app.press("id:dev-gear").unwrap();
+    until(&mut app, "back on the Device", |a| shows(a, "id:set-back"));
+    app.press("id:set-back").unwrap();
     until(&mut app, "its Files again", |a| shows(a, "id:dev-files-panel") && shows(a, "id:dev-install"));
 
     // ---- Files starts at /sdcard/, the logcat row first of the folder.

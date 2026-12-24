@@ -164,10 +164,9 @@ fn adb_over_wifi() {
     app.press("id:dev-no-wifi").unwrap();
     app.press("id:dev-no-wifi").unwrap();
     until(&mut app, "connected", |a| shows(a, "id:dev-files-panel"));
-    // The right dock's footer covers the gear while the dock shows.
-    app.press("id:dev-hide-dock").unwrap();
+    app.press("id:dev-state").unwrap();
     settle(&mut app, 150);
-    app.press("id:dev-gear").unwrap();
+    app.press("id:dev-m-settings").unwrap();
     until(&mut app, "Switch to Wi-Fi in Settings", |a| shows(a, "id:set-adb-wifi-go"));
     app.press("id:set-adb-wifi-go").unwrap();
     until(&mut app, "no Wi-Fi address", |a| has_part(a, "no-wifi has no Wi-Fi address: connect it to Wi-Fi first"));

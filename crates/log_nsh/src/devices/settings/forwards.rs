@@ -46,7 +46,7 @@ pub(in crate::devices) const EXPOSED_WARNING: &str = "Anyone on your network can
 /// app start).
 pub(super) fn port_forwards(v: View, w: Ws, n: &str) -> View {
     let k = n.to_string();
-    let add = btn("Add rule", "set-fwd-add").long_tip("Switch a rule on from the Device tab. A rule that is on keeps the Device connected.").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
+    let add = btn("Add rule", "set-fwd-add").long_tip("Switch a rule on here or from the status bar. A rule that is on keeps the Device connected.").on_press(move || edit(w, &k, |d| d.forwards.push(Forward::new(ForwardKind::Local))));
     let help = note("All rules are off when the app starts.", NoteTone::Hint);
     let nl = n.to_string();
     let rules = computed(move || draft(w, &nl).map(|d| d.forwards.iter().enumerate().map(|(i, f)| (i, f.id.clone())).collect::<Vec<_>>()).unwrap_or_default());
