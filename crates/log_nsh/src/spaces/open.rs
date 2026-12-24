@@ -494,14 +494,15 @@ fn show_read(w: Ws, id: u64, sp: Space, part: Option<usize>, space_label: String
     // (A file Shown Alone is made step by step off this thread: it keeps no line.)
     let keep = if part.is_none() { crate::spaces::keep_line::line_before(w, id, None) } else { None };
     let space = Arc::new(sp);
+    // "Opening…" goes before what comes next says its own line: a read again under a new Scope, a file read alone.
+    crate::spaces::set_status(w, String::new());
+    crate::spaces::set_load_pct(w, None);
     crate::spaces::show::put_loaded(w, id, SpaceKind::Static, space.clone());
     match part {
         Some(i) => crate::spaces::actions::show_file(w, id, i),
         None => crate::spaces::show::activate(w, Some(SharedSpace { id, space, part: None })),
     }
     crate::spaces::keep_line::line_after(w, keep);
-    crate::spaces::set_status(w, String::new());
-    crate::spaces::set_load_pct(w, None);
     if say_opened {
         w.say(format!("Opened {what} in {space_label}"));
     }
