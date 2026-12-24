@@ -129,10 +129,15 @@ pub const APPEARANCE_OPTS: &[(&str, &str)] = &[("system", "System"), ("light", "
 
 pub const DENSITY_OPTS: &[(&str, &str)] = &[("compact", "Compact"), ("comfortable", "Comfortable")];
 
+/// The Interface Text Size, in percent: small steps, so text stays within
+/// the boxes, whose heights do not grow with it.
+pub const TEXT_SIZE_OPTS: &[(&str, &str)] = &[("90", "90%"), ("100", "100%"), ("110", "110%")];
+
 /// Every setting, page by page.
-pub const DEFS: [Def; 22] = [
+pub const DEFS: [Def; 23] = [
     Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, "theme", "Theme", "all windows", "The colors of every window, light or dark. Moving through the list shows each one; Esc goes back.", "", Kind::Theme) },
     Def { also_at: &[Surface::Command], ..def(SetPage::Appearance, APPEARANCE, "Light or dark", "all windows", "System follows the computer; Light and Dark stay as picked, whatever the computer does.", "", Kind::Choice { def: "system", opts: APPEARANCE_OPTS }) },
+    def(SetPage::Appearance, TEXT_SIZE, "Interface Text Size", "all windows", "The size of the text of every window. The Data Font Size still sets the log rows, which grow with this too.", "", Kind::Choice { def: "100", opts: TEXT_SIZE_OPTS }),
     def(SetPage::Appearance, DATA_FONT, "Data Font", "log rows and code", "The font of the log lines and of all monospace text, by its family name as installed on this computer.", "", Kind::Text { default: "IBM Plex Mono" }),
     def(SetPage::Appearance, DATA_FONT_SIZE, "Data Font Size", "log rows", "The size of the text of the log lines, from 8 to 32 pt. Rows and columns grow with it.", "", Kind::Number { def: 12, unit: "pt" }),
     Def { group: "Colors", ..def(SetPage::LogView, "syntaxColor", "Syntax Color", "", "Color timestamps, levels, numbers, strings, IDs and stack traces by kind. Text color only, never a background.", "", Kind::Switch(true)) },
@@ -191,6 +196,8 @@ pub const MCP_PORT: &str = "mcpPort";
 /// Settings › Appearance › Light or dark: `system`, `light` or `dark`.
 pub const APPEARANCE: &str = "appearance";
 pub const DATA_FONT: &str = "dataFont";
+/// Settings › Appearance › Interface Text Size.
+pub const TEXT_SIZE: &str = "textSize";
 pub const DATA_FONT_SIZE: &str = "dataFontSize";
 /// The size of the log rows' text by default, in pt (`kit::data_font::DEFAULT_SIZE` is the same).
 pub const DATA_FONT_SIZE_DEFAULT: f32 = 12.0;
@@ -399,6 +406,16 @@ impl Prefs {
         self.choice(DATA_FONT).trim().to_string()
     }
 
+    /// The Interface Text Size as a factor (1.0: the default, and for a value
+    /// a hand-edited `settings.tsv` made up).
+    pub fn interface_scale(&self) -> f32 {
+        match self.choice(TEXT_SIZE).as_str() {
+            "90" => 0.9,
+            "110" => 1.1,
+            _ => 1.0,
+        }
+    }
+
     /// The size of the Data Font in pt: the setting, or its default when the
     /// kept value is out of range (a hand-edited `settings.tsv`).
     pub fn data_font_size(&self) -> f32 {
@@ -448,7 +465,7 @@ mod tests {
     #[test]
     fn appearance_holds_looks_only() {
         let keys: Vec<&str> = DEFS.iter().filter(|d| d.page == SetPage::Appearance).map(|d| d.key).collect();
-        assert_eq!(keys, ["theme", APPEARANCE, DATA_FONT, DATA_FONT_SIZE]);
+        assert_eq!(keys, ["theme", APPEARANCE, TEXT_SIZE, DATA_FONT, DATA_FONT_SIZE]);
     }
 
     #[test]
@@ -461,9 +478,10 @@ mod tests {
     fn every_setting_and_where_else_it_is_edited() {
         use Surface::{Command, FocusFindBar};
         let all: Vec<(&str, &[Surface])> = DEFS.iter().map(|d| (d.key, d.also_at)).collect();
-        let want: [(&str, &[Surface]); 22] = [
+        let want: [(&str, &[Surface]); 23] = [
             ("theme", &[Command]),
             (APPEARANCE, &[Command]),
+            (TEXT_SIZE, &[]),
             (DATA_FONT, &[]),
             (DATA_FONT_SIZE, &[]),
             ("syntaxColor", &[]),
@@ -491,7 +509,7 @@ mod tests {
     #[test]
     fn help_shows_only_where_the_name_does_not_say_it() {
         let bare: Vec<&str> = DEFS.iter().filter(|d| d.short.is_empty()).map(|d| d.key).collect();
-        assert_eq!(bare, ["theme", APPEARANCE, DATA_FONT, DATA_FONT_SIZE, "syntaxColor", "valueColors", "density", DOWNLOAD_DIR]);
+        assert_eq!(bare, ["theme", APPEARANCE, TEXT_SIZE, DATA_FONT, DATA_FONT_SIZE, "syntaxColor", "valueColors", "density", DOWNLOAD_DIR]);
         assert!(DEFS.iter().all(|d| !d.help.is_empty()), "the long text stays, for the tooltip");
     }
 
@@ -568,6 +586,17 @@ mod tests {
         assert_eq!(p.data_font_size(), 12.0);
         assert!(range(DATA_FONT_SIZE).is_some_and(|r| r.contains(&8) && r.contains(&32) && !r.contains(&33)));
         assert_eq!(search("monospace").first().map(|d| d.key), Some(DATA_FONT));
+    }
+
+    #[test]
+    fn the_interface_text_size_is_a_factor_of_one_of_its_steps() {
+        let mut p = Prefs::default();
+        assert_eq!(p.interface_scale(), 1.0);
+        p.set(TEXT_SIZE, "110".into());
+        assert_eq!(p.interface_scale(), 1.1);
+        p.set(TEXT_SIZE, "100".into());
+        assert!(!p.is_changed(TEXT_SIZE));
+        assert_eq!(Prefs::from_text("textSize\t500\n").interface_scale(), 1.0);
     }
 
     #[test]

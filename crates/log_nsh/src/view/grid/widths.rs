@@ -67,7 +67,7 @@ impl ColWidths {
 /// How wide a column's header is: its name (11 pt, semibold) and, for a
 /// Detected Field, "detected", with the header's padding.
 fn header_width(name: &str, detected: bool) -> f32 {
-    2.0 * sp::MD + log_core::text_metrics::text_cells(name) as f32 * font::CAP_CHAR_W + if detected { sp::XS + DETECTED_TAG_W } else { 0.0 }
+    2.0 * sp::MD + log_core::text_metrics::text_cells(name) as f32 * font::CAP_CHAR_W * crate::kit::data_font::scale() + if detected { sp::XS + DETECTED_TAG_W } else { 0.0 }
 }
 
 /// About how wide the "detected" tag of a Detected Field's header is: eight
@@ -81,7 +81,7 @@ pub(crate) const FLOOR: f32 = 40.0;
 /// The text size the Main View's rows are drawn at now, which a Manual width
 /// follows (`ManualWidth::font`): the Data Font Size setting.
 fn font_now(_w: Ws) -> f32 {
-    crate::kit::data_font::size()
+    crate::kit::data_font::drawn_size()
 }
 
 /// What the widths of the columns remember while the window is open (none of

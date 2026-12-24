@@ -6,6 +6,7 @@ use crate::kit::overlay::tip_wrapped;
 use nsh_base::theme;
 use log_core::prefs::{Def, Kind};
 use crate::ws::*;
+use nsh_core::element::linked_signal;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::{AccessibilityState, EllipsizeMode};
@@ -105,12 +106,14 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     } else {
         // A number that was not one is said in place of the help, on one line
         // laid over it: the help keeps its room, so nothing moves (ticket 22).
+        // Its two lines grow with an Interface Text Size above the default.
+        let help_h = move || px(HELP_H * s.prefs.with(|p| p.interface_scale()).max(1.0));
         let help = view()
             .relative()
             .mt_1()
-            .h(px(HELP_H))
+            .h(help_h)
             .child(
-                view().h(px(HELP_H)).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
+                view().h(help_h).overflow_hidden().tooltip(tip_wrapped(d.help)).opacity(move || if bad().is_some() { 0.0_f32 } else { 1.0 }).child(
                     note(d.short, NoteTone::Hint)
                         .number_of_lines(2u32)
                         .text_overflow(EllipsizeMode::Tail)
@@ -151,9 +154,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         // A number with a step (the Data Font size) is a `NumberInput`.
         Kind::Number { unit, .. } if prefs::step(key).is_some() => stepper_number(w, key, d.label, unit),
         Kind::Number { unit, .. } => {
-            let typed = signal(copy::shown(key, s.prefs.get_untracked().number(key)));
             // The field follows the value (a reset, another window's change).
-            effect(move || typed.set(copy::shown(key, s.prefs.with(|p| p.number(key)))));
+            let typed = linked_signal(move || copy::shown(key, s.prefs.with(|p| p.number(key))));
             let line = view().flex_row().items_center().gap_1p5().opacity(dim);
             line.child(
                 view().w(px(NUMBER_W)).child(
@@ -162,7 +164,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .disabled(blocked)
                         .w_full()
                         .label(d.label)
-                        .value(typed)
+                        .value(move || typed.get())
                         .on_change(move |t: &str| typed.set(t.to_string()))
                         .on_submit(move |t: &str| commit_number(w, key, t, typed))
                         .on_blur(move || commit_number(w, key, &typed.get_untracked(), typed))
@@ -175,9 +177,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         // The Data Font is picked from the fonts of this computer.
         Kind::Text { .. } if key == prefs::DATA_FONT => crate::settings::font_picker::control(w),
         Kind::Text { default } => {
-            let typed = signal(s.prefs.get_untracked().choice(key));
             // The field follows the value (a reset, another window's change).
-            effect(move || typed.set(s.prefs.with(|p| p.choice(key))));
+            let typed = linked_signal(move || s.prefs.with(|p| p.choice(key)));
             let commit = move |t: &str| {
                 let t = t.trim().to_string();
                 if t != s.prefs.with_untracked(|p| p.choice(key)) {
@@ -190,7 +191,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .w_full()
                         .label(d.label)
                         .placeholder(default)
-                        .value(typed)
+                        .value(move || typed.get())
                         .on_change(move |t: &str| typed.set(t.to_string()))
                         .on_submit(move |t: &str| commit(t))
                         .on_blur(move || commit(&typed.get_untracked()))
@@ -228,9 +229,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                 });
             })),
         Kind::Command { default } => {
-            let typed = signal(s.prefs.get_untracked().choice(key));
             // The field follows the value (a reset, another window's change).
-            effect(move || typed.set(s.prefs.with(|p| p.choice(key))));
+            let typed = linked_signal(move || s.prefs.with(|p| p.choice(key)));
             let commit = move |t: &str| {
                 let t = t.trim().to_string();
                 if t != s.prefs.with_untracked(|p| p.choice(key)) {
@@ -243,7 +243,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
                         .w_full()
                         .label(d.label)
                         .placeholder(default)
-                        .value(typed)
+                        .value(move || typed.get())
                         .on_change(move |t: &str| typed.set(t.to_string()))
                         .on_submit(move |t: &str| commit(t))
                         .on_blur(move || commit(&typed.get_untracked()))

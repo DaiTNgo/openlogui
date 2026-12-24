@@ -261,7 +261,7 @@ fn tab_text(label: Text, open: bool, lit: impl Fn() -> bool + 'static) -> Text {
 /// shows and over the strip's line, so it joins it. `lit` (tracked): its
 /// group is the part the user works in (read where it is drawn, so a
 /// change does not draw the row anew). `close`: × while the pointer is on
-/// it, its room kept while hidden (see [`Close`]).
+/// it, its room kept while hidden (see [`Close`]); a middle click closes it too.
 fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl Fn() -> bool + Copy + 'static, close: Close) -> View {
     let lit_id = id.clone();
     let hover = signal(false);
@@ -296,6 +296,8 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
+        let middle = f.clone();
+        t = crate::shell::tab_bar::middle_closes(t, move || middle());
         t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::BADGE_H)).justify_center().child(when(move || hover.get(), move || {
             let f = f.clone();
             crate::shell::tab_bar::close_box("Close tab", cid.clone(), move || f()).drag_value(DragValue::new(NoDrag))

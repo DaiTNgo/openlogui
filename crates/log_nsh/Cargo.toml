@@ -34,7 +34,9 @@ testing = ["log_core/testing"]
 log_core = { path = "../log_core" }
 # Keep every nsh-* crate at the version of the `nsh` CLI you run (`nsh --version`).
 nsh-core = "0.11.0"
-nsh-base = "0.11.0"
+# Without its default features, which would turn `editor`, `highlight`, `plot` and
+# `rich-editor` back on whatever the platform lines say: only the Terminal (`term`).
+nsh-base = { version = "0.11.0", default-features = false, features = ["term"] }
 # Icons (`kit::ic`): Lucide's, one `Lucide::X` constant each, as a `data:` URI string
 # (nsh-core 0.11 has only the `svg` element, no icon set; ISC AND MIT).
 nsh-icon = "0.2.6"
@@ -81,18 +83,23 @@ arc-swap = "1.9.5"
 qrcode = { version = "0.15", default-features = false }
 
 # The same features on every OS, so what works on the dev Mac works on the Cloud PC.
-# Not enabled: `net` (nsh's own HTTP: remote images by URL and the JS `fetch`) and
-# `sound` (audio playback, GStreamer on Linux). log_nsh uses neither: its network
-# goes through log_core (SSH/SFTP) and axum (MCP), and it plays no sound.
+# Enabled: `term` (the Terminal, `nsh_base::Terminal`) and `svg` (the icons; nsh-icon
+# turns it on in nsh-core too).
+# Not enabled, as log_nsh uses none of them: `shader` (GPU views, wgpu), `editor`
+# (Editor, DiffView), `rich-editor`, `highlight` (code coloring in those and in
+# Markdown), `math` (formulas in Markdown), `emoji-picker`, `plot` (charts),
+# `websocket`, `updater`, `net` (nsh's own HTTP: remote images by URL and the JS
+# `fetch`) and `sound` (audio playback, GStreamer on Linux): its network goes through
+# log_core (SSH/SFTP) and axum (MCP), and it plays no sound.
 # nsh-platform-macos has no `net` or `sound` feature at all.
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["term", "svg"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-macos = { version = "0.11.0", default-features = false, features = ["term", "svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-windows = { version = "0.11.0", default-features = false, features = ["term", "svg"] }
 
 [dev-dependencies]
 # This crate with `testing` on, so `tests/` see `device::FakeRemote`.

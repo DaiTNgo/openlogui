@@ -425,6 +425,16 @@ pub fn waits_to_reconnect(info: &Info) -> bool {
     })
 }
 
+/// Whether a try nobody asked for may run on `info` (the network came back):
+/// a file lost its connection or a browser failed, and no file waits for the
+/// user. A try resets the asks of a sign-in, so it could bring back a password
+/// dialog the user had closed.
+pub fn reconnects_unasked(info: &Info) -> bool {
+    use log_core::live::SourceStatus as S;
+    let asks = |f: &S| matches!(f, S::NeedsSecret | S::AuthFailed | S::SignInRequired(_)) || matches!(f, S::Error(e) if e.contains("Host key not trusted"));
+    info.files.iter().any(|f| f.lost.is_some() || (f.what.is_browser() && matches!(f.state, S::Error(_)))) && !info.files.iter().any(|f| asks(&f.state))
+}
+
 /// Whether the Live Log Space `id` has a file that waits to reconnect (the
 /// "Reconnect" item of its menus shows then).
 pub fn can_reconnect(w: Ws, id: u64) -> bool {

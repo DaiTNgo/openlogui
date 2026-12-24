@@ -3,7 +3,8 @@
 //! user's first, then each Agent Group (ADR-0025): its chip (name, colour,
 //! busy mark; a press folds or unfolds it, its menu has Follow agent and
 //! Close group) and, unfolded, its Agent Tabs; then one tab per page. ✕
-//! closes a tab (an Agent Tab's while the pointer is on it); its Log Space
+//! closes a tab (an Agent Tab's while the pointer is on it), and so does a
+//! middle click on it; its Log Space
 //! stays in the sidebar. A tab is one of a kind by its Log Space, file and
 //! Agent Group (`TabRef`). While an Agent Tab shows, "Apply to my view"
 //! sits at the bar's end.
@@ -174,6 +175,8 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
         if matches!(p, Page::Compare(_)) {
             tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
         }
+        let middle = p.clone();
+        tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
         // `Tab` carries the press and the selected state; the view inside, the look and test id.
         row = row.child(
             base_tab()
@@ -234,6 +237,15 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
 /// A tab's × box (`label` for screen readers), always there.
 pub(super) fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
     ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
+}
+
+/// `tab` closed by a middle click, as by its ×. Back and forward are not it.
+pub(super) fn middle_closes(tab: View, close: impl Fn() + 'static) -> View {
+    tab.on_aux_click(move |e: &AuxClickEvent| {
+        if e.button == AuxClickButton::Middle {
+            close();
+        }
+    })
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
@@ -318,6 +330,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
             )))
         }
     };
+    let inner = middle_closes(inner, move || crate::view::tabs::close_tab(w, i));
     // `Tab` carries the press (also reported when an arrow key moves the focus to it) and the
     // selected state; `nsh_base::Tab` forwards no context menu, tooltip, element ref or test id,
     // so the view inside keeps them, with the look.

@@ -3,6 +3,7 @@
 use log_core::prefs::{Prefs, SetPage};
 use crate::ws::*;
 use log_core::keymap::{Command, Shortcut};
+use nsh_core::element::LinkedSignal;
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::settings::copy;
@@ -17,12 +18,21 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
 /// the Performance Monitor's toggle, on when `NSH_FPS` turned the monitor on.
 pub fn apply_at_start(w: Ws) {
     let p = w.set.prefs().get_untracked();
-    crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
+    apply_fonts(&p);
     // Once, before the first build: the saved Appearance (System follows the OS).
     crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
     if crate::diagnostics::perf_monitor::by_env() {
         w.set.perf_monitor.set(true);
     }
+}
+
+/// The Data Font and the Interface Text Size. At the default size the app
+/// follows the computer's own text size, as it did before the setting.
+fn apply_fonts(p: &Prefs) {
+    let scale = p.interface_scale();
+    crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
+    crate::kit::data_font::set_scale(scale);
+    set_font_scale((scale != 1.0).then_some(scale));
 }
 
 /// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
@@ -52,14 +62,14 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == "theme" {
         crate::settings::appearance::chosen_changed(w, &p.choice("theme"));
     }
-    // The Data Font: the windows build their content again, (a font is not a token, so it has its own signal).
-    if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE {
-        crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
+    // The Data Font and the text size: the windows build their content again, (a font is not a token, so it has its own signal).
+    if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE || key == prefs::TEXT_SIZE {
+        apply_fonts(p);
         w.theme.font_generation.update(|g| *g += 1);
     }
 }
 
-pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal<String>) {
+pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: LinkedSignal<String>) {
     let s = w.set;
     // The field still shows the value it has: nothing was typed (a blur after a wrong number).
     if typed.trim() == copy::shown(key, s.prefs.get_untracked().number(key)) {

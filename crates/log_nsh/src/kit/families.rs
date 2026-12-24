@@ -46,6 +46,7 @@ pub(crate) mod data_font {
     pub const BUILT_IN: &str = "IBM Plex Mono";
 
     static SIZE: AtomicU32 = AtomicU32::new(DEFAULT_SIZE.to_bits());
+    static SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
     static FAMILY: RwLock<String> = RwLock::new(String::new());
 
     /// Use `family` (empty: the built-in one) and `size` (pt) from now on.
@@ -54,7 +55,23 @@ pub(crate) mod data_font {
         *FAMILY.write().unwrap_or_else(|e| e.into_inner()) = family.trim().to_string();
     }
 
-    /// The size of the log rows, in pt.
+    /// The Interface Text Size (`set_font_scale`) as a factor, for the widths
+    /// worked out from text: nsh grows the text itself.
+    pub fn set_scale(scale: f32) {
+        SCALE.store(scale.to_bits(), Relaxed);
+    }
+
+    /// The factor [`set_scale`] last got.
+    pub fn scale() -> f32 {
+        f32::from_bits(SCALE.load(Relaxed))
+    }
+
+    /// The size the log rows' text is drawn at, in pt.
+    pub fn drawn_size() -> f32 {
+        size() * scale()
+    }
+
+    /// The size of the log rows before the Interface Text Size, in pt.
     pub fn size() -> f32 {
         f32::from_bits(SIZE.load(Relaxed))
     }
@@ -97,7 +114,7 @@ pub(crate) mod data_font {
     /// Mono's advance, which other monospace fonts come near (the `+ 1`
     /// character a width leaves covers the difference).
     pub fn char_w() -> f32 {
-        size() * crate::kit::font::MONO_ADVANCE
+        drawn_size() * crate::kit::font::MONO_ADVANCE
     }
 
     /// `size` as a multiple of the default one, never below 1: what the rows'

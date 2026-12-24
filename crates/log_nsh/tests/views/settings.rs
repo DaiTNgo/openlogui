@@ -293,6 +293,54 @@ fn the_data_font_and_its_size_are_kept_and_a_size_out_of_range_is_refused() {
 }
 
 #[test]
+fn a_reset_replaces_what_a_rejected_number_left() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-files").unwrap();
+    settle(&mut app, 300);
+    retype(&mut app, "id:set-liveWindow-input", "200000");
+    app.submit("id:set-liveWindow-input").unwrap();
+    settle(&mut app, 200);
+    retype(&mut app, "id:set-liveWindow-input", "abc");
+    app.submit("id:set-liveWindow-input").unwrap();
+    settle(&mut app, 200);
+    // What was typed is said; the field shows the value that stays.
+    assert!(texts(&app).iter().any(|x| x.starts_with("“abc” is not a whole number")), "{:?}", texts(&app));
+    assert_eq!(app.screen().input_text("id:set-liveWindow-input").unwrap(), Some("200,000"));
+    app.press("id:reset-liveWindow").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(app.screen().input_text("id:set-liveWindow-input").unwrap(), Some("100,000"));
+    assert!(!texts(&app).iter().any(|x| x.starts_with("“abc”")), "{:?}", texts(&app));
+}
+
+#[test]
+fn the_interface_text_size_grows_text_and_is_kept() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let height = |app: &Headless| bounds(app, "set-textSize-label").size.height.0;
+    let mut app = app();
+    app.press("id:settings").unwrap();
+    settle(&mut app, 300);
+    app.press("id:set-page-look").unwrap();
+    settle(&mut app, 300);
+    let before = height(&app);
+    app.press("id:set-textSize-110").unwrap();
+    settle(&mut app, 300);
+    assert!(height(&app) > before, "{} > {before}", height(&app));
+    let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
+    assert!(kept.contains("textSize\t110"), "{kept}");
+    // Back at the default, for the tests after this one.
+    app.press("id:set-textSize-100").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(height(&app), before);
+    let kept = std::fs::read_to_string(dir().join("config/settings.tsv")).unwrap();
+    assert!(!kept.contains("textSize"), "{kept}");
+}
+
+#[test]
 fn a_bad_template_says_why_and_closing_with_changes_asks() {
     let _serial = crate::serial();
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -876,7 +924,7 @@ fn left(app: &Headless, id: &str) -> f32 {
 
 /// Every row of a page: its key and an id of its control's far end.
 const ROWS: [(&str, &[(&str, &str)]); 5] = [
-    ("look", &[("theme", "set-theme"), ("appearance", "set-appearance-dark"), ("dataFont", "set-dataFont"), ("dataFontSize", "set-dataFontSize-plus")]),
+    ("look", &[("theme", "set-theme"), ("appearance", "set-appearance-dark"), ("textSize", "set-textSize-110"), ("dataFont", "set-dataFont"), ("dataFontSize", "set-dataFontSize-plus")]),
     ("log", &[("syntaxColor", "set-syntaxColor"), ("valueColors", "set-valueColors"), ("searchHighlight", "set-searchHighlight"), ("density", "set-density-comfortable"), ("timeGap", "set-timeGap-input")]),
     ("files", &[("liveWindow", "set-liveWindow-input"), ("fullRead", "set-fullRead-input"), ("globFiles", "set-globFiles-input"), ("warmBudget", "set-warmBudget-input"), ("indexCacheLimit", "set-indexCacheLimit-input")]),
     ("devices", &[("downloadDir", "set-downloadDir-choose"), ("editor", "set-editor-input"), ("adbProgram", "set-adbProgram-choose"), ("adbPort", "set-adbPort-input")]),
@@ -983,7 +1031,7 @@ fn a_row_shows_help_only_where_its_name_does_not_say_it() {
     let mut app = app();
     app.press("id:settings").unwrap();
     settle(&mut app, 300);
-    let bare = ["theme", "appearance", "dataFont", "dataFontSize", "syntaxColor", "valueColors", "density", "downloadDir"];
+    let bare = ["theme", "appearance", "textSize", "dataFont", "dataFontSize", "syntaxColor", "valueColors", "density", "downloadDir"];
     for width in [1400.0, 720.0] {
         narrow(&mut app, width);
         // One height for the rows with help, one for those without; a switch, which never stacks, has its own two.

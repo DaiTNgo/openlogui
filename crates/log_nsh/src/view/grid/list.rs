@@ -24,10 +24,11 @@ pub const ROW_H: f32 = 22.0;
 pub const ROW_H_COMPACT: f32 = 18.0;
 
 /// The row height of the Parsed View at this Density, grown with the
-/// Data Font Size above its default so a larger font keeps its room.
+/// text size (Data Font Size times Interface Text Size) above the default so
+/// larger text keeps its room.
 pub fn row_h(p: &log_core::prefs::Prefs) -> f32 {
     let base = if p.choice("density") == "compact" { ROW_H_COMPACT } else { ROW_H };
-    (base * crate::kit::data_font::row_scale(p.data_font_size())).round()
+    (base * crate::kit::data_font::row_scale(p.data_font_size() * p.interface_scale())).round()
 }
 
 /// The test ids of a row's parts (`row-N`, `gutter-N`, `cell-time-N`,

@@ -10,10 +10,14 @@ use crate::live::picker;
 use crate::live::terminal_panel;
 use crate::live::watch;
 use super::cmds::register;
+use super::files::retry_space;
 use super::state::read_space;
 use super::state::spaces;
+use super::state::reconnects_unasked;
 use crate::ws::*;
+use nsh_core::element::network;
 use nsh_core::prelude::*;
+use std::cell::Cell;
 
 /// The view moved: Follow is on while its newest row shows; back there, the count of new rows goes.
 pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
@@ -51,6 +55,28 @@ pub fn install(w: Ws) {
     new_lines::install(w);
     edit::install(w);
     crate::live::copy_one_file::install(w);
+    install_network_return(w);
+}
+
+/// The network comes back (no link, then any link): every Live Log Space that
+/// [`reconnects_unasked`] does what Reconnect does, not waiting for its next
+/// try. A link says nothing about the host being reachable: a try that
+/// fails goes on as before.
+fn install_network_return(w: Ws) {
+    let online = Cell::new(true);
+    effect(move || {
+        let now = network().online();
+        // It runs for every change of the link; only the return counts.
+        if online.replace(now) || !now {
+            return;
+        }
+        untracked(|| {
+            let waiting: Vec<u64> = w.live.info.with_untracked(|m| m.iter().filter(|(_, i)| reconnects_unasked(i)).map(|(id, _)| *id).collect());
+            for id in waiting {
+                retry_space(w, id);
+            }
+        });
+    });
 }
 
 /// Whether the Live Log Space `id` reads now (it has its files and is not Dormant).

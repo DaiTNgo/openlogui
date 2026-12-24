@@ -11,9 +11,9 @@ use super::form_index::{INDEX_W, Nav};
 use super::settings::{self, ADDING, Mode};
 use log_core::device::{Device, Kind, Store};
 use crate::kit::*;
-use nsh_base::theme;
 use crate::files::picker::{DIALOG_TOP, DIALOG_W};
 use crate::ws::*;
+use nsh_core::FadingEdge;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
@@ -185,60 +185,20 @@ pub fn overlay(w: Ws) -> impl IntoElement {
 /// The height of the fade over an edge of the card's body while more of it lies beyond.
 const FADE_H: f32 = 20.0; // token-ok: the height of the body's edge fade
 
-/// `content` in a scroll view that fills the space left, with a fade over its top and bottom edge
-/// while there is more above or below: the foot's divider and the head's are not the only sign.
-/// The fades take no clicks and hold no room.
-fn faded_scroll(nav: &Nav, content: View) -> View {
-    let (view_h, content_h, at) = (signal(0.0f32), signal(0.0f32), signal(0.0f32));
+/// `content` in a scroll view that fills the space left, its content fading at the top and bottom
+/// edge while there is more above or below: the foot's divider and the head's are not the only sign.
+fn faded_scroll(nav: &Nav, content: View) -> impl IntoElement {
     let (seen, sized, filled) = (nav.clone(), nav.clone(), nav.clone());
-    view()
+    scroll()
         .flex_1()
         .min_w(px(0.0))
         .min_h(px(0.0))
-        .relative()
-        .child(
-            scroll()
-                .flex_1()
-                .min_h(px(0.0))
-                .test_id("add-dialog-body")
-                .element_ref(&nav.scroller())
-                .on_layout(move |b: &Bounds<Points>| {
-                    // Every frame of a window drag: only a change over half a pixel counts.
-                    if (view_h.get_untracked() - b.size.height.0).abs() > 0.5 {
-                        view_h.set(b.size.height.0);
-                    }
-                    sized.viewport(b.size.height.0);
-                })
-                .on_scroll(move |e: &ScrollEvent| {
-                    seen.scrolled(e);
-                    at.set(e.offset.y.0);
-                    view_h.set(e.size.height.0);
-                    content_h.set(e.content_size.height.0);
-                })
-                .child(content.on_layout(move |b: &Bounds<Points>| {
-                    if (content_h.get_untracked() - b.size.height.0).abs() > 0.5 {
-                        content_h.set(b.size.height.0);
-                    }
-                    filled.content(b.size.height.0);
-                })),
-        )
-        .child(fade(true, move || at.get() > 1.0))
-        .child(fade(false, move || content_h.get() - view_h.get() - at.get() > 1.0))
-}
-
-/// One edge's fade: the card's ground, opaque at the edge and clear towards the body, shown while `shown`.
-fn fade(top: bool, shown: impl Fn() -> bool + 'static) -> View {
-    let ground = theme().background;
-    let v = view()
-        .absolute()
-        .left(px(0.0))
-        .right(px(0.0))
-        .h(px(FADE_H))
-        .pointer_events(PointerEvents::None)
-        .gradient_from(ground)
-        .gradient_to(ground.opacity(0.0))
-        .opacity(move || if shown() { 1.0f32 } else { 0.0 });
-    if top { v.top(px(0.0)).bg_linear_to_b() } else { v.bottom(px(0.0)).bg_linear_to_t() }
+        .test_id("add-dialog-body")
+        .element_ref(&nav.scroller())
+        .fading_edge_length(|| FadingEdge::both(px(FADE_H)))
+        .on_layout(move |b: &Bounds<Points>| sized.viewport(b.size.height.0))
+        .on_scroll(move |e: &ScrollEvent| seen.scrolled(e))
+        .child(content.on_layout(move |b: &Bounds<Points>| filled.content(b.size.height.0)))
 }
 
 /// The card: head, the section index at the left of the form (it scrolls), foot.
