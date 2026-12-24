@@ -22,7 +22,8 @@ fn text_w(text: &str) -> f32 {
 /// Takes the list's order as the sort says it now (and holds it, if the pointer is over the list).
 pub(super) fn resort(tab: Tab, fresh: Memo<Rc<Vec<usize>>>) {
     let ids = tab.snap.with_untracked(|s| s.as_ref().map(|s| ordering::ids_of(&s.items, &fresh.get_untracked())).unwrap_or_default());
-    tab.held.set(tab.pointer.get_untracked().then_some(ids));
+    // An empty list has no order to hold: it would differ from every later one.
+    tab.held.set((tab.pointer.get_untracked() && !ids.is_empty()).then_some(ids));
 }
 
 pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<usize>>>, stale: Memo<bool>) -> View {
@@ -107,6 +108,20 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
     .child(chip)
 }
 
+/// The `∅` of a pattern's text: pressed, it shows what that wildcard covers; `marked` while the details
+/// are on it.
+pub(super) fn wildcard_chip(id: String, marked: impl Fn() -> bool + Clone + 'static, press: impl Fn() + 'static) -> View {
+    let ink = marked.clone();
+    pressable()
+        .px(px(CHIP_PAD))
+        .rounded_md()
+        .bg(move || if marked() { theme().primary_soft() } else { theme().accent })
+        .label("Show the values behind this ∅")
+        .test_id(&id)
+        .on_press(press)
+        .child(mono(WILD.to_string()).text_xs().text_color(move || if ink() { theme().primary } else { theme().muted_foreground }))
+}
+
 /// The pattern's text with its `∅` as chips. Pressing the `k`-th chip (0-based,
 /// as the wildcards of the template are numbered) calls `open(k)`; the chip is
 /// `patterns-chip-{row}-{k}`.
@@ -115,16 +130,7 @@ fn chip_text(text: &str, row: usize, open: impl Fn(usize) + Clone + 'static) -> 
     for (n, part) in text.split(WILD).enumerate() {
         if n > 0 {
             let (k, open) = (n - 1, open.clone());
-            v = v.child(
-                pressable()
-                    .px(px(CHIP_PAD))
-                    .rounded_md()
-                    .bg(theme().accent)
-                    .label("Show the values behind this ∅")
-                    .test_id(&format!("patterns-chip-{row}-{k}"))
-                    .on_press(move || open(k))
-                    .child(mono(WILD.to_string()).text_xs().text_color(theme().muted_foreground)),
-            );
+            v = v.child(wildcard_chip(format!("patterns-chip-{row}-{k}"), || false, move || open(k)));
         }
         if !part.is_empty() {
             v = v.child(mono(part.to_string()).text_xs());
@@ -133,12 +139,15 @@ fn chip_text(text: &str, row: usize, open: impl Fn(usize) + Clone + 'static) -> 
     v
 }
 
-fn spark(bars: [f32; SPARK]) -> View {
-    let mut v = view().flex_row().items_end().flex_none().w(px(WHEN_W)).h(px(size::ROW_H - 8.0)).gap(px(1.0));
-    let full = size::ROW_H - 10.0;
+/// The 32 columns of a pattern: a row's, or `large`, across the details.
+pub(super) fn spark(bars: [f32; SPARK], large: bool) -> View {
+    let (height, full) = if large { (size::BAR_H, size::BAR_H - 2.0) } else { (size::ROW_H - 8.0, size::ROW_H - 10.0) };
+    let mut v = view().flex_row().items_end().flex_none().h(px(height)).gap(px(1.0));
+    v = if large { v.w_full() } else { v.w(px(WHEN_W)) };
     for b in bars {
         let h = if b <= 0.0 { 0.0 } else { (b * full).max(2.0) };
-        v = v.child(view().w(px(sp::XXS)).h(px(h)).bg(theme().primary));
+        let bar = view().h(px(h)).bg(theme().primary);
+        v = v.child(if large { bar.flex_1() } else { bar.w(px(sp::XXS)) });
     }
     v
 }
@@ -195,7 +204,10 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
                 .flex_row()
                 .items_center()
                 .gap_1p5()
-                .child(chip_text(&it.text, i, move |k| open_values_at(w, tab, id, Some(k))))
+                .child(chip_text(&it.text, i, move |k| {
+                    choose(w, tab, id);
+                    mark(tab, k);
+                }))
                 .child(when(move || new, move || {
                     chip("New", theme().primary, theme().primary_soft()).test_id(&format!("patterns-new-{i}"))
                 }))
@@ -203,7 +215,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool) -> View {
         )
         .child(mono(clock(it.first_time)).w(px(TIME_W)).flex_none().text_xs())
         .child(mono(clock(it.last_time)).w(px(TIME_W)).flex_none().text_xs())
-        .child(spark(it.counted.bars()))
+        .child(spark(it.counted.bars(), false))
 }
 
 

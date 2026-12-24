@@ -304,7 +304,7 @@ fn read_values(r: &Ready, snap: &Snapshot, id: PatternId) -> Result<(Item, Templ
     let template = template_of(r, id)?;
     let (item, walk) = item_walk(snap, id)?;
     let of = walk.len();
-    let vals = tally_values(&r.sp.space, template.clone(), &walk, of);
+    let vals = tally_values(&r.sp.space, template.clone(), &walk, of, None);
     Ok((item, template, vals))
 }
 

@@ -17,9 +17,9 @@ mod details;
 mod head;
 mod list;
 
-use details::{open_values, open_values_at, tally_values, values_panel};
+use details::{close_details, follow, mark, open_details, pane, select, tally_values};
 use head::head;
-use list::{hidden_section, resort, table_view};
+use list::{hidden_section, resort, spark, table_view, wildcard_chip};
 
 use crate::kit::*;
 use crate::kit::Appearance;
@@ -273,23 +273,21 @@ struct Tab {
     held: Signal<Option<Vec<PatternId>>>,
     /// The pattern chosen, and the row of the list the keys move.
     chosen: Signal<Option<PatternId>>,
-    /// The values of a pattern's wildcards, read on request.
-    values: Signal<Option<ValuesView>>,
+    /// The details of the chosen pattern are shown, beside the list.
+    open: Signal<bool>,
+    /// The wildcard asked for by pressing its `∅` chip (from 0), and how often one was asked for: the
+    /// same chip pressed again scrolls to it again.
+    marked: Signal<Option<(usize, u64)>>,
+    /// The values of the shown pattern's wildcards, and how often "Read again" was pressed.
+    values: Signal<Option<ByPtr<details::ValuesView>>>,
+    again: Signal<u64>,
     /// The list has the keyboard.
     focused: Signal<bool>,
     list_ref: ElementRef,
-}
-
-#[derive(Clone, PartialEq)]
-struct ValuesView {
-    id: PatternId,
-    text: String,
-    /// The pattern's template: Focus on this value fixes one of its wildcards.
-    template: Template,
-    /// `None` while they are being read.
-    values: Option<Rc<Values>>,
-    /// The wildcard asked for by pressing its `∅` chip (its title is marked); `None`: from the row's menu.
-    slot: Option<usize>,
+    /// The keyboard is in the details.
+    in_details: Signal<bool>,
+    details_ref: ElementRef,
+    scroller: ElementRef,
 }
 
 /// The Patterns group's body.
@@ -320,10 +318,19 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         sort: signal(Sort::Count),
         find: signal(String::new()),
         chosen: signal(None),
+        open: signal(false),
+        marked: signal(None),
         values: signal(None),
+        again: signal(0),
         focused: signal(false),
         list_ref: element_ref(),
+        in_details: signal(false),
+        details_ref: element_ref(),
+        scroller: element_ref(),
     };
+    follow(w, tab);
+    tab.details_ref.on_focus_in(move || tab.in_details.set(true));
+    tab.details_ref.on_focus_out(move || tab.in_details.set(false));
     let space_key = computed(move || w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.lineage(), f.space.len()))));
     // Main View | Focus is kept per Log Space for the run: the group is drawn again each time its tab opens,
     // and another Log Space has its own switch (task 4.3).
@@ -381,6 +388,15 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         let shown_ids = tab.snap.with(|s| s.as_ref().map(|s| ordering::ids_of(&s.items, &fresh.get())).unwrap_or_default());
         shown_ids != held
     });
+    // The pointer came before the first list: its order is held from the first one shown.
+    effect(move || {
+        let listed = tab.snap.with(|s| s.is_some());
+        untracked(|| {
+            if listed && tab.pointer.get() && tab.held.with(|h| h.is_none()) {
+                resort(tab, fresh);
+            }
+        });
+    });
     // A sort, Find or New since the user changed applies at once, even under the pointer.
     effect(move || {
         let _ = (tab.sort.get(), tab.find.get(), tab.only_new.get(), tab.since_at.get());
@@ -402,6 +418,19 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         on_key_with("shift+enter", o, move |_| step(w, tab, false));
         view()
     });
+    // Only while the keyboard is in the details: elsewhere Esc is not theirs.
+    let escape = when(move || tab.open.get() && tab.in_details.get(), move || {
+        let o = KeyOptions { for_focus: true, ..KeyOptions::default() };
+        on_key_with("escape", o, move |_| close_details(tab));
+        view()
+    });
+    let list = view()
+        .flex_1()
+        .min_w(px(0.0))
+        .min_h(px(0.0))
+        .flex_col()
+        .child(table_view(w, tab, shown, fresh, stale))
+        .child(hidden_section(w));
     view()
         .flex_1()
         .min_h(px(0.0))
@@ -409,10 +438,9 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         .bg(theme().background)
         .test_id("patterns")
         .child(keys)
+        .child(escape)
         .child(head(w, tab))
-        .child(table_view(w, tab, shown, fresh, stale))
-        .child(hidden_section(w))
-        .child(values_panel(w, tab))
+        .child(view().flex_1().min_h(px(0.0)).flex_row().child(list).child(when(move || tab.open.get(), move || pane(w, tab))))
 }
 
 // ----- the model and its Scan ------------------------------------------------------------
@@ -423,6 +451,7 @@ fn ensure(w: Ws, tab: Tab) {
     let Some(sp) = w.file.get_untracked() else {
         tab.model.set(None);
         tab.snap.set(None);
+        tab.open.set(false);
         return;
     };
     let lineage = sp.space.lineage();
@@ -455,8 +484,9 @@ fn ensure(w: Ws, tab: Tab) {
         }
         None => {
             let m = new_model(&sp, scope, sources, now);
+            tab.open.set(false);
+            tab.marked.set(None);
             tab.chosen.set(None);
-            tab.values.set(None);
             let m = ByPtr(Rc::new(m));
             KEPT.with(|k| *k.borrow_mut() = Some(m.clone()));
             tab.model.set(Some(m));
@@ -601,16 +631,17 @@ fn move_choice(tab: Tab, shown: Memo<Rc<Vec<usize>>>, by: isize) {
         Some(a) => (a as isize + by).clamp(0, order.len() as isize - 1) as usize,
         None => 0,
     };
-    tab.chosen.set(Some(s.items[order[to]].id));
+    select(tab, s.items[order[to]].id);
 }
 
-/// Choosing a row goes to the pattern's first counted line; nothing is narrowed.
+/// Pressing a row or one of its chips shows the pattern's details and goes to its first counted line;
+/// nothing is narrowed.
 fn choose(w: Ws, tab: Tab, id: PatternId) {
-    tab.chosen.set(Some(id));
+    select(tab, id);
     if let Some(row) = item_of(tab, id).and_then(|i| i.counted.first) {
         crate::spaces::show::show_line(w, row);
     }
-    tab.list_ref.focus();
+    open_details(tab, id);
 }
 
 fn walk_of(tab: Tab, id: PatternId) -> Option<Walk> {
@@ -637,7 +668,7 @@ fn step(w: Ws, tab: Tab, forward: bool) {
 fn go_to_end(w: Ws, tab: Tab, id: PatternId, last: bool) {
     let Some(walk) = walk_of(tab, id) else { return };
     if let Some(s) = if last { walk.last() } else { walk.first() } {
-        tab.chosen.set(Some(id));
+        select(tab, id);
         crate::spaces::show::show_line(w, s.row);
     }
 }
@@ -653,7 +684,7 @@ fn place_text(w: Ws, tab: Tab, id: PatternId) -> Option<String> {
 
 fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
     let (id, text) = (item.id, item.text.clone());
-    tab.chosen.set(Some(id));
+    select(tab, id);
     let first_row = item.counted.first;
     let mut items = vec![
         MenuItem::new("Go to first").on_select(move || go_to_end(w, tab, id, false)),
@@ -661,7 +692,7 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
         MenuItem::separator(),
     ];
     if !id.is_other() {
-        items.push(MenuItem::new("Show values").on_select(move || open_values(w, tab, id)));
+        items.push(MenuItem::new("Show values").on_select(move || open_details(tab, id)));
         items.push(MenuItem::separator());
     }
     if !id.is_other() {
@@ -670,7 +701,11 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
             let on = (tab.shown)(w).filter.with_untracked(|f| f.focuses_on(&t));
             let label = if on { "Stop focusing" } else { "Focus on pattern" };
             let text = item.text.clone();
-            items.insert(2, MenuItem::new(label).on_select(move || focus_on(w, tab, &t, &text, !on)));
+            items.insert(2, MenuItem::new(label).on_select(move || {
+                let short: String = text.chars().take(60).collect();
+                let said = if on { format!("Stopped focusing on: {short}") } else { format!("Focus on pattern: {short}") };
+                focus_on(w, tab, &t, !on, said, false);
+            }));
         }
     }
     // Hide pattern: a condition of the Scope, so the lines are dropped when read. A line before the first one
@@ -704,10 +739,11 @@ fn hide_pattern(w: Ws, template: &Template, text: &str) {
     crate::live::scope::change(w, id, move |s| { s.hide_pattern(t); }, move |_| format!("Dropped from the Main View: {short}"));
 }
 
-/// Focus on pattern / Stop focusing: a pattern condition of the Filter (its
-/// Focus lists only the lines that meet the template), with one Undo step.
-/// Opens the Focus Tab when none is in sight, as a first condition does.
-fn focus_on(w: Ws, tab: Tab, template: &Template, text: &str, on: bool) {
+/// Focus on pattern, or on one of its values, and Stop focusing: a pattern condition of the Filter (its
+/// Focus lists only the lines that meet the template), with one Undo step that `said` names. Opens the
+/// Focus Tab when none is in sight, as a first condition does; but from the details (`stay`) not where it
+/// would cover them, in the column Patterns is in.
+fn focus_on(w: Ws, tab: Tab, template: &Template, on: bool, said: String, stay: bool) {
     let v = (tab.shown)(w);
     let before = crate::filter::compute::undo_point(w, v);
     let changed = v.filter.with_untracked(|f| f.focuses_on(template) != on);
@@ -721,10 +757,11 @@ fn focus_on(w: Ws, tab: Tab, template: &Template, text: &str, on: bool) {
             f.stop_focusing(template);
         }
     });
-    let short: String = text.chars().take(60).collect();
-    w.did(if on { format!("Focus on pattern: {short}") } else { format!("Stopped focusing on: {short}") }, before);
-    if on && !crate::bottom::in_sight(w, crate::bottom::FpTab::Focus) {
-        crate::bottom::open_on(w, crate::bottom::FpTab::Focus);
+    w.did(said, before);
+    use crate::bottom::FpTab;
+    let covers = stay && untracked(|| crate::bottom::slot(w, FpTab::Focus) == crate::bottom::slot(w, FpTab::Patterns));
+    if on && !covers && !crate::bottom::in_sight(w, FpTab::Focus) {
+        crate::bottom::open_on(w, FpTab::Focus);
     }
 }
 

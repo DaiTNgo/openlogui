@@ -2,7 +2,7 @@
 //! same box is what a `checkbox` or `switch` row stands in.
 
 use crate::kit::tokens::AppTheme;
-use crate::kit::{alpha, colors, no_ground, size};
+use crate::kit::{Says, alpha, colors, no_ground, size};
 use nsh_base::theme;
 use nsh_core::AccessibilityState;
 use nsh_core::prelude::*;
@@ -244,4 +244,33 @@ impl ListRow {
     pub(crate) fn on_press(self, press: impl Fn() + 'static) -> View {
         self.face().on_press(press)
     }
+}
+
+/// A value of many lines with its share of them (0 to 1) as a bar behind it; `on` while what pressing it
+/// does is in force, when it is edged and screen readers hear it chosen. It takes no press of its own: a
+/// row that can be pressed adds `on_press`. Its children stand in a row, over the bar.
+pub(crate) fn share_row(id: impl AsRef<str>, share: f32, on: impl Fn() -> bool + Clone + 'static) -> View {
+    let edged = on.clone();
+    let bar = view()
+        .absolute()
+        .left(px(0.0))
+        .top(px(1.0))
+        .bottom(px(1.0))
+        .w(relative(share.clamp(0.005, 1.0)))
+        .rounded_sm()
+        .bg(theme().primary_soft());
+    view()
+        .relative()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_h(px(size::BTN_SM))
+        .px_1p5()
+        .rounded_sm()
+        .border_1()
+        .border_color(move || if edged() { theme().primary } else { no_ground() })
+        .says_selected(on)
+        .test_id(id.as_ref())
+        .child(bar)
 }
