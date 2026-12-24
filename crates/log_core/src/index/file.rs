@@ -135,6 +135,28 @@ impl IndexedFile {
         }
     }
 
+    /// The Arrival Times its lines are read with (a Live file's).
+    pub(crate) fn arrival(&self) -> Option<Arc<super::arrival::ArrivalTable>> {
+        self.options.arrival.clone()
+    }
+
+    /// The same lines, their text read with `options` from now on, at once:
+    /// nothing is indexed, so the time, level and Filter values held of each
+    /// line stay those of the reading before until it is indexed again.
+    pub(crate) fn read_as(&self, options: IndexOptions) -> Self {
+        Self {
+            source: self.source.clone(),
+            indexed: self.indexed.clone(),
+            options,
+            file_key: next_file_key(),
+            fingerprint: Mutex::new(self.fingerprint.lock().unwrap().clone()),
+            generations: Mutex::new(self.generations.lock().unwrap().clone()),
+            marks: Mutex::new(self.marks.lock().unwrap().clone()),
+            streams: Mutex::new(self.streams.lock().unwrap().clone()),
+            marks_after: Mutex::new(self.marks_after.lock().unwrap().clone()),
+        }
+    }
+
     /// Line `n`'s number in its Generation (1-based), and its Generation.
     pub(crate) fn line_number(&self, n: usize) -> Option<(usize, u32)> {
         if n >= self.len() {

@@ -36,6 +36,7 @@ use super::limits::Top;
 use super::limits::backoff;
 use super::limits::key_of_path;
 use super::limits::now;
+use super::reread::{REREAD_AT_ONCE, Stale};
 use super::text::Change;
 use super::text::Text;
 
@@ -79,6 +80,12 @@ pub struct LiveFile {
     /// Space's when that has several files).
     pub(super) own: Option<crate::log_format::LogFormat>,
     pub(super) reads: Option<String>,
+    /// Its Log Format changed and its lines are not indexed again yet
+    /// (`reread`): their text reads with the new one already, their time,
+    /// level and Filter values are those of the one before.
+    pub(super) stale: Option<Stale>,
+    /// Counts the changes of its Log Format.
+    pub(super) readings: u64,
     pub parsed: ParsedFile,
     /// Breaks drawn above lines (by position in the file), with their text.
     pub breaks: BTreeMap<usize, String>,
@@ -236,6 +243,8 @@ impl LiveFile {
             arrival,
             own: None,
             reads: None,
+            stale: None,
+            readings: 0,
             parsed,
             breaks: BTreeMap::new(),
             window,
@@ -281,7 +290,7 @@ impl LiveFile {
         match opened {
             Ok(text) => {
                 self.text = text;
-                self.parsed = Self::index(self.text.source(), &self.options);
+                self.reindex();
             }
             Err(e) => self.cache_failed(&e),
         }
@@ -381,8 +390,10 @@ impl LiveFile {
     }
 
     /// Reads its lines with `format` from now on (those held are read
-    /// again). Returns whether that changed anything.
-    pub(super) fn read_with(&mut self, format: Option<&crate::log_format::LogFormat>) -> bool {
+    /// again). `later`: many lines held are only marked, for `reread` to index
+    /// off this thread; their text reads with `format` at once. Returns whether
+    /// that changed anything.
+    pub(super) fn read_with(&mut self, format: Option<&crate::log_format::LogFormat>, later: bool) -> bool {
         let id = format.map(|f| f.id.clone());
         if id == self.reads {
             return false;
@@ -390,8 +401,20 @@ impl LiveFile {
         self.reads = id;
         self.options = IndexOptions { arrival: Some(self.arrival.clone()), ..crate::formats::options_of(format) };
         self.keeper.read_with(self.options.format.clone(), self.options.config.clone());
-        self.parsed = Self::index(self.text.source(), &self.options);
+        self.readings += 1;
+        if later && self.parsed.len() > REREAD_AT_ONCE {
+            self.parsed = self.parsed.read_as(self.options.clone());
+            self.stale = Some(Stale::new(self.text.source().len().unwrap_or(0)));
+        } else {
+            self.reindex();
+        }
         true
+    }
+
+    /// Its lines indexed again from what it holds, here.
+    pub(super) fn reindex(&mut self) {
+        self.parsed = Self::index(self.text.source(), &self.options);
+        self.stale = None;
     }
 
     pub(super) fn index(source: Arc<dyn Bytes>, options: &IndexOptions) -> ParsedFile {
@@ -689,7 +712,7 @@ impl LiveFile {
             self.cache_failed(&e);
             return 0;
         }
-        self.parsed = Self::index(self.text.source(), &self.options);
+        self.reindex();
         if let Some(old) = old {
             old.release();
         }
@@ -727,7 +750,7 @@ impl LiveFile {
                 Ok(Extended::Appended { replaced_last, .. }) => return replaced_last,
                 Ok(Extended::Same) => return false,
                 _ => {
-                    self.parsed = Self::index(self.text.source(), &self.options);
+                    self.reindex();
                     return true;
                 }
             }
@@ -741,7 +764,8 @@ impl LiveFile {
         let end = self.next_seq();
         // The Live Window: the lines that go are read first, so the Line Index can lose them alone.
         let leaving = match change {
-            Change::DropTop(k) => self.parsed.indexed.clone().and_then(|f| f.leaving(k).map(|removed| (f, removed))),
+            // (While its index is of another Log Format it is read again whole.)
+            Change::DropTop(k) if self.stale.is_none() => self.parsed.indexed.clone().and_then(|f| f.leaving(k).map(|removed| (f, removed))),
             _ => None,
         };
         let old = match self.text.change(change) {
@@ -753,10 +777,10 @@ impl LiveFile {
         };
         // The Arrival Times follow their lines before the Line Index is built again.
         self.arrival.reframe(by, self.text.line_count());
-        self.parsed = match leaving.and_then(|(f, removed)| f.without_first(&removed, self.text.source())) {
-            Some(f) => ParsedFile::from_indexed(f),
-            None => Self::index(self.text.source(), &self.options),
-        };
+        match leaving.and_then(|(f, removed)| f.without_first(&removed, self.text.source())) {
+            Some(f) => self.parsed = ParsedFile::from_indexed(f),
+            None => self.reindex(),
+        }
         // The old Line Index's files are let go before the dropped ones are
         // removed (Windows does not remove a file held open).
         if let Some(old) = old {
@@ -1087,6 +1111,7 @@ impl LiveFile {
         self.since_checkpoint = 0;
         self.asleep = true;
         self.parsed = ParsedFile::empty();
+        self.stale = None;
     }
 
     /// Where its new source reads on from, when its Log Space wakes: None
@@ -1113,7 +1138,7 @@ impl LiveFile {
             Err(e) => self.status = SourceStatus::Error(e),
         }
         self.asleep = false;
-        self.parsed = Self::index(self.text.source(), &self.options);
+        self.reindex();
     }
 
     /// The Live Window holds: the oldest lines past it go (not after Load more).

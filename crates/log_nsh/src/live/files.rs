@@ -45,12 +45,12 @@ pub fn file_format_changed(w: Ws, key: &str) {
                 hit = true;
             }
             if hit {
-                ls.apply_format();
+                ls.apply_format_soon();
             }
             hit
         });
         if hit == Some(true) {
-            tick_space(w, id, true);
+            super::format_clock::format_changed(w, id);
         }
     }
 }

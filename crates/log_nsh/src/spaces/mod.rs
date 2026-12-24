@@ -24,6 +24,7 @@ pub(crate) mod actions;
 mod state;
 mod list;
 pub(crate) mod open;
+pub(crate) mod format_switch;
 pub(crate) mod show;
 pub(crate) mod keep_line;
 pub(crate) mod highlights;

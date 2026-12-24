@@ -16,6 +16,7 @@ mod open;
 mod peaks;
 mod append;
 mod alone;
+mod relabel;
 mod rows;
 mod time;
 mod out;

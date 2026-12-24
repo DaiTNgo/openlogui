@@ -240,6 +240,16 @@ impl LiveSpace {
     /// Works out the Log Format its files are read with, from how many it
     /// has (ADR-0022), and reads again those whose format changed.
     pub fn apply_format(&mut self) {
+        self.apply_format_as(false);
+    }
+
+    /// [`Self::apply_format`], many lines held being indexed again later, off
+    /// the UI thread ([`Self::rereads`]): their text reads with the format at once.
+    pub fn apply_format_soon(&mut self) {
+        self.apply_format_as(true);
+    }
+
+    fn apply_format_as(&mut self, later: bool) {
         let lib = crate::formats::library();
         // Each file as it is Shown Alone (its Source File's Log Format, else its own): a Log Space
         // of one file reads it so, and one of several that has no Log Format yet takes the first
@@ -250,7 +260,7 @@ impl LiveSpace {
         let applied = applied.cloned();
         let mut changed = false;
         for f in &mut self.files {
-            changed |= f.read_with(applied.as_ref());
+            changed |= f.read_with(applied.as_ref(), later);
         }
         self.format = kept.clone();
         let reading = crate::space::Reading::of(applied, kept);
@@ -270,7 +280,7 @@ impl LiveSpace {
         self.source_formats.insert(key.to_string(), choice);
         self.rebuild = true;
         // A Log Space of one file reads it with this.
-        self.apply_format();
+        self.apply_format_soon();
         true
     }
 
@@ -282,7 +292,7 @@ impl LiveSpace {
         }
         self.source_formats = formats;
         self.rebuild = true;
-        self.apply_format();
+        self.apply_format_soon();
         true
     }
 
@@ -298,6 +308,11 @@ impl LiveSpace {
     #[cfg(test)]
     pub fn source_format_of(&self, i: usize) -> Option<&crate::log_format::FormatChoice> {
         self.files.get(i).and_then(|f| self.source_formats.get(&f.format_key()))
+    }
+
+    /// What its files are read with now.
+    pub fn reading(&self) -> &crate::space::Reading {
+        &self.reading
     }
 
     /// The id of the Log Format its files are read with now (None: Auto-detect).
@@ -1076,6 +1091,7 @@ impl LiveSpace {
     /// The Log Space as it is now, if it changed since it was last built:
     /// new lines are added to the last build; anything else builds it again.
     pub fn build(&mut self, buckets: usize, labels: usize) -> Option<Arc<Space>> {
+        self.reread_here();
         let p = self.prepare(buckets, labels)?;
         self.commit(p)
     }
@@ -1093,6 +1109,10 @@ impl LiveSpace {
     /// added, a Log Format) builds it again: new lines a pump took in before
     /// Pause wait for Resume like those that came after.
     pub fn plan(&self) -> Option<Plan> {
+        // Lines still to be indexed with their new Log Format: built once they are (`reread`).
+        if self.files.iter().any(|f| f.stale.is_some()) {
+            return None;
+        }
         if self.dormant {
             return None;
         }

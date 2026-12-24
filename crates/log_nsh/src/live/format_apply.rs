@@ -8,16 +8,13 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::formats;
 use crate::formats::editor::{Apply, Origin, open_from};
-use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
-use crate::spaces::timeline::Space;
+use crate::spaces::SharedSpace;
 use crate::ws::*;
 use log_core::log_format::{FormatChoice, LogFormat, alone_format};
 use log_core::prefs::SetPage;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::rc::Rc;
-use std::sync::Arc;
 
 /// The Commands of this file: "Log Format: Edit for This File…", the editor of a Log Format on the window (a page of its own; a menu to pick from first, sometimes).
 pub fn commands() -> Vec<crate::command::Command> {
@@ -172,7 +169,7 @@ pub fn space_format_items(w: Ws, id: u64) -> Vec<nsh_core::element::desktop::Men
 }
 
 /// The formats file `i` of a Log Space of several files can read alone with,
-/// the one it reads with now checked ([`Space::alone_reading`]).
+/// the one it reads with now checked ([`crate::spaces::Space::alone_reading`]).
 pub fn choose_source_format(w: Ws, id: u64, i: usize) {
     let _ = nsh_core::element::desktop::popup_menu(source_format_items(w, id, i));
 }
@@ -212,7 +209,7 @@ pub fn set_file_format(w: Ws, path: &std::path::Path, choice: log_core::log_form
         v.iter().filter_map(|e| e.loaded.as_ref().filter(|s| !s.is_merged() && s.files.first().is_some_and(|f| f.path == path)).map(|_| e.id)).collect()
     });
     for id in alone {
-        crate::spaces::open::load_planned(w, id, false, std::rc::Rc::new(|e: &crate::spaces::entry::SpaceEntry| Some(e.clone())));
+        crate::spaces::format_switch::switch(w, id);
     }
     // The Live files of that name (a Live file's own is kept by its name).
     crate::live::file_format_changed(w, &path.to_string_lossy());
@@ -297,7 +294,7 @@ fn file_refs(w: Ws, id: u64) -> Vec<FileRef> {
 
 /// The Log Format each of `files` reads with when Shown Alone, in their
 /// order (None: Auto-detect): its Source File's Log Format, else its own
-/// (`alone_format`, the same rule the Log Space is read by, [`Space::alone_reading`]).
+/// (`alone_format`, the same rule the Log Space is read by, [`crate::spaces::Space::alone_reading`]).
 fn alone_reads(w: Ws, id: u64, lib: &[LogFormat], files: &[FileRef]) -> Vec<Option<LogFormat>> {
     let live = crate::live::source_formats(id);
     let places = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.file_formats.clone()).unwrap_or_default());
@@ -357,39 +354,22 @@ impl Edit {
     }
 }
 
-/// Writes `edit` to the Static Log Space `id` and reads it again when it is
-/// read now (one read for both: the Log Space's Log Format and its files').
-/// The Source File's Log Formats go in the entry at once, so a read that
-/// ends later keeps them; the Log Format goes by the read, as it always did.
+/// Writes `edit` to the Static Log Space `id`, which shows with it at once
+/// when it is read now; what changed is read again behind it, and nothing is
+/// when nothing did (`spaces::format_switch`).
 fn write_static(w: Ws, id: u64, edit: Edit) {
-    let loaded = crate::spaces::show::loaded_space_untracked(w, id).is_some();
     crate::spaces::update_entries(w, |v| {
         if let Some(e) = v.iter_mut().find(|e| e.id == id) {
             edit.put_files(e);
-            if !loaded {
-                edit.put_space(e);
-            }
+            edit.put_space(e);
         }
     });
     crate::spaces::entry::schedule_save(w);
-    if loaded {
-        // A file of it Shown Alone stays so: it is read again with its format.
-        let part = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part));
-        crate::spaces::open::load_planned_at(w, id,
-            false,
-            part,
-            Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
-                let mut e = e.clone();
-                edit.put_space(&mut e);
-                edit.put_files(&mut e);
-                Some(e)
-            }),
-        );
-    }
+    crate::spaces::format_switch::switch(w, id);
 }
 
 /// The Log Space `id` reads every file with `choice` from now on (ADR-0022):
-/// they are read again, with the status line's progress. Each Source File's
+/// the lines show with it at once and are indexed again behind. Each Source File's
 /// Log Format is left as it is, unless `every` writes `choice` for all of them
 /// (ADR-0029): `Ask` opens the card "Use ‹format› for every file?" when some
 /// file reads alone with another format, and `every_file` does it on the
@@ -519,41 +499,8 @@ pub fn open_file_in_new_space(w: Ws, id: u64, i: usize, path: std::path::PathBuf
     crate::spaces::open::open_static_entry(w, new, None);
 }
 
-/// Opens `sp` again from its files (in the background, keeping their names)
-/// and puts it in place of the old one; a file shown alone stays shown alone.
+/// The template of a Log Format the Static Log Space `id` reads with was
+/// edited: it shows with it at once and is read again behind.
 fn reread(w: Ws, id: u64) {
-    let Some(sp) = crate::spaces::show::loaded_space(w, id) else { return };
-    let paths: Vec<std::path::PathBuf> = sp.space.files.iter().map(|f| f.path.clone()).collect();
-    let names: Vec<String> = sp.space.files.iter().map(|f| f.name.clone()).collect();
-    let (name, id) = (sp.space.name.clone(), sp.id);
-    let kept = sp.space.reading.kept.clone();
-    let part = w.file.with(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part));
-    w.root.run(|| {
-        spawn(async move {
-            let Ok(Ok((new, alone))) = blocking(move || {
-                Space::open_named(name, &paths, &names, kept, RULER_BUCKETS, CONTENTS_LABELS).map(|s| {
-                    let alone = part.and_then(|i| s.alone(i));
-                    (s, alone)
-                })
-            })
-            .await
-            else {
-                return;
-            };
-            let shared = SharedSpace { id, space: Arc::new(new), part: None };
-            // Only if it is still read (a tab still shows it).
-            if crate::spaces::show::loaded_space_untracked(w, id).is_none() {
-                return;
-            }
-            crate::spaces::show::put_loaded(w, id, crate::spaces::entry::SpaceKind::Static, shared.space.clone());
-            if w.file.with(|f| f.as_ref().is_some_and(|f| f.id == id)) {
-                let shown = match (part, alone) {
-                    (Some(i), Some(a)) => SharedSpace { id, space: a, part: Some(i) },
-                    _ => shared,
-                };
-                crate::spaces::set_stats(w, Some(shown.space.stats.clone()));
-                crate::spaces::set_file(w, Some(shown));
-            }
-        })
-    });
+    crate::spaces::format_switch::switch(w, id);
 }

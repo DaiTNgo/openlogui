@@ -109,6 +109,10 @@ pub struct Space {
     /// The widest MESSAGE, in monospace columns (`widest_message`): found
     /// once when the space is made, off the UI thread.
     pub(super) widest: usize,
+    /// How wide the columns are while the space is a Provisional Reading
+    /// (`relabel`): from the lines around the view, its files' indexes being
+    /// of the Log Format before.
+    pub(super) sampled: Option<crate::column::FieldMaxChars>,
     /// The Log Format its lines are read with.
     pub reading: Reading,
     /// How the rows are ordered (`RowOrder`). Every constructor that does not
@@ -250,6 +254,9 @@ impl Space {
     /// The longest value (in characters) of each column and field, over its
     /// files, from their indexes: how wide each column of the views is.
     pub fn max_chars(&self) -> crate::column::FieldMaxChars {
+        if let Some(sampled) = &self.sampled {
+            return sampled.clone();
+        }
         let mut max = crate::column::FieldMaxChars::new();
         for f in &self.files {
             if let Some(indexed) = f.parsed.indexed.as_ref() {

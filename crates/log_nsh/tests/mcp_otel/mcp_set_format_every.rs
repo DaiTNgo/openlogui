@@ -185,10 +185,10 @@ fn set_format_every_and_file_write_source_file_log_formats_without_a_card() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A file Shown Alone stays so when its Log Space gets another Log Format; it is read again with its own, and the
-/// status line says so once "Opening 2 files…" is gone.
+/// A file Shown Alone stays so when its Log Space gets another Log Format: its own did not change, so its lines stay
+/// and are not read again. The status line says what the Log Space is read as, and never "Opening 2 files…".
 #[test]
-fn the_status_line_says_a_file_shown_alone_is_read_again() {
+fn the_status_line_says_what_the_log_space_of_a_file_shown_alone_is_read_as() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_mcp_set_format_status_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -198,8 +198,8 @@ fn the_status_line_says_a_file_shown_alone_is_read_again() {
     std::fs::write(root.join("cfg/log_formats.json"), FORMATS).unwrap();
     let api = dir.join("api.log");
     let worker = dir.join("worker.log");
-    // Long enough that reading it takes many frames.
-    std::fs::write(&api, API.repeat(100_000)).unwrap();
+    // Long enough that reading it takes more than the 300 ms before its line shows.
+    std::fs::write(&api, API.repeat(700_000)).unwrap();
     std::fs::write(&worker, WORKER).unwrap();
     // SAFETY: set before the engine starts, behind `serial`.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
@@ -226,16 +226,17 @@ fn the_status_line_says_a_file_shown_alone_is_read_again() {
     set_format(&mut app, json!({ "space": 1, "format": "worker" })).unwrap();
     let mut said = false;
     for _ in 0..2000 {
-        said = has(&app, "Reading api.log as api…");
+        said = texts(&app).iter().any(|t| t.starts_with("Reading as worker…"));
+        assert!(!has(&app, "Opening 2 files…") && !has(&app, "Reading api.log as api…"));
+        assert!(shows(&app, "columns-head-pid") && !shows(&app, "columns-head-thread"));
         if said {
             break;
         }
         settle(&mut app, 5);
     }
-    assert!(said, "nothing says the file is read again: {:?}", texts(&app));
-    assert!(!has(&app, "Opening 2 files…"));
+    assert!(said, "nothing says the Log Space is read again: {:?}", texts(&app));
     // Read whole: the line goes, the file still shows alone with its own Log Format.
-    wait_until(&mut app, "the line goes", |a| !has(a, "Reading api.log as api…"));
+    wait_until(&mut app, "the line goes", |a| !texts(a).iter().any(|t| t.starts_with("Reading as")));
     assert!(shows(&app, "columns-head-pid") && !shows(&app, "columns-head-thread"), "{:?}", texts(&app));
     drop(app);
     let _ = std::fs::remove_dir_all(&root);

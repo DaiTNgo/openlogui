@@ -222,6 +222,7 @@ impl Space {
             ancestors,
             peaks: Peaks::default(),
             widest: 0,
+            sampled: None,
             reading: self.reading.clone(),
             order: self.order,
             skew: Skew::default(),

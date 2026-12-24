@@ -1822,3 +1822,52 @@ fn a_trimmed_line_index_builds_what_one_from_scratch_builds() {
         assert!(trims > 3, "{order:?}, {files} files: {trims} trims");
     }
 }
+
+/// Many lines held take another Log Format at once and are indexed later: their text reads with it
+/// in between, and lines that come while they are indexed are neither lost nor read twice.
+#[test]
+fn many_lines_read_with_another_log_format_before_they_are_indexed_again() {
+    use crate::log_format::FormatChoice;
+    // Each a second after the one before: in the order of their time as they came.
+    let lines = |from: usize, to: usize| -> Vec<String> { (from..to).map(|i| format!("2026-12-08 {:02}:{:02}:{:02}.000 INFO api line {i}", i / 3600, i / 60 % 60, i % 60)).collect() };
+    let (f, tx, _rx) = fake(100_000);
+    let mut s = LiveSpace::new("prod-2".into(), Limits::default());
+    s.add(f);
+    s.apply_format();
+    append(&tx, lines(0, 5_000));
+    assert!(s.pump());
+    let before = s.build(8, 2).unwrap();
+    assert_eq!(before.parsed(7, 1)[0].level(), "INFO");
+
+    // The file's own choice in this Log Space: raw, which has no column.
+    s.set_source_format("app.log", FormatChoice::Format("builtin-raw".into()));
+    assert!(s.reread_percent().is_some(), "marked, not indexed here");
+    let shown = before.read_as(s.reading().clone(), s.alone_formats(), 7);
+    assert!(shown.is_provisional());
+    assert_eq!((shown.len(), shown.parsed(7, 1)[0].level()), (5_000, ""));
+    assert_eq!(shown.parsed(7, 1)[0].message(), lines(7, 8)[0]);
+
+    assert!(s.prepare(8, 2).is_none(), "nothing is built of lines indexed with the format before");
+    // Taken, then lines come before it is given back.
+    let done: Vec<_> = s.rereads().into_iter().map(Reread::run).collect();
+    append(&tx, lines(5_000, 5_010));
+    assert!(s.pump());
+    s.take_rereads(done);
+    assert!(s.reread_percent().is_none());
+    let p = s.prepare(8, 2).unwrap();
+    let after = s.commit(p).unwrap();
+    assert!(!after.is_provisional());
+    assert_eq!(after.len(), 5_010);
+    assert_eq!(after.parsed(5_009, 1)[0].message(), lines(5_009, 5_010)[0]);
+
+    // Picked again while one is indexed: what was read for the first is not taken.
+    s.set_source_format("app.log", FormatChoice::AutoDetect);
+    let old: Vec<_> = s.rereads().into_iter().map(Reread::run).collect();
+    s.set_source_format("app.log", FormatChoice::Format("builtin-raw".into()));
+    s.take_rereads(old);
+    assert!(s.reread_percent().is_some());
+    reread(|f| f(&mut s));
+    assert!(s.reread_percent().is_none());
+    let p = s.prepare(8, 2).unwrap();
+    assert_eq!(s.commit(p).unwrap().parsed(0, 1)[0].level(), "");
+}
