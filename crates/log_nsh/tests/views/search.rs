@@ -90,6 +90,8 @@ fn search_finds_paints_navigates_and_keeps_the_last_good_result() {
     // A wrong expression: the field says why, the last Matches stay.
     search(&mut app, "payment || timeout &&");
     assert!(has(&app, "4 matches"), "the last good result stays: {}", text_of(&app, ""));
+    let wrong = app.screen().span_style("id:search-wrong").unwrap();
+    assert!(wrong.decoration.underline, "a wavy underline under the wrong part");
     assert_eq!(app.screen().span_style("id:hit-1-0").unwrap().background.map(|b| b.color), a, "the view keeps painting the last good Search");
 
     // ↓ / Enter select the next Match and scroll to it; ↑ / ⇧Enter the previous one.
@@ -135,6 +137,11 @@ fn search_finds_paints_navigates_and_keeps_the_last_good_result() {
     assert!(has(&app, "2 of 2"), "{:?}", texts(&app));
     search(&mut app, "time(out");
     assert!(has(&app, "2 of 2"), "bad regex keeps the result: {:?}", texts(&app));
+    app.screen().span_style("id:search-wrong").unwrap();
+
+    // No colors and no underline once the text is wider than the field: the input scrolls it.
+    search(&mut app, &"time(out".repeat(30));
+    assert_eq!(app.screen().count("id:search-wrong").unwrap(), 0, "a long text is not painted");
 
     let _ = std::fs::remove_file(&path);
 }

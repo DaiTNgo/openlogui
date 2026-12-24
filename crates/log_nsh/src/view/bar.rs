@@ -13,8 +13,9 @@ use nsh_core::element::ComponentBuilder;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use crate::search::Bad;
+use crate::search::{Bad, Compiled};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Go to time's width: room for `2026-12-08 10:42:07`.
 const GO_TO_W: f32 = 186.0;
@@ -239,9 +240,15 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
 /// look is one (`query_field`); only what it reads and what its buttons do
 /// differ.
 pub(crate) struct QueryField {
-    /// The field's Regex switch, and why the text is no valid search.
+    /// The field's text, its Regex switch, and why the text is no valid search.
+    pub text: Signal<String>,
     pub regex: Signal<bool>,
     pub error: ReadSignal<Option<Bad>>,
+    /// The search in use, read tracked: it colors the Phrases while it was
+    /// compiled from the very text in the field.
+    pub compiled: Rc<dyn Fn() -> Option<Arc<Compiled>>>,
+    /// The colors' name in tests.
+    pub paint_id: &'static str,
     /// The tooltip: the error's message while the text is wrong.
     pub tip: Rc<dyn Fn() -> SharedString>,
     /// What the arrows do (`true`: the next one).
@@ -257,6 +264,9 @@ pub(crate) struct QueryField {
     pub loading_id: &'static str,
 }
 
+/// Room the input keeps at its end for the caret: a text within this of the box's width already scrolls.
+const CARET_ROOM: f32 = 4.0;
+
 /// A button of a field that steps to the previous or the next one.
 fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
     field_btn(glyph, id, label, BtnTone::Neutral, move || step(forward))
@@ -264,8 +274,8 @@ fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn 
 
 /// The look of Search, for Search and for Focus Find alike: the field's box
 /// (red edge while the text is wrong, the accent ring while Regex is on), the
-/// search icon, `input` (its text as typed: no colors behind it, so it never
-/// drifts from a scrolled text), the error as the tooltip, then `count` (if any), ↑ ↓,
+/// search icon, `input` with each Phrase in its color written over it and the wrong
+/// part underlined (neither once the text is wider than the field), the error as the tooltip, then `count` (if any), ↑ ↓,
 /// `history` (the clock) and Regex. The caller sizes the field, names it
 /// (`element_ref`, `test_id`) and adds its History list.
 pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, arrows: Memo<bool>) -> View {
@@ -275,8 +285,45 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
 /// [`query_field`] that, while `short`, drops its icon and its Regex button (kept while Regex is on, to switch
 /// it off). ↑ ↓ show only while `arrows`.
 fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, short: Memo<bool>, arrows: Memo<bool>) -> View {
-    let QueryField { regex, error, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id } = q;
+    let QueryField { text: query, regex, error, compiled, paint_id, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id } = q;
     let bad = move || error.with(|e| e.is_some());
+    // The input scrolls a text wider than its box by itself and says nothing of how far: no colors then.
+    let (box_w, text_w) = (signal(0.0f32), signal(0.0f32));
+    let fits = computed(move || text_w.get() <= box_w.get() - CARET_ROOM);
+    // The text again, over the input: each Phrase in its color, the wrong part underlined.
+    let paint = dynamic(move || {
+        let q = query.get();
+        // The search compiled from this text (the install of the field sets
+        // it in the same effect run): reused, never compiled again here.
+        let compiled = compiled();
+        let fits = fits.get();
+        let segs = crate::search::field_segments(&crate::kit::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
+        let mut t = mono("").text_sm().text_color(rgba(0)).whitespace_nowrap();
+        for (r, color, ud) in segs {
+            let mut s = text(SharedString::from(q[r].to_string()));
+            if let Some(c) = color.filter(|_| fits) {
+                s = s.text_color(rgb(c));
+            }
+            if ud && fits {
+                s = s
+                    .underline()
+                    .text_decoration_wavy()
+                    .text_decoration_color(theme().destructive)
+                    .test_id("search-wrong");
+            }
+            t = t.child(s);
+        }
+        view().flex_row().child(view().flex_none().child(t).on_layout(move |b: &Bounds<Points>| text_w.set(b.size.width.0)).test_id(paint_id))
+    });
+    let paint = view()
+        .absolute()
+        .top(px(0.0))
+        .bottom(px(0.0))
+        .left(px(0.0))
+        .right(px(0.0))
+        .justify_center()
+        .pointer_events(PointerEvents::None)
+        .child(paint);
     let mut f = field_frame()
         .border_color(move || {
             if bad() {
@@ -303,7 +350,9 @@ fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>
                 .justify_center()
                 // A long word with no space runs past the box: clip it so it does not paint over the count.
                 .overflow_hidden()
-                .child(input),
+                .on_layout(move |b: &Bounds<Points>| box_w.set(b.size.width.0))
+                .child(input)
+                .child(paint),
         );
     if let Some(count) = count {
         f = f.child(count);
@@ -411,8 +460,11 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         })
         .test_id("search-count");
     let q = QueryField {
+        text: query,
         regex,
         error: search.error(),
+        compiled: Rc::new(move || search.found().with(|m| m.compiled.clone())),
+        paint_id: "search-paint",
         tip: Rc::new(tip),
         step,
         prev_label: format!("Previous match  {}", shift_enter()),

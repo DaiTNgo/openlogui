@@ -4,15 +4,12 @@ use nsh_base::theme;
 use crate::kit::tokens::Palette;
 use crate::kit::*;
 use crate::kit::text_layers::{Paint, Span, hit_spans, render_layers};
-#[cfg(test)]
 use crate::kit::text_layers::layer;
 use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY};
-#[cfg(test)]
 use log_core::search_expr;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::ops::Range;
-#[cfg(test)]
 use super::Bad;
 use super::Compiled;
 
@@ -129,13 +126,12 @@ pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<
         .collect()
 }
 
-/// The field's text as stretches: each Phrase on its color, the operators
-/// grey, and the wrong part with a red wavy underline. The text itself is
-/// transparent: the input draws it on top. `compiled` is the Search in use
+/// The field's text as stretches: each Phrase in its color (darkened as far as it takes to read), the operators
+/// grey, and the wrong part with a red wavy underline. The other stretches are
+/// transparent: only the Phrases are written over the input's text. `compiled` is the Search in use
 /// (`Matches::compiled`), already compiled from the field by `install`: it
 /// colors the Phrases only while it was compiled from this very text, so a
 /// keystroke never compiles the Search a second time.
-#[cfg(test)]
 pub fn field_segments(p: &Palette, text: &str, regex: bool, bad: Option<&Bad>, compiled: Option<&Compiled>) -> Vec<(Range<usize>, Option<u32>, bool)> {
     let mut colored: Vec<Span> = Vec::new();
     if bad.is_none() {
@@ -160,6 +156,6 @@ pub fn field_segments(p: &Palette, text: &str, regex: bool, bad: Option<&Bad>, c
     let wrong: Vec<Span> = bad.map(|b| if b.span.is_empty() || b.span.end > text.len() { 0..text.len() } else { b.span.clone() }).map(|r| (r, 0)).into_iter().collect();
     layer(text, 0..text.len(), &[&colored, &wrong])
         .into_iter()
-        .map(|g| (g.range, g.on[0].map(|c| crate::kit::colors::tint_on(p, c, MATCH_OPACITY)), g.on[1].is_some()))
+        .map(|g| (g.range, g.on[0].map(|c| crate::kit::ansi::readable(p, c, p.bg())), g.on[1].is_some()))
         .collect()
 }
