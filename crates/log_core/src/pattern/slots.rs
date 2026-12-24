@@ -58,7 +58,7 @@ pub fn slot_names(template: &Template) -> Vec<String> {
     for slot in template.slots() {
         let (token, key) = match slot {
             SlotKind::Token(i) => (i, None),
-            SlotKind::Inner { token, nth } => (token, key_of(template.tokens[token].text(), nth)),
+            SlotKind::Inner { token, nth } => (token, key_of(&template.tokens[token].text(), nth)),
         };
         let base = match key {
             Some(k) => k,
@@ -99,10 +99,10 @@ fn key_of(token: &str, nth: usize) -> Option<String> {
 
 /// The nearest token before `token` that is a word with no `∅` in it,
 /// without the punctuation around it.
-fn word_before(template: &Template, token: usize) -> Option<&str> {
+fn word_before(template: &Template, token: usize) -> Option<String> {
     template.tokens[..token].iter().rev().map(|t| t.text()).filter(|t| !t.contains(WILD)).find_map(|t| {
         let word = t.trim_matches(|c: char| !(c.is_alphanumeric() || c == '_'));
-        (!word.is_empty()).then_some(word)
+        (!word.is_empty()).then(|| word.to_string())
     })
 }
 

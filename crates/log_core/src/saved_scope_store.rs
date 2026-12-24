@@ -338,6 +338,26 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_scope_keeps_the_conditions_it_can_read() {
+        let dir = std::env::temp_dir().join(format!("log_nsh_saved_scope_tokens_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved_scopes.json");
+        let mut st = SavedScopeStore::default();
+        let mut scope = Scope::default();
+        scope.hide_pattern(crate::pattern::template::Template::from_text("heartbeat ok seq=∅"));
+        let id = st.create(&logcat(), "Quiet", &scope).unwrap();
+        // As saved today, plus a condition with a token this version does not know.
+        let mut json = serde_json::to_value(&st).unwrap();
+        let formats = json["formats"].as_object_mut().unwrap();
+        let patterns = formats.values_mut().next().unwrap()["scopes"][0]["scope"]["patterns"].as_array_mut().unwrap();
+        patterns.push(serde_json::json!([{ "Later": "x" }]));
+        std::fs::write(&path, json.to_string()).unwrap();
+        let back = SavedScopeStore::load(&path);
+        assert_eq!(back.get(id).unwrap().scope, scope);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_library_is_written_and_read_again_with_its_ids_past_the_ones_in_use() {
         let dir = std::env::temp_dir().join(format!("log_nsh_saved_scopes_{}", std::process::id()));
         let path = dir.join("saved_scopes.json");

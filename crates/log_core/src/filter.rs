@@ -386,7 +386,7 @@ pub struct FilterState {
     /// a row passes when its Parent Line meets one of them. Each is a
     /// template, kept as one: it means the same after the file grows or the
     /// app restarts. Combined with the columns by AND.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::pattern::template::known_templates")]
     pub patterns: Vec<Template>,
     /// The conditions are kept but not applied: the Focus Pane lists every
     /// line. Any change to a condition applies them again. Not saved.
@@ -839,6 +839,14 @@ mod column_condition_tests {
         // Saved as its template and read back; a Filter with no pattern saves nothing for it.
         let json = serde_json::to_string(&f).unwrap();
         assert_eq!(serde_json::from_str::<FilterState>(&json).unwrap(), f);
+
+        // A Filter saved before values inside a word could be fixed reads as it was; a condition with a
+        // token of a newer version is left out, the rest of the Filter stays.
+        let saved = r#"{"columns":[{"column":"level"}],"patterns":[["Wild",{"Const":"ok"}],[{"Later":1}]]}"#;
+        let back: FilterState = serde_json::from_str(saved).unwrap();
+        assert_eq!(back.columns.len(), 1);
+        assert_eq!(back.patterns.len(), 1);
+        assert_eq!(back.patterns[0].text(), "∅ ok");
         assert!(!serde_json::to_string(&FilterState::new()).unwrap().contains("patterns"));
         assert!(f.stop_focusing(&template) && !f.stop_focusing(&template));
         assert!(f.patterns.is_empty());

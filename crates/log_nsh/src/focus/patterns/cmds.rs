@@ -382,7 +382,7 @@ fn condition_of(cx: &Ctx, r: &Ready, id: PatternId) -> Result<(Template, String)
             continue;
         }
         let Some(v) = slot.values.iter().find(|v| v.text == value) else { continue };
-        let fixed = v.fix.clone().and_then(|f| template.fixed(n, f)).ok_or_else(|| format!("the value \"{value}\" sits inside a word: only a whole-word ∅ can be fixed"))?;
+        let Some(fixed) = v.fix.clone().and_then(|f| template.fixed(n, f)) else { continue };
         return Ok((fixed, format!("{text} = {value}")));
     }
     Err(format!("no ∅ of pattern {} has the value \"{value}\" among its most frequent (patterns.values lists them)", id.0))
