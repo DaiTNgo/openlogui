@@ -81,11 +81,23 @@ Waterfall SHALL vẽ cây span của trace đang chọn: mỗi span một hàng,
 - **THEN** thanh của span có một chấm ở vị trí 380 ms; rê chuột lên chấm hiện body của log
 
 ### Requirement: Chi tiết span
-Cột chi tiết span SHALL hiện: tên, kind, status và status message, start, duration, phần trăm duration so với trace, service, trace id và span id (bấm để sao chép), attributes chia thành nhóm span và resource, events, và Log Record gắn vào span. Mỗi Log Record SHALL có nút mở dòng của nó trong Main View. Chi tiết span SHALL có nút "Mở dòng gốc".
+Cột chi tiết span SHALL hiện: tên, kind, status và status message, start, duration, phần trăm duration so với trace, service, trace id và span id (bấm để sao chép), attributes chia thành nhóm span và resource, events, span links, và Log Record gắn vào span. Key dài hơn cột key SHALL đọc được trọn (tooltip). Mỗi event SHALL có các attribute của nó ngay dưới, thụt vào; event không có attribute chỉ có thời điểm và tên. Giá trị `exception.stacktrace` SHALL giữ nguyên các chỗ xuống dòng, SHALL NOT bị cắt, và bấm vào SHALL sao chép toàn bộ. Khi span có link, cột SHALL có phần "Links (n)" liệt kê trace id, span id và attribute của từng link; không có link thì không có phần này. Bấm một link tới trace có trong Log Space SHALL mở trace đó, kể cả khi ô lọc đang ẩn nó, với span đó được chọn. Link tới trace chưa đọc SHALL nói điều đó, và bấm vào chỉ sao chép hai id. Mỗi Log Record SHALL có nút mở dòng của nó trong Main View. Chi tiết span SHALL có nút "Mở dòng gốc".
 
 #### Scenario: Xem attribute
 - **WHEN** người dùng chọn một span có attribute `http.route = /orders`
 - **THEN** cột chi tiết span có `http.route` · `/orders` trong nhóm attribute của span
+
+#### Scenario: Event exception
+- **WHEN** người dùng chọn một span có event `exception` mang `exception.type` và `exception.stacktrace`
+- **THEN** hai attribute đó hiện ngay dưới event, stacktrace còn nguyên từng dòng, và bấm vào stacktrace sao chép cả đoạn
+
+#### Scenario: Mở link
+- **WHEN** span của consumer có link tới span của producer ở một trace khác trong Log Space, và người dùng bấm link đó
+- **THEN** tab mở trace của producer và chọn span đó
+
+#### Scenario: Link tới trace chưa đọc
+- **WHEN** link trỏ tới một trace không có trong file nào đã đọc và người dùng bấm nó
+- **THEN** trace đang chọn giữ nguyên, trace id và span id của link được sao chép
 
 ### Requirement: Liên kết hai chiều với Main View
 Chọn một span trong waterfall, hoặc bấm "Mở dòng gốc", SHALL đưa Main View tới dòng gốc của span: Source File và số dòng mà span được đọc ra, hoặc với span ghép từ hai dòng thì là dòng Span Start. Dòng đó SHALL trở thành dòng hiện tại. Khi dòng hiện tại của Main View là dòng gốc của một Span, hoặc là một Log Record có trace id, mà tab Traces đang hiện, tab SHALL chọn trace đó, và chọn span đó nếu có span id. Việc đổi chọn qua lại giữa Main View và tab SHALL NOT tạo vòng lặp.

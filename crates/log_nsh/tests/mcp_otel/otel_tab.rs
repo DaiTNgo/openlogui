@@ -153,7 +153,71 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
     assert!(det > 320.0, "the details took the rest: {det}");
     drop(app);
 
+    the_details_show_events_links_and_long_keys(&root);
     a_plugin_not_installed_is_named_and_opens_settings_plugins(&root);
+}
+
+/// The root span of `5b8e…` has a long attribute key, an event without attributes,
+/// an `exception` event, and two links: to the trace `1111…` (read) and to a
+/// trace in no file.
+const EVENTS_AND_LINKS: &str = r#"{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"worker"}}]},"scopeSpans":[{"scope":{"name":"queue"},"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","parentSpanId":"","name":"consume order","kind":5,"startTimeUnixNano":"1765900000000000000","endTimeUnixNano":"1765900000412000000","attributes":[{"key":"http.response.status_code","value":{"intValue":"502"}}],"events":[{"timeUnixNano":"1765900000001000000","name":"retry"},{"timeUnixNano":"1765900000002000000","name":"exception","attributes":[{"key":"exception.type","value":{"stringValue":"CardError"}},{"key":"exception.stacktrace","value":{"stringValue":"CardError: declined\n    at charge (pay.js:12)\n    at post (orders.js:40)"}}]}],"links":[{"traceId":"11111111111111111111111111111111","spanId":"2222222222222222","attributes":[{"key":"messaging.operation","value":{"stringValue":"publish"}}]},{"traceId":"33333333333333333333333333333333","spanId":"4444444444444444"}]}]}]}]}
+{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"producer"}}]},"scopeSpans":[{"scope":{"name":"queue"},"spans":[{"traceId":"11111111111111111111111111111111","spanId":"2222222222222222","parentSpanId":"","name":"publish order","kind":4,"startTimeUnixNano":"1765900001000000000","endTimeUnixNano":"1765900001005000000"}]}]}]}
+"#;
+
+/// Spec `otel-viewer`, "Chi tiết span": event attributes, the stack trace, span links.
+fn the_details_show_events_links_and_long_keys(root: &std::path::Path) {
+    let cfg = root.join("cfg_details");
+    std::fs::create_dir_all(&cfg).unwrap();
+    let log = root.join("links.jsonl");
+    std::fs::write(&log, EVENTS_AND_LINKS).unwrap();
+    // SAFETY: the app before is gone; nothing else reads the environment now.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
+    log_nsh::set_open_path(Some(log));
+    let mut app = start();
+    wait_until(&mut app, "read", |a| bar_says(a, "2 lines"));
+    app.press("id:bottom-view").unwrap();
+    wait_until(&mut app, "the group", |a| shows(a, "bv-tab-otel"));
+    app.press("id:bv-tab-otel").unwrap();
+    wait_until(&mut app, "the traces", |a| shows(a, "otel-trace-1"));
+    // As tall as it gets: the details' list draws only the lines in sight.
+    app.drag("id:bv-splitter", Point { x: Points(0.0), y: Points(-3000.0) }, DragOptions::default()).unwrap();
+    settle(&mut app, 300);
+    // Only the trace of the consumer stays in the list: the one linked to still opens.
+    app.type_text("id:otel-filter", "5b8e").unwrap();
+    wait_until(&mut app, "filtered", |a| has(a, "1 trace shown"));
+    app.press("id:otel-trace-0").unwrap();
+    wait_until(&mut app, "its span", |a| shows(a, "otel-span-0"));
+    app.press("id:otel-span-0").unwrap();
+    wait_until(&mut app, "details", |a| has(a, "Links (2)"));
+
+    // An event's attributes are under it; each line of the stack trace is kept.
+    assert!(has(&app, "retry") && has(&app, "exception.type") && has(&app, "CardError"), "{:?}", texts(&app));
+    assert!(has(&app, "CardError: declined") && has_part(&app, "at charge (pay.js:12)") && has_part(&app, "at post (orders.js:40)"), "{:?}", texts(&app));
+    app.press("id:otel-stacktrace").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(app.screen().clipboard().unwrap_or_default().to_string(), "CardError: declined\n    at charge (pay.js:12)\n    at post (orders.js:40)");
+
+    // A key longer than its column is whole in its tooltip.
+    let keys = |a: &Headless| texts(a).iter().filter(|t| *t == "http.response.status_code").count();
+    assert_eq!(keys(&app), 1, "{:?}", texts(&app));
+    // Name, kind, status, start, duration, service, trace id, span id, scope, "Attributes", then it.
+    app.hover("id:otel-key-10").unwrap();
+    wait_until(&mut app, "the tooltip", |a| keys(a) == 2);
+
+    // Its links, with their attributes. One to a trace in no file only copies its ids.
+    assert!(has(&app, "trace 11111111111111111111111111111111") && has(&app, "span 2222222222222222"), "{:?}", texts(&app));
+    assert!(has(&app, "messaging.operation") && has(&app, "publish"), "{:?}", texts(&app));
+    assert!(has(&app, "Trace not read: a press copies its ids"), "{:?}", texts(&app));
+    app.press("id:otel-link-1").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(app.screen().clipboard().unwrap_or_default().to_string(), "trace id 33333333333333333333333333333333\nspan id 4444444444444444");
+    assert!(has(&app, "consume order"), "the trace stays: {:?}", texts(&app));
+
+    // One to a trace that is read opens it with that span chosen.
+    app.press("id:otel-link-0").unwrap();
+    wait_until(&mut app, "the producer's span", |a| has(a, "publish order") && has(a, "2222222222222222"));
+    assert!(!has(&app, "Links (2)"), "{:?}", texts(&app));
+    drop(app);
 }
 
 /// A Log Format reading with `logcat-otel`, which is not installed. Written with the
