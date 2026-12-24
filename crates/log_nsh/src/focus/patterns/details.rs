@@ -8,7 +8,7 @@
 
 use super::*;
 use log_core::pattern::slots::{ValueKind, group_order, slot_names};
-use log_core::pattern::values::{SlotValues, ValueCount};
+use log_core::pattern::values::{SlotValues, TOP, ValueCount};
 use nsh_icon_lucide::Lucide;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -83,6 +83,7 @@ pub(super) fn stop_reading() {
 
 /// Keeps the values those of the pattern the details show. Call once, under the group's body.
 pub(super) fn follow(w: Ws, tab: Tab) {
+    all_values::follow(w, tab);
     let wanted = computed(move || {
         let id = if tab.open.get() { tab.chosen.get() } else { None };
         let counted = id.is_some_and(|id| tab.snap.with(|s| s.as_ref().is_some_and(|s| s.items.iter().any(|i| i.id == id))));
@@ -153,6 +154,11 @@ fn read_now(w: Ws, tab: Tab, id: PatternId, turn: u64) {
 /// The values of `template`'s wildcards over the lines of `walk` (the pattern's counted lines), `of` of
 /// them. `stop` set while it reads ends the read: what it returns then is of no use.
 pub(super) fn tally_values(space: &crate::spaces::timeline::Space, template: Template, walk: &Walk, of: usize, stop: Option<Arc<AtomicBool>>) -> Values {
+    tally_top(space, template, walk, of, stop, TOP)
+}
+
+/// [`tally_values`] with the `limit` most frequent values of each wildcard.
+pub(super) fn tally_top(space: &crate::spaces::timeline::Space, template: Template, walk: &Walk, of: usize, stop: Option<Arc<AtomicBool>>, limit: usize) -> Values {
     let mut t = ValueTally::new(template);
     space.with_rows(|rows, _| {
         use log_core::rows::Rows;
@@ -168,7 +174,7 @@ pub(super) fn tally_values(space: &crate::spaces::timeline::Space, template: Tem
             }
         }
     });
-    t.finish(of)
+    t.finish_top(of, limit)
 }
 
 // ----- the pane ------------------------------------------------------------------------------
@@ -231,7 +237,12 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
             None => view(),
         }
     });
+    // All the values of a wildcard take the pane's height. The details stay under them, unseen, so that
+    // they keep their scroll, and there are no two vertical scrolls one in the other.
+    let listing = move || tab.all.with(Option::is_some);
+    let all = when(listing, move || all_values::list_view(w, tab));
     view()
+        .relative()
         .min_h(px(0.0))
         .flex_col()
         // Beside the list, or under it: the same views either way, so nothing is read or made again.
@@ -248,10 +259,12 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
         .child(
             scroll()
                 .element_ref(&tab.scroller)
+                .style_when(listing, |s| s.invisible())
                 .flex_1()
                 .min_h(px(0.0))
                 .child(view().flex_col().gap_2().px_2p5().py_2().child(title).child(actions).child(chart).child(again).child(wildcards)),
         )
+        .child(all)
 }
 
 /// The pattern's whole text, wrapped, never cut; each `∅` is a chip that marks its wildcard.
@@ -342,7 +355,7 @@ fn wildcards(w: Ws, tab: Tab, v: ByPtr<ValuesView>) -> View {
         let slot = &v.values.slots[n];
         let name = names.get(n).cloned().unwrap_or_default();
         let part = match slot.kind {
-            ValueKind::Varied => varied(w, tab, &v.template, n, name, slot),
+            ValueKind::Varied => varied(w, tab, v.id, &v.template, n, name, slot),
             ValueKind::Same | ValueKind::Different => one_line(tab, n, name, slot),
         };
         // A chip pressed marks its wildcard and scrolls to it.
@@ -391,23 +404,35 @@ fn one_line(tab: Tab, n: usize, name: String, slot: &SlotValues) -> View {
         .child(mono(value).whitespace_normal().min_w(px(0.0)).text_xs())
 }
 
-/// The title, the [`SHOWN`] most frequent values, and how many there are beside them.
-fn varied(w: Ws, tab: Tab, template: &Template, n: usize, name: String, slot: &SlotValues) -> View {
+/// The title, the [`SHOWN`] most frequent values, and "Show all n" when there are more.
+fn varied(w: Ws, tab: Tab, v_id: PatternId, template: &Template, n: usize, name: String, slot: &SlotValues) -> View {
     let head = wildcard_title(tab, n, name.clone()).child(ui(format!("{} values", grouped(slot.distinct))).text_color(theme().muted_foreground));
     let mut col = view().flex_col().gap_0p5().child(head);
     for (k, val) in slot.values.iter().take(SHOWN).enumerate() {
-        col = col.child(value_row(w, tab, template, (n, k), &name, val, slot.total));
+        col = col.child(value_row(w, tab, template, (n, k), &name, val, slot.total, "patterns-value"));
     }
-    let more = slot.distinct.saturating_sub(SHOWN);
-    if more > 0 {
-        col = col.child(note_line(format!("+{} more values", grouped(more)), NoteTone::Hint));
+    if slot.distinct > SHOWN {
+        let at = element_ref();
+        // Back from the list: the keyboard returns to the button that opened it, so Esc still closes.
+        effect(move || {
+            if tab.all_back.get() == Some(n) {
+                set_timeout(REVEAL_WAIT, move || {
+                    at.focus();
+                    tab.all_back.set(None);
+                });
+            }
+        });
+        let of = all_values::Open { id: v_id, slot: n, name, template: template.clone() };
+        let button = link_btn(format!("Show all {}", grouped(slot.distinct)), format!("patterns-all-open-{n}")).on_press(move || all_values::open(tab, of.clone()));
+        col = col.child(view().flex_row().child(button.element_ref(&at)));
     }
     col
 }
 
 /// One value: its bar, count and share. Pressing it turns Focus on it on or off; one that cannot be
-/// fixed in the template is not a button, and still has Copy value.
-fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, usize), name: &str, val: &ValueCount, total: usize) -> View {
+/// fixed in the template is not a button, and still has Copy value. Its test id is `{ids}-{n}-{k}`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, usize), name: &str, val: &ValueCount, total: usize, ids: &'static str) -> View {
     let fixed = val.fix.clone().and_then(|f| template.fixed(n, f));
     let of = format!("{name} = {}", cut_middle(&val.text, 60));
     let is = fixed.clone();
@@ -423,7 +448,7 @@ fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, usize), name:
     });
     let share_of = if total == 0 { 0.0 } else { val.count as f32 / total as f32 };
     let (copy, menu_toggle, menu_on) = (val.text.clone(), toggle.clone(), on.clone());
-    let mut row = share_row(format!("patterns-value-{n}-{k}"), share_of, on)
+    let mut row = share_row(format!("{ids}-{n}-{k}"), share_of, on)
         .on_context_menu(move |e: &ContextMenuEvent| {
             let mut items = Vec::new();
             if let Some(toggle) = menu_toggle.clone() {
@@ -438,7 +463,7 @@ fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, usize), name:
         })
         .child(mono(val.text.clone()).whitespace_normal().flex_1().min_w(px(0.0)).text_xs())
         .child(dynamic(move || match shown() {
-            true => view().flex_none().child(ui("Focused").text_color(theme().primary).test_id(&format!("patterns-value-on-{n}-{k}"))),
+            true => view().flex_none().child(ui("Focused").text_color(theme().primary).test_id(&format!("{ids}-on-{n}-{k}"))),
             false => view(),
         }))
         .child(mono(grouped(val.count)).text_xs().text_color(theme().muted_foreground))

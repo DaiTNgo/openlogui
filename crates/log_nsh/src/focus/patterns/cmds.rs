@@ -22,6 +22,7 @@ use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::TabView;
 use log_core::pattern::slots::slot_names;
+use log_core::pattern::values::{MAX_VALUES, TOP};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -51,7 +52,7 @@ pub const LIST: &[Arg] = &[
 ];
 
 /// What Patterns: Values takes.
-pub const VALUES: &[Arg] = &[ID, OVER];
+pub const VALUES: &[Arg] = &[ID, OVER, Arg::optional("limit", ArgKind::Int, "How many values per ∅ to give, most frequent first (default 10, at most 1000).")];
 
 /// What Patterns: Go to takes.
 pub const GO: &[Arg] = &[
@@ -299,12 +300,12 @@ fn item_walk(snap: &Snapshot, id: PatternId) -> Result<(Item, Walk), String> {
     Ok((item, Walk::new(snap.rows.rows(id), &snap.counted)))
 }
 
-/// The values behind the wildcards of pattern `id` as the tab reads them.
-fn read_values(r: &Ready, snap: &Snapshot, id: PatternId) -> Result<(Item, Template, Values), String> {
+/// The values behind the wildcards of pattern `id` as the tab reads them, `limit` of each.
+fn read_values(r: &Ready, snap: &Snapshot, id: PatternId, limit: usize) -> Result<(Item, Template, Values), String> {
     let template = template_of(r, id)?;
     let (item, walk) = item_walk(snap, id)?;
     let of = walk.len();
-    let vals = tally_values(&r.sp.space, template.clone(), &walk, of, None);
+    let vals = tally_top(&r.sp.space, template.clone(), &walk, of, None, limit);
     Ok((item, template, vals))
 }
 
@@ -316,7 +317,8 @@ fn values(cx: &Ctx) -> Result<Value, String> {
     };
     let id = id_of(cx)?;
     let snap = snapshot_of(&r, over_of(cx));
-    let (item, template, vals) = read_values(&r, &snap, id)?;
+    let limit = cx.arg("limit").and_then(Value::as_i64).map_or(TOP, |n| (n.max(1) as usize).min(MAX_VALUES));
+    let (item, template, vals) = read_values(&r, &snap, id, limit)?;
     let names = slot_names(&template);
     let slots: Vec<Value> = vals
         .slots
@@ -375,7 +377,7 @@ fn condition_of(cx: &Ctx, r: &Ready, id: PatternId) -> Result<(Template, String)
     let text = template.text();
     let Some(value) = cx.text("value") else { return Ok((template, text)) };
     let snap = snapshot_of(r, Over::Main);
-    let (_, _, vals) = read_values(r, &snap, id)?;
+    let (_, _, vals) = read_values(r, &snap, id, MAX_VALUES)?;
     let only = cx.arg("slot").and_then(Value::as_i64);
     for (n, slot) in vals.slots.iter().enumerate() {
         if only.is_some_and(|s| s != n as i64 + 1) {
@@ -385,7 +387,7 @@ fn condition_of(cx: &Ctx, r: &Ready, id: PatternId) -> Result<(Template, String)
         let Some(fixed) = v.fix.clone().and_then(|f| template.fixed(n, f)) else { continue };
         return Ok((fixed, format!("{text} = {value}")));
     }
-    Err(format!("no ∅ of pattern {} has the value \"{value}\" among its most frequent (patterns.values lists them)", id.0))
+    Err(format!("no ∅ of pattern {} has the value \"{value}\" among its {MAX_VALUES} most frequent (patterns.values lists them, `limit` for more than {TOP})", id.0))
 }
 
 /// What Focus holds now, for the answer.

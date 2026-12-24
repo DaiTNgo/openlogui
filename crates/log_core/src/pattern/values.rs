@@ -16,8 +16,11 @@ use std::collections::HashMap;
 /// Lines of a pattern read for its values, at most.
 pub const MAX_LINES: usize = 100_000;
 
-/// Values listed per wildcard, at most.
+/// Values listed per wildcard, unless more are asked for.
 pub const TOP: usize = 10;
+
+/// Values that can be asked for per wildcard, at most.
+pub const MAX_VALUES: usize = 1_000;
 
 /// One value of a wildcard.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,8 +140,14 @@ impl ValueTally {
         true
     }
 
-    /// The values tallied, `of` being the lines the pattern has.
+    /// The values tallied, `of` being the lines the pattern has: the [`TOP`] of each wildcard.
     pub fn finish(self, of: usize) -> Values {
+        self.finish_top(of, TOP)
+    }
+
+    /// [`ValueTally::finish`] with the `limit` most frequent values of each wildcard, at most [`MAX_VALUES`].
+    pub fn finish_top(self, of: usize, limit: usize) -> Values {
+        let limit = limit.min(MAX_VALUES);
         let slots = self
             .maps
             .into_iter()
@@ -148,8 +157,8 @@ impl ValueTally {
                 let mut all: Vec<Entry> = map.into_values().collect();
                 all.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.text.cmp(&b.text)));
                 let distinct = all.len();
-                let more = distinct.saturating_sub(TOP);
-                all.truncate(TOP);
+                let more = distinct.saturating_sub(limit);
+                all.truncate(limit);
                 SlotValues {
                     values: all.into_iter().map(|e| ValueCount { text: e.text, count: e.count, fix: e.fix }).collect(),
                     more,
@@ -235,6 +244,32 @@ mod tests {
         assert_eq!(v.slots[0].values.len(), TOP);
         assert_eq!(v.slots[0].more, 3);
         assert_eq!(v.slots[0].total, 13);
+    }
+
+    /// `count` lines `user nNNNN in`, and `n0000` once more, so that it comes first.
+    fn many(count: usize) -> ValueTally {
+        let mut t = ValueTally::new(Template::from_text("user ∅ in"));
+        for i in 0..count {
+            t.add(&format!("user n{i:04} in"));
+        }
+        t.add("user n0000 in");
+        t
+    }
+
+    #[test]
+    fn a_limit_lists_that_many_and_counts_the_rest() {
+        let s = many(25).finish_top(26, 20).slots.remove(0);
+        assert_eq!((s.values.len(), s.more, s.distinct, s.total), (20, 5, 25, 26));
+        assert_eq!((s.values[0].text.as_str(), s.values[0].count), ("n0000", 2));
+        assert_eq!(s.values[19].text, "n0019");
+        let all = many(25).finish_top(26, 100).slots.remove(0);
+        assert_eq!((all.values.len(), all.more), (25, 0));
+    }
+
+    #[test]
+    fn a_limit_is_at_most_the_most_values() {
+        let s = many(MAX_VALUES + 7).finish_top(MAX_VALUES + 8, usize::MAX).slots.remove(0);
+        assert_eq!((s.values.len(), s.more, s.distinct), (MAX_VALUES, 7, MAX_VALUES + 7));
     }
 
     #[test]
