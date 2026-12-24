@@ -33,7 +33,7 @@ fn seconds(space: &Space, row: usize) -> Option<f64> {
 /// its length and whether it holds an ERROR. `None` when `cancel` was set.
 pub fn list_runs(space: &Space, keyword: &Compiled, cancel: &AtomicBool) -> Option<Vec<RunRow>> {
     let n = space.len();
-    let found = space.scan_rows(0..n, cancel, &|_, _| {}, &|line| keyword.is_match(line))?;
+    let found = log_core::search_scan::scan_range(space, 0..n, keyword, cancel, &|_, _| {})?;
     let runs = core::runs_from_starts(&found.to_vec(), n);
     let infos = core::describe_runs(&runs, |row| (seconds(space, row), space.row_level(row).unwrap_or(LogLevel::Unknown)));
     Some(

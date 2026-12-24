@@ -119,15 +119,15 @@ impl ParsedFile {
 
     /// Scans `range` directly from the underlying source without touching the
     /// Row Cache or full entry parser. Returns `None` if `cancel` is set.
-    pub fn scan_raw(
+    pub(crate) fn scan_raw(
         &self,
         range: std::ops::Range<usize>,
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        pred: &(dyn Fn(&str) -> bool + Sync),
+        test: &crate::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         match &self.indexed {
-            Some(file) => file.scan_raw(range, cancel, on_lines, pred),
+            Some(file) => file.scan_raw(range, cancel, on_lines, test),
             None => Some(Vec::new()),
         }
     }

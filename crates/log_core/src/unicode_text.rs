@@ -6,6 +6,8 @@
 
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::canonical_combining_class;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 /// First code point that can be a combining mark; anything below it is a
 /// stand-alone character, which lets ASCII/Latin text skip normalization.
@@ -131,6 +133,73 @@ impl FirstBytes {
     }
 }
 
+/// The combining marks `c` is made of, fully decomposed.
+fn marks_of(c: char) -> impl Iterator<Item = char> {
+    std::iter::once(c).nfd().filter(|&m| is_mark(m))
+}
+
+/// A regex class of `chars`.
+fn class(chars: &[char]) -> String {
+    match chars {
+        [c] => regex::escape(c.encode_utf8(&mut [0; 4])),
+        _ => format!("[{}]", chars.iter().map(|&c| regex::escape(c.encode_utf8(&mut [0; 4]))).collect::<String>()),
+    }
+}
+
+/// What a text may hold in place of a match of a `Needle::pattern`: these characters.
+#[derive(Debug, Default)]
+pub(crate) struct Loose(BTreeSet<char>);
+
+impl Loose {
+    pub(crate) fn extend(&mut self, other: Loose) {
+        self.0.extend(other.0);
+    }
+
+    /// `pattern`, or any of the characters.
+    pub(crate) fn or(&self, pattern: String) -> String {
+        if self.0.is_empty() {
+            return pattern;
+        }
+        let chars: Vec<char> = self.0.iter().copied().collect();
+        format!("(?:{pattern})|{}", class(&chars))
+    }
+}
+
+/// The non-ASCII characters that do not fold to themselves, by what they fold
+/// to, and the combining marks. Read once off every character (tens of
+/// milliseconds), when a needle that is not ASCII is first scanned for.
+struct Folds {
+    /// Those that fold to one character, by it.
+    one: HashMap<char, Vec<char>>,
+    /// Those that fold to several.
+    several: Vec<(char, Vec<char>)>,
+    marks: Vec<char>,
+}
+
+impl Folds {
+    fn get() -> &'static Folds {
+        static FOLDS: OnceLock<Folds> = OnceLock::new();
+        FOLDS.get_or_init(|| {
+            let mut all = Folds { one: HashMap::new(), several: Vec::new(), marks: Vec::new() };
+            let mut to = Vec::new();
+            for c in ('\u{80}'..=char::MAX).filter(|c| !('\u{AC00}'..='\u{D7A3}').contains(c)) {
+                if is_mark(c) {
+                    all.marks.push(c);
+                    continue;
+                }
+                to.clear();
+                push_folded(c.encode_utf8(&mut [0; 4]), &mut to);
+                match to[..] {
+                    [one] if one == c => {}
+                    [one] => all.one.entry(one).or_default().push(c),
+                    _ => all.several.push((c, to.clone())),
+                }
+            }
+            all
+        })
+    }
+}
+
 /// A search needle folded once and matched many times.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Needle {
@@ -154,6 +223,38 @@ impl Needle {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.folded.is_empty()
+    }
+
+    /// How many characters it has, folded.
+    pub(crate) fn len(&self) -> usize {
+        self.folded.len()
+    }
+
+    /// A regex for the needle where each of its characters is written as one
+    /// character of the text, in any case. The other ways to write it (with
+    /// combining marks, or one character that folds to several) hold a
+    /// character that goes to `loose`: any text the needle matches holds a
+    /// match of the regex or one of those.
+    pub(crate) fn pattern(&self, loose: &mut Loose) -> String {
+        let mut out = String::new();
+        for &c in &self.folded {
+            let mut forms = vec![c];
+            if c.is_ascii() {
+                forms.extend(Some(c.to_ascii_uppercase()).filter(|&u| u != c));
+                // İ folds to two characters: it is among `Folds::several`.
+                forms.extend(NON_ASCII_FOLDING_TO_ASCII.iter().filter(|(n, a)| *a as char == c && *n != '\u{130}').map(|(n, _)| *n));
+            } else {
+                forms.extend(Folds::get().one.get(&c).into_iter().flatten());
+            }
+            out.push_str(&class(&forms));
+        }
+        if self.ascii.is_none() {
+            let folds = Folds::get();
+            let marks: BTreeSet<char> = self.folded.iter().flat_map(|&c| marks_of(c)).collect();
+            loose.0.extend(folds.marks.iter().copied().filter(|&m| marks_of(m).any(|p| marks.contains(&p))));
+            loose.0.extend(folds.several.iter().filter(|(_, to)| self.folded.windows(to.len()).any(|w| w == to)).map(|(c, _)| *c));
+        }
+        out
     }
 
     /// If the needle matches `hay` starting exactly at byte `pos`, return the
@@ -323,6 +424,19 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn a_mark_of_the_text_is_a_mark_of_what_it_folds_to() {
+        // `Needle::pattern` counts on it: a match written with combining marks
+        // holds one that the needle's own characters are made of.
+        for c in ('\u{80}'..=char::MAX).filter(|&c| !is_mark(c)) {
+            let text: String = std::iter::once(c).nfd().collect();
+            let to: Vec<char> = fold(&text).chars().flat_map(marks_of).collect();
+            assert!(marks_of(c).all(|m| to.contains(&m)), "{c:?} {:x}", c as u32);
+        }
+        // An ASCII needle is matched by no character that folds to several, so it needs no table.
+        assert!(Folds::get().several.iter().all(|(_, to)| to.iter().any(|c| !c.is_ascii())));
     }
 
     #[test]

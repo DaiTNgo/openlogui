@@ -1913,6 +1913,7 @@ dependencies = [
  "portable-pty",
  "rayon",
  "regex",
+ "regex-syntax",
  "roaring",
  "russh",
  "russh-sftp",
