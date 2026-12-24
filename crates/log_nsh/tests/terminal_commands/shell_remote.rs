@@ -25,6 +25,10 @@ pub const RESTARTED: &str = "Shell restarted on prod-2; variables and aliases we
 /// A `FakeRemote` whose pipes are watched.
 pub struct ShellRemote {
     pub fake: Arc<FakeRemote>,
+    /// The session is up: a pipe refused is not a lost connection.
+    pub signed_in: AtomicBool,
+    /// Every pipe fails with these words (`{}`: the Device's name).
+    pub refuses: Mutex<Option<String>>,
     /// How many times a shell was asked for.
     asked: AtomicUsize,
     /// What each shell was sent, oldest shell first.
@@ -33,7 +37,7 @@ pub struct ShellRemote {
 
 impl ShellRemote {
     pub fn new() -> Arc<Self> {
-        Arc::new(ShellRemote { fake: FakeRemote::new(), asked: AtomicUsize::new(0), sent: Mutex::default() })
+        Arc::new(ShellRemote { fake: FakeRemote::new(), signed_in: AtomicBool::new(false), refuses: Mutex::default(), asked: AtomicUsize::new(0), sent: Mutex::default() })
     }
 
     pub fn asked(&self) -> usize {
@@ -54,6 +58,9 @@ impl ShellRemote {
 impl Remote for ShellRemote {
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        if let Some(words) = self.refuses.lock().unwrap().as_ref() {
+            return Err(words.replace("{}", &d.name));
+        }
         let Pipe { output, input } = self.fake.pipe(d, command)?;
         let (tx, mut rx) = mpsc::unbounded_channel::<ShellIn>();
         let sent = Arc::new(Mutex::new(Vec::new()));
@@ -72,7 +79,7 @@ impl Remote for ShellRemote {
         Ok(Pipe { output, input: tx })
     }
     fn live_settings(&self, d: &Device) -> Option<Device> {
-        self.fake.live_settings(d)
+        if self.signed_in.load(Ordering::SeqCst) { Some(d.clone()) } else { self.fake.live_settings(d) }
     }
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         self.fake.connect(d, events)

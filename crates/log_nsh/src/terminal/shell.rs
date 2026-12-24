@@ -30,10 +30,12 @@
 //!   console says the rest was lost.
 //! - Stop sends ⌃C; a command whose shell is not back 2 s later (a program
 //!   that ignores ⌃C) gets the shell killed, to be started again.
-//! - A login shell that is not POSIX (fish, csh), one that does not start
-//!   within 10 s, a Device that refuses another session, or a line too long
-//!   for a terminal's line: the line runs on its own, as a Terminal
-//!   Command's step does (`exec::shell`), and the console says why.
+//! - A login shell that is not POSIX (fish, csh), a Device with no shell to
+//!   give, one that does not start within 10 s, a Device that refuses
+//!   another session, a lost connection, or a line too long for a
+//!   terminal's line: the line runs on its own, as a Terminal Command's step
+//!   does (`exec::shell`), and the console says why. When a shell is tried
+//!   again depends on the reason ([`NoShell`]).
 //!
 //! Terminal Commands never run here: a script written once for every Device
 //! (rule 52) must not depend on what a user typed before.
@@ -45,7 +47,7 @@ use log_core::device::{self, Device, ExecOut, ShellIn};
 use crate::terminal::Kind;
 use nsh_core::prelude::timer;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
@@ -340,8 +342,8 @@ struct Slot {
     feeding: Option<mpsc::UnboundedSender<ShellIn>>,
     /// The folder and `$HOME` it was in last.
     cwd: Option<(String, String)>,
-    /// When it last could not be started: lines run on their own, with no
-    /// wait, for [`RETRY`] after.
+    /// When it last could not be started ([`NoShell::Later`]): lines run on
+    /// their own, with no wait, for [`RETRY`] after.
     failed: Option<Instant>,
     /// Turned on when the Log Space is closed or goes Dormant: whoever has
     /// the shell then ends it ([`Hold`]).
@@ -350,9 +352,9 @@ struct Slot {
 
 thread_local! {
     static SLOTS: RefCell<HashMap<Key, Slot>> = RefCell::new(HashMap::new());
-    /// The Devices whose login shell does not speak the protocol, by name,
-    /// for this run of the app.
-    static UNSUPPORTED: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    /// The Devices that have no shell for the Terminal, by name
+    /// ([`NoShell::Never`]), for this run of the app.
+    static NONE_ON: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
 /// The slot of a Log Space and a Device, for who may take its shell out: a
@@ -456,6 +458,49 @@ async fn next(output: &mut mpsc::UnboundedReceiver<ExecOut>, wait: Duration) -> 
     }
 }
 
+/// Why a shell could not be had, so when the next line tries again.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum NoShell {
+    /// There is no connection (or the slot was closed): the next line tries
+    /// again, so the shell is there as soon as the Device is.
+    Lost,
+    /// Connected, but it did not start or was refused: not tried for
+    /// [`RETRY`], as each try may cost [`START_WAIT`].
+    Later,
+    /// The Device has none to give, or one that does not speak the protocol:
+    /// not tried again in this run of the app.
+    Never,
+}
+
+/// What `Remote::pipe` failing with `e` means. `connected`: the Device's
+/// session is up now (`Remote::live_settings`), so it refused.
+fn why(device: &str, e: &str, connected: bool) -> NoShell {
+    // The words of a Remote with no `pipe` (the trait's own).
+    if e == format!("{device} cannot run commands") {
+        NoShell::Never
+    } else if !connected || e.starts_with(&format!("{device} is not connected")) {
+        NoShell::Lost
+    } else {
+        NoShell::Later
+    }
+}
+
+/// Whether the session to `d` is up now. Does not block.
+fn connected(d: &Device) -> bool {
+    device::remote().live_settings(d).is_some()
+}
+
+/// Says that no shell could be had on `device`, and until when.
+fn say_none(sink: &Rc<dyn Sink>, device: &str, what: &str, no: NoShell) {
+    let then = match no {
+        NoShell::Lost => "this command runs on its own",
+        NoShell::Later => "commands run on their own for a minute",
+        NoShell::Never => "each command runs on its own and nothing is kept",
+    };
+    log::warn!("start terminal shell failed: {no:?} (Device {device}): {what}");
+    sink.say(Kind::Note, format!("{what}; {then}"));
+}
+
 /// Opens the pipe the shell runs on. `None`: no answer within
 /// [`START_WAIT`], or the slot was closed; one that comes later is closed.
 async fn open(hold: &Hold, d: &Device) -> Option<Result<device::Pipe, String>> {
@@ -484,22 +529,30 @@ async fn open(hold: &Hold, d: &Device) -> Option<Result<device::Pipe, String>> {
     None
 }
 
-/// Starts the shell of `hold` on `d`. `None`: it cannot be had, and the
-/// console said why (the line then runs on its own), or the slot was closed.
-async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Option<Live> {
-    let (restart, cwd) = hold.with(|s| (s.started, s.cwd.clone()))?;
-    let pipe = match open(hold, d).await {
+/// Starts the shell of `hold` on `d`. When it cannot be had, the console
+/// said why (the line then runs on its own), unless the slot was closed.
+async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Result<Live, NoShell> {
+    let (restart, cwd) = hold.with(|s| (s.started, s.cwd.clone())).ok_or(NoShell::Lost)?;
+    let opened = open(hold, d).await;
+    if hold.closed() {
+        if let Some(Ok(p)) = opened {
+            let _ = p.input.send(ShellIn::Close);
+        }
+        return Err(NoShell::Lost);
+    }
+    let pipe = match opened {
         Some(Ok(p)) => p,
         Some(Err(e)) => {
-            log::warn!("start terminal shell failed: no session (Device {}): {e}", d.name);
-            sink.say(Kind::Note, format!("Could not open a shell on {} ({e}); commands run on their own for a minute", d.name));
-            return None;
+            let no = why(&d.name, &e, connected(d));
+            let what = if no == NoShell::Never { format!("{} has no shell for the Terminal", d.name) } else { format!("Could not open a shell on {} ({e})", d.name) };
+            say_none(sink, &d.name, &what, no);
+            return Err(no);
         }
-        None if hold.closed() => return None,
+        // No answer: from a Device that is there, or from one being reached.
         None => {
-            log::warn!("start terminal shell failed: no session after {START_WAIT:?} (Device {})", d.name);
-            sink.say(Kind::Note, format!("The shell on {} did not start; commands run on their own for a minute", d.name));
-            return None;
+            let no = if connected(d) { NoShell::Later } else { NoShell::Lost };
+            say_none(sink, &d.name, &format!("The shell on {} did not start", d.name), no);
+            return Err(no);
         }
     };
     let n = nonce();
@@ -512,7 +565,7 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Option<Live> {
     while !rd.done() {
         if hold.closed() {
             let _ = pipe.input.send(ShellIn::Close);
-            return None;
+            return Err(NoShell::Lost);
         }
         if !said && t.elapsed() >= SAY_STARTING {
             said = true;
@@ -520,22 +573,19 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Option<Live> {
         }
         if Instant::now() >= until {
             let _ = pipe.input.send(ShellIn::Close);
-            log::warn!("start terminal shell failed: not ready after {START_WAIT:?} (Device {})", d.name);
-            sink.say(Kind::Note, format!("The shell on {} did not start (its rc file may be waiting for input); commands run on their own for a minute", d.name));
-            return None;
+            say_none(sink, &d.name, &format!("The shell on {} did not start (its rc file may be waiting for input)", d.name), NoShell::Later);
+            return Err(NoShell::Later);
         }
         match next(&mut output, TICK).await {
             Some(Some(b)) => drop(rd.feed(&b)),
             Some(None) => {
-                if let Some(name) = rd.unsupported.take() {
-                    log::info!("terminal shell: {name} on {} is not supported; each line runs on its own", d.name);
-                    sink.say(Kind::Note, format!("{}'s shell ({name}) is not supported; each command runs on its own and nothing is kept", d.name));
-                    UNSUPPORTED.with(|u| u.borrow_mut().insert(d.name.clone(), name));
-                } else {
-                    log::warn!("start terminal shell failed: it ended while starting (Device {})", d.name);
-                    sink.say(Kind::Note, format!("The shell on {} did not start; commands run on their own for a minute", d.name));
-                }
-                return None;
+                let (what, no) = match rd.unsupported.take() {
+                    Some(name) => (format!("{}'s shell ({name}) is not supported", d.name), NoShell::Never),
+                    // It ended while starting: the connection went, or the shell did.
+                    None => (format!("The shell on {} did not start", d.name), if connected(d) { NoShell::Later } else { NoShell::Lost }),
+                };
+                say_none(sink, &d.name, &what, no);
+                return Err(no);
             }
             None => {}
         }
@@ -549,14 +599,14 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Option<Live> {
         sink.say(Kind::Note, text);
     }
     hold.with(|s| s.started = true);
-    Some(Live { input: pipe.input, output, pid: rd.ready.unwrap_or(0) })
+    Ok(Live { input: pipe.input, output, pid: rd.ready.unwrap_or(0) })
 }
 
 /// Runs the `!` line `cmd` in the Terminal's shell of Log Space `space` on
 /// `d`, what it prints said into `sink`. `true` when it ended well. Where
 /// the shell cannot be had, it runs on its own (`exec::shell`).
 pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) -> bool {
-    if UNSUPPORTED.with(|u| u.borrow().contains_key(&d.name)) {
+    if NONE_ON.with(|u| u.borrow().contains(&d.name)) {
         return exec::shell(sink, d, cmd).await;
     }
     let n = nonce();
@@ -574,20 +624,26 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
         return false;
     }
     hold.with(|s| s.busy = true);
-    let live = match hold.take() {
-        Some(l) => Some(l),
+    let got = match hold.take() {
+        Some(l) => Ok(l),
         None => start(&sink, &hold, &d).await,
     };
-    let Some(mut live) = live else {
-        hold.with(|s| {
-            s.busy = false;
-            s.failed = Some(Instant::now());
-        });
-        // Stopped or closed meanwhile: nothing runs.
-        if !sink.live() || hold.closed() {
-            return false;
+    let mut live = match got {
+        Ok(l) => l,
+        Err(no) => {
+            hold.with(|s| {
+                s.busy = false;
+                s.failed = (no == NoShell::Later).then(Instant::now);
+            });
+            if no == NoShell::Never {
+                NONE_ON.with(|u| u.borrow_mut().insert(d.name.clone()));
+            }
+            // Stopped or closed meanwhile: nothing runs.
+            if !sink.live() || hold.closed() {
+                return false;
+            }
+            return exec::shell(sink, d, cmd).await;
         }
-        return exec::shell(sink, d, cmd).await;
     };
     hold.with(|s| s.failed = None);
     // Stopped or closed while it started: the line is not sent.
@@ -740,7 +796,7 @@ pub(crate) fn input(space: u64, line: &str) -> bool {
 /// and the Device's `$HOME`. `None`: no answer (the caller drops one that
 /// comes after [`COMPLETE_WAIT`]).
 pub(crate) async fn complete(space: u64, d: Device, command: bool, word: String) -> Option<(Vec<String>, Option<String>)> {
-    if UNSUPPORTED.with(|u| u.borrow().contains_key(&d.name)) {
+    if NONE_ON.with(|u| u.borrow().contains(&d.name)) {
         return None;
     }
     let hold = Hold::of(space, &d.name);
@@ -1170,6 +1226,21 @@ mod tests {
         close_space(901);
         assert!(matches!(sent.try_recv(), Ok(ShellIn::Close)));
         close_space(902);
+    }
+
+    #[test]
+    fn a_shell_is_tried_again_by_the_reason_it_failed() {
+        // The words `SshRemote::pipe` and `AdbRemote` give with no session.
+        assert_eq!(why("prod-2", "prod-2 is not connected: Connection refused", false), NoShell::Lost);
+        // Connected again just after: that try still had none.
+        assert_eq!(why("prod-2", "prod-2 is not connected: Connection refused", true), NoShell::Lost);
+        // The connection went while the session was asked for.
+        assert_eq!(why("prod-2", "Channel send error", false), NoShell::Lost);
+        // `MaxSessions` reached: the connection is up.
+        assert_eq!(why("prod-2", "Failed to open channel (ConnectFailed)", true), NoShell::Later);
+        // The trait's own `pipe`.
+        assert_eq!(why("pixel-7", "pixel-7 cannot run commands", false), NoShell::Never);
+        assert_eq!(why("pixel-7", "pixel-7 cannot run commands", true), NoShell::Never);
     }
 
     #[test]

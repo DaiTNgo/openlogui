@@ -28,4 +28,5 @@ mod terminal_log_space;
 mod terminal_log_space_lifecycle;
 mod terminal_shell;
 mod terminal_shell_close;
+mod terminal_shell_retry;
 mod view_commands;
