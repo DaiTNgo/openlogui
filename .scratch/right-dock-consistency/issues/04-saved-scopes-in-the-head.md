@@ -21,3 +21,5 @@ To make room, and because the Filter already has it, "Show all lines" becomes an
 ## Comments
 
 2026-12-24. Design accepted by the user: https://claude.ai/artifact/KnFh9GAu2x1sDAZZuYPFUH (private to them). Head, from the left: name, count, dropdown, "Clear all", on/off. At 240 pt the dropdown gives way first (its name is cut to about three letters): accepted.
+
+2026-12-24 (from 02): a Scope that is off with only unticked sources has no "Clear all" any more, so until this ticket only a tick in Sources turns it on again.
