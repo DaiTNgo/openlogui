@@ -85,6 +85,19 @@ impl InSight {
     }
 }
 
+/// The Agent Tab the pointer is on, by its View. Made outside the `dynamic` that
+/// draws the tabs: drawn anew under a pointer at rest, a tab keeps its ×.
+type Over = Signal<Option<ViewId>>;
+
+/// What an Agent Tab has that a user's tab has not.
+struct AgentTab {
+    /// Its group's colour (its dot and band).
+    color: AdaptiveColor,
+    over: Over,
+    /// The Agent Tab after it in its group: it slides into its place when it closes.
+    next: Option<ViewId>,
+}
+
 pub fn tab_bar(w: Ws) -> View {
     let Ws { spaces, tabs, .. } = w;
     // Each tab's name, in `Ws::tabs` order, as a memo: a Live batch writes
@@ -120,8 +133,11 @@ pub fn tab_bar(w: Ws) -> View {
             sight.reveal_soon();
         }
     });
+    let over: Over = signal(None);
     view()
         .relative()
+        // A tab under the pointer by a close may never hear it leave: leaving the bar does.
+        .on_mouse_leave(move |_: &MouseEvent| over.set(None))
         .h(px(size::TAB_BAR_H))
         .flex_none()
         .flex_row()
@@ -130,7 +146,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_b(px(1.0))
         .border_color(theme().border)
         .test_id("tabbar")
-        .child(dynamic(move || tabs_row(w, names, &sight)))
+        .child(dynamic(move || tabs_row(w, names, &sight, over)))
         .child(dynamic(move || {
             let Some(pct) = w.load_pct.get() else {
                 return view().absolute().pointer_events(PointerEvents::None);
@@ -141,7 +157,7 @@ pub fn tab_bar(w: Ws) -> View {
 
 /// The tabs, the chips, the pages' tabs and the status note, then (an
 /// Agent Tab showing) "Apply to my view" at the end. Tracked.
-fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight) -> View {
+fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> View {
     let Ws { tabs, status, .. } = w;
     // A tab is current only while no page shows over it.
     let shown = if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) };
@@ -172,14 +188,15 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight) -> View {
         let lit = !g.open && mine.iter().any(|(i, _)| shown == Some(*i));
         row = row.child(group_chip(w, g, mine.len(), color, lit));
         if g.open {
-            for (i, t) in mine {
-                row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(AdaptiveColor::from(rgb(color))), reveal_for(*i)));
+            for (at, (i, t)) in mine.iter().enumerate() {
+                let agent = AgentTab { color: AdaptiveColor::from(rgb(color)), over, next: mine.get(at + 1).map(|(_, t)| t.view) };
+                row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(agent), reveal_for(*i)));
             }
         }
     }
     // An Agent Tab whose group is not in the table (made without one, as a test does): no chip.
     for (i, t) in all.iter().filter(|(_, t)| t.group.is_some_and(|g| !groups.iter().any(|x| x.id == g))) {
-        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(theme().ghost()), reveal_for(*i)));
+        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(AgentTab { color: theme().ghost(), over, next: None }), reveal_for(*i)));
     }
     // Then one tab per open page (Settings, a Log Format, a Device).
     let current = w.page.get();
@@ -284,21 +301,20 @@ pub(super) fn middle_closes(tab: View, close: impl Fn() + 'static) -> View {
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
-/// not. `group`: an Agent Tab's group colour (its dot and band; × only
-/// while the pointer is on it, its room kept); None: the user's tab.
-fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<AdaptiveColor>, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
+/// not. `agent`: an Agent Tab (× only while the pointer is on it, its room
+/// kept); None: the user's tab.
+fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, agent: Option<AgentTab>, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
     let (id, part) = (t.space, t.part);
     let key = match (t.group, part) {
         (Some(_), _) => format!("v{}", t.view.0),
         (None, None) => id.to_string(),
         (None, Some(p)) => format!("{id}-{p}"),
     };
-    let mark = match group {
-        Some(c) => c,
+    let mark = match &agent {
+        Some(a) => a.color,
         None if on => theme().primary,
         None => theme().ghost(),
     };
-    let hover = signal(false);
     let mut tab = view()
         .flex_row()
         .items_center()
@@ -329,7 +345,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
     // goes before or after that one, by which half the pointer is over
     // (`view::tabs::move_tab`). `over`: the side a drop would take, while a drag is over it.
     let over = signal(None::<bool>);
-    if group.is_none() {
+    if agent.is_none() {
         let me = (t.space, t.part);
         let drop_id = format!("tab-drop-{key}");
         tab = tab
@@ -351,21 +367,41 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, group: Option<Ada
             .child(when(move || over.get().is_some(), move || drop_edge(over.get_untracked() == Some(true)).test_id(&drop_id)));
     }
     let close_id = format!("close-tab-{key}");
-    let inner = match group {
-        None => tab.child(close_box("Close Tab", close_id, move || crate::view::tabs::close_tab(w, i))),
-        Some(c) => {
-            tab = tab.on_mouse_enter(move |_: &MouseEvent| hover.set(true)).on_mouse_leave(move |_: &MouseEvent| hover.set(false)).child(band(c));
+    let close: Rc<dyn Fn()> = match &agent {
+        None => Rc::new(move || crate::view::tabs::close_tab(w, i)),
+        // The next tab shows its × at once, so tabs close one after another with the pointer at rest.
+        Some(a) => {
+            let (over, next) = (a.over, a.next);
+            Rc::new(move || {
+                crate::view::tabs::close_tab(w, i);
+                over.set(next);
+            })
+        }
+    };
+    let middle = close.clone();
+    let inner = match agent {
+        None => tab.child(close_box("Close Tab", close_id, move || close())),
+        Some(AgentTab { color, over, .. }) => {
+            let me = Some(t.view);
+            tab = tab
+                .on_mouse_enter(move |_: &MouseEvent| over.set(me))
+                .on_mouse_leave(move |_: &MouseEvent| {
+                    if over.get_untracked() == me {
+                        over.set(None);
+                    }
+                })
+                .child(band(color));
             // × while the pointer is on it; its room is kept, so nothing moves.
             tab.child(view().w(px(size::BADGE_H)).h(px(size::BADGE_H)).flex_none().child(when(
-                move || hover.get(),
+                move || over.get() == me,
                 move || {
-                    let close_id = close_id.clone();
-                    close_box("Close Agent Tab", close_id, move || crate::view::tabs::close_tab(w, i))
+                    let (close_id, close) = (close_id.clone(), close.clone());
+                    close_box("Close Agent Tab", close_id, move || close())
                 },
             )))
         }
     };
-    let inner = middle_closes(inner, move || crate::view::tabs::close_tab(w, i));
+    let inner = middle_closes(inner, move || middle());
     // `Tab` carries the press (also reported when an arrow key moves the focus to it) and the
     // selected state; `nsh_base::Tab` forwards no context menu, tooltip, element ref or test id,
     // so the view inside keeps them, with the look.

@@ -212,6 +212,22 @@ fn agent_groups_on_the_tab_bar() {
     assert!(err.contains("8 Agent Tabs"), "{err}");
     assert_eq!(off_ui(&mut app, vt::group(g)).unwrap().tabs.len(), 8);
 
+    // Closed by × one after another, the pointer put on the first only: the next × shows by itself.
+    let mine = off_ui(&mut app, vt::group(g)).unwrap().tabs;
+    app.hover(&format!("id:tab-v{}", mine[1])).unwrap();
+    pause(&mut app);
+    for v in &mine[1..4] {
+        assert_eq!(count(&app, &format!("close-tab-v{v}")), 1, "× of View {v} shows with the pointer at rest");
+        app.press(&format!("id:close-tab-v{v}")).unwrap();
+        pause(&mut app);
+        assert_eq!(count(&app, &format!("tab-v{v}")), 0);
+    }
+    assert_eq!(count(&app, &format!("close-tab-v{}", mine[4])), 1);
+    // The pointer on another tab: no × stays behind.
+    app.hover(&format!("id:{tab}")).unwrap();
+    pause(&mut app);
+    assert_eq!((count(&app, &format!("close-tab-v{}", mine[4])), count(&app, &format!("close-tab-v{a}"))), (0, 1));
+
     // At most 4 groups, each its own colour: the fifth is refused.
     let mut colors = vec![off_ui(&mut app, vt::group(g)).unwrap().color];
     let mut others_groups = Vec::new();
