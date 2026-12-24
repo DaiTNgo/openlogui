@@ -15,11 +15,15 @@ use log_core::device::{Device, Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
-use nsh_base::{Terminal, TerminalEvent, TerminalProps};
+use nsh_base::{ContextMenuEvents, Terminal, TerminalEvent, TerminalProps, context_menu};
+use crate::kit::ansi::PasteMode;
+use crate::kit::overlay::{menu_list, menu_popup_style, menu_row, menu_sep};
+use log_core::files::picker::Platform;
+use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// Width of the Shell's right-click menu: fits "New Shell" with its padding, like no other menu.
+/// Width of the Shell's right-click menu: fits "Paste" with "Ctrl+Shift+V", like no other menu.
 const MENU_W: f32 = 180.0;
 /// The status bar's connection dot, a notch bigger than `size::DOT` so its color reads at a glance.
 const STATE_DOT: f32 = 8.0;
@@ -246,7 +250,7 @@ fn unsupported(w: Ws, name: String) -> View {
     )
 }
 
-/// The Shell: a terminal on the Device's login shell. Right-click: Clear, New Shell.
+/// The Shell: a terminal on the Device's login shell. Right-click: Copy, Paste, Copy all, Clear, New Shell.
 fn shell(w: Ws, name: String) -> View {
     let devs = w.dev;
     let n = name.clone();
@@ -271,6 +275,9 @@ fn shell(w: Ws, name: String) -> View {
             message_bar(MessageIntent::Warning, what, "dev-lost", vec![retry]).mx_3p5().my_2()
         }
     });
+    // The emulator of the Terminal below keeps it; Paste asks it.
+    let mode = PasteMode::default();
+    provide_context(mode.clone());
     let tref = component_ref::<Terminal>();
     super::attach_term(&name, tref);
     let (n1, n2) = (name.clone(), name.clone());
@@ -288,44 +295,73 @@ fn shell(w: Ws, name: String) -> View {
             TerminalEvent::Resize(c, r) => super::shell_input(&n1, ShellIn::Resize(*c, *r)),
             _ => {}
         });
-    let menu_at = signal((0.0f32, 0.0f32));
-    let n3 = name.clone();
-    let menu = when(move || devs.rt_with(&n3, |rt| rt.shell_menu), {
-        let n = name.clone();
-        move || {
-            let (x, y) = menu_at.get();
-            let item = |label: &'static str, id: &'static str, go: Box<dyn Fn()>| list_row(id).on_press(move || go()).child(ui(label).text_color(theme().foreground));
-            let (a, b, c) = (n.clone(), n.clone(), n.clone());
-            view()
-                .absolute()
-                .top(px(0.0))
-                .left(px(0.0))
-                .right(px(0.0))
-                .bottom(px(0.0))
-                .on_press(move || devs.update(&c, |rt| rt.shell_menu = false))
-                .child(
-                    popover_card(MENU_W)
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .test_id("dev-shell-menu")
-                        .child(item("Copy all", "dev-shell-copy", Box::new(move || {
-                            let _ = set_clipboard_text(super::shell_text(&a));
-                            devs.update(&a, |rt| rt.shell_menu = false);
-                        })))
-                        .child(item("Clear", "dev-shell-clear", Box::new(move || {
-                            super::clear_shell(&b);
-                            devs.update(&b, |rt| rt.shell_menu = false);
-                        })))
-                        .child(item("New Shell", "dev-shell-new", Box::new({
-                            let n = n.clone();
-                            move || {
-                                devs.update(&n, |rt| rt.shell_menu = false);
-                                super::end_shell(w, &n, super::End::NewShell)
-                            }
-                        }))),
-                )
-        }
+    // The selected text as a copy gives it, and what it was as the menu opened: a press may let go of the first.
+    let (selected, to_copy) = (signal(String::new()), signal(String::new()));
+    let can_paste = signal(false);
+    let (n3, n4, n5, n6, n7) = (name.clone(), name.clone(), name.clone(), name.clone(), name.clone());
+    let opened = move || {
+        to_copy.set(selected.get_untracked());
+        can_paste.set(false);
+        w.root.run(|| {
+            let has = clipboard_has_text();
+            spawn(async move {
+                let has = has.await;
+                // The tab may be closed by now, and the signal with it.
+                can_paste.try_set(has);
+            });
+        });
+        devs.update(&n2, |rt| rt.shell_menu = true);
+    };
+    let items = move || {
+        let (a, b, c, d, e) = (n3.clone(), n3.clone(), n3.clone(), n3.clone(), n3.clone());
+        let mode = mode.clone();
+        // The Terminal's own keys: they are no Commands, so the Keymap has none for them.
+        let (copy, paste) = if Platform::current() == Platform::MacOs { ("mod+c", "mod+v") } else { ("ctrl+shift+c", "ctrl+shift+v") };
+        let copy = menu_row("Copy", key_label(copy), false, false, "dev-shell-copy-text", move || {
+            let _ = set_clipboard_text(to_copy.get_untracked());
+        });
+        let paste = menu_row("Paste", key_label(paste), false, false, "dev-shell-paste", move || super::paste_clipboard(w, &a, &mode));
+        let copy_all = menu_row("Copy all", "", false, false, "dev-shell-copy", move || {
+            let _ = set_clipboard_text(super::shell_text(&c));
+        });
+        menu_list("dev-shell-menu")
+            .child(copy.disabled(move || to_copy.with(|t| t.is_empty())))
+            .child(paste.disabled(move || !can_paste.get() || devs.rt_with(&b, |rt| rt.conn != Conn::On || rt.shell_ended)))
+            .child(copy_all)
+            .child(menu_sep())
+            .child(menu_row("Clear", "", false, false, "dev-shell-clear", move || super::clear_shell(w, &d)))
+            .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell)))
+    };
+    let area = view()
+        .flex_1()
+        .min_h(px(0.0))
+        .relative()
+        .px_2p5()
+        .py_1p5()
+        .label("Shell — right-click: Copy, Paste, Copy all, Clear, New Shell")
+        .test_id("dev-shell")
+        .child(term.flex_1());
+    let menu = context_menu()
+        .open(move || Some(devs.rt_with(&n4, |rt| rt.shell_menu)))
+        .on_open_change(move |e: &ContextMenuEvents| {
+            if let ContextMenuEvents::OpenChange(now, _) = e {
+                if *now {
+                    opened()
+                } else {
+                    devs.update(&n5, |rt| rt.shell_menu = false)
+                }
+            }
+        })
+        .popup_style(menu_popup_style(MENU_W))
+        .trigger(area)
+        .child(dynamic(move || untracked(|| items())))
+        .flex_1()
+        .min_h(px(0.0));
+    // The app's own Esc (`lib.rs`) and the Terminal's would hear the key before the menu.
+    let escape = when(move || devs.rt_with(&n6, |rt| rt.shell_menu), move || {
+        let n = n7.clone();
+        on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| devs.update(&n, |rt| rt.shell_menu = false));
+        view().absolute()
     });
     // The banner lies over the Shell's top, not above it: the Shell keeps its
     // rows (and the remote shell is not resized) when the connection drops
@@ -334,23 +370,10 @@ fn shell(w: Ws, name: String) -> View {
         .flex_1()
         .min_h(px(0.0))
         .relative()
-        .child(
-            view()
-                .flex_1()
-                .min_h(px(0.0))
-                .relative()
-                .px_2p5()
-                .py_1p5()
-                .label("Shell — right-click: Copy all, Clear, New Shell")
-                .test_id("dev-shell")
-                .on_context_menu(move |e: &ContextMenuEvent| {
-                    let p = e.position;
-                    menu_at.set((p.x.0, p.y.0));
-                    devs.update(&n2, |rt| rt.shell_menu = true);
-                })
-                .child(term.flex_1())
-                .child(menu),
-        )
+        // Selectable around the Terminal, whose rows select by themselves: the outermost area tells its
+        // selection, and only a menu inside it comes before the system's edit menu on a right click.
+        .child(view().flex_1().min_h(px(0.0)).selectable(true).on_text_selection_change(move |e: &TextSelectionEvent| selected.set(e.text.to_string())).child(menu))
+        .child(escape)
         .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).child(lost))
         .child(super::paste_ask(w, &name))
 }

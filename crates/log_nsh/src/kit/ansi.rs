@@ -13,7 +13,9 @@ use crate::kit::tokens::Palette;
 
 use nsh_core::color::rgb;
 use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize};
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 // ----- colors ----------------------------------------------------------------
 
@@ -417,7 +419,18 @@ impl Carry {
 /// leaves to the theme takes `FG` (the theme's follows a dark
 /// appearance, the page here is always light), the 16 and every other
 /// color as `Palette::ansi` and `readable` give them.
-pub struct Lit(Alacritty, Shared);
+pub struct Lit(Alacritty, Shared, Option<PasteMode>);
+
+/// Whether the program in a Terminal asked for bracketed paste. nsh's `Terminal` keeps its modes to
+/// itself: given with `provide_context` above it, this follows what its emulator reads.
+#[derive(Clone, Default)]
+pub struct PasteMode(Rc<Cell<bool>>);
+
+impl PasteMode {
+    pub fn bracketed(&self) -> bool {
+        self.0.get()
+    }
+}
 
 /// The Palette the Shells' emulators read: the emulator runs off the engine thread (nsh's Terminal asks
 /// it for lines), so the root keeps this handle at the Theme in use (`set`, in an effect that follows
@@ -437,13 +450,17 @@ impl Shared {
 
 impl Lit {
     pub fn new(size: TerminalSize, scrollback: usize, palette: Shared) -> Self {
-        Self(Alacritty::new(size, scrollback), palette)
+        // Made while the Terminal is: what is provided above it is seen here.
+        Self(Alacritty::new(size, scrollback), palette, nsh_core::prelude::use_context::<PasteMode>())
     }
 }
 
 impl TerminalEmulator for Lit {
     fn feed(&mut self, bytes: &[u8]) {
-        self.0.feed(bytes)
+        self.0.feed(bytes);
+        if let Some(mode) = &self.2 {
+            mode.0.set(self.0.modes().bracketed_paste);
+        }
     }
     fn resize(&mut self, size: TerminalSize) {
         self.0.resize(size)

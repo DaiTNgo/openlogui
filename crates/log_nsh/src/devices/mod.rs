@@ -76,6 +76,6 @@ pub(crate) use fileops::{cd_shell, delete, edit_blur, edit_cancel, edit_commit, 
 pub(crate) use list::{answer_big, ask_delete, clear_selection, dir_context, empty_pressed, follow_logs_in, is_archive, list_key, open_default, row_context, row_pressed, stop_waiting_logs};
 pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_tail, start_shell, sync_cwd, term_input};
 use shell::{focus_term, say, say_after_program, term_api, write_term};
-pub(crate) use paste::{paste_ask, send_text};
+pub(crate) use paste::{paste_ask, paste_clipboard, send_text};
 pub(crate) use ending::{End, checking as checking_shell, end_shell, ending_ask, shell_asked};
 pub(crate) use actions::{add_device, import_ssh_config, quick_connect, quick_save, remove, row_menu};

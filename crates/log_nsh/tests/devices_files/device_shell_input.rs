@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Foreground, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -150,6 +150,9 @@ impl Remote for Played {
     }
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
         self.fake.shell_cwd(d, pid)
+    }
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        self.fake.shell_foreground(d, pid)
     }
 }
 

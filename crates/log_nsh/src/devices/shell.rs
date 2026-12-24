@@ -12,6 +12,7 @@ use crate::devices::side;
 use crate::devices::trust;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
+use log_core::device::Foreground;
 use log_core::device::Kind;
 use log_core::device::ShellEnd;
 use log_core::device::ShellIn;
@@ -278,13 +279,25 @@ pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     });
 }
 
-pub fn clear_shell(name: &str) {
-    side(name, |s| s.transcript.clear());
-    if let Some(api) = term_api(name) {
-        api.reset();
-    }
-    // Ask the shell for a fresh prompt.
-    shell_input(name, ShellIn::Data(b"\x0c".to_vec()));
+/// Drops the lines above the screen (xterm's `ESC [ 3 J`).
+const FORGET_SCROLLBACK: &[u8] = b"\x1b[3J";
+
+/// Clear of the Shell's menu: an empty screen with a fresh prompt. While a program runs it is sent
+/// nothing, and only what scrolled off the screen goes: what is on it is the program's.
+pub fn clear_shell(w: Ws, name: &str) {
+    let n = name.to_string();
+    super::ending::foreground(w, name, move |said| {
+        if matches!(said, Some(Foreground::Busy(_))) {
+            write_term(&n, FORGET_SCROLLBACK);
+            return;
+        }
+        side(&n, |s| s.transcript.clear());
+        if let Some(api) = term_api(&n) {
+            api.reset();
+        }
+        // Ask the shell for a fresh prompt.
+        shell_input(&n, ShellIn::Data(b"\x0c".to_vec()));
+    });
 }
 
 /// The text the Terminal shows (for tests and Copy).

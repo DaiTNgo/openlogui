@@ -47,6 +47,7 @@ mod device_shell_end;
 mod device_shell_ending;
 mod device_shell_folder;
 mod device_shell_input;
+mod device_shell_menu;
 mod device_shell_sshd;
 mod device_test_button;
 mod device_variables;
