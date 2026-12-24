@@ -1,6 +1,6 @@
 # 13: Boxes drawn with the old line drawing set show as letters
 
-**Status:** ready-for-agent
+**Status:** done with 12's engine; `dialog` or `mc` on a real Device is in 07
 
 **Blocked by:** 12 (its trial chooses the engine). If `alacritty_terminal` stays, the set comes with it and this ticket is mostly its tests.
 

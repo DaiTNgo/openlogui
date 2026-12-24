@@ -1,6 +1,6 @@
 # 05: ADB: `exit` ends the Shell, an unplugged device reconnects
 
-**Status:** built, not run
+**Status:** done with the fake ADB server; no real device tried
 
 **Blocked by:** 04 (the reason a Shell ended)
 

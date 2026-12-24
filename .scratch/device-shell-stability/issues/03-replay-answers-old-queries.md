@@ -1,6 +1,6 @@
 # 03: Coming back to the tab can type into the shell
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None
 

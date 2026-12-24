@@ -1,6 +1,6 @@
 # 01: The Device Shell runs over a real sshd in a test
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 

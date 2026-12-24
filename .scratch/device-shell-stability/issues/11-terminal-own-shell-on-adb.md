@@ -1,6 +1,6 @@
 # 11: The Terminal has no shell of its own on an ADB Device
 
-**Status:** built, not run
+**Status:** needs-info: done with the fake ADB server, the checks on a real Android device are open (07)
 
 **Blocked by:** 08, 09 (the same code)
 

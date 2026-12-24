@@ -1,6 +1,6 @@
 # 06: A flood of output in the Device Shell stays bounded, and ⌃C works
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** 01
 

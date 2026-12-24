@@ -1,6 +1,6 @@
 # 17: The Shell's right-click menu has no Copy or Paste
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** 16 (Paste goes through its question)
 

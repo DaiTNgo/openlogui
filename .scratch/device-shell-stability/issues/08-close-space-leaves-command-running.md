@@ -1,6 +1,6 @@
 # 08: Closing a Log Space leaves its running `!` command
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None
 

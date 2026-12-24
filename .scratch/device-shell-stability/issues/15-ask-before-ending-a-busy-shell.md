@@ -1,6 +1,6 @@
 # 15: Closing the tab cuts a running command without a question
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** 01 (its real sshd is what tells busy from idle)
 

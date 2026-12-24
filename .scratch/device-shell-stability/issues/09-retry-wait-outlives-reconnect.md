@@ -1,6 +1,6 @@
 # 09: After one failed start, `!` lines keep no state for 60 s
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None
 

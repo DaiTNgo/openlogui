@@ -1,6 +1,6 @@
 # 02: The Device Shell does not start under csh/tcsh, and the reason is swallowed
 
-**Status:** built, not run
+**Status:** done; fish not tried (not installed)
 
 **Blocked by:** 01
 

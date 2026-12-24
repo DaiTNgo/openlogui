@@ -1,6 +1,6 @@
 # 14: Enter starts the Device Shell again whenever there is none
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** 04 (it tells `exit` from a lost connection), 05 for ADB
 

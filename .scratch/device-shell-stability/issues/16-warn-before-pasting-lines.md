@@ -1,6 +1,6 @@
 # 16: Pasting several lines runs each one at once
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 

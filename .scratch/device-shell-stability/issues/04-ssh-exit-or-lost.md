@@ -1,6 +1,6 @@
 # 04: SSH: `exit` ends the Shell, a lost connection reconnects
 
-**Status:** built, not run
+**Status:** done
 
 **Blocked by:** 01
 

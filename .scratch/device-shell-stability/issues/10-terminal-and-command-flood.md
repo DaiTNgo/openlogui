@@ -1,6 +1,6 @@
 # 10: A flood of output in the Terminal and in Terminal Commands stays bounded
 
-**Status:** built, not run
+**Status:** done; fish not tried (not installed)
 
 **Blocked by:** 06 (the way chosen there)
 

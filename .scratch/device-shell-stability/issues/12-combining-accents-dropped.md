@@ -1,6 +1,6 @@
 # 12: Accents sent as separate characters are lost on the screen
 
-**Status:** ready-for-agent
+**Status:** needs-info: the tests pass, feeding is slower than before; keep or drop is the user's choice
 
 **Blocked by:** None (can start immediately)
 
