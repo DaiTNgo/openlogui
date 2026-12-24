@@ -151,7 +151,7 @@ impl Conn {
             match rx.try_recv() {
                 Ok(ConnEvent::Ready(_)) => return Ok(()),
                 Ok(ConnEvent::Failed(why)) => return Err(refused.unwrap_or_else(|| failed(name, &why))),
-                Ok(ConnEvent::HostKey { reply, .. }) => {
+                Ok(ConnEvent::HostKey { reply, .. } | ConnEvent::HostKeyChanged { reply, .. }) => {
                     let _ = reply.send(false);
                     refused = Some(host_key(name));
                 }
