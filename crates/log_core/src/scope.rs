@@ -33,7 +33,7 @@ pub struct Scope {
     /// whose Parent Line meets one is dropped, with its Continuation Lines.
     /// Each is kept as a template, so it means the same after the file grows
     /// or the app restarts. A line with no Parent Line is never hidden.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::pattern::template::known_templates")]
     pub patterns: Vec<Template>,
     /// "Show all lines": the conditions are kept but every line is kept.
     /// Any change to a condition turns the Scope on again. Not saved.

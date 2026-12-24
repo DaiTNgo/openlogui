@@ -24,8 +24,8 @@ pub struct ValueCount {
     /// The value as the line has it.
     pub text: String,
     pub count: usize,
-    /// The token that makes the wildcard this value (Focus on this value);
-    /// `None` for a `∅` inside a token that has other text.
+    /// What `Template::fixed` takes to make the wildcard this value (Focus on
+    /// this value).
     pub fix: Option<Token>,
 }
 
@@ -111,10 +111,9 @@ impl ValueTally {
                     }
                 }
                 SlotKind::Inner { token, nth } => {
-                    let before = line.masked.text[..line.span(token).start].matches(WILD).count();
-                    let Some(range) = line.masked.values.get(before + nth) else { continue };
-                    let text = message[range.clone()].to_string();
-                    (text.clone(), text, None)
+                    let Some(value) = line.original_wild(message, token, nth) else { continue };
+                    let text = value.to_string();
+                    (text.clone(), text.clone(), Some(Token::Exact(text)))
                 }
             };
             self.totals[n] += 1;
@@ -187,14 +186,22 @@ mod tests {
     }
 
     #[test]
-    fn a_value_inside_a_token_is_listed_but_cannot_be_fixed() {
+    fn a_value_inside_a_token_is_listed_and_can_be_fixed() {
         let v = tally("retry ∅/∅", &["retry 3/5", "retry 4/5"]);
         assert_eq!(v.slots.len(), 2);
         let first: Vec<_> = v.slots[0].values.iter().map(|x| x.text.as_str()).collect();
         assert_eq!(first, ["3", "4"]);
         assert_eq!(v.slots[1].values[0].text, "5");
         assert_eq!(v.slots[1].values[0].count, 2);
-        assert!(v.slots[0].values.iter().all(|x| x.fix.is_none()));
+        assert_eq!(v.slots[0].values[0].fix, Some(Token::Exact("3".into())));
+        let fixed = Template::from_text("retry ∅/∅").fixed(0, Token::Exact("3".into())).unwrap();
+        // The values left are those of the lines the fixed one takes.
+        let mut t = ValueTally::new(fixed);
+        assert!(t.add("retry 3/5"));
+        assert!(!t.add("retry 4/5"));
+        let left = t.finish(1);
+        assert_eq!(left.slots.len(), 1);
+        assert_eq!(left.slots[0].values[0].text, "5");
     }
 
     #[test]
