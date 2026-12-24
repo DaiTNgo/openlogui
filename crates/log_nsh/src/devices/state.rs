@@ -298,7 +298,7 @@ pub(super) struct Side {
     pub(super) pid: Option<Arc<AtomicU32>>,
     /// Which Shell is current: output of an older one is dropped.
     pub(super) shell_gen: u64,
-    /// The Shell's output so far, written again into a new Terminal (the tab was closed and opened).
+    /// The Shell's output so far, written again into a new Terminal (back from Settings or another tab).
     pub(super) transcript: Vec<u8>,
     pub(super) term: Option<ComponentRef<Terminal>>,
     /// The Terminal's columns and rows as last said (it may say so before there is a Shell).

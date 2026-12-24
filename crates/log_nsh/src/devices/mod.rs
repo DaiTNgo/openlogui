@@ -49,6 +49,7 @@ mod transfers;
 mod follow;
 mod asks;
 mod reload;
+mod replay;
 mod fileops;
 mod list;
 mod shell;
