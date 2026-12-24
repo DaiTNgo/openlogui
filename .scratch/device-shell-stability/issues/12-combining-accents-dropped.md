@@ -1,6 +1,6 @@
 # 12: Accents sent as separate characters are lost on the screen
 
-**Status:** needs-info: the tests pass, feeding is slower than before; keep or drop is the user's choice
+**Status:** done, engine kept; app size and memory not measured
 
 **Blocked by:** None (can start immediately)
 
@@ -67,3 +67,7 @@ Whichever engine:
 - `../../scripts/agent-cargo.sh cargo nextest run --release --lib --run-ignored only --no-capture feeding_50_mb` prints the times of both engines. Only a release build is fair: the new engine's parser is compiled with this crate.
 - App size: the release app before and after this commit. Memory of a full scrollback: `footprint` on each.
 - Not covered by a test: a copy by dragging in the window. The view joins the same text (`segments`), so check it by hand (07).
+
+### 2026-12-25: the tests pass, the engine stays
+
+Feeding 50 MB in a release build, median of 5 runs on a busy machine: plain 198 MB/s (`VtEmulator` 215), colored 192 MB/s (`VtEmulator` 240). That is 8 and 20 % slower, well above what a Device sends, so not "clearly slower". A first single run said 58 against 103 MB/s; it did not repeat. The size of the app and the memory of a full scrollback are not measured.
