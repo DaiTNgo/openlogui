@@ -1,0 +1,20 @@
+# 02: Each wildcard has a name, a kind and its number of values
+
+**What to build:** `log_core::pattern::values` says, for each wildcard, what the details need: its name, whether it is varied, the same or different on every line, how many values it has, and the value of the first line read. `patterns.values` returns them too.
+
+**Blocked by:** None (can start immediately).
+
+**Status:** ready-for-agent
+
+- [ ] `SlotValues` gains the number of distinct values, the first value read, and a kind: Varied, Same, Different
+- [ ] Same: one distinct value. Different: as many values as lines, and at least 2 lines. Varied: the rest
+- [ ] A pattern with one line is all Same
+- [ ] When only the first 100 000 lines were read, the kind and the numbers are about those lines, and "from the first … of … lines" still says so
+- [ ] The name is a pure function of the template, by the table in the PRD; no lines are read for it
+- [ ] Names tested: `user=∅`, `order=#∅`, `retry ∅/∅ after ∅`, `∅ ERROR ∅ POST ∅ ∅ in ∅`, a pattern that is only `∅`
+- [ ] A function gives the order of the groups (Varied, Same, Different) and keeps the wildcard numbers of the text
+- [ ] `patterns.values` gains `name`, `kind`, `distinct` and `first`; what it returns today does not change
+
+## Comments
+
+2026-12-24. `ValueTally::finish` already has every distinct value before it keeps 10 (`TOP`), so the count costs nothing more.
