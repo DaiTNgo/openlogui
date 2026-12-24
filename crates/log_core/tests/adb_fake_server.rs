@@ -1229,3 +1229,22 @@ async fn any_usb_device_after_a_swap_draws_a_break_naming_the_other_phone() {
     let two = events.iter().position(|e| matches!(e, SourceEvent::Append { lines, .. } if lines == &["two".to_string()])).unwrap();
     assert!(marker < two);
 }
+
+/// The Terminal's own shell: a command on a terminal of the size it asks (ticket
+/// device-shell-stability/11).
+#[tokio::test]
+async fn a_command_on_a_pty_gets_its_window_size_first() {
+    let mut exit = packet(1, b"bye");
+    exit.extend(packet(3, &[7]));
+    let server = fake(vec![vec![
+        (Expect::Service("host:transport:emulator-5554"), b"OKAY".to_vec()),
+        (Expect::Service("shell,v2,pty,TERM=xterm-256color:exec sh -c 'exec sh -il'"), b"OKAY".to_vec()),
+        (Expect::Raw(packet(5, b"50x200,0x0\0")), packet(1, b"$ ")),
+        (Expect::Raw(packet(0, b"exit 7\n")), exit),
+    ]])
+    .await;
+    let mut exec = AdbExec::start_on_pty(&server, "emulator-5554", "exec sh -c 'exec sh -il'", 200, 50).await.unwrap();
+    assert_eq!(exec.next().await, Some(ExecEvent::Stdout(b"$ ".to_vec())));
+    exec.write_stdin(b"exit 7\n").await.unwrap();
+    assert_eq!(events(exec).await, vec![ExecEvent::Stdout(b"bye".to_vec()), ExecEvent::Exited(Some(7))]);
+}

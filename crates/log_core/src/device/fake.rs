@@ -1487,7 +1487,7 @@ impl Remote for FakeRemote {
         if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
             return Err("Network is unreachable".into());
         }
-        let (otx, orx) = mpsc::unbounded_channel();
+        let (printed, output) = output();
         let (itx, irx) = mpsc::unbounded_channel::<ShellIn>();
         let pid = 5000 + self.pipes_started.fetch_add(1, Ordering::SeqCst) as u32;
         let kill = Arc::new(AtomicBool::new(false));
@@ -1507,10 +1507,10 @@ impl Remote for FakeRemote {
                 pid,
                 kill,
             },
-            otx,
+            printed,
             irx,
         );
-        Ok(Pipe { output: orx, input: itx })
+        Ok(Pipe { output, input: itx })
     }
 
     /// Like the real sources: the last `window` lines of the file at once,
@@ -1548,8 +1548,9 @@ impl Remote for FakeRemote {
 
     /// `echo …` prints what follows, `false` or `exit N` fails, `tail -f
     /// <file>` prints `following <file>` and never ends until `stop` (then
-    /// [`FakeRemote::cancelled`] notes it), anything else prints `ran:
-    /// <command>`; a Device that cannot be reached fails.
+    /// [`FakeRemote::cancelled`] notes it), `flood <n>` prints `n` MB of
+    /// lines, anything else prints `ran: <command>`; a Device that cannot be
+    /// reached fails.
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
             return Err("Network is unreachable".into());
@@ -1571,6 +1572,18 @@ impl Remote for FakeRemote {
             }
             self.cancelled.lock().unwrap().push(command.to_string());
             return Ok(None);
+        }
+        // `flood 20`: 20 MB, on stdout; it goes on until `stop` when nobody waits for its end.
+        if let Some(mb) = c.strip_prefix("flood ").and_then(|n| n.parse::<usize>().ok()) {
+            let piece = super::fake_shell::flood_piece("\n");
+            for _ in 0..mb * 1_000_000 / piece.len() {
+                if stop.load(Ordering::SeqCst) {
+                    self.cancelled.lock().unwrap().push(command.to_string());
+                    return Ok(None);
+                }
+                out(ExecOut::Stdout(piece.clone()));
+            }
+            return Ok(Some(0));
         }
         if let Some(rest) = c.strip_prefix("echo ") {
             out(ExecOut::Stdout(format!("{}\n", rest.trim_matches(['"', '\''])).into_bytes()));

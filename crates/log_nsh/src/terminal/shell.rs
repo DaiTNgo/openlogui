@@ -30,6 +30,9 @@
 //!   console says the rest was lost.
 //! - Stop sends ⌃C; a command whose shell is not back 2 s later (a program
 //!   that ignores ⌃C) gets the shell killed, to be started again.
+//! - A flood waits on the Device while the app does not take it
+//!   ([`Pipe::output`]); nothing of it is dropped, so no mark is. The app
+//!   draws and hears a Stop between two pieces of it.
 //! - A login shell that is not POSIX (fish, csh), a Device with no shell to
 //!   give, one that does not start within 10 s, a Device that refuses
 //!   another session, a lost connection, or a line too long for a
@@ -41,9 +44,11 @@
 //! (rule 52) must not depend on what a user typed before.
 //!
 //! [`Remote::pipe`]: log_core::device::Remote::pipe
+//! [`Pipe::output`]: log_core::device::Pipe::output
 
 use crate::terminal::exec::{self, Sink};
-use log_core::device::{self, Device, ExecOut, ShellIn};
+use crate::terminal::lines::{Colors, FLOOD_PAUSE, Lines};
+use log_core::device::{self, Device, ExecOut, OUTPUT_LIMIT, OutputReceiver, ShellIn};
 use crate::terminal::Kind;
 use nsh_core::prelude::timer;
 use std::cell::{Cell, RefCell};
@@ -64,6 +69,9 @@ const SAY_STARTING: Duration = Duration::from_secs(1);
 const STOP_WAIT: Duration = Duration::from_secs(2);
 /// How long a Tab waits for the Device's answer.
 pub(crate) const COMPLETE_WAIT: Duration = Duration::from_secs(2);
+/// How long a line waits at most for what a job in the background printed
+/// before it, when that is more than one piece.
+const LEFT_WAIT: Duration = Duration::from_secs(1);
 /// How often a running command looks whether it is still wanted.
 const TICK: Duration = Duration::from_millis(200);
 /// The most names a Tab offers.
@@ -72,8 +80,10 @@ const MOST: usize = 200;
 /// What `pipe` runs on the Device: the login shell, interactive, when it is
 /// one that speaks the protocol; else a line saying which it is. Written so
 /// that any login shell runs it (fish and csh too): an `exec` and one
-/// single-quoted string with no `!` in it.
-pub(crate) const LAUNCH: &str = r#"exec /bin/sh -c 'S=${SHELL:-/bin/sh}; case "${S##*/}" in bash) exec "$S" --noediting -il;; zsh|sh|dash|ksh|mksh|ash) exec "$S" -il;; *) echo "LNS-UNSUPPORTED ${S##*/}"; exit 97;; esac'"#;
+/// single-quoted string with no `!` in it. `sh` is found through `PATH`
+/// (Android has it in `/system/bin`), and is used when `SHELL` is unset or
+/// is not there.
+pub(crate) const LAUNCH: &str = r#"exec sh -c 'S=${SHELL:-sh}; command -v "$S" >/dev/null 2>&1 || S=sh; case "${S##*/}" in bash) exec "$S" --noediting -il;; zsh|sh|dash|ksh|mksh|ash) exec "$S" -il;; *) echo "LNS-UNSUPPORTED ${S##*/}"; exit 97;; esac'"#;
 
 /// The nonce of this run of the app, in every mark.
 pub(crate) fn nonce() -> &'static str {
@@ -106,6 +116,8 @@ pub(crate) fn init_block(n: &str, cwd: Option<&str>) -> String {
     let mut s = String::new();
     s.push_str("set +m 2>/dev/null; set +o emacs +o vi 2>/dev/null; unset HISTFILE; HISTSIZE=0; SAVEHIST=0; PS2=; PS4=; PROMPT_COMMAND=; RPROMPT=\n");
     s.push_str("if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions=(); preexec_functions=()'; unsetopt zle prompt_sp prompt_cr prompt_subst 2>/dev/null; PROMPT_EOL_MARK=; fi\n");
+    // The third line editor of ksh and mksh (Android's shell); another shell does not know it.
+    s.push_str("if [ -n \"$KSH_VERSION\" ]; then set +o gmacs 2>/dev/null; fi\n");
     s.push_str("export PAGER=cat GIT_PAGER=cat SYSTEMD_PAGER=cat MANPAGER=cat\n");
     let end = format!("printf '\\n\\036LNS{n}E %s %s\\t%s\\n' \"$__lns_s\" \"$PWD\" \"$HOME\"");
     s.push_str(&format!("__lnsb_{n}() {{ eval \"$1\"; }}\n"));
@@ -186,13 +198,14 @@ pub(crate) struct End {
 /// prompt mark are its output, the end mark among them. The `\n` the end
 /// mark starts with is the protocol's: an empty line right before a mark is
 /// not the command's. A line ending in `\r\n` loses its `\r`; one with a
-/// `\r` inside (a progress bar) keeps what is after the last.
+/// `\r` inside (a progress bar) keeps what is after the last. A line that
+/// gets very long comes in pieces ([`Lines`]).
 pub(crate) struct Reader {
     e: String,
     r: String,
     g: String,
     p: String,
-    buf: Vec<u8>,
+    lines: Lines,
     /// The line sent, whose echo comes first.
     sent: Option<String>,
     /// An empty line held back: it may be the one before a mark.
@@ -217,7 +230,7 @@ impl Reader {
             r: m("R "),
             g: m("G"),
             p: m("P"),
-            buf: Vec::new(),
+            lines: Lines::default(),
             sent: sent.map(|l| l.trim_end_matches('\n').to_string()),
             held: false,
             starting: sent.is_none(),
@@ -237,13 +250,12 @@ impl Reader {
 
     /// The lines of a command's output in `b` (none while it starts).
     pub(crate) fn feed(&mut self, b: &[u8]) -> Vec<String> {
-        self.buf.extend_from_slice(b);
         let mut got = Vec::new();
-        while let Some(i) = self.buf.iter().position(|&c| c == b'\n') {
-            let raw: Vec<u8> = self.buf.drain(..=i).collect();
-            let text = String::from_utf8_lossy(&raw[..i]);
-            let text = text.trim_end_matches('\r');
-            let line = text.rsplit('\r').next().unwrap_or("").to_string();
+        for line in self.lines.feed(b) {
+            let line = match line.rfind('\r') {
+                Some(i) => line[i + 1..].to_string(),
+                None => line,
+            };
             self.line(line, &mut got);
         }
         got
@@ -300,10 +312,10 @@ impl Reader {
 
     /// The shell died: what it printed without a `\n` at its end.
     pub(crate) fn rest(&mut self) -> Vec<String> {
-        if self.starting || self.end.is_some() || self.prompt || self.buf.is_empty() {
+        if self.starting || self.end.is_some() || self.prompt {
             return Vec::new();
         }
-        vec![String::from_utf8_lossy(&std::mem::take(&mut self.buf)).into_owned()]
+        self.lines.rest().into_iter().collect()
     }
 }
 
@@ -315,7 +327,7 @@ type Key = (u64, String);
 /// A running shell: what it is sent, what it prints, its pid.
 struct Live {
     input: mpsc::UnboundedSender<ShellIn>,
-    output: mpsc::UnboundedReceiver<ExecOut>,
+    output: OutputReceiver,
     pid: u32,
 }
 
@@ -415,17 +427,22 @@ impl Hold {
     }
 
     /// The free shell, if there is one still alive; what it printed between
-    /// commands is dropped.
-    fn take(&self) -> Option<Live> {
+    /// commands (a job in the background) is dropped: all of it, or what
+    /// comes within [`LEFT_WAIT`] of a job that goes on.
+    async fn take(&self) -> Option<Live> {
         let mut live = self.with(|s| s.shell.take())??;
+        let until = Instant::now() + LEFT_WAIT;
         loop {
-            match live.output.try_recv() {
-                Ok(_) => {}
-                Err(mpsc::error::TryRecvError::Empty) => return Some(live),
-                Err(mpsc::error::TryRecvError::Disconnected) => {
+            match live.output.discard() {
+                None => {
                     self.died();
                     return None;
                 }
+                // As much as fits: more waits on the Device.
+                Some(n) if n >= OUTPUT_LIMIT && Instant::now() < until => {
+                    timer(FLOOD_PAUSE).await;
+                }
+                Some(_) => return Some(live),
             }
         }
     }
@@ -448,13 +465,19 @@ fn exec_alone(d: &Device, cmd: String) {
 
 /// The next bytes the shell prints; `Some(None)` once it ended, `None`
 /// when nothing came for `wait`.
-async fn next(output: &mut mpsc::UnboundedReceiver<ExecOut>, wait: Duration) -> Option<Option<Vec<u8>>> {
+async fn next(output: &mut OutputReceiver, wait: Duration) -> Option<Option<Vec<u8>>> {
     tokio::select! {
         biased;
-        ev = output.recv() => Some(ev.map(|o| match o {
-            ExecOut::Stdout(b) | ExecOut::Stderr(b) => b,
-        })),
+        b = output.recv() => Some(b),
         _ = timer(wait) => None,
+    }
+}
+
+/// After a piece was read: more came meanwhile (a flood), so the app gets to
+/// draw and to hear keys before the next one.
+async fn breathe(output: &OutputReceiver) {
+    if output.is_waiting() {
+        timer(FLOOD_PAUSE).await;
     }
 }
 
@@ -475,7 +498,7 @@ enum NoShell {
 /// What `Remote::pipe` failing with `e` means. `connected`: the Device's
 /// session is up now (`Remote::live_settings`), so it refused.
 fn why(device: &str, e: &str, connected: bool) -> NoShell {
-    // The words of a Remote with no `pipe` (the trait's own).
+    // The words of a Remote with no `pipe` (the trait's own, and ADB's without shell v2).
     if e == format!("{device} cannot run commands") {
         NoShell::Never
     } else if !connected || e.starts_with(&format!("{device} is not connected")) {
@@ -577,7 +600,10 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Result<Live, NoS
             return Err(NoShell::Later);
         }
         match next(&mut output, TICK).await {
-            Some(Some(b)) => drop(rd.feed(&b)),
+            Some(Some(b)) => {
+                rd.feed(&b);
+                breathe(&output).await;
+            }
             Some(None) => {
                 let (what, no) = match rd.unsupported.take() {
                     Some(name) => (format!("{}'s shell ({name}) is not supported", d.name), NoShell::Never),
@@ -624,7 +650,7 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
         return false;
     }
     hold.with(|s| s.busy = true);
-    let got = match hold.take() {
+    let got = match hold.take().await {
         Some(l) => Ok(l),
         None => start(&sink, &hold, &d).await,
     };
@@ -656,24 +682,27 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
     hold.with(|s| s.feeding = Some(live.input.clone()));
     sink.feeding(Some(&program(&cmd)));
     let t = Instant::now();
-    let mut carry = crate::kit::ansi::Carry::default();
-    let say = |got: Vec<String>, carry: &mut crate::kit::ansi::Carry| {
-        for l in got {
-            sink.say(Kind::Out, carry.carry(&l));
-        }
-    };
+    let mut colors = Colors::default();
+    let say = |got: Vec<String>, colors: &mut Colors| sink.say_all(Kind::Out, colors.carry(got));
     loop {
         let ev = next(&mut live.output, TICK).await;
         if !sink.live() || hold.closed() {
             log::info!("terminal shell command on {}: stopped after {:.2?}", d.name, t.elapsed());
             sink.feeding(None);
+            // Its marks may be in this piece.
+            if let Some(Some(b)) = ev {
+                rd.feed(&b);
+            }
             stop(&sink, &d, live, rd, &hold).await;
             return false;
         }
         match ev {
-            Some(Some(b)) => say(rd.feed(&b), &mut carry),
+            Some(Some(b)) => {
+                say(rd.feed(&b), &mut colors);
+                breathe(&live.output).await;
+            }
             Some(None) => {
-                say(rd.rest(), &mut carry);
+                say(rd.rest(), &mut colors);
                 hold.died();
                 sink.feeding(None);
                 // The command's text is not logged: it may hold a secret.
@@ -714,7 +743,10 @@ async fn ask_end(mut live: Live, hold: &Hold, d: &Device, sink: &Rc<dyn Sink>) -
     let until = Instant::now() + STOP_WAIT;
     while !hold.closed() && Instant::now() < until {
         match next(&mut live.output, Duration::from_millis(50)).await {
-            Some(Some(b)) => drop(rd.feed(&b)),
+            Some(Some(b)) => {
+                rd.feed(&b);
+                breathe(&live.output).await;
+            }
             Some(None) => {
                 hold.died();
                 return None;
@@ -739,11 +771,17 @@ async fn ask_end(mut live: Live, hold: &Hold, d: &Device, sink: &Rc<dyn Sink>) -
 /// killed. Back, it is free again, or ended when the slot is closed.
 async fn stop(sink: &Rc<dyn Sink>, d: &Device, mut live: Live, mut rd: Reader, hold: &Hold) {
     let pid = live.pid;
-    live.send("\u{3}");
+    // It may have ended just before.
+    if !rd.done() {
+        live.send("\u{3}");
+    }
     let until = Instant::now() + STOP_WAIT;
     while Instant::now() < until {
         match next(&mut live.output, Duration::from_millis(50)).await {
-            Some(Some(b)) => drop(rd.feed(&b)),
+            Some(Some(b)) => {
+                rd.feed(&b);
+                breathe(&live.output).await;
+            }
             Some(None) => return hold.died(),
             None => {}
         }
@@ -803,11 +841,15 @@ pub(crate) async fn complete(space: u64, d: Device, command: bool, word: String)
     let n = nonce();
     let line = complete_line(n, command, &word);
     let free = hold.with(|s| !s.busy && s.shell.is_some()).unwrap_or(false) && line.len() <= LONGEST;
-    let live = if free { hold.take() } else { None };
+    let live = if free {
+        hold.with(|s| s.busy = true);
+        hold.take().await
+    } else {
+        None
+    };
     let Some(mut live) = live else {
         return complete_alone_on(&hold, d, command, word).await;
     };
-    hold.with(|s| s.busy = true);
     let mut rd = Reader::new(n, Some(&line));
     live.send(&line);
     let mut names = Vec::new();
@@ -819,7 +861,10 @@ pub(crate) async fn complete(space: u64, d: Device, command: bool, word: String)
             return None;
         }
         match next(&mut live.output, TICK).await {
-            Some(Some(b)) => names.extend(rd.feed(&b)),
+            Some(Some(b)) => {
+                names.extend(rd.feed(&b));
+                breathe(&live.output).await;
+            }
             Some(None) => {
                 hold.died();
                 return None;
@@ -1089,6 +1134,42 @@ mod tests {
         assert_eq!(r.unsupported.as_deref(), Some("fish"));
     }
 
+    /// What `pipe` runs, given to the login shells found on this computer: `SHELL` is started, `sh`
+    /// from `PATH` when it is unset (Android) or not there, and one that is not POSIX is named.
+    #[cfg(unix)]
+    #[test]
+    fn any_login_shell_runs_the_launch_line() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let home = std::env::temp_dir().join(format!("lns-launch-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        for exe in ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/csh", "/usr/bin/fish", "/opt/homebrew/bin/fish"] {
+            if !std::path::Path::new(exe).exists() {
+                continue;
+            }
+            for (shell, want) in [(None, "speaks 7"), (Some("/nope/sh"), "speaks 7"), (Some("/bin/sh"), "speaks 7"), (Some("/usr/bin/fish"), "")] {
+                let mut cmd = Command::new(exe);
+                cmd.arg("-c").arg(LAUNCH).env("HOME", &home).env_remove("SHELL");
+                if let Some(s) = shell {
+                    cmd.env("SHELL", s);
+                }
+                let mut c = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+                // One that ends at once does not read it.
+                let _ = c.stdin.take().unwrap().write_all(b"echo speaks $((3 + 4))\n");
+                let out = c.wait_with_output().unwrap();
+                let out = String::from_utf8_lossy(&out.stdout);
+                // fish, not there: `sh`; there: named.
+                let want = match want {
+                    "" if std::path::Path::new("/usr/bin/fish").exists() => "LNS-UNSUPPORTED fish",
+                    "" => "speaks 7",
+                    w => w,
+                };
+                assert!(out.contains(want), "{exe}, SHELL={shell:?}: {out:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// The start block and the functions, in the shells found on this
     /// computer (without their rc files), each on a pseudo-terminal of its
     /// own (`script`): state kept from one command to the next, the marks,
@@ -1107,7 +1188,15 @@ mod tests {
         std::fs::write(dir.join("logs/nginx-error.log"), "").unwrap();
         // A Mac's temp folder is a link (/var → /private/var): the shell's $PWD is the real one.
         let dir = std::fs::canonicalize(&dir).unwrap();
-        let shells: [(&str, &str); 3] = [("/bin/bash", "--noediting --norc --noprofile -i"), ("/bin/zsh", "-f -i"), ("/bin/dash", "-i")];
+        let shells = [
+            ("/bin/bash", "--noediting --norc --noprofile -i"),
+            ("/bin/zsh", "-f -i"),
+            ("/bin/dash", "-i"),
+            // Android's shell.
+            ("/bin/mksh", "-i"),
+            ("/usr/local/bin/mksh", "-i"),
+            ("/opt/homebrew/bin/mksh", "-i"),
+        ];
         let n = "t1";
         for (exe, args) in shells {
             if !std::path::Path::new(exe).exists() {
@@ -1175,7 +1264,7 @@ mod tests {
             assert_eq!(end.unwrap().dir, logs, "{exe}: where a cut command left it");
             let (_, got) = send(complete_line(n, false, "ngi"), None);
             assert_eq!(got, vec!["nginx/", "nginx-access.log", "nginx-error.log"], "{exe}: files");
-            if !exe.ends_with("dash") {
+            if !exe.ends_with("dash") && !exe.ends_with("mksh") {
                 let (_, got) = send(complete_line(n, true, "ll"), None);
                 assert!(got.contains(&"ll".to_string()), "{exe}: an alias is a command: {got:?}");
             }
@@ -1187,9 +1276,9 @@ mod tests {
     }
 
     /// A shell with nothing behind it, and what it is sent.
-    fn bare() -> (Live, mpsc::UnboundedReceiver<ShellIn>, mpsc::UnboundedSender<ExecOut>) {
+    fn bare() -> (Live, mpsc::UnboundedReceiver<ShellIn>, device::OutputSender) {
         let (input, sent) = mpsc::unbounded_channel();
-        let (out, output) = mpsc::unbounded_channel();
+        let (out, output) = device::output();
         (Live { input, output, pid: 1 }, sent, out)
     }
 
@@ -1197,8 +1286,8 @@ mod tests {
         SLOTS.with(|s| s.borrow().keys().filter(|(sp, _)| *sp == space).count())
     }
 
-    #[test]
-    fn a_closed_log_space_gets_no_shell_back() {
+    #[tokio::test]
+    async fn a_closed_log_space_gets_no_shell_back() {
         let (a, b) = (Hold::of(901, "prod-2"), Hold::of(902, "prod-2"));
         let (free, mut free_sent, _free_out) = bare();
         assert!(b.put_back(free, None));
@@ -1211,11 +1300,11 @@ mod tests {
         assert!(!a.put_back(live, Some(&End { code: 0, dir: "/tmp".into(), home: "/h".into() })));
         assert!(matches!(sent.try_recv(), Ok(ShellIn::Close)));
         a.died();
-        assert!(a.take().is_none());
+        assert!(a.take().await.is_none());
         assert_eq!(slots_of(901), 0, "no slot is made again");
         // The other Log Space keeps its shell.
         assert!(free_sent.try_recv().is_err());
-        assert!(b.take().is_some());
+        assert!(b.take().await.is_some());
         // Woken, 901 has another slot, with nothing of the old one.
         let again = Hold::of(901, "prod-2");
         assert!(!again.closed() && a.closed());
@@ -1226,6 +1315,51 @@ mod tests {
         close_space(901);
         assert!(matches!(sent.try_recv(), Ok(ShellIn::Close)));
         close_space(902);
+    }
+
+    #[tokio::test]
+    async fn what_a_job_printed_between_two_lines_is_dropped() {
+        let hold = Hold::of(903, "prod-2");
+        let (live, _sent, out) = bare();
+        assert!(out.send(b"[1]+ Done\r\n").await);
+        assert!(hold.put_back(live, None));
+        let live = hold.take().await.unwrap();
+        assert!(!live.output.is_waiting());
+        // It ended while nobody looked: the next line starts another.
+        assert!(hold.put_back(live, None));
+        assert!(out.send(b"logout\r\n").await);
+        drop(out);
+        assert!(hold.take().await.is_none());
+        assert_eq!(hold.with(|s| (s.started, s.busy)), Some((true, false)));
+        close_space(903);
+    }
+
+    #[test]
+    fn the_marks_come_through_a_flood() {
+        // What `!yes` and the like give: far more than a piece, then the marks, cut anywhere.
+        let mut all = b"x\r\n".to_vec();
+        for i in 0..100_000 {
+            all.extend_from_slice(format!("line {i}\r\n").as_bytes());
+        }
+        // A last line of 1 MB with no end.
+        all.extend_from_slice(&vec![b'z'; 1_000_000]);
+        all.extend_from_slice(b"\r\n\x1eLNSabE 7 /srv/a b\t/home/u\r\n\r\n\x1eLNSabP\r\n");
+        let mut r = Reader::new("ab", Some("x"));
+        let (mut lines, mut z) = (0, 0);
+        for piece in all.chunks(OUTPUT_LIMIT - 7) {
+            assert!(!r.done());
+            for l in r.feed(piece) {
+                if l.starts_with('z') {
+                    z += l.len();
+                } else {
+                    assert_eq!(l, format!("line {lines}"));
+                    lines += 1;
+                }
+            }
+        }
+        assert_eq!((lines, z), (100_000, 1_000_000));
+        assert!(r.done());
+        assert_eq!(r.end, Some(End { code: 7, dir: "/srv/a b".into(), home: "/home/u".into() }));
     }
 
     #[test]
