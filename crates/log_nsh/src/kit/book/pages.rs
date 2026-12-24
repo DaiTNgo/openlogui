@@ -345,6 +345,7 @@ fn headings() -> Group {
             item(&["dialog_title"], "A dialog's title: the look of heading.", "", || view().child(dialog_title("Copy lines"))),
             item(&["section_head"], "A heading with an action at its end.", "", || wide().child(section_head("Port forwards", Some(link_btn("Add", "h1").on_press(|| {}))))),
             item(&["cap"], "A small muted caption: a group of a list, a column.", "", || view().child(cap("Fields"))),
+            item(&["on_count"], "How many conditions are on, in a panel's head and a card's. held: kept, not applied now.", "", || view().gap_1().child(ui(on_count(2, None))).child(ui(on_count(2, Some("paused"))))),
             item(&["panel_head"], "A dock panel: name, summary, action.", "", || wide().child(panel_head("Filter", "2 columns", Some(link_btn("Clear all", "h2").on_press(|| {}))))),
             item(&["panel_head_hinted"], "panel_head whose name has a tooltip that says more.", "", || wide().child(panel_head_hinted("Filter", "Narrows only the Focus below.", "h3", "2 columns", None))),
             item(&["dock_body"], "What stands under a panel_head. Its blocks are .in_dock(): one margin at the sides, one room over each.", "", || {
@@ -377,7 +378,7 @@ fn surfaces() -> Group {
             item(&["CardLook::width"], "compact_card at a width of its own.", "", || view().child(compact_card().width(DEMO_W).child(list_row("d18").on_press(|| {}).child(ui("A row"))))),
             item(&["accordion_card"], "A card of a dock that folds under its head, with an action beside it.", "", || {
                 let open = signal(vec!["level".to_string()]);
-                wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").action(ibtn(Lucide::X, "Remove", "d11").size(BtnSize::Xs).on_press(|| {})).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))
+                wide().child(accordion_card("level", || "LEVEL".to_string(), open).ids("d9", "d10").conditions(|| 2, || false).action(ibtn(Lucide::X, "Remove", "d11").size(BtnSize::Xs).on_press(|| {})).body(|| view().px_2().child(note("What it holds.", NoteTone::Hint))))
             }),
             item(&["dialog_surface"], "dialog_card without padding: the pickers.", "", || view().child(dialog_surface(DEMO_W).h(px(DEMO_H)))),
             item(&["dialog", "dialog_with"], "The window layer and scrim around a card. with: the scrim's press differs from Esc.", "", || {

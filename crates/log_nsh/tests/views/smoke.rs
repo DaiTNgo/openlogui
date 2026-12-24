@@ -101,7 +101,7 @@ fn opens_a_file_in_the_workspace_and_toggles_the_docks() {
     app.press("id:panel-highlights").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
     let all = texts(&app);
-    assert!(all.iter().any(|t| t == "Highlights") && all.iter().any(|t| t == "0 on"), "Highlights: {all:?}");
+    assert!(all.iter().any(|t| t == "Highlights") && !all.iter().any(|t| t.ends_with(" on")), "Highlights, none on: {all:?}");
 
     // The gear opens Settings in its own tab, over the space; the space's tab brings the log back.
     app.press("id:settings").unwrap();

@@ -44,6 +44,16 @@ pub(crate) fn cap(s: impl IntoReactive<SharedString>) -> Text {
         .whitespace_nowrap()
 }
 
+/// "2 on", the summary of a [`crate::kit::panel_head`] and of a card's head: how many conditions or rules are on.
+/// `held`: the word for them being kept but not applied now ("off", "paused"). Nothing at zero.
+pub(crate) fn on_count(n: usize, held: Option<&str>) -> SharedString {
+    match (n, held) {
+        (0, _) => SharedString::default(),
+        (n, None) => format!("{n} on").into(),
+        (n, Some(held)) => format!("{n} on · {held}").into(),
+    }
+}
+
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
     let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());

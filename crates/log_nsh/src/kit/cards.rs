@@ -5,7 +5,7 @@ use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
 use std::rc::Rc;
 use crate::kit::tokens::AppTheme;
-use crate::kit::{HoverBg, accordion_keys, accordion_value, alpha, dialog_surface, icon, mono};
+use crate::kit::{HoverBg, accordion_keys, accordion_value, alpha, dialog_surface, icon, mono, on_count, ui};
 use crate::size;
 
 /// What every card stands on: round corners, a 1 pt edge in `edge`, the page's ground.
@@ -80,11 +80,13 @@ pub(crate) struct AccordionCard {
     head_id: String,
     action: Option<View>,
     dim: Rc<dyn Fn() -> bool>,
+    on: Rc<dyn Fn() -> usize>,
+    held: Rc<dyn Fn() -> bool>,
 }
 
 /// The card of `key`, open while `open` holds it (several cards may share `open`). `name` is its head.
 pub(crate) fn accordion_card(key: impl Into<String>, name: impl Fn() -> String + 'static, open: Signal<Vec<String>>) -> AccordionCard {
-    AccordionCard { key: key.into(), open, name: Rc::new(name), card_id: String::new(), head_id: String::new(), action: None, dim: Rc::new(|| false) }
+    AccordionCard { key: key.into(), open, name: Rc::new(name), card_id: String::new(), head_id: String::new(), action: None, dim: Rc::new(|| false), on: Rc::new(|| 0), held: Rc::new(|| false) }
 }
 
 impl AccordionCard {
@@ -107,9 +109,17 @@ impl AccordionCard {
         self
     }
 
+    /// How many conditions the card has on, said at the end of its head, folded or open. `held`: they are kept but
+    /// not applied now, so the head is muted. Pass memos: the head reads them where it shows them.
+    pub(crate) fn conditions(mut self, on: impl Fn() -> usize + 'static, held: impl Fn() -> bool + 'static) -> Self {
+        self.on = Rc::new(on);
+        self.held = Rc::new(held);
+        self
+    }
+
     /// The card. `body` is built each time it opens.
     pub(crate) fn body(self, body: impl Fn() -> View + 'static) -> View {
-        let AccordionCard { key, open, name, card_id, head_id, action, dim } = self;
+        let AccordionCard { key, open, name, card_id, head_id, action, dim, on, held } = self;
         let is_open = {
             let key = key.clone();
             move || open.with(|o| o.contains(&key))
@@ -122,6 +132,9 @@ impl AccordionCard {
             let (name, head_id, chevron_open, line_open, dim) = (name.clone(), head_id.clone(), chevron_open.clone(), line_open.clone(), dim.clone());
             // Not in a `dynamic` of its own: there the trigger finds no item, and its press does nothing.
             let label = name.clone();
+            let (on_said, on_shown, held_name) = (on.clone(), on.clone(), held.clone());
+            let held = held.clone();
+            let count_id = format!("{head_id}-on");
             let trigger = accordion_trigger()
                 .h(px(size::ROW_H))
                 .flex_row()
@@ -129,10 +142,16 @@ impl AccordionCard {
                 .gap_1p5()
                 .pl_2()
                 .cursor_pointer()
-                .accessibility_label(move || Some(SharedString::from(label())))
+                .accessibility_label(move || {
+                    Some(SharedString::from(match on_said() {
+                        0 => label(),
+                        n => format!("{}, {}", label(), crate::kit::plural(n, "condition")),
+                    }))
+                })
                 .test_id(&head_id)
                 .child(dynamic(move || icon(if chevron_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground)))
-                .child(mono(move || SharedString::from(name())).flex_1().min_w(px(0.0)).truncate().text_color(theme().foreground));
+                .child(mono(move || SharedString::from(name())).flex_1().min_w(px(0.0)).truncate().text_color(move || if held_name() { theme().muted_foreground } else { theme().foreground }))
+                .child(ui(move || on_count(on_shown(), None)).flex_none().text_xs().pr_1().text_color(move || if held() { theme().muted_foreground } else { theme().primary }).test_id(&count_id));
             let mut head = view()
                 .h(px(size::ROW_H))
                 .flex_row()

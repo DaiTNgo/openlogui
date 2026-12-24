@@ -244,6 +244,11 @@ impl ColumnFilter {
         self.condition.is_active() || !self.hidden.is_empty() || !self.hidden_custom.is_empty()
     }
 
+    /// How many conditions it has: the values and texts shown or hidden.
+    pub fn condition_count(&self) -> usize {
+        self.condition.values.len() + self.condition.custom.len() + self.hidden.len() + self.hidden_custom.len()
+    }
+
     /// The hidden values as a condition: the rows that meet it are hidden.
     pub(crate) fn hidden_condition(&self) -> ColumnCondition {
         ColumnCondition { column: self.condition.column.clone(), values: self.hidden.clone(), custom: self.hidden_custom.clone() }
