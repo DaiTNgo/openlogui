@@ -46,7 +46,9 @@ fn connect_then_settings(app: &mut Headless) {
     app.press("id:dev-prod-2").unwrap();
     app.press("id:dev-prod-2").unwrap();
     until(app, "connected", |a| has(a, "Connected · 38 ms"));
-    app.press("id:dev-gear").unwrap();
+    app.press("id:dev-state").unwrap();
+    settle(app, 150);
+    app.press("id:dev-m-settings").unwrap();
     until(app, "Settings", |a| shows(a, "id:dev-settings"));
 }
 
@@ -115,10 +117,12 @@ fn the_line_shows_only_while_a_change_waits_for_a_connect() {
     settle(&mut app, 150);
     save(&mut app);
     assert!(has(&app, LINE), "{:?}", texts(&app));
-    app.press("id:dev-gear").unwrap();
+    app.press("id:set-back").unwrap();
     settle(&mut app, 200);
     assert!(!has(&app, LINE), "only in Settings");
-    app.press("id:dev-gear").unwrap();
+    app.press("id:dev-state").unwrap();
+    settle(&mut app, 150);
+    app.press("id:dev-m-settings").unwrap();
     until(&mut app, "the line again", |a| has(a, LINE));
 
     // ---- The next connect takes the change: no line.

@@ -1,20 +1,23 @@
 //! A Search compiled: its Engine and the color of each Phrase. Pure; the app's Search and Focus Find both use it.
 
 use crate::palette::Tone;
+use crate::search_candidates::{Candidates, ScanRegex};
 use crate::search_color::{phrase_hues, phrase_rgb};
 use crate::search_expr::{self, Matcher};
-use regex::Regex;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 enum Engine {
     Expr(Matcher),
-    Regex(Regex),
+    Regex(ScanRegex),
 }
 
 /// A Search ready to run on lines: a Search Expression or one regex, and the
 /// color of each of its Phrases (one color for a regex).
 pub struct Compiled {
     engine: Engine,
+    /// Made by the first scan, off the UI thread; `None` when every line is one.
+    candidates: OnceLock<Option<Candidates>>,
     pub colors: Vec<u32>,
     /// The text and whether it is a regex, it was compiled from.
     pub source: (String, bool),
@@ -36,11 +39,11 @@ impl Compiled {
             Ok(None) => Ok(None),
             Ok(Some(search_expr::Compiled::Regex(re))) => {
                 let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
-                Ok(Some(Compiled { engine: Engine::Regex(re), colors, source: (text.to_string(), true) }))
+                Ok(Some(Compiled { engine: Engine::Regex(ScanRegex::new(re)), candidates: OnceLock::new(), colors, source: (text.to_string(), true) }))
             }
             Ok(Some(search_expr::Compiled::Expr(m))) => {
                 let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, tone)).collect();
-                Ok(Some(Compiled { engine: Engine::Expr(m), colors, source: (text.to_string(), false) }))
+                Ok(Some(Compiled { engine: Engine::Expr(m), candidates: OnceLock::new(), colors, source: (text.to_string(), false) }))
             }
             Err(e) => {
                 let span = e.span(text);
@@ -64,11 +67,20 @@ impl Compiled {
         }
     }
 
+    /// Where in a block of lines it may match.
+    pub(crate) fn candidates(&self) -> Option<&Candidates> {
+        let make = || match &self.engine {
+            Engine::Expr(m) => Candidates::of_pattern(&m.candidate_pattern()),
+            Engine::Regex(_) => Candidates::of_regex(&self.source.0),
+        };
+        self.candidates.get_or_init(make).as_ref()
+    }
+
     /// The matched stretches of `s`, sorted and apart, each with the index of its color.
     pub fn ranges(&self, s: &str) -> Vec<(usize, usize, usize)> {
         match &self.engine {
             Engine::Expr(m) => m.find_phrase_ranges(s).into_iter().map(|r| (r.start, r.end, r.phrase)).collect(),
-            Engine::Regex(r) => r.find_iter(s).filter(|m| !m.is_empty()).map(|m| (m.start(), m.end(), 0)).collect(),
+            Engine::Regex(r) => r.re.find_iter(s).filter(|m| !m.is_empty()).map(|m| (m.start(), m.end(), 0)).collect(),
         }
     }
 
@@ -99,5 +111,24 @@ impl PartialEq for Matches {
             _ => false,
         };
         self.space == o.space && same_c && std::sync::Arc::ptr_eq(&self.rows, &o.rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rayon::prelude::*;
+
+    #[test]
+    fn a_regex_matches_the_same_on_and_off_the_pool() {
+        let c = Compiled::compile(r"took=2\d{3}ms", true, Tone::Light).unwrap_or_else(|e| panic!("{}", e.message)).unwrap();
+        let lines: Vec<String> = (0..50_000).map(|i| format!("charged TOOK={i}ms")).collect();
+        let want: Vec<bool> = (0..50_000).map(|i| (2000..3000).contains(&i)).collect();
+        assert_eq!(lines.iter().map(|l| c.is_match(l)).collect::<Vec<_>>(), want);
+        // Pools of different sizes, the smaller first: a thread with no copy of its own uses the shared one.
+        for threads in [2, 5] {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            assert_eq!(pool.install(|| lines.par_iter().map(|l| c.is_match(l)).collect::<Vec<_>>()), want, "{threads} threads");
+        }
     }
 }

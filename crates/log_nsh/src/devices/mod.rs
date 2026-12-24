@@ -4,7 +4,7 @@
 //!
 //! Devices in the UI: the Devices panel of the left dock ([`dock`]), and the
 //! Device tab ([`tab`]): its Shell in the middle, its right dock with Files
-//! and Transfers ([`files`]), its own status bar ([`tab::status_bar`]) and
+//! and Transfers ([`files`]), its own status bar ([`status_bar`]) and
 //! Device Settings ([`settings`]).
 //!
 //! [`Devs`] holds the signals (one field of `Ws`); [`Rt`] is what each open
@@ -33,6 +33,7 @@ mod settings;
 pub(crate) use settings::questions as test_questions;
 pub(crate) mod sign_in_ask;
 mod ssh_fill;
+pub(crate) mod status_bar;
 pub(crate) mod tab;
 mod xfer;
 
@@ -57,7 +58,7 @@ mod actions;
 pub use state::View;
 pub(crate) use state::{Adding, Naming, TestAsk, Tested, Ask, Conn, DPanel, Devs, Edit, EditKind, FormError, Rt, Transfer, edit_text, list_focus, path_focus, set_dialog, set_edit_text, set_list_focus, set_list_height, set_path_focus};
 use state::{TRANSCRIPT_MAX, side};
-pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, release, release_quiet, set_live_use, shown, trust, watch_tabs};
+pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, reconnect, release, release_quiet, set_live_use, shown, trust, watch_tabs};
 use conn::lost;
 pub(crate) use dir_listing::{entries_json, list_dir};
 pub use nav::list;
@@ -72,4 +73,4 @@ pub(crate) use fileops::{cd_shell, delete, edit_blur, edit_cancel, edit_commit, 
 pub(crate) use list::{answer_big, ask_delete, clear_selection, dir_context, empty_pressed, follow_logs_in, is_archive, list_key, open_default, row_context, row_pressed, stop_waiting_logs};
 pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_tail, start_shell, sync_cwd, term_input};
 use shell::{focus_term, say, term_api, write_term};
-pub(crate) use actions::{add_device, import_ssh_config, quick_connect, quick_save, remove, row_menu};
+pub(crate) use actions::{add_device, copy_address, import_ssh_config, quick_connect, quick_save, remove, row_menu};

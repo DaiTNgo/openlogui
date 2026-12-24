@@ -13,13 +13,17 @@ use nsh_core::prelude::*;
 use nsh_core::{Cursor, TouchEvent, TouchPhase};
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 /// A handle's strip, wide enough to take, and the line in its middle that
 /// shows under the pointer and while held.
-pub(crate) const HANDLE_W: f32 = 6.0;
+pub(crate) const HANDLE_W: f32 = 8.0;
 pub(crate) const HANDLE_LINE: f32 = 2.0;
 /// The guide line that follows the pointer while a handle is held.
 const GUIDE_W: f32 = 2.0;
+/// How long the pointer rests on a strip before its line shows: a pointer that
+/// only passes over lights nothing. Its cursor changes at once.
+const LIT_AFTER: Duration = Duration::from_millis(150);
 
 thread_local! {
     /// The pointer's look while a handle is held (there is one pointer).
@@ -167,9 +171,14 @@ impl Drag {
 
 /// The strip of a handle that resizes sideways: `HANDLE_W` wide over the full
 /// height of its parent, the col-resize pointer, and a thin line in its middle
-/// that shows under the pointer and while `held`. The look alone: `Drag::strip`.
+/// (test id `handle-line`) that shows once the pointer rests on it and while
+/// `held`. Center it on the divider it moves, so the line lies over that divider
+/// and not beside it. The look alone: `Drag::strip`.
 pub(crate) fn strip(held: impl Fn() -> bool + 'static) -> View {
     let hover = signal(false);
+    // Which stay of the pointer this is: one that ended lights nothing.
+    let stay = Rc::new(Cell::new(0u32));
+    let left = stay.clone();
     let inset = (HANDLE_W - HANDLE_LINE) / 2.0;
     let line = view()
         .absolute()
@@ -177,15 +186,28 @@ pub(crate) fn strip(held: impl Fn() -> bool + 'static) -> View {
         .bottom(px(0.0))
         .left(px(inset))
         .w(px(HANDLE_LINE))
-        .bg(move || if hover.get() || held() { theme().primary } else { rgba(0).into() });
+        .bg(move || if hover.get() || held() { theme().primary } else { rgba(0).into() })
+        .test_id("handle-line");
     view()
         .absolute()
         .top(px(0.0))
         .bottom(px(0.0))
         .w(px(HANDLE_W))
         .cursor(Cursor::ColResize)
-        .on_mouse_enter(move |_: &MouseEvent| hover.set(true))
-        .on_mouse_leave(move |_: &MouseEvent| hover.set(false))
+        .on_mouse_enter(move |_: &MouseEvent| {
+            let now = stay.get().wrapping_add(1);
+            stay.set(now);
+            let stay = stay.clone();
+            set_timeout(LIT_AFTER, move || {
+                if stay.get() == now {
+                    hover.try_set(true);
+                }
+            });
+        })
+        .on_mouse_leave(move |_: &MouseEvent| {
+            left.set(left.get().wrapping_add(1));
+            hover.set(false);
+        })
         .child(line)
 }
 

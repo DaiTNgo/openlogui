@@ -1,6 +1,7 @@
 //! Scanning rows of a Space straight from the byte source, for Search, with progress and cancel.
 
 use super::space::Space;
+use crate::line_test::LineTest;
 
 impl Space {
     /// Scans `range` of rows directly via `ByteSource` + `LineIndex`, without
@@ -12,6 +13,17 @@ impl Space {
         cancel: &std::sync::atomic::AtomicBool,
         on_progress: &(dyn Fn(usize, usize) + Sync),
         match_line: &(dyn Fn(&str) -> bool + Sync),
+    ) -> Option<crate::row_set::RowSet> {
+        self.scan_rows_with(range, cancel, on_progress, &LineTest::each(match_line))
+    }
+
+    /// `scan_rows`, the lines tested by `test`, which may look for them a block at a time.
+    pub(crate) fn scan_rows_with(
+        &self,
+        range: std::ops::Range<usize>,
+        cancel: &std::sync::atomic::AtomicBool,
+        on_progress: &(dyn Fn(usize, usize) + Sync),
+        test: &LineTest,
     ) -> Option<crate::row_set::RowSet> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let end = range.end.min(self.len());
@@ -32,9 +44,9 @@ impl Space {
                     let d = done.fetch_add(n, Ordering::Relaxed) + n;
                     on_progress(d, span);
                 },
-                match_line,
+                test,
             )?;
-            let mut out: crate::row_set::RowSet = lines.into_iter().collect();
+            let mut out = crate::row_set::RowSet::from(lines);
             out.optimize();
             return Some(out);
         }
@@ -42,8 +54,8 @@ impl Space {
         // scan only the referenced rows instead of whole files.
         if span < 4_096 {
             let rows: Vec<usize> = (range.start..end).collect();
-            let hits = self.scan_listed(&rows, cancel, on_progress, match_line)?;
-            let mut out: crate::row_set::RowSet = hits.into_iter().collect();
+            let hits = self.scan_listed(&rows, cancel, on_progress, &|l| test.text(l))?;
+            let mut out = crate::row_set::RowSet::from(hits);
             out.optimize();
             return Some(out);
         }
@@ -83,7 +95,7 @@ impl Space {
                         let d = done.fetch_add(n, Ordering::Relaxed) + n;
                         on_progress(d, total_work);
                     },
-                    match_line,
+                    test,
                 )?;
                 for line in hits {
                     let at = line - lines.start;
@@ -96,7 +108,7 @@ impl Space {
                     if cancel.load(Ordering::Relaxed) {
                         return None;
                     }
-                    if file.parsed.line(l).is_some_and(|t| match_line(&t)) {
+                    if file.parsed.line(l).is_some_and(|t| test.text(&t)) {
                         let at = l - lines.start;
                         bits[at / 64] |= 1u64 << (at % 64);
                     }
@@ -119,7 +131,7 @@ impl Space {
             let d = done.fetch_add(count, Ordering::Relaxed) + count;
             on_progress(d, total_work);
         })?;
-        let mut out: crate::row_set::RowSet = matched.into_iter().collect();
+        let mut out = crate::row_set::RowSet::from(matched);
         out.optimize();
         Some(out)
     }

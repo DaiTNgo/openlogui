@@ -199,15 +199,18 @@ fn devices_dock_and_device_tab() {
     app.press("id:dev-hide-dock").unwrap();
     settle(&mut app, 150);
     assert!(!shows(&app, "id:device-dock") && shows(&app, "id:dev-show-dock"), "hidden");
-    // The gear does not move when the show button goes (Settings) and comes back (ticket 23, row 2).
-    let gear = bounds(&app, "dev-gear");
-    app.press("id:dev-gear").unwrap();
+    // Device Settings from the menu of the state, and Back at its head: nothing at the left moves.
+    let state = bounds(&app, "dev-state");
+    app.press("id:dev-state").unwrap();
     settle(&mut app, 150);
-    assert!(shows(&app, "id:dev-settings") && !shows(&app, "id:dev-show-dock"));
-    assert_eq!(bounds(&app, "dev-gear"), gear, "the gear does not move");
-    app.press("id:dev-gear").unwrap();
+    assert!(shows(&app, "id:dev-m-reconnect") && shows(&app, "id:dev-m-disconnect"), "{:?}", texts(&app));
+    app.press("id:dev-m-settings").unwrap();
     settle(&mut app, 150);
-    assert!(shows(&app, "id:dev-show-dock") && bounds(&app, "dev-gear") == gear);
+    assert!(shows(&app, "id:dev-settings") && !shows(&app, "id:dev-show-dock") && !shows(&app, "id:dev-state-menu"));
+    assert_eq!(bounds(&app, "dev-state"), state, "the state does not move");
+    app.press("id:set-back").unwrap();
+    settle(&mut app, 150);
+    assert!(shows(&app, "id:dev-show-dock") && !shows(&app, "id:dev-settings"));
     app.press("id:dev-show-dock").unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:device-dock") && !shows(&app, "id:dev-show-dock"), "shown again");
@@ -255,13 +258,13 @@ fn devices_dock_and_device_tab() {
     std::fs::write(&local, vec![7u8; 5000]).unwrap();
     fake.set_upload_ms(1500);
     app.drop_files("id:dev-drop-target", vec![format!("file://{}", local.display())]).unwrap();
-    until(&mut app, "chip", |a| has(a, "↑↓ 1 transfer"));
+    until(&mut app, "its progress", |a| shows(a, "id:dev-xchip") && has(a, "build.tar.gz") && shows(a, "id:dev-xnumbers"));
     assert!(shows(&app, "id:dev-files-panel"), "Files still shows");
     assert!(shows(&app, "id:dev-xbadge"), "the Transfers button counts the one running");
     app.press("id:dev-xchip").unwrap();
     settle(&mut app, 150);
     assert!(has(&app, "1 running · 1 done"), "{:?}", texts(&app));
-    assert!(!has(&app, "↑↓ 1 transfer"), "no chip while Transfers shows");
+    assert!(!shows(&app, "id:dev-xchip"), "not said twice while Transfers shows");
     until(&mut app, "uploaded", |a| has(a, "Uploaded") && has(a, "0 running · 2 done"));
     app.press("id:dev-panel-files").unwrap();
     until(&mut app, "listed after upload", |a| has(a, "build.tar.gz"));
@@ -318,7 +321,7 @@ fn devices_dock_and_device_tab() {
     settle(&mut app, 300);
     assert!(shows(&app, "id:dev-settings") && has(&app, "Not connected"), "{:?}", texts(&app));
     // The dock shows whenever it is on, connected or not (ticket 23, row 4).
-    app.press("id:dev-gear").unwrap();
+    app.press("id:set-back").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:device-dock") && shows(&app, "id:dev-files-wait"), "{:?}", texts(&app));
     settle(&mut app, 600);
@@ -347,7 +350,7 @@ fn devices_dock_and_device_tab() {
     until(&mut app, "stg-db disconnected", |_| fake.disconnected.lock().unwrap().iter().any(|d| d == "stg-db"));
     assert!(!shows(&app, "id:tab-page-device-stg-db"));
 
-    // ---- ADB: listed and set up; a click opens its Settings, the gear its tab (not connected: Connect).
+    // ---- ADB: listed and set up; a click opens its Settings, Back its tab (not connected: Connect).
     app.press("id:dev-pixel-7").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Not connected") && !has(&app, "ADB · not built yet"), "{:?}", texts(&app));
@@ -359,13 +362,13 @@ fn devices_dock_and_device_tab() {
     app.press("id:set-save").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Saved pixel-7"), "{:?}", texts(&app));
-    // A Connection Type not built yet (Serial): its tab is a stub, and the gear closes Settings.
+    // A Connection Type not built yet (Serial): its tab is a stub, and Back closes Settings.
     app.press("id:dev-board-01").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Serial · not built yet"), "{:?}", texts(&app));
-    app.press("id:dev-gear").unwrap();
+    app.press("id:set-back").unwrap();
     settle(&mut app, 200);
-    assert!(shows(&app, "id:dev-unsupported"), "the gear closes Settings");
+    assert!(shows(&app, "id:dev-unsupported"), "Back closes Settings");
     app.type_text("id:dev-filter", "usb").unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:dev-pixel-7") && !shows(&app, "id:dev-prod-2"), "the new tag is found: {:?}", texts(&app));

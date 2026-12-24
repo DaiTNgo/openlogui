@@ -3,11 +3,10 @@
 //! last one off lets the connection go). The rules themselves run in log_core's `ForwardManager`;
 //! all of them are off when the app starts.
 
-use super::{Conn, View as DView, blocking};
+use super::{Conn, blocking};
 use log_core::device::{self, Device, Kind};
 use nsh_core::prelude::*;
 use crate::kit::*;
-use nsh_base::theme;
 use crate::ws::*;
 use log_core::remote::RuleState;
 use log_core::remote::server::Forward;
@@ -166,33 +165,10 @@ pub fn all_off(w: Ws, name: &str) {
     });
 }
 
-/// The strip of a Device's tab: each rule with its switch and state; "holds this Device" over the
-/// ones that are on. Not shown for a Device with no rules.
-pub fn strip(w: Ws, name: String) -> View {
-    let n = name.clone();
-    set_interval(std::time::Duration::from_millis(1000), move || refresh(w, &n));
-    let n = name.clone();
-    // Not shown on the Settings form, which has the rules of its own.
-    let shape = computed(move || {
-        if w.dev.rt_with(&n, |rt| rt.view) == DView::Settings {
-            return Vec::new();
-        }
-        w.dev.get(&n).map(|d| d.forwards.iter().map(|f| f.id.clone()).collect::<Vec<_>>()).unwrap_or_default()
-    });
-    let n = name.clone();
-    view().child(dynamic(move || {
-        let ids = shape.get();
-        if ids.is_empty() {
-            return view();
-        }
-        let Some(d) = w.dev.get(&n) else { return view() };
-        let mut v = view().gap_1().px_2p5().py_1p5().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).flex_none().test_id("dev-forwards");
-        v = v.child(note_line("Port forwards", NoteTone::Muted));
-        for f in d.forwards.iter() {
-            v = v.child(rule_row(w, &n, f));
-        }
-        v
-    }))
+/// What the rule `id` is doing now, in words and tone.
+pub fn state_of(w: Ws, name: &str, id: &str) -> (String, NoteTone) {
+    let (state, err, connecting) = w.dev.rt_with(name, |rt| (rt.rules.iter().find(|(r, _)| r == id).map(|(_, s)| s.clone()), rt.rules_error.get(id).cloned(), rt.rules_pending.iter().any(|r| r == id)));
+    state_words(state.as_ref(), err.as_deref(), connecting)
 }
 
 /// The switch of a rule with the words for what it is doing (On, reconnecting, off: port in use…).
@@ -202,16 +178,9 @@ pub fn switch_cell(w: Ws, name: &str, rule_id: &str) -> View {
     let (name, rule_id) = (name.to_string(), rule_id.to_string());
     let (n2, id2) = (name.clone(), rule_id.clone());
     let line = dynamic(move || {
-        let (state, err, connecting) = w.dev.rt_with(&n2, |rt| (rt.rules.iter().find(|(r, _)| r == &id2).map(|(_, s)| s.clone()), rt.rules_error.get(&id2).cloned(), rt.rules_pending.contains(&id2)));
-        let (words, tone) = state_words(state.as_ref(), err.as_deref(), connecting);
+        let (words, tone) = state_of(w, &n2, &id2);
         note(words, tone)
     });
     let said = view().test_id(&format!("fwd-{rule_id}-state")).child(line);
     view().child(switch("Forward rule", format!("fwd-{rule_id}-switch")).checked(move || on.get()).label(said).on_change(move |_| toggle(w, &name, &rule_id)))
-}
-
-/// One rule: its switch and state, and its summary.
-pub fn rule_row(w: Ws, name: &str, f: &Forward) -> View {
-    let summary = if f.label.trim().is_empty() { f.summary() } else { format!("{} · {}", f.label.trim(), f.summary()) };
-    view().flex_row().items_center().gap_2p5().test_id(&format!("fwd-{}", f.id)).child(switch_cell(w, name, &f.id)).child(mono(summary).text_xs().text_color(theme().foreground).truncate())
 }

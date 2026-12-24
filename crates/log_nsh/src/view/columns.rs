@@ -1,4 +1,4 @@
-//! The Column Resize Handle: the strip at the right edge of a Column Header
+//! The Column Resize Handle: the strip over the right edge of a Column Header
 //! (Main View and Bottom View, every column but MESSAGE), and what a drag of it
 //! shows. A drag moves only a guide line over the dragged view, with the width
 //! it would set; the header and the rows stand still. Letting go sets the
@@ -215,14 +215,16 @@ fn drag(w: Ws, pane: Pane, key: &str) -> Drag {
 }
 
 /// The handle of column `key` in the Column Header `id` ("columns" or
-/// "fp-columns"): a strip at the right edge of its cell, test id
-/// `<id>-resize-<key>`, with a thin line in its middle that shows under the
-/// pointer and while held. A double click narrows or fits the column.
-pub(crate) fn handle(w: Ws, id: &str, key: &str) -> View {
+/// "fp-columns"): a strip centered on `edge`, the divider at the column's right
+/// edge in the content of the header, test id `<id>-resize-<key>`. Its line
+/// lies over the divider, where the guide line of a drag starts. A child of the
+/// header and not of the cell, which clips: it is taken from both sides of the
+/// divider. A double click narrows or fits the column.
+pub(crate) fn handle(w: Ws, id: &str, key: &str, edge: impl Fn() -> f32 + 'static) -> View {
     let k_press = key.to_string();
     drag(w, Pane::of_header(id), key)
         .strip()
-        .right(px(0.0))
+        .left(move || Length::from(px(edge() - HANDLE_W / 2.0)))
         .label("Drag to resize the column; double-click to narrow it or fit its longest value")
         .test_id(&format!("{id}-resize-{key}"))
         .on_press(move |e: &PressEvent| {

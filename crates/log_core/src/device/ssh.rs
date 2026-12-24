@@ -340,7 +340,6 @@ impl Remote for SshRemote {
             };
             asks.lock().unwrap().insert(d.name.clone(), events.clone());
             let _ = events.send(ConnEvent::Step(format!("Reaching {}:{}", d.host, d.port)));
-            let started = std::time::Instant::now();
             let mut tries = 0;
             let result = loop {
                 let r = hub.handle().block_on(hub.session_with(&store, &id, true));
@@ -375,8 +374,8 @@ impl Remote for SshRemote {
             };
             asks.lock().unwrap().remove(&d.name);
             let _ = events.send(match result {
-                // The keepalive's round trip once measured, else how long connecting took.
-                Ok(()) => ConnEvent::Ready(Some(hub.health().get(&id).latency.map_or(started.elapsed().as_millis() as u64, |l| l.as_millis() as u64))),
+                // The keepalive's round trip once measured; how long connecting took is not one.
+                Ok(()) => ConnEvent::Ready(hub.health().get(&id).latency.map(|l| l.as_millis() as u64)),
                 Err(e) => ConnEvent::Failed(e),
             });
         });
@@ -502,6 +501,10 @@ impl Remote for SshRemote {
         let mut used = d.clone();
         super::store::reach_from(&mut used, &server, &Store::load().servers);
         Some(used)
+    }
+
+    fn latency(&self, d: &Device) -> Option<u64> {
+        self.hub.health().get(d.server_id.as_deref()?).latency.map(|l| l.as_millis() as u64)
     }
 
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {

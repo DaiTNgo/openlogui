@@ -576,7 +576,8 @@ fn column(w: Ws, c: usize, first: bool, last: bool, split: bool) -> View {
     if last {
         return v;
     }
-    v.child(column_splitter(w, c).right(px(-GAP)))
+    // Its middle is the gap's middle.
+    v.child(column_splitter(w, c).right(px(-(GAP + HANDLE_W) / 2.0)))
 }
 
 /// Where a drop would put the dragged group, while the drag is over such a

@@ -19,6 +19,7 @@ use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use nsh_icon_lucide::Lucide;
 use log_core::device::Device;
 use log_core::device::Invalid;
 use log_core::device::Kind;
@@ -291,7 +292,7 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
 
 /// Head: the Device's name and Rename….
 pub(super) fn head(v: View, w: Ws, n: &str) -> View {
-    let name = n.to_string();
+    let (name, back) = (n.to_string(), n.to_string());
     v.child(
         view()
             .flex_row()
@@ -299,6 +300,10 @@ pub(super) fn head(v: View, w: Ws, n: &str) -> View {
             .gap_2()
             .child(region(w, n, |d| d.kind, |d| view().child(icon(crate::devices::dock::kind_icon(d.kind), size::ICON_LG).text_color(theme().muted_foreground))))
             .child(heading(format!("{} · Settings", name)).flex_1())
+            .child(region(w, n, |d| d.kind, move |d| {
+                let back = back.clone();
+                btn(if d.kind.has_shell() { "Back to Shell" } else { "Back" }, "set-back").icon(Lucide::ArrowLeft).on_press(move || w.dev.update(&back, |rt| rt.view = crate::devices::View::Shell))
+            }))
             .child(btn("Rename…", "set-rename").on_press(move || crate::devices::name_dialog::rename(w, &name))),
     )
 }

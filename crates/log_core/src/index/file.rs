@@ -467,12 +467,12 @@ impl IndexedFile {
     /// Scans `range` directly from `source` using `LineIndex`, without touching
     /// `RowCache` or `LineParser`. Returns matching line numbers in order, or
     /// `None` if `cancel` is set.
-    pub fn scan_raw(
+    pub(crate) fn scan_raw(
         &self,
         range: std::ops::Range<usize>,
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        pred: &(dyn Fn(&str) -> bool + Sync),
+        test: &crate::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         let end = range.end.min(self.len());
         if range.start >= end {
@@ -489,20 +489,7 @@ impl IndexedFile {
             let Some((offset, lens)) = got else { return };
             let Ok(want) = usize::try_from(lens.iter().sum::<u64>()) else { return };
             let Ok(bytes) = self.source.read_range(offset, want) else { return };
-            let mut at = 0usize;
-            for (i, &len) in lens.iter().enumerate() {
-                let len = len as usize;
-                let Some(slice) = bytes.get(at..at + len) else { break };
-                at += len;
-                let raw = super::line_index::line_text(slice);
-                let hit = match std::str::from_utf8(raw) {
-                    Ok(s) => pred(s),
-                    Err(_) => pred(&String::from_utf8_lossy(raw)),
-                };
-                if hit {
-                    out.push(part.start + i);
-                }
-            }
+            test.block(&bytes, &lens, |i| out.push(part.start + i));
             on_lines(lens.len());
         })
     }
@@ -943,7 +930,7 @@ mod tests {
                 &|n| {
                     seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &|s| s.contains("target-token"),
+                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected: Vec<usize> = (0..indexed.len()).filter(|n| n % 11 == 0).collect();
@@ -969,7 +956,7 @@ mod tests {
         assert!(indexed.cached_entry(0).is_none(), "scan_selected_raw must not pollute RowCache");
 
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &|_| true).is_none());
+        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
         assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &|_| true).is_none());
     }
 }

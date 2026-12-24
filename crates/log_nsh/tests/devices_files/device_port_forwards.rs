@@ -117,6 +117,20 @@ fn rules_are_written_switched_on_and_fail_alone() {
     assert_eq!(fake.forward_states(&d), vec![(id.clone(), RuleState::On)]);
     until(&mut app, "its state says On", |a| has(a, "On"));
 
+    // ---- The status bar says one is on; its menu switches it off, and on again while it stays open.
+    until(&mut app, "the bar says so", |a| has(a, "1 forward"));
+    app.press("id:dev-fwd-chip").unwrap();
+    until(&mut app, "its menu", |a| shows(a, "id:dev-fwd-menu"));
+    let row = format!("id:dev-fwd-m-{id}");
+    app.press(&row).unwrap();
+    until(&mut app, "off from the menu", |a| has(a, "Forwards"));
+    assert!(fake.forward_states(&d).is_empty());
+    app.press(&row).unwrap();
+    until(&mut app, "on from the menu", |a| has(a, "1 forward"));
+    assert_eq!(fake.forward_states(&d), vec![(id.clone(), RuleState::On)]);
+    app.press_key("escape").unwrap();
+    until(&mut app, "the menu closed", |a| !shows(a, "id:dev-fwd-menu"));
+
     // ---- Off again: the Device's tab is open, so it keeps the connection (a rule was not its only user).
     app.press(&format!("id:fwd-{id}-switch")).unwrap();
     for _ in 0..100 {
@@ -128,11 +142,18 @@ fn rules_are_written_switched_on_and_fail_alone() {
     assert!(fake.forward_states(&d).is_empty());
     settle(&mut app, 200);
     assert!(fake.disconnected.lock().unwrap().is_empty(), "the open tab keeps the connection");
+    until(&mut app, "none on: the chip stays, to switch one on", |a| has(a, "Forwards"));
 
     // ---- A port in use: the rule stays off with the reason.
     fake.port_busy(8080);
     app.press(&format!("id:fwd-{id}-switch")).unwrap();
     until(&mut app, "the reason", |a| has(a, "Port 8080 is in use"));
     assert!(fake.forward_states(&d).is_empty());
+
+    // ---- In the Shell there is no strip over it; the status bar's menu says why the rule is off.
+    app.press("id:set-back").unwrap();
+    until(&mut app, "the Shell", |a| shows(a, "id:dev-shell") && !has(a, "Port 8080 is in use"));
+    app.press("id:dev-fwd-chip").unwrap();
+    until(&mut app, "the reason in the menu", |a| has(a, "Port 8080 is in use"));
     let _ = std::fs::remove_dir_all(&root);
 }

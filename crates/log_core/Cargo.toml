@@ -18,6 +18,8 @@ bundled-zed = []
 [dependencies]
 chrono = { version = "0.4.46", features = ["serde"] }
 regex = "1.13.2"
+# Reading a regex Search to find where in a block of lines it may match (`search_candidates`).
+regex-syntax = "0.8.12"
 anyhow = "1.0.105"
 # Warnings for failures worth a bug report (`fail`); the app sets the logger.
 log = "0.4.35"
