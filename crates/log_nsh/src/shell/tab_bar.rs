@@ -30,7 +30,7 @@ use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -47,6 +47,43 @@ const TAB_CLOSE_ICON: f32 = 8.0;
 /// The band of an Agent Group's colour along the top of its chip and
 /// Agent Tabs, drawing them together. One of a kind.
 const GROUP_BAND_H: f32 = 2.0;
+
+/// Keeps the shown tab in sight of the tab strip.
+#[derive(Clone, Default)]
+struct InSight {
+    /// The shown tab, when it is drawn.
+    tab: Rc<RefCell<Option<nsh_core::element::ElementRef>>>,
+    /// The strip's width when it was last laid out.
+    width: Rc<Cell<f32>>,
+}
+
+impl InSight {
+    /// A ref for the shown tab, being drawn now.
+    fn target(&self) -> nsh_core::element::ElementRef {
+        let r = element_ref();
+        *self.tab.borrow_mut() = Some(r.clone());
+        r
+    }
+
+    /// Scrolls the strip to the shown tab on the next tick, once the tabs
+    /// are drawn again with the new shown tab.
+    fn reveal_soon(&self) {
+        let tab = self.tab.clone();
+        set_timeout(Duration::from_millis(16), move || {
+            if let Some(r) = tab.borrow().as_ref() {
+                r.reveal(nsh_core::RevealOptions::default().horizontal(nsh_core::ScrollAlignment::Nearest).vertical(nsh_core::ScrollAlignment::Nearest).animated(false));
+            }
+        });
+    }
+
+    /// The strip was laid out `width` wide. A new width (a dock, the window,
+    /// the status note beside it) can cut the shown tab off: back to it.
+    fn strip_width(&self, width: f32) {
+        if (self.width.replace(width) - width).abs() > 0.5 {
+            self.reveal_soon();
+        }
+    }
+}
 
 pub fn tab_bar(w: Ws) -> View {
     let Ws { spaces, tabs, .. } = w;
@@ -70,21 +107,17 @@ pub fn tab_bar(w: Ws) -> View {
             })
         })
     });
-    // The shown tab, kept in sight of the strip each time the user shows a
-    // tab (`tab_reveal`); a rebuild of the tabs alone does not move the
-    // strip, so a scroll the user made by hand stays until then.
-    let reveal_slot: Rc<RefCell<Option<nsh_core::element::ElementRef>>> = Default::default();
+    // The shown tab, a Log Space's or a page's, kept whole in sight of the
+    // strip: each time the user shows a tab (`tab_reveal`, `page`) and each
+    // time the strip changes width (`tabs_row`). A rebuild of the tabs alone
+    // does not move the strip, so a scroll the user made by hand stays until then.
+    let sight = InSight::default();
     effect({
-        let reveal_slot = reveal_slot.clone();
+        let sight = sight.clone();
         move || {
             w.tab_reveal.get();
-            let reveal_slot = reveal_slot.clone();
-            // Next tick, once the tabs are drawn again with the new shown tab.
-            set_timeout(Duration::from_millis(16), move || {
-                if let Some(r) = reveal_slot.borrow().as_ref() {
-                    r.reveal(nsh_core::RevealOptions::default().horizontal(nsh_core::ScrollAlignment::Nearest).vertical(nsh_core::ScrollAlignment::Nearest).animated(false));
-                }
-            });
+            w.page.with(|_| ());
+            sight.reveal_soon();
         }
     });
     view()
@@ -97,7 +130,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_b(px(1.0))
         .border_color(theme().border)
         .test_id("tabbar")
-        .child(dynamic(move || tabs_row(w, names, reveal_slot.clone())))
+        .child(dynamic(move || tabs_row(w, names, &sight)))
         .child(dynamic(move || {
             let Some(pct) = w.load_pct.get() else {
                 return view().absolute().pointer_events(PointerEvents::None);
@@ -108,7 +141,7 @@ pub fn tab_bar(w: Ws) -> View {
 
 /// The tabs, the chips, the pages' tabs and the status note, then (an
 /// Agent Tab showing) "Apply to my view" at the end. Tracked.
-fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_core::element::ElementRef>>>) -> View {
+fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight) -> View {
     let Ws { tabs, status, .. } = w;
     // A tab is current only while no page shows over it.
     let shown = if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) };
@@ -117,15 +150,13 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
     let names = names.get();
     let name_of = |i: usize| names.get(i).cloned().unwrap_or_default();
-    // The reveal target of the shown tab, when it is drawn (none while a page covers it or its chip folds it).
-    *reveal_slot.borrow_mut() = None;
+    // The reveal target of the shown tab, when it is drawn (none while its chip folds it).
+    *sight.tab.borrow_mut() = None;
     let reveal_for = |i: usize| -> Option<nsh_core::element::ElementRef> {
         if shown != Some(i) {
             return None;
         }
-        let r = element_ref();
-        *reveal_slot.borrow_mut() = Some(r.clone());
-        Some(r)
+        Some(sight.target())
     };
     // Sized to its tabs (`flex_none`): the scroll view around it clips and scrolls them.
     let mut row = view().flex_row().items_stretch().h_full().flex_none();
@@ -172,6 +203,9 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
             .border_r(px(1.0))
             .border_color(theme().border)
             .test_id(&format!("tab-{}", p.test_id()));
+        if on {
+            tab = tab.element_ref(&sight.target());
+        }
         if matches!(p, Page::Compare(_)) {
             tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
         }
@@ -199,7 +233,8 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, reveal_slot: Rc<RefCell<Option<nsh_
     // The tabs scroll sideways when they are wider than the bar; the status and "Apply to my view" stay put.
     // `Tabs` is the tab list (one stop of the keyboard, arrows/Home/End move between tabs, no indicator); the scroll view around it scrolls it.
     let list = base_tabs().orientation(Some(nsh_core::geometry::Axis::Horizontal)).accessibility_label("Tabs").flex_row().items_stretch().h_full().flex_none().child(row);
-    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").child(list);
+    let on_width = sight.clone();
+    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").on_layout(move |b: &Bounds<Points>| on_width.strip_width(b.size.width.0)).child(list);
     let mut bar = view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip);
     if (!msg.is_empty() && msg != "No Log Space") || loading.is_some() {
         let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
