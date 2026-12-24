@@ -3,7 +3,7 @@
 use crate::spaces::timeline::Space;
 use log_core::space_view::ParsedFile;
 use arc_swap::ArcSwap;
-use log_core::telemetry::assemble::SpanCore;
+use log_core::telemetry::assemble::{LogRef, SpanCore};
 use log_core::telemetry::diag::{DiagGroup, Level};
 use log_core::plugin::Session as PluginSession;
 use log_core::telemetry::{FullOut, LogRec, Record, SpanId, SpanKey, SpanRec, Src, StatusCode, TraceId, TraceSummary, TraceTree, attr};
@@ -256,12 +256,25 @@ impl Model {
         read_line(&way, &parsed, src, lines)
     }
 
-    /// The log record of line `src`, read whole (its body and attributes).
+    /// The log record of line `src`, read whole (its body and attributes):
+    /// the first, when the line holds several.
     pub fn full_log(&self, src: Src) -> Option<LogRec> {
         self.records_at(src).records.into_iter().find_map(|r| match r {
             Record::Log(l) => Some(l),
             _ => None,
         })
+    }
+
+    /// The log record `log` stands for, read whole: of those starting at its
+    /// line, the one it says ([`LogRef::nth`]).
+    pub fn full_log_of(&self, log: &LogRef) -> Option<LogRec> {
+        let logs = self.records_at(log.src).records.into_iter().filter_map(|r| match r {
+            Record::Log(l) => Some(l),
+            _ => None,
+        });
+        // Counted as the Assembler numbers them: none without a time, and none
+        // of another record among the lines read again.
+        logs.filter(|l| l.src == log.src && l.time_ns > 0).nth(log.nth.into())
     }
 
     /// Span `span` of trace `trace_id` read whole (task 5.4): its line read

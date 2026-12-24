@@ -54,6 +54,10 @@ pub struct LogRef {
     pub src: Src,
     /// How many lines from `src` the record takes.
     pub count: u32,
+    /// Which of the log records starting at `src` this one is, from 0 in the
+    /// order read (an OTLP line may hold many). Only those with a time count,
+    /// as the others are dropped (`ReadOut::check`). Stops at 65 535.
+    pub nth: u16,
 }
 
 /// What a line of the trace list shows.
@@ -129,9 +133,12 @@ pub struct SpanKey {
 // never copied to grow; a trace keeps only the store numbers of its spans,
 // with an index by span id only once it is big; and a line is found again
 // through a per-file list sorted by line, one entry per record with its line
-// count. `SpanCore` is made from a `Span` only for what is asked: a summary,
-// the tree of one trace. The line counts are `u16` (a record of more lines
-// is cut at 65 535, far past `CONT_MAX`), so `Span` stays 72 bytes.
+// count (a line holding several records has one entry per span, and one per
+// run of log records of one span). `SpanCore` is made from a `Span` only for
+// what is asked: a summary, the tree of one trace. The line counts are `u16` (a record of more lines
+// is cut at 65 535, far past `CONT_MAX`), so `Span` stays 72 bytes. A log
+// record's place in its line (`LogRef::nth`) is a `u16` for the same reason:
+// it fits in `LogRef`'s padding, which stays 40 bytes.
 
 const HAS_PARENT: u8 = 1;
 const HAS_START: u8 = 2;
@@ -299,22 +306,66 @@ pub struct SrcLookup {
 }
 
 impl SrcLookup {
-    fn insert(&mut self, src: Src, count: u32, trace: u32, item: u32) {
-        self.files.entry(src.file).or_default().insert(LineRange { line: src.line, count: count.max(1), trace, item });
+    /// The span of store number `item` was read at `src`; `known` when the
+    /// span was pushed before, so this line may have it already.
+    fn insert_span(&mut self, src: Src, count: u32, trace: u32, item: u32, known: bool) {
+        let r = LineRange { line: src.line, count: count.max(1), trace, item };
+        let ranges = self.files.entry(src.file).or_default();
+        if !(known && ranges.update(r)) {
+            ranges.insert(r);
+        }
     }
 
-    /// The trace (and span) the record holding line `src` was read into.
+    /// A log record of trace number `trace` was read at `src`. No entry of its
+    /// own when the record before it at this line finds the same trace and
+    /// span.
+    fn insert_log(&mut self, src: Src, count: u32, trace: u32, span_id: Option<SpanId>) {
+        let count = count.max(1);
+        let last = self.files.get(&src.file).and_then(|f| f.last_at(src.line)).copied();
+        if let Some(last) = last.filter(|l| l.trace == trace && self.span_of(l) == Some(span_id)) {
+            if count > last.count {
+                self.files.entry(src.file).or_default().update(LineRange { count, ..last });
+            }
+            return;
+        }
+        let n = self.log_spans.len() as u32;
+        self.log_spans.push(span_id);
+        self.files.entry(src.file).or_default().insert(LineRange { line: src.line, count, trace, item: LOG_ITEM | n });
+    }
+
+    /// The span an entry's record is of (`Some(None)`: a log record with none).
+    fn span_of(&self, r: &LineRange) -> Option<Option<SpanId>> {
+        if r.item & LOG_ITEM != 0 {
+            self.log_spans.get((r.item & !LOG_ITEM) as usize).copied()
+        } else {
+            self.span_ids.get(r.item as usize).copied().map(Some)
+        }
+    }
+
+    fn key_of(&self, r: &LineRange) -> Option<SpanKey> {
+        Some(SpanKey { trace_id: *self.trace_ids.get(r.trace as usize)?, span_id: self.span_of(r)? })
+    }
+
+    /// The trace (and span) of the first record holding line `src`.
     pub fn lookup(&self, src: Src) -> Option<SpanKey> {
         let r = self.files.get(&src.file)?.find(src.line)?;
-        let trace_id = *self.trace_ids.get(r.trace as usize)?;
-        let span_id = if r.item & LOG_ITEM != 0 { *self.log_spans.get((r.item & !LOG_ITEM) as usize)? } else { Some(*self.span_ids.get(r.item as usize)?) };
-        Some(SpanKey { trace_id, span_id })
+        self.key_of(r)
     }
 
-    /// The lines of the record holding line `src`: its first line and count.
+    /// The trace (and span) of every record holding line `src`, each once, in
+    /// the order read.
+    pub fn lookup_all(&self, src: Src) -> Vec<SpanKey> {
+        let Some(ranges) = self.files.get(&src.file) else { return Vec::new() };
+        let mut seen = HashSet::new();
+        ranges.holding(src.line).filter_map(|r| self.key_of(r)).filter(|k| seen.insert((k.trace_id, k.span_id))).collect()
+    }
+
+    /// The lines of the record holding line `src`: its first line and count
+    /// (the longest, when several records start there).
     pub fn lines_of(&self, src: Src) -> Option<Lines> {
-        let r = self.files.get(&src.file)?.find(src.line)?;
-        Some(Lines { first: r.line, count: r.count })
+        let mut held = self.files.get(&src.file)?.holding(src.line);
+        let first = held.next()?;
+        Some(Lines { first: first.line, count: held.fold(first.count, |n, r| n.max(r.count)) })
     }
 }
 
@@ -434,7 +485,8 @@ impl Assembler {
             Record::SpanStart(s) => (s, SpanPart::Start),
             Record::SpanEnd(s) => (s, SpanPart::End),
             Record::Log(l) => {
-                self.put_log(l.src, 1, l.time_ns, l.severity, l.trace_id, l.span_id);
+                // Records pushed one at a time are each the only one of their line.
+                self.put_log(l.src, 1, 0, l.time_ns, l.severity, l.trace_id, l.span_id);
                 return;
             }
         };
@@ -511,8 +563,13 @@ impl Assembler {
                 part: s.part,
             });
         }
+        // How many log records started at each line so far, for `LogRef::nth`.
+        let mut at_line: HashMap<u64, u16> = HashMap::new();
         for l in &out.logs {
-            self.put_log(Src { file, line: l.lines.first }, l.lines.len(), l.time_ns, l.severity, l.trace_id, l.span_id);
+            let n = at_line.entry(l.lines.first).or_default();
+            let nth = *n;
+            *n = n.saturating_add(1);
+            self.put_log(Src { file, line: l.lines.first }, l.lines.len(), nth, l.time_ns, l.severity, l.trace_id, l.span_id);
         }
     }
 
@@ -609,24 +666,29 @@ impl Assembler {
         if !now.has(HAS_START) {
             self.no_start.insert((now.no_start_at(), g));
         }
-        self.by_src.insert(s.src, s.count, ti, g);
+        self.by_src.insert_span(s.src, s.count, ti, g, found.is_some());
     }
 
-    fn put_log(&mut self, src: Src, count: u32, time_ns: u64, severity: Severity, trace_id: Option<TraceId>, span_id: Option<SpanId>) {
+    #[allow(clippy::too_many_arguments)]
+    fn put_log(&mut self, src: Src, count: u32, nth: u16, time_ns: u64, severity: Severity, trace_id: Option<TraceId>, span_id: Option<SpanId>) {
         self.newest_ns = self.newest_ns.max(time_ns);
         let Some(trace_id) = trace_id else { return };
         let ti = self.trace_of(trace_id);
         self.touch(ti);
-        self.traces[ti as usize].logs.push(LogRef { time_ns, span_id, severity, src, count: count.max(1) });
-        let n = self.by_src.log_spans.len() as u32;
-        self.by_src.log_spans.push(span_id);
-        self.by_src.insert(src, count, ti, LOG_ITEM | n);
+        self.traces[ti as usize].logs.push(LogRef { time_ns, span_id, severity, src, count: count.max(1), nth });
+        self.by_src.insert_log(src, count, ti, span_id);
     }
 
-    /// The trace (and span) the record holding line `src` was read into:
-    /// any line of a record of several lines finds it.
+    /// The trace (and span) the record holding line `src` was read into (the
+    /// first, when the line holds several): any line of a record of several
+    /// lines finds it.
     pub fn lookup(&self, src: Src) -> Option<SpanKey> {
         self.by_src.lookup(src)
+    }
+
+    /// [`SrcLookup::lookup_all`].
+    pub fn lookup_all(&self, src: Src) -> Vec<SpanKey> {
+        self.by_src.lookup_all(src)
     }
 
     /// The lines of every record, for looking a line up on another thread.

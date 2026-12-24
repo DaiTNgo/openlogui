@@ -7,6 +7,7 @@ use crate::otel::traces::POLL;
 use crate::otel::traces::Tab;
 use crate::otel::traces::parent_row;
 use log_core::telemetry::SpanId;
+use log_core::telemetry::SpanKey;
 use log_core::telemetry::Src;
 use log_core::telemetry::TraceId;
 use log_core::telemetry::assemble::NodeKind;
@@ -101,7 +102,13 @@ pub(super) fn link_from_main_view(w: Ws, tab: Tab) {
             }
             let Some(m) = tab.model.get() else { return };
             let Some(src) = w.file.with(|f| f.as_ref().and_then(|f| crate::otel::src_of(&f.space, row))) else { return };
-            let Some(key) = m.snapshot().lookup(src) else { return };
+            // The span chosen stays when the line holds it (a line may hold several).
+            let span_id = match tab.span.get() {
+                Some(FoldKey::Span(id)) => Some(id),
+                _ => None,
+            };
+            let chosen = tab.trace.get().map(|trace_id| SpanKey { trace_id, span_id });
+            let Some(key) = m.snapshot().lookup_keeping(src, chosen) else { return };
             show_span(tab, key.trace_id, key.span_id);
         });
     });
