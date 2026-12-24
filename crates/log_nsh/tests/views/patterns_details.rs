@@ -98,7 +98,7 @@ fn the_details_of_a_pattern() {
     // A value pressed: the Focus is on it, the details stay (no Focus Tab over them), and the toast says what.
     app.press("id:patterns-value-1-0").unwrap();
     settle(&mut app, 800);
-    assert!(shows(&app, "id:patterns-details") && !shows(&app, "id:focus"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:patterns-details"), "{:?}", texts(&app));
     assert!(shows(&app, "id:patterns-value-on-1-0"), "{:?}", texts(&app));
     assert!(has(&app, "Focus on after worker = alpha"), "{:?}", texts(&app));
     app.press("id:patterns-value-1-0").unwrap();

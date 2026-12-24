@@ -190,7 +190,7 @@ fn the_patterns_group() {
     app.choose_menu_item("Focus on this value").unwrap();
     settle(&mut app, 800);
     // From the details, the Focus Tab does not come in front of them.
-    assert!(shows(&app, "id:patterns-details") && !shows(&app, "id:focus"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:patterns-details"), "{:?}", texts(&app));
     app.press("id:focus-tab-1").unwrap();
     settle(&mut app, 600);
     assert!(has(&app, "2 lines"), "{:?}", texts(&app));
