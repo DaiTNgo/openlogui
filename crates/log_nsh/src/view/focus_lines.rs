@@ -142,8 +142,11 @@ fn find_field(w: Ws) -> View {
         .element_ref(&fp.find_field())
         .test_id("fp-find");
     let q = super::bar::QueryField {
+        text: fp.find_binding(),
         regex: fp.regex_binding(),
         error: fp.find_error(),
+        compiled: std::rc::Rc::new(move || fp.hits().with(|h| h.compiled.clone())),
+        paint_id: "fp-find-paint",
         tip: std::rc::Rc::new(tip),
         step,
         prev_label: "Previous find  ↑".to_string(),
