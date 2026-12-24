@@ -23,3 +23,15 @@ Found by reading the code on 2026-12-24; not reproduced yet, and which programs 
 - [ ] The same through G1 with SO and SI, and with a sequence cut between chunks.
 - [ ] Save, restore, the alternate screen and reset are covered.
 - [ ] `dialog --msgbox` or `mc` on a real Device shows whole boxes (07 has the check).
+
+## Comments
+
+### 2026-12-24: comes with the engine of 12, not run yet
+
+- The engine of 12 has the sets of G0 and G1 and the table; it saves them with the cursor. It does not save which of the two is in use (SO, SI), so `kit::emulator::Screen` keeps that for `ESC 7` / `ESC 8`, for `ESC [ s` / `ESC [ u` and for the alternate screen by 1049, and forgets it on `ESC c`.
+- Leaving the alternate screen by 47 or 1047 does not restore the cursor, so the sets in use there stay too.
+- If the trial of 12 fails, this goes out with it.
+
+**Not run**: nothing was compiled, so the boxes above are open. `dialog` or `mc` on a real Device is for 07.
+
+**To run** (from `crates/log_nsh`): `../../scripts/agent-cargo.sh cargo nextest run --lib kit::emulator`. The tests of this ticket: `line_drawing_shows_boxes_and_text_after_it_is_plain`, `shift_out_and_in_choose_the_set`, `every_character_of_the_line_drawing_set`, `the_saved_cursor_keeps_the_sets`, `the_alternate_screen_takes_the_sets_and_gives_them_back`, `a_reset_puts_plain_text_back`.

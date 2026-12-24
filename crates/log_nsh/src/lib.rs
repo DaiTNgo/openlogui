@@ -101,7 +101,7 @@ pub fn App() -> impl IntoElement {
     // Unit tests of the MCP tools reach the window through a bridge.
     #[cfg(test)]
     mcp::cmds_testing::hook(w);
-    // Every Shell's emulator: nsh's own, in the palette's colors (the page is light in any appearance).
+    // Every Shell's emulator: alacritty_terminal's engine, in the palette's colors (the page is light in any appearance).
     // The emulators run off the engine thread, so they read the Theme through a handle kept at `Palette::now`.
     let term_palette = kit::ansi::Shared::default();
     {
