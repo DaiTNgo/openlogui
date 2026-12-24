@@ -289,6 +289,69 @@ fn the_otlp_reader_gives_the_same_shape() {
     assert_eq!(a.summaries()[0].span_count, 2);
 }
 
+/// A batched OTLP line of logs: a time (0: none), the span, the body.
+fn logs_line(logs: &[(u64, u8, &str)]) -> String {
+    let records: Vec<String> = logs
+        .iter()
+        .map(|(time, span, body)| format!(r#"{{"timeUnixNano":"{time}","body":{{"stringValue":"{body}"}},"traceId":"{T}","spanId":"{}"}}"#, sid(*span)))
+        .collect();
+    format!(r#"{{"resourceLogs":[{{"scopeLogs":[{{"logRecords":[{}]}}]}}]}}"#, records.join(","))
+}
+
+#[test]
+fn logs_of_one_line_say_which_record_each_is() {
+    let mut a = Assembler::new();
+    a.push(Record::Span(span(1, None, "root", 100, 400, 0)));
+    // The same time and span twice, and between them one with no time.
+    let line = logs_line(&[(200, 1, "first"), (0, 1, "no time"), (200, 1, "second")]);
+    a.push_batch(0, log_core::telemetry::otlp::read_lines([(1, line.as_str())]));
+    let tree = a.trace(T).unwrap();
+    let logs: Vec<(Src, u16)> = tree.rows[0].logs.iter().map(|l| (l.src, l.nth)).collect();
+    assert_eq!(logs, [(src(1), 0), (src(1), 1)]);
+    assert_eq!(a.lookup_all(src(1)), [SpanKey { trace_id: T, span_id: Some(sid(1)) }]);
+}
+
+#[test]
+fn a_log_without_a_time_is_not_counted_among_a_lines_logs() {
+    let mut a = Assembler::new();
+    let log = |time_ns| LightLog { lines: Lines::one(3), time_ns, severity: Severity::INFO, trace_id: Some(T), span_id: None, service: 1 };
+    // As a Reader Plugin may give them.
+    let other_trace = LightLog { trace_id: None, ..log(5) };
+    a.push_batch(0, ReadOut { spans: vec![light(Lines::one(0), SpanPart::Whole, 1, None, 0, Some(1), Some(2))], logs: vec![log(0), other_trace, log(7)], strings: strings(), ..Default::default() });
+    let tree = a.trace(T).unwrap();
+    assert_eq!(tree.logs.iter().map(|l| l.nth).collect::<Vec<_>>(), [1], "the log with no trace counts too");
+}
+
+#[test]
+fn a_line_with_several_spans_finds_each() {
+    let mut a = Assembler::new();
+    let line = |line| light(Lines::one(line), SpanPart::Whole, 0, None, 0, Some(1), Some(2));
+    let spans = vec![LightSpan { span_id: sid(1), ..line(4) }, LightSpan { span_id: sid(2), trace_id: TraceId([7; 16]), ..line(4) }, LightSpan { span_id: sid(3), ..line(5) }];
+    a.push_batch(0, ReadOut { spans: spans.clone(), strings: strings(), ..Default::default() });
+    let both = [SpanKey { trace_id: T, span_id: Some(sid(1)) }, SpanKey { trace_id: TraceId([7; 16]), span_id: Some(sid(2)) }];
+    assert_eq!(a.lookup_all(src(4)), both);
+    assert_eq!(a.lookup(src(4)), Some(both[0]), "the first one");
+    assert_eq!(a.lookup_all(src(5)).len(), 1);
+    // The same spans again: listed once.
+    a.push_batch(0, ReadOut { spans, strings: strings(), ..Default::default() });
+    assert_eq!(a.src_lookup().lookup_all(src(4)), both);
+    assert!(a.lookup_all(src(6)).is_empty());
+}
+
+#[test]
+fn records_of_several_lines_starting_together_give_the_longest_count() {
+    let mut a = Assembler::new();
+    let spans = vec![
+        light(Lines { first: 10, count: 3 }, SpanPart::Whole, 1, None, 0, Some(1), Some(2)),
+        light(Lines { first: 10, count: 1 }, SpanPart::Whole, 2, None, 0, Some(1), Some(2)),
+    ];
+    a.push_batch(0, ReadOut { spans, strings: strings(), ..Default::default() });
+    assert_eq!(a.src_lookup().lines_of(src(10)), Some(Lines { first: 10, count: 3 }));
+    assert_eq!(a.src_lookup().lines_of(src(12)), Some(Lines { first: 10, count: 3 }));
+    assert_eq!(a.lookup_all(src(10)), [key(1).unwrap(), key(2).unwrap()]);
+    assert_eq!(a.lookup_all(src(12)), [key(1).unwrap()], "only the longer one reaches it");
+}
+
 #[test]
 fn refresh_makes_again_only_the_summaries_of_changed_traces() {
     let mut a = Assembler::new();

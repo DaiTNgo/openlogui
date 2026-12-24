@@ -11,7 +11,7 @@
 
 use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::space_view::ParsedFile;
-use log_core::telemetry::{ReaderRef, Src, TraceId};
+use log_core::telemetry::{ReaderRef, SpanKey, Src, TraceId};
 use log_nsh::otel::{self, ListFilter, ListView, Model, Phase, Snapshot, SortBy};
 use log_nsh::spaces::{Reading, Space, SpaceFile};
 use std::collections::BTreeMap;
@@ -171,6 +171,43 @@ fn a_chosen_span_is_read_whole_again_and_kept_for_its_trace() {
     assert!(Arc::ptr_eq(&whole, &again), "kept, not read again");
     let log = model.full_log(Src { file: 0, line: 1 }).expect("the log line read whole");
     assert_eq!(log.body, "payment slow");
+}
+
+#[test]
+fn each_log_of_a_batched_line_is_read_with_its_own_body() {
+    let _serial = crate::serial();
+    let log = |body: &str| format!(r#"{{"timeUnixNano":"1765900000200000000","body":{{"stringValue":"{body}"}},"traceId":"{TRACE}","spanId":"aaa19b7ec3c1b174"}}"#);
+    let spans = OTLP.lines().next().unwrap();
+    let text = format!(r#"{spans}
+{{"resourceLogs":[{{"scopeLogs":[{{"logRecords":[{},{}]}}]}}]}}
+"#, log("payment slow"), log("payment retried"));
+    let model = Model::start(held("batched.jsonl", &text), false);
+    ready(&model);
+    model.choose(Some(trace_id()));
+    let tree = snapshot_when(&model, "the chosen trace's tree", |s| s.tree.is_some()).tree_of(trace_id()).unwrap();
+    let logs: Vec<_> = tree.rows.iter().flat_map(|r| r.logs.iter()).collect();
+    let bodies: Vec<String> = logs.iter().map(|l| model.full_log_of(l).expect("read again").body).collect();
+    assert_eq!(bodies, ["payment slow", "payment retried"]);
+}
+
+#[test]
+fn a_line_of_several_spans_keeps_the_one_chosen() {
+    let _serial = crate::serial();
+    let model = Model::start(held("spans.jsonl", OTLP), false);
+    ready(&model);
+    let s = model.snapshot();
+    let at = Src { file: 0, line: 0 };
+    let all = s.lookup_all(at);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert_eq!(s.lookup(at), Some(all[0]));
+    assert_eq!(s.lookup_keeping(at, Some(all[1])), Some(all[1]), "stays chosen");
+    let elsewhere = otel_key(trace_no(3));
+    assert_eq!(s.lookup_keeping(at, Some(elsewhere)), Some(all[0]));
+    assert_eq!(s.lookup_keeping(at, None), Some(all[0]));
+}
+
+fn otel_key(trace_id: TraceId) -> SpanKey {
+    SpanKey { trace_id, span_id: None }
 }
 
 #[test]

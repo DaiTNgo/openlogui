@@ -143,9 +143,22 @@ impl Snapshot {
         (self.chosen == Some(id)).then(|| self.tree.clone()).flatten()
     }
 
-    /// The trace (and span) the record holding line `src` was read into.
+    /// The trace (and span) the record holding line `src` was read into (the
+    /// first, when the line holds several).
     pub fn lookup(&self, src: Src) -> Option<SpanKey> {
         self.by_src.lookup(src)
+    }
+
+    /// The trace (and span) of every record holding line `src`, in the order read.
+    pub fn lookup_all(&self, src: Src) -> Vec<SpanKey> {
+        self.by_src.lookup_all(src)
+    }
+
+    /// Which record of line `src` to show: `chosen` stays when it is one of
+    /// them, else the first.
+    pub fn lookup_keeping(&self, src: Src, chosen: Option<SpanKey>) -> Option<SpanKey> {
+        let all = self.lookup_all(src);
+        chosen.filter(|c| all.contains(c)).or_else(|| all.first().copied())
     }
 
     /// The lines of the record at `src` (its Chunks, its Continuation Lines).
