@@ -20,6 +20,7 @@ use nsh_base::TerminalApi;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use super::nav::list;
+use super::replay;
 
 // ----- the Shell --------------------------------------------------------------
 
@@ -123,10 +124,7 @@ pub(super) fn term_api(name: &str) -> Option<std::rc::Rc<TerminalApi>> {
 pub(super) fn write_term(name: &str, bytes: &[u8]) {
     side(name, |s| {
         s.transcript.extend_from_slice(bytes);
-        if s.transcript.len() > TRANSCRIPT_MAX {
-            let cut = s.transcript.len() - TRANSCRIPT_MAX;
-            s.transcript.drain(..cut);
-        }
+        replay::keep_last(&mut s.transcript, TRANSCRIPT_MAX);
     });
     if let Some(api) = term_api(name) {
         api.write_bytes(bytes);
@@ -147,11 +145,13 @@ pub(super) fn focus_term(name: &str) {
 /// What is typed in a Device tab's Shell. While connecting it answers the
 /// question printed there (a passphrase is not echoed, as `ssh` does;
 /// ⌃C cancels); once a connection failed or was cancelled, Enter connects
-/// again; else it goes to the Device's shell.
+/// again; else it goes to the Device's shell ([`super::send_text`]).
 pub fn term_input(w: Ws, name: &str, data: &str) {
     set_list_focus(w.dev, name, false);
     let rt = w.dev.rt_of(name);
     match rt.conn {
+        // An answer of the Terminal's own, an arrow: a sequence is no part of an answer typed here.
+        Conn::Connecting if data.starts_with('\x1b') && !data.starts_with("\x1b[200~") => {}
         Conn::Connecting => {
             let asking = rt.host_key.is_some() || rt.ask.is_some();
             let echo = rt.host_key.is_some() || rt.ask.as_ref().is_some_and(|q| q.prompts.first().is_some_and(|p| p.1));
@@ -203,11 +203,12 @@ pub fn term_input(w: Ws, name: &str, data: &str) {
             }
         }
         Conn::Off => {
-            if data.contains(['\r', '\n']) {
+            // Enter alone: a paste is dropped, as there is no Shell.
+            if matches!(data, "\r" | "\n") {
                 connect(w, name);
             }
         }
-        Conn::On | Conn::Lost => shell_input(name, ShellIn::Data(data.as_bytes().to_vec())),
+        Conn::On | Conn::Lost => super::send_text(w, name, data),
     }
 }
 
@@ -221,13 +222,14 @@ pub fn shell_input(name: &str, m: ShellIn) {
     }
 }
 
-/// The Terminal of a Device tab was made: it shows what the Shell printed so far.
+/// The Terminal of a Device tab was made: it shows what the Shell printed so far. What was asked
+/// of the terminal in it is left out: the Terminal before answered it, and an answer now would be typed.
 pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     side(name, |s| s.term = Some(r));
     let name = name.to_string();
     // Its API is there once it is mounted.
     set_timeout(Duration::from_millis(1), move || {
-        let bytes = side(&name, |s| s.transcript.clone());
+        let bytes = side(&name, |s| replay::without_questions(&s.transcript));
         if let Some(api) = term_api(&name) {
             api.write_bytes(&bytes);
             // Typing goes to the Shell: a question of connecting is answered there.

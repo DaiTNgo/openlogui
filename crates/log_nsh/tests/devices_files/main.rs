@@ -43,6 +43,7 @@ mod device_route_choices;
 mod device_row_menu;
 mod device_save_keeps_server;
 mod device_shell_folder;
+mod device_shell_input;
 mod device_test_button;
 mod device_variables;
 mod devices;
