@@ -269,6 +269,11 @@ impl Live {
         self.signin.set(who);
     }
 
+    /// The first and last row the Main View shows. Not tracked.
+    pub fn view_rows(self) -> Option<(usize, usize)> {
+        self.view_rows.get_untracked()
+    }
+
     pub fn scope_epoch(self) -> ReadSignal<u64> {
         self.scope_epoch.read_only()
     }

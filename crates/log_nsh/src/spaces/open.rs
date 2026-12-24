@@ -123,6 +123,9 @@ struct Guard {
     plan: Plan,
     tabbed: bool,
     opened: bool,
+    /// It only reads the files with the Log Formats the entry is kept with
+    /// now, which show already (`format_switch`).
+    switch: bool,
 }
 
 /// `all` (called `all_names`) with each of `paths` not in it yet, called by
@@ -245,13 +248,18 @@ fn open_as(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, 
 /// dropped; if its last tab was closed meanwhile, it keeps the change and
 /// stays closed. `opened`: the Done line says what was opened in it.
 pub fn load_planned(w: Ws, id: u64, opened: bool, plan: Plan) {
-    load_planned_at(w, id, opened, None, plan);
+    load(w, id, opened, None, false, plan);
 }
 
-/// [`crate::spaces::open::load_planned`] that shows file `part` alone when it is read (a
-/// file Shown Alone stays so while its format changes, ADR-0029); None
-/// shows the Log Space.
-pub fn load_planned_at(w: Ws, id: u64, opened: bool, part: Option<usize>, plan: Plan) {
+/// Reads the Log Space `id` again with the Log Formats its entry is kept
+/// with, which show already (`format_switch::switch`): what is read takes the
+/// place of what shows (its file `part` alone, or the Log Space) without
+/// moving the view, unless another format was picked meanwhile.
+pub(super) fn load_as_kept(w: Ws, id: u64, part: Option<usize>) {
+    load(w, id, false, part, true, Rc::new(|e: &SpaceEntry| Some(e.clone())));
+}
+
+fn load(w: Ws, id: u64, opened: bool, part: Option<usize>, switch: bool, plan: Plan) {
     let Some(base) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else { return };
     let Some(next) = plan(&base) else { return };
     if next.sources.is_empty() {
@@ -259,7 +267,7 @@ pub fn load_planned_at(w: Ws, id: u64, opened: bool, part: Option<usize>, plan: 
     }
     let tabbed = w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id));
     let recent = next.sources.iter().filter_map(|s| s.local_path()).collect();
-    let guard = Guard { base, plan, tabbed, opened };
+    let guard = Guard { base, plan, tabbed, opened, switch };
     let format = next.format.clone();
     let file_formats = next.file_formats.clone();
     read(w, Some(id), next.name.clone(), recent, part, None, Some(guard), format, file_formats, None, move || next.open_files());
@@ -331,11 +339,14 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
     let say_opened = id.is_none() || guard.as_ref().is_some_and(|g| g.opened);
     let all = recent_paths;
     let count = all.len();
-    crate::spaces::set_status(w, format!("Opening {}…", crate::kit::plural(count, "file")));
+    let switch = guard.as_ref().is_some_and(|g| g.switch);
+    if !switch {
+        crate::spaces::set_status(w, format!("Opening {}…", crate::kit::plural(count, "file")));
+    }
     crate::diagnostics::activity::record("open-file", format!("{count} file(s) into {}", if id.is_some() { "a Log Space" } else { "a new Log Space" }));
     // An agent's read shows nothing; the user's says where Archives were unpacked.
     let shows_progress = quiet.is_none();
-    if shows_progress {
+    if shows_progress && !switch {
         crate::spaces::set_load_pct(w, Some(0));
     }
     let noted = log_core::files::archives::take_noted();
@@ -369,10 +380,21 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 }
             }
             let idx_progress = shows_progress.then(|| unpack_progress.begin_indexing(&opened));
-            Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed, &scope).map(|sp| (Opened::Read(sp), reports))
+            Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed, &scope).map(|sp| {
+                // The file Shown Alone is read too: it takes its place with the Log Space.
+                if let Some(i) = part.filter(|_| switch) {
+                    let _ = sp.alone(i);
+                }
+                (Opened::Read(sp), reports)
+            })
         };
         // The status line and loading bar follow unpacking & indexing while the read runs off the UI thread.
-        match unpacking(w, &progress, shows_progress, &space_label, blocking(open)).await {
+        let job = blocking(open);
+        let read = match id.filter(|_| switch) {
+            Some(id) => switching(w, id, &progress, job).await,
+            None => unpacking(w, &progress, shows_progress, &space_label, job).await,
+        };
+        match read {
             Ok(Ok((Opened::Existing(found, name), _))) => {
                 crate::spaces::set_status(w, String::new());
                 if shows_progress {
@@ -388,6 +410,11 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
             }
             Ok(Ok((Opened::Read(sp), mut reports))) => {
                 reports.extend(noted);
+                if let Some(id) = id.filter(|&id| switch && !still_wanted(w, id, &sp)) {
+                    // Another format was picked meanwhile: its own read ends what shows.
+                    log::info!("read of Log Space {id} dropped: another Log Format was picked");
+                    return;
+                }
                 let Some((id, sp)) = read_into(w, id, guard, sp) else {
                     if shows_progress {
                         crate::spaces::set_load_pct(w, None);
@@ -397,6 +424,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                     }
                     return;
                 };
+                if switch {
+                    return show_switched(w, id, sp, part);
+                }
                 match quiet {
                     Some(then) => {
                         log::info!("opened Log Space {id} \"{space_label}\" for an agent: {} files, {} rows", sp.files.len(), sp.len());
@@ -416,6 +446,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
             }
             Ok(Err(e)) => {
                 log::warn!("open Log Space failed: {} files ({label_for_log}): {}", count, log_core::fail::describe(&e));
+                if switch {
+                    return switch_failed(w, id, guard, &e.to_string());
+                }
                 crate::spaces::set_status(w, String::new());
                 if shows_progress {
                     crate::spaces::set_load_pct(w, None);
@@ -427,6 +460,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
             }
             Err(e) => {
                 log::warn!("open Log Space failed: the background task ended, {} files ({label_for_log}): {e}", count);
+                if switch {
+                    return switch_failed(w, id, guard, &e.to_string());
+                }
                 crate::spaces::set_status(w, String::new());
                 if shows_progress {
                     crate::spaces::set_load_pct(w, None);
@@ -460,7 +496,8 @@ fn read_into(w: Ws, id: Option<u64>, guard: Option<Guard>, sp: Space) -> Option<
         // It changed meanwhile: read it again from what it is now.
         crate::spaces::set_status(w, String::new());
         crate::spaces::set_load_pct(w, None);
-        load_planned(w, id, g.opened, g.plan);
+        let part = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part)).filter(|_| g.switch);
+        load(w, id, g.opened, part, g.switch, g.plan);
         return None;
     }
     if g.tabbed && !w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id)) {
@@ -510,6 +547,71 @@ fn show_read(w: Ws, id: u64, sp: Space, part: Option<usize>, space_label: String
     let copies = crate::files::paths::copies_root();
     if !all.iter().all(|p| p.starts_with(&copies)) {
         crate::files::picker::actions::keep_recent(w, Recent::local(space_label, all));
+    }
+}
+
+/// Whether the Log Space `id` is still kept with the Log Format `sp` was read with.
+fn still_wanted(w: Ws, id: u64, sp: &Space) -> bool {
+    crate::spaces::format_switch::wanted(w, id, sp).is_none_or(|(reading, _)| reading.format == sp.reading.format)
+}
+
+/// The Log Space `id` could not be read with the Log Format its entry had
+/// then: one of several files goes back to the one it was last read with, unless another was
+/// picked meanwhile (that read says how it ends).
+fn switch_failed(w: Ws, id: Option<u64>, guard: Option<Guard>, why: &str) {
+    let (Some(id), Some(g)) = (id, guard) else { return };
+    if !w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.format == g.base.format)) {
+        return;
+    }
+    crate::spaces::set_status(w, String::new());
+    crate::spaces::set_load_pct(w, None);
+    crate::spaces::format_switch::put_back(w, id);
+    w.say(format!("Could not read {} again: {why}", g.base.name));
+}
+
+/// The Log Space `id` read again with its new Log Format takes the place of
+/// the Provisional Reading, and the view stays where it is.
+fn show_switched(w: Ws, id: u64, sp: Space, part: Option<usize>) {
+    log::info!("Log Space {id} read again with another Log Format: {} files, {} rows", sp.files.len(), sp.len());
+    // A Source File's Log Format picked meanwhile holds.
+    let sp = match crate::spaces::format_switch::wanted(w, id, &sp) {
+        Some((reading, alone)) => sp.read_as(reading, alone, 0),
+        None => sp,
+    };
+    let space = Arc::new(sp);
+    crate::spaces::format_switch::settled(id);
+    batch(|| {
+        crate::spaces::show::put_loaded(w, id, SpaceKind::Static, space.clone());
+        crate::spaces::set_status(w, String::new());
+        crate::spaces::set_load_pct(w, None);
+        crate::spaces::format_switch::take_in(w, id, None, space.clone());
+    });
+    // Its file Shown Alone, read with it (`read`), or picked since.
+    if let Some(i) = w.file.with_untracked(|f| f.as_ref().filter(|f| f.id == id).and_then(|f| f.part)) {
+        crate::spaces::format_switch::part_after(w, id, i, part == Some(i));
+    }
+    schedule_save(w);
+}
+
+/// Waits for `job`, which reads the Log Space `id` again with another Log
+/// Format: the loading bar and "Reading as ‹format›… 42%" show once it took
+/// [`QUIET`](crate::spaces::format_switch::QUIET), while that is the format picked last.
+async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Progress, mut job: tokio::task::JoinHandle<T>) -> Result<T, tokio::task::JoinError> {
+    let format = || crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space.reading.format.clone());
+    let ours = format();
+    let mut wait = crate::spaces::format_switch::QUIET;
+    loop {
+        tokio::select! {
+            r = &mut job => return r,
+            _ = timer(wait) => {
+                wait = UNPACK_TICK;
+                if ours.is_some() && format() == ours {
+                    let percent = progress.bar_percent();
+                    crate::spaces::set_load_pct(w, Some(percent));
+                    crate::spaces::set_status(w, crate::spaces::format_switch::reading_line(ours.as_ref().and_then(Option::as_ref), Some(percent)));
+                }
+            }
+        }
     }
 }
 

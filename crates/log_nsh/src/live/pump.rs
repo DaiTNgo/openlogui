@@ -169,6 +169,8 @@ pub(super) fn tick_space(w: Ws, id: u64, first: bool) {
             let _done = Done(id);
             let worker = ls.clone();
             let Ok((changed, prepared, waits)) = blocking(move || {
+                // Lines whose Log Format changed are indexed again first, the lock let go.
+                log_core::live_space::reread(|f| f(&mut lock(&worker)));
                 // Locked only to pump and take what the build is made of: the
                 // build itself is made with the lock let go, so Pause, Clear,
                 // Close and the Terminal do not wait on it.

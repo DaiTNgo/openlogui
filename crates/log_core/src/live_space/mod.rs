@@ -20,6 +20,7 @@ mod probe;
 mod text;
 mod file;
 mod found_rows;
+mod reread;
 mod space;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ pub use limits::{BROWSER_KEY, LOGCAT_KEY, TERMINAL_KEY, key_of_path, backoff, Li
 #[cfg(any(test, feature = "testing"))]
 pub use probe::{Builds, take_builds};
 pub use file::{BrowserLink, LiveFile, ClearedText, OutsideScope, own_format};
+pub use reread::{Reread, RereadDone, reread};
 #[cfg(test)]
 use file::whole_runs;
 pub use space::{LiveSpace, SpaceFlags, Plan, Prepared, CLOCK_OFFSET_MAX_MS, CLOCK_OFFSET_STEP_MS, LINES_PER_PUMP};

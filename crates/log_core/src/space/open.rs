@@ -118,15 +118,7 @@ impl Space {
         listed: &[usize],
         scope: &Arc<crate::scope::ScopeTest>,
     ) -> io::Result<Self> {
-        let own: Vec<Option<LogFormat>> = paths.iter().map(|p| crate::formats::format_for(lib, p)).collect();
-        // What each file reads with shown alone: its Source File's Log Format, else its own.
-        let alone_formats: Vec<Option<LogFormat>> = own.iter().enumerate().map(|(i, o)| crate::log_format::alone_format(lib, file_formats.get(&i), o.as_ref()).cloned()).collect();
-        // A Log Space of one file reads it as it is shown alone. Of several it reads with its
-        // own (`kept`), the first file's as it reads alone when it has none yet: the columns
-        // a file had when it was the only one stay.
-        let own_refs: Vec<Option<&LogFormat>> = alone_formats.iter().map(Option::as_ref).collect();
-        let (applied, kept) = crate::log_format::space_format(lib, kept.as_ref(), &own_refs);
-        let reading = Reading::of(applied.cloned(), kept);
+        let (reading, alone_formats) = Self::reading_of(lib, paths, kept.as_ref(), file_formats);
         let mut parsed = Vec::new();
         for path in paths {
             let t = std::time::Instant::now();
@@ -156,6 +148,21 @@ impl Space {
         // Received is a Live Log Space's: a Static one reads it as Time.
         let order = if order.allowed(false) { order } else { RowOrder::Time };
         Ok(Self::of_ordered(name, files, reading, Some(alone_formats), order, numbering, listed, buckets, labels))
+    }
+
+    /// What a Log Space of the files at `paths` is read with, and what each of
+    /// them reads with when shown alone: `kept` is its own Log Format,
+    /// `file_formats` its Source File's Log Formats, by place.
+    pub fn reading_of(lib: &[LogFormat], paths: &[PathBuf], kept: Option<&FormatChoice>, file_formats: &BTreeMap<usize, FormatChoice>) -> (Reading, Vec<Option<LogFormat>>) {
+        let own: Vec<Option<LogFormat>> = paths.iter().map(|p| crate::formats::format_for(lib, p)).collect();
+        // What each file reads with shown alone: its Source File's Log Format, else its own.
+        let alone_formats: Vec<Option<LogFormat>> = own.iter().enumerate().map(|(i, o)| crate::log_format::alone_format(lib, file_formats.get(&i), o.as_ref()).cloned()).collect();
+        // A Log Space of one file reads it as it is shown alone. Of several it reads with its
+        // own (`kept`), the first file's as it reads alone when it has none yet: the columns
+        // a file had when it was the only one stay.
+        let own_refs: Vec<Option<&LogFormat>> = alone_formats.iter().map(Option::as_ref).collect();
+        let (applied, kept) = crate::log_format::space_format(lib, kept, &own_refs);
+        (Reading::of(applied.cloned(), kept), alone_formats)
     }
 
     /// A Log Space of files already read: merged by timestamp, then counted.
@@ -255,7 +262,7 @@ impl Space {
         let parsed = logs.into_iter().zip(&files).map(|(l, sf)| (l.file_id, sf.parsed.clone())).collect();
         let alone = files.iter().map(|_| OnceLock::new()).collect();
         let lineage = LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut out = Self { name, files, view, parsed, index, stats: Stats::default(), buckets, labels, alone, alone_formats, levels: Levels::default(), lineage, ancestors: Arc::default(), peaks: Peaks::default(), widest: 0, reading, order, skew: Skew::default() };
+        let mut out = Self { name, files, view, parsed, index, stats: Stats::default(), buckets, labels, alone, alone_formats, levels: Levels::default(), lineage, ancestors: Arc::default(), peaks: Peaks::default(), widest: 0, sampled: None, reading, order, skew: Skew::default() };
         let (mut levels, mut skew) = (Levels::default(), Skew::default());
         out.stats = out.count(0, Stats::default(), &mut levels, &mut skew);
         out.levels = levels;

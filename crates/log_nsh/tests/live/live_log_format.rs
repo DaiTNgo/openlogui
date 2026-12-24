@@ -137,3 +137,59 @@ fn a_live_log_space_has_log_format_on_its_menu() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Many lines held: the columns are the new format's in the frame of the pick, before the lines are indexed
+/// again; the lines that come meanwhile are read with it, each once.
+#[test]
+fn many_live_lines_show_the_log_format_picked_at_once() {
+    use std::io::Write as _;
+    const LINES: usize = 80_000;
+    let line = |i: usize| format!("2026-12-08 {:02}:{:02}:{:02}.000 INFO 42 checkout.Api order {i} placed\n", i / 3600, i / 60 % 60, i % 60);
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_live_log_format_many_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    std::fs::write(root.join("cfg/log_formats.json"), FORMATS).unwrap();
+    let api = root.join("api.log");
+    std::fs::write(&api, (0..LINES).map(line).collect::<String>()).unwrap();
+    // SAFETY: set before the engine starts, behind `serial`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    device::set_remote(FakeRemote::new() as Arc<dyn device::Remote>);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1500.0), height: Points(1000.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 1500);
+    app.press_key("mod+o").unwrap();
+    settle(&mut app, 150);
+    app.clear("id:pk-input").unwrap();
+    app.type_text("id:pk-input", &format!("{}/", root.display())).unwrap();
+    until(&mut app, "listed", |a| shows(a, "id:pk-file-api.log"));
+    app.press("id:pk-file-api.log").unwrap();
+    settle(&mut app, 100);
+    app.press("id:pk-lhow").unwrap();
+    settle(&mut app, 100);
+    app.press("id:pk-lhow-follow").unwrap();
+    settle(&mut app, 100);
+    app.press("id:pk-open").unwrap();
+    let order = |a: &Headless, i: usize| texts(a).iter().filter(|t| t.contains(&format!("order {i} placed"))).count();
+    until(&mut app, "its last line", |a| order(a, LINES - 1) == 1 && shows(a, "id:columns-head-pid"));
+    settle(&mut app, 500);
+
+    app.right_click(&format!("id:space-{}", newest_tab(&app))).unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Log Format > worker").unwrap();
+    assert_eq!(heads(&app), vec!["time", "level", "thread", "verb", "message"]);
+    assert_eq!(order(&app, LINES - 1), 1, "the same lines: {:?}", texts(&app));
+
+    let mut f = std::fs::OpenOptions::new().append(true).open(&api).unwrap();
+    f.write_all((LINES..LINES + 5).map(line).collect::<String>().as_bytes()).unwrap();
+    until(&mut app, "the lines that came", |a| order(a, LINES + 4) == 1);
+    for i in LINES - 3..LINES + 5 {
+        assert_eq!(order(&app, i), 1, "order {i}: {:?}", texts(&app));
+    }
+    assert_eq!(heads(&app), vec!["time", "level", "thread", "verb", "message"]);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

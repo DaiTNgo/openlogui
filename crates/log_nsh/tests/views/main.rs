@@ -43,6 +43,7 @@ mod level_counts;
 mod line_and_text_menus;
 mod loading_bars;
 mod log_format;
+mod log_format_at_once;
 mod log_format_reader_ui;
 mod log_space_persistence;
 mod log_space_tabs;

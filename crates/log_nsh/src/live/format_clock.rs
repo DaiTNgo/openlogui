@@ -6,6 +6,7 @@ use super::pump::tick_space;
 use super::state::read_space;
 use super::state::with_space;
 use crate::ws::*;
+use nsh_core::prelude::*;
 
 /// Clear: the lines received so far leave the view; the files are unchanged.
 /// Rename… on a Live Log Space or one of its files: the space is built
@@ -33,13 +34,64 @@ pub fn rename(w: Ws, t: crate::spaces::actions::Target, new: String) -> bool {
 pub fn set_format(w: Ws, id: u64, choice: log_core::log_format::FormatChoice) -> bool {
     let done = with_space(id, |ls| {
         ls.format = Some(choice);
-        ls.apply_format();
+        ls.apply_format_soon();
     });
     if done.is_none() {
         return false;
     }
-    tick_space(w, id, true);
+    format_changed(w, id);
     true
+}
+
+/// Up to this many rows are built again on the UI thread (a few milliseconds).
+const BUILD_AT_ONCE: usize = 2_000;
+
+/// How often the progress of a Log Space read with another Log Format is looked at.
+const PROGRESS_TICK: std::time::Duration = std::time::Duration::from_millis(120);
+
+/// The Log Formats of the Live Log Space `id` changed: what shows takes them
+/// at once, and its lines are indexed and built again by its tick, off the UI
+/// thread (`LiveSpace::rereads`). One of few lines is built here.
+pub(super) fn format_changed(w: Ws, id: u64) {
+    let few = crate::spaces::show::loaded_space_untracked(w, id).is_none_or(|s| s.space.len() <= BUILD_AT_ONCE);
+    let reads = read_space(id, |ls| (ls.reading().clone(), ls.alone_formats(), ls.reread_percent().is_some()));
+    let Some((reading, alone, rereads)) = reads else { return };
+    if few && !rereads {
+        tick_space(w, id, true);
+        return;
+    }
+    let format = reading.format.clone();
+    if let Some(started) = crate::spaces::format_switch::show_at_once(w, id, reading, alone) {
+        crate::live::scope::started(w, id, started);
+    }
+    tick_space(w, id, false);
+    if rereads {
+        say_progress(w, id, format);
+    }
+}
+
+/// The loading bar and "Reading as ‹format›… 42%" while the lines of the Live
+/// Log Space `id` are indexed again as `format`, once that took a moment.
+fn say_progress(w: Ws, id: u64, format: Option<log_core::log_format::LogFormat>) {
+    use crate::spaces::format_switch::{QUIET, reading_line};
+    w.root.run(|| {
+        spawn(async move {
+            let mut said: Option<String> = None;
+            timer(QUIET).await;
+            // Until it is done, stopped, or another format is picked.
+            while let Some(Some(percent)) = read_space(id, |ls| (ls.reading().format == format).then(|| ls.reread_percent()).flatten()) {
+                let line = reading_line(format.as_ref(), Some(percent));
+                crate::spaces::set_load_pct(w, Some(percent));
+                crate::spaces::set_status(w, line.clone());
+                said = Some(line);
+                timer(PROGRESS_TICK).await;
+            }
+            if said.is_some_and(|line| w.status.get_untracked() == line) {
+                crate::spaces::set_status(w, String::new());
+                crate::spaces::set_load_pct(w, None);
+            }
+        })
+    });
 }
 
 /// The Source File's Log Format of the file `key` (its `format_key()`, the
@@ -68,7 +120,7 @@ pub fn set_source_format(w: Ws, id: u64, key: &str, choice: log_core::log_format
         return false;
     };
     keep_source_formats(w, id, map);
-    tick_space(w, id, true);
+    format_changed(w, id);
     true
 }
 
@@ -84,7 +136,7 @@ pub fn set_source_formats(w: Ws, id: u64, formats: BTreeMap<String, log_core::lo
         return false;
     };
     keep_source_formats(w, id, map);
-    tick_space(w, id, true);
+    format_changed(w, id);
     true
 }
 
