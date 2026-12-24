@@ -7,10 +7,8 @@ use nsh_core::prelude::*;
 
 // ----- the Parsed View grid -------------------------------------------------
 
-// The gutter's width and each column's width before a space's lines are
-// counted (`col_widths` then fits them to the longest value): the Main View's
-// own, not steps of a scale.
-pub(crate) const COL_GUTTER: f32 = 80.0;
+// Each column's width before a space's lines are counted (`col_widths` then
+// fits them to the longest value): the Main View's own, not steps of a scale.
 pub(crate) const COL_TIME: f32 = 196.0;
 pub(crate) const COL_LEVEL: f32 = 62.0;
 pub(crate) const COL_MODULE: f32 = 160.0;
@@ -22,6 +20,8 @@ pub(crate) const COL_DETECTED: f32 = 110.0;
 /// narrower than `FLOOR`. A value wider than its column is cut ("…").
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct ColWidths {
+    /// The Gutter's, no column's: room for the digits of the line numbers ([`gutter_width`]).
+    pub gutter: f32,
     pub time: f32,
     pub source: f32,
     pub level: f32,
@@ -32,7 +32,7 @@ pub(crate) struct ColWidths {
 
 impl Default for ColWidths {
     fn default() -> Self {
-        ColWidths { time: COL_TIME, source: COL_SOURCE, level: COL_LEVEL, module: COL_MODULE, det: Vec::new() }
+        ColWidths { gutter: gutter_width(GUTTER_DIGITS), time: COL_TIME, source: COL_SOURCE, level: COL_LEVEL, module: COL_MODULE, det: Vec::new() }
     }
 }
 
@@ -62,6 +62,27 @@ impl ColWidths {
             ViewCol::Field(k) | ViewCol::Detected(k) => self.det(k),
         }
     }
+}
+
+/// The fewest digits the Gutter has room for, and how many more each step adds:
+/// two at a time, so a log that grows seldom moves its columns.
+const GUTTER_DIGITS: usize = 4;
+const GUTTER_STEP: usize = 2;
+/// The Gutter beside its number: the Error / Warn triangle with the space
+/// around it (6 + 8 + 4), 8 on the right, and the Gutter's own border (1).
+const GUTTER_REST: f32 = 27.0;
+
+/// How many digits the Gutter has room for when its largest number is `number`.
+pub(crate) fn gutter_digits(number: usize) -> usize {
+    let digits = number.max(1).ilog10() as usize + 1;
+    digits.max(GUTTER_DIGITS).next_multiple_of(GUTTER_STEP)
+}
+
+/// How wide the Gutter is with room for `digits`, at the size its numbers are
+/// drawn at: `text_xs`, whatever the Data Font Size is.
+fn gutter_width(digits: usize) -> f32 {
+    let digit = font::TEXT_XS * crate::kit::data_font::scale() * font::MONO_ADVANCE;
+    (GUTTER_REST + digits as f32 * digit).ceil()
 }
 
 /// How wide a column's header is: its name (11 pt, semibold) and, for a
@@ -96,6 +117,9 @@ pub(crate) struct WidthMemo {
     /// longest value but does not shrink (Clear, a file taken out) until it is
     /// fit again.
     pub(crate) seen: std::collections::BTreeMap<u64, std::collections::BTreeMap<String, f32>>,
+    /// The most digits the Gutter had room for in a Log Space, by the same
+    /// key: it grows with the line numbers and does not shrink.
+    gutter: std::collections::BTreeMap<u64, usize>,
     /// What the last run of the width effect saw but the lines.
     basis: Option<Basis>,
     /// A frame is asked for, to show the widths that the lines gave.
@@ -138,9 +162,9 @@ fn measure(w: Ws) -> (ColWidths, Basis) {
     let manual = w.vw.cols.with(|c| c.widths.clone());
     let font = font_now(w);
     let look = (font.to_bits(), w.set.prefs().with(|p| crate::view::grid::row_h(p)).to_bits());
-    let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars())));
-    let basis = Basis { key: found.as_ref().map_or(0, |(k, _)| *k), look, cols: cols.clone(), manual: manual.clone() };
-    let Some((key, max)) = found else { return (ColWidths::default(), basis) };
+    let found = w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.max_chars(), f.space.largest_number())));
+    let basis = Basis { key: found.as_ref().map_or(0, |(k, ..)| *k), look, cols: cols.clone(), manual: manual.clone() };
+    let Some((key, max, number)) = found else { return (ColWidths::default(), basis) };
     let det: Vec<&ViewCol> = cols.iter().filter(|c| matches!(c, ViewCol::Field(_) | ViewCol::Detected(_))).collect();
     // A cell's padding (8 on each side), and a character to spare.
     let fit = |chars: usize, name: &str, detected: bool| (2.0 * sp::MD + (chars as f32 + 1.0) * crate::kit::data_font::char_w()).max(header_width(name, detected)).max(FLOOR).ceil();
@@ -149,9 +173,13 @@ fn measure(w: Ws) -> (ColWidths, Basis) {
             memo.look = look;
             memo.seen.clear();
         }
+        let digits = memo.gutter.entry(key).or_default();
+        *digits = (*digits).max(gutter_digits(number));
+        let gutter = gutter_width(*digits);
         let seen = memo.seen.entry(key).or_default();
         let mut one = |k: &str, fit: f32| shown_width(manual.get(k).copied(), font, fit, seen.entry(k.to_string()).or_insert(0.0));
         ColWidths {
+            gutter,
             // With a Clock Offset in force, room for it beside the time (` +1.20s`); and room for
             // the ↩ of a Late Line.
             time: one("time", fit(max.timestamp + crate::live::ui::time_extra_chars(w) + late_extra_chars(w), "TIMESTAMP", false)),

@@ -195,6 +195,7 @@ fn rows_of_a_scoped_file_keep_their_numbers_in_the_file() {
     let all = read(&scope);
     assert!(!all.file_numbered());
     assert_eq!(all.numbering(3), Some((4, 0)));
+    assert_eq!(all.largest_number(), 8);
 
     scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
     let kept = read(&scope);
@@ -204,6 +205,8 @@ fn rows_of_a_scoped_file_keep_their_numbers_in_the_file() {
     let numbers: Vec<_> = (0..kept.len()).map(|n| kept.numbering(n).unwrap()).collect();
     assert_eq!(numbers, vec![(1, 0), (4, 2), (5, 0), (6, 0)]);
     assert_eq!(kept.numbering(4), None);
+    // The Gutter needs room for line 6, though 4 rows are left.
+    assert_eq!(kept.largest_number(), 6);
 }
 
 #[test]

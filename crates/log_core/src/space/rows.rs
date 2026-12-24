@@ -104,6 +104,15 @@ impl Space {
         Some((number, if follows { gap } else { 0 }))
     }
 
+    /// The largest number the Gutter can show: the row count, or, when the
+    /// Scope dropped lines ([`Self::file_numbered`]), a file's last line
+    /// number if that is larger. Asks each file for its last line only.
+    pub fn largest_number(&self) -> usize {
+        let own = self.files.iter().filter_map(|f| f.parsed.indexed.as_ref()).filter(|i| i.has_skips());
+        let last = own.filter_map(|i| i.numbering(i.len().checked_sub(1)?).map(|(number, _)| number)).max();
+        self.len().max(last.unwrap_or(0))
+    }
+
     /// What stays the same for row `n`'s line from one build of a Live Log
     /// Space to the next, while rows are merged in above it or older lines
     /// leave: its file's id and its place among every line that file held.

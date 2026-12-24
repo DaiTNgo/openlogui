@@ -8,7 +8,6 @@ use nsh_core::{TouchEvent, TouchPhase};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use crate::view::grid::COL_GUTTER;
 use crate::view::grid::list::RowId;
 use super::list::ROW_H;
 
@@ -166,7 +165,8 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let picked = move || lines.with(|v| v.binary_search(&n).is_ok());
     let pre = if g.pane { "fp-" } else { "" };
     let g_view = view()
-        .w(px(COL_GUTTER))
+        // The row reads the widths too, so it is built again with a new one.
+        .w(px(w.widths.with(|wd| wd.gutter)))
         .h_full()
         .flex_none()
         .flex_row()
