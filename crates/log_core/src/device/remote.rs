@@ -68,6 +68,16 @@ pub struct Shell {
     pub ended: oneshot::Receiver<ShellEnd>,
 }
 
+/// The size of the terminal of a [`Pipe`]: wide, so a command's lines are
+/// not cut at 80 columns (the console wraps them).
+pub(super) const PIPE_COLS: u32 = 200;
+pub(super) const PIPE_ROWS: u32 = 50;
+
+/// What `exec` and `pipe` say on a Device that has none.
+pub(super) fn no_commands(d: &Device) -> String {
+    format!("{} cannot run commands", d.name)
+}
+
 /// A command that keeps reading what it is sent, on a terminal: the
 /// Terminal's own shell on a Device ([`Remote::pipe`]). What it prints comes
 /// on `output`, as one stream (a pseudo-terminal); the channel closing (the command
@@ -228,7 +238,7 @@ pub trait Remote: Send + Sync {
     /// blocks must return once `stop` is on.
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         let _ = (command, stop, out);
-        Err(format!("{} cannot run commands", d.name))
+        Err(no_commands(d))
     }
 
     /// Starts `command` on the Device on a pseudo-terminal of its own, as
@@ -236,10 +246,11 @@ pub trait Remote: Send + Sync {
     /// sent on [`Pipe::input`] it reads (a `\x03` is a ⌃C), what it prints
     /// (stdout, stderr and the terminal's echo, as one) comes on
     /// [`Pipe::output`] until it ends. The Terminal's own shell
-    /// (`term_shell`).
+    /// (`term_shell`), which knows a Device with none to give by the words
+    /// said here.
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let _ = command;
-        Err(format!("{} cannot run commands", d.name))
+        Err(no_commands(d))
     }
 
     /// Follows a file, or runs a command, on the Device as a Live source:

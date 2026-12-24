@@ -1,6 +1,7 @@
 //! SSH through log_core's `RemoteHub`.
 
 use super::*;
+use super::remote::{PIPE_COLS, PIPE_ROWS};
 use crate::files::picker::config_dir;
 use crate::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandle};
 use crate::remote::browse;
@@ -24,10 +25,6 @@ const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The first line the shell prints is its process id, then it becomes the login shell.
 const PID_MARK: &str = "__LOG_NSH_PID=";
-/// The size of the Terminal's own shell's pseudo-terminal: wide, so a
-/// command's lines are not cut at 80 columns (the console wraps them).
-const PIPE_COLS: u32 = 200;
-const PIPE_ROWS: u32 = 50;
 
 /// What the Device Shell runs. The Server gives it to the user's login shell, which may be csh or
 /// fish: an `exec` and one single-quoted string for `/bin/sh` is a line they all take. The shell

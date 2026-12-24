@@ -3,10 +3,12 @@
 //! An ADB Device reads its Logcat and Remote Commands, runs Terminal
 //! Commands (`exec`), and has Device Files (`sync:` list, push and pull;
 //! mkdir and delete are short commands whose names are always quoted),
-//! Transfers, Install APK… (a streamed `pm install`), a Device Shell on a
-//! pseudo-terminal, and Remote Files followed with `tail -F`.
+//! Transfers, Install APK… (a streamed `pm install`), a Device Shell and the
+//! Terminal's own shell (`pipe`), each on a pseudo-terminal, and Remote Files
+//! followed with `tail -F`.
 
 use super::*;
+use super::remote::{PIPE_COLS, PIPE_ROWS, no_commands};
 use crate::adb::{self, AdbExec, AdbPlace, AdbServer, AdbSession, Found, Target};
 use crate::live::{LineSource, SourceHandle};
 use crate::adb::sync::{ListError, SyncEntry};
@@ -580,6 +582,12 @@ impl Remote for AdbRemote {
         self.rt.block_on(adb::live::probe(&self.server(d), &place))
     }
 
+    /// A connect always makes a new session here, with the settings of `d`; what this says is
+    /// whether one is up.
+    fn live_settings(&self, d: &Device) -> Option<Device> {
+        self.session(d).ok().map(|_| d.clone())
+    }
+
     fn disconnect(&self, d: &Device) {
         self.sessions.lock().unwrap().remove(&d.name);
         self.chosen.lock().unwrap().remove(&d.name);
@@ -637,6 +645,17 @@ impl Remote for AdbRemote {
     }
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         None
+    }
+
+    /// Only with shell v2: the old `shell:` runs a command with no terminal.
+    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
+        let s = self.session(d)?;
+        if !s.v2 {
+            return Err(no_commands(d));
+        }
+        let exec = self.rt.block_on(AdbExec::start_on_pty(&s.server, &s.serial, command, PIPE_COLS, PIPE_ROWS)).map_err(|e| e.to_string())?;
+        let joined = join_pty(self.rt.handle(), exec, &s);
+        Ok(Pipe { output: joined.output, input: joined.input })
     }
 
     /// `shell,v2,raw:` (stdout and stderr apart, the exit status); without

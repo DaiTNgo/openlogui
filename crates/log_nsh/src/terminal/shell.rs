@@ -80,8 +80,10 @@ const MOST: usize = 200;
 /// What `pipe` runs on the Device: the login shell, interactive, when it is
 /// one that speaks the protocol; else a line saying which it is. Written so
 /// that any login shell runs it (fish and csh too): an `exec` and one
-/// single-quoted string with no `!` in it.
-pub(crate) const LAUNCH: &str = r#"exec /bin/sh -c 'S=${SHELL:-/bin/sh}; case "${S##*/}" in bash) exec "$S" --noediting -il;; zsh|sh|dash|ksh|mksh|ash) exec "$S" -il;; *) echo "LNS-UNSUPPORTED ${S##*/}"; exit 97;; esac'"#;
+/// single-quoted string with no `!` in it. `sh` is found through `PATH`
+/// (Android has it in `/system/bin`), and is used when `SHELL` is unset or
+/// is not there.
+pub(crate) const LAUNCH: &str = r#"exec sh -c 'S=${SHELL:-sh}; command -v "$S" >/dev/null 2>&1 || S=sh; case "${S##*/}" in bash) exec "$S" --noediting -il;; zsh|sh|dash|ksh|mksh|ash) exec "$S" -il;; *) echo "LNS-UNSUPPORTED ${S##*/}"; exit 97;; esac'"#;
 
 /// The nonce of this run of the app, in every mark.
 pub(crate) fn nonce() -> &'static str {
@@ -114,6 +116,8 @@ pub(crate) fn init_block(n: &str, cwd: Option<&str>) -> String {
     let mut s = String::new();
     s.push_str("set +m 2>/dev/null; set +o emacs +o vi 2>/dev/null; unset HISTFILE; HISTSIZE=0; SAVEHIST=0; PS2=; PS4=; PROMPT_COMMAND=; RPROMPT=\n");
     s.push_str("if [ -n \"$ZSH_VERSION\" ]; then eval 'precmd_functions=(); preexec_functions=()'; unsetopt zle prompt_sp prompt_cr prompt_subst 2>/dev/null; PROMPT_EOL_MARK=; fi\n");
+    // The third line editor of ksh and mksh (Android's shell); another shell does not know it.
+    s.push_str("if [ -n \"$KSH_VERSION\" ]; then set +o gmacs 2>/dev/null; fi\n");
     s.push_str("export PAGER=cat GIT_PAGER=cat SYSTEMD_PAGER=cat MANPAGER=cat\n");
     let end = format!("printf '\\n\\036LNS{n}E %s %s\\t%s\\n' \"$__lns_s\" \"$PWD\" \"$HOME\"");
     s.push_str(&format!("__lnsb_{n}() {{ eval \"$1\"; }}\n"));
@@ -494,7 +498,7 @@ enum NoShell {
 /// What `Remote::pipe` failing with `e` means. `connected`: the Device's
 /// session is up now (`Remote::live_settings`), so it refused.
 fn why(device: &str, e: &str, connected: bool) -> NoShell {
-    // The words of a Remote with no `pipe` (the trait's own).
+    // The words of a Remote with no `pipe` (the trait's own, and ADB's without shell v2).
     if e == format!("{device} cannot run commands") {
         NoShell::Never
     } else if !connected || e.starts_with(&format!("{device} is not connected")) {
@@ -1130,6 +1134,42 @@ mod tests {
         assert_eq!(r.unsupported.as_deref(), Some("fish"));
     }
 
+    /// What `pipe` runs, given to the login shells found on this computer: `SHELL` is started, `sh`
+    /// from `PATH` when it is unset (Android) or not there, and one that is not POSIX is named.
+    #[cfg(unix)]
+    #[test]
+    fn any_login_shell_runs_the_launch_line() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let home = std::env::temp_dir().join(format!("lns-launch-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        for exe in ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/csh", "/usr/bin/fish", "/opt/homebrew/bin/fish"] {
+            if !std::path::Path::new(exe).exists() {
+                continue;
+            }
+            for (shell, want) in [(None, "speaks 7"), (Some("/nope/sh"), "speaks 7"), (Some("/bin/sh"), "speaks 7"), (Some("/usr/bin/fish"), "")] {
+                let mut cmd = Command::new(exe);
+                cmd.arg("-c").arg(LAUNCH).env("HOME", &home).env_remove("SHELL");
+                if let Some(s) = shell {
+                    cmd.env("SHELL", s);
+                }
+                let mut c = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+                // One that ends at once does not read it.
+                let _ = c.stdin.take().unwrap().write_all(b"echo speaks $((3 + 4))\n");
+                let out = c.wait_with_output().unwrap();
+                let out = String::from_utf8_lossy(&out.stdout);
+                // fish, not there: `sh`; there: named.
+                let want = match want {
+                    "" if std::path::Path::new("/usr/bin/fish").exists() => "LNS-UNSUPPORTED fish",
+                    "" => "speaks 7",
+                    w => w,
+                };
+                assert!(out.contains(want), "{exe}, SHELL={shell:?}: {out:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// The start block and the functions, in the shells found on this
     /// computer (without their rc files), each on a pseudo-terminal of its
     /// own (`script`): state kept from one command to the next, the marks,
@@ -1148,7 +1188,15 @@ mod tests {
         std::fs::write(dir.join("logs/nginx-error.log"), "").unwrap();
         // A Mac's temp folder is a link (/var → /private/var): the shell's $PWD is the real one.
         let dir = std::fs::canonicalize(&dir).unwrap();
-        let shells: [(&str, &str); 3] = [("/bin/bash", "--noediting --norc --noprofile -i"), ("/bin/zsh", "-f -i"), ("/bin/dash", "-i")];
+        let shells = [
+            ("/bin/bash", "--noediting --norc --noprofile -i"),
+            ("/bin/zsh", "-f -i"),
+            ("/bin/dash", "-i"),
+            // Android's shell.
+            ("/bin/mksh", "-i"),
+            ("/usr/local/bin/mksh", "-i"),
+            ("/opt/homebrew/bin/mksh", "-i"),
+        ];
         let n = "t1";
         for (exe, args) in shells {
             if !std::path::Path::new(exe).exists() {
@@ -1216,7 +1264,7 @@ mod tests {
             assert_eq!(end.unwrap().dir, logs, "{exe}: where a cut command left it");
             let (_, got) = send(complete_line(n, false, "ngi"), None);
             assert_eq!(got, vec!["nginx/", "nginx-access.log", "nginx-error.log"], "{exe}: files");
-            if !exe.ends_with("dash") {
+            if !exe.ends_with("dash") && !exe.ends_with("mksh") {
                 let (_, got) = send(complete_line(n, true, "ll"), None);
                 assert!(got.contains(&"ll".to_string()), "{exe}: an alias is a command: {got:?}");
             }

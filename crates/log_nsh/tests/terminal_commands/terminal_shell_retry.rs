@@ -87,7 +87,7 @@ fn a_refused_session_is_not_a_lost_connection() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A Device with no `pipe` (ADB until ticket 11).
+/// A Device with no `pipe` (ADB without shell v2).
 #[test]
 fn a_device_with_no_shell_to_give_says_it_once() {
     let _serial = crate::serial();

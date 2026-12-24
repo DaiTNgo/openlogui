@@ -1,6 +1,6 @@
 # 10: A flood of output in the Terminal and in Terminal Commands stays bounded
 
-**Status:** ready-for-agent
+**Status:** built, not run
 
 **Blocked by:** 06 (the way chosen there)
 
@@ -32,7 +32,7 @@ What the code said, against the ticket: the consoles were **not** bounded either
 
 - `device/output.rs`: the channel of 06 keeps stdout and stderr apart and in order (`recv_apart`) and has a blocking `send_blocking` for the callback of `Remote::exec`. That callback runs on the caller's own thread (`exec::shell` starts one for each step), never on a worker or the UI thread. A Stop turns `stop` on, then lets the receiver go, which wakes the thread.
 - `Pipe::output` is this channel, over SSH and in `FakeRemote`.
-- `terminal/lines.rs` (new): bytes cut into lines, a line with no end given in pieces of 64 KB (never inside a mark), and `keep`: **a console keeps the newest 10,000 lines, 8 MB at most**; its first line then says so. Used by the Terminal and the Commands tab. MCP's `run_terminal_command` had its own bound (256 KB).
+- `terminal/lines.rs` (new): bytes cut into lines, a line with no end given in pieces of 64 KB (never inside a mark), and `keep`: **a console keeps the newest 10,000 lines, 8 MB at most**; its first line then says so. Used by the Terminal and the Commands tab. MCP's `run_command` had its own bound (256 KB).
 - `terminal/shell.rs`, `terminal/exec.rs`: one change of the screen per piece, then 8 ms for drawing and keys when more waits. Nothing is dropped between the Device and the reader, so no mark is.
 - Found on the way: when a Stop came with the piece that held the end marks, the piece was thrown away and the shell killed 2 s later. The piece is read now, and no ⌃C is sent to a shell that is already back.
 - What a job in the background printed between two lines is still dropped before the next line, now for up to 1 s, as it no longer all fits.
