@@ -9,8 +9,8 @@ as an error and drops the record, so an event with only `eventName` and attribut
 - [ ] Failing test first: a log with `eventName` and attributes and no `body` is kept, with no diagnostic.
 - [ ] A log with neither body nor event name is kept too.
 - [ ] `LogRec` has the event name: the `eventName` field, else the deprecated `event.name` attribute.
-- [ ] Where a log's body shows (span details, the label of a waterfall mark), a log without one shows its event name, else "(no body)".
-- [ ] A log with both shows both in the details.
+- [x] Where a log's body shows (span details, the label of a waterfall mark), a log without one shows its event name, else "(no body)".
+- [x] A log with both shows both in the details.
 - [ ] A log with no time is still an error.
 - [ ] `openspec/specs/telemetry-mapping/spec.md` line 7 says a Log Record needs "time và body", so the code follows our spec and our spec is stricter than OpenTelemetry's. Change it: only time is needed.
 - [ ] The comment on `ReadOut::check` (`telemetry/model.rs`), which leaves the body to the reader to check, says the same.

@@ -348,5 +348,48 @@ fn joined(mut start: SpanRec, end: SpanRec) -> SpanRec {
     }
     start.events.extend(end.events);
     start.links.extend(end.links);
+    start.dropped_attrs = start.dropped_attrs.saturating_add(end.dropped_attrs);
+    start.dropped_events = start.dropped_events.saturating_add(end.dropped_events);
+    start.dropped_links = start.dropped_links.saturating_add(end.dropped_links);
+    if start.scope.is_empty() {
+        start.scope = end.scope;
+    }
+    if start.scope_version.is_empty() {
+        start.scope_version = end.scope_version;
+    }
+    for (k, v) in end.scope_attrs {
+        if attr(&start.scope_attrs, &k).is_none() {
+            start.scope_attrs.push((k, v));
+        }
+    }
     start
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use log_core::telemetry::AttrValue;
+
+    fn text(k: &str, v: &str) -> (String, AttrValue) {
+        (k.to_string(), AttrValue::Str(v.to_string()))
+    }
+
+    #[test]
+    fn joined_adds_what_was_dropped_and_stops_at_the_most() {
+        let start = SpanRec { dropped_attrs: 2, dropped_events: u32::MAX, ..SpanRec::default() };
+        let end = SpanRec { dropped_attrs: 3, dropped_events: 1, dropped_links: 4, ..SpanRec::default() };
+        let whole = joined(start, end);
+        assert_eq!((whole.dropped_attrs, whole.dropped_events, whole.dropped_links), (5, u32::MAX, 4));
+    }
+
+    #[test]
+    fn joined_takes_the_scope_of_the_start_else_of_the_end() {
+        let end = SpanRec { scope: "http".into(), scope_version: "1.2".into(), scope_attrs: vec![text("a", "end"), text("b", "end")], ..SpanRec::default() };
+        let whole = joined(SpanRec::default(), end.clone());
+        assert_eq!((whole.scope.as_str(), whole.scope_version.as_str()), ("http", "1.2"));
+        let start = SpanRec { scope: "rpc".into(), scope_version: "2.0".into(), scope_attrs: vec![text("a", "start")], ..SpanRec::default() };
+        let whole = joined(start, end);
+        assert_eq!((whole.scope.as_str(), whole.scope_version.as_str()), ("rpc", "2.0"));
+        assert_eq!(whole.scope_attrs, vec![text("a", "start"), text("b", "end")]);
+    }
 }

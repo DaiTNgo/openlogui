@@ -154,6 +154,7 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
     drop(app);
 
     the_details_show_events_links_and_long_keys(&root);
+    the_details_show_logs_and_what_was_dropped(&root);
     a_plugin_not_installed_is_named_and_opens_settings_plugins(&root);
 }
 
@@ -217,6 +218,68 @@ fn the_details_show_events_links_and_long_keys(root: &std::path::Path) {
     app.press("id:otel-link-0").unwrap();
     wait_until(&mut app, "the producer's span", |a| has(a, "publish order") && has(a, "2222222222222222"));
     assert!(!has(&app, "Links (2)"), "{:?}", texts(&app));
+    drop(app);
+}
+
+/// One span that lost attributes and an event, and two lines of logs: the first
+/// holds two records (INFO; an error with attributes, a stack trace and a resource
+/// key of its own), the second one with an event name and no body.
+const LOGS_AND_DROPPED: &str = r#"{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},"scopeSpans":[{"scope":{"name":"http","version":"1.2.0","attributes":[{"key":"lib.language","value":{"stringValue":"rust"}}]},"spans":[{"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","parentSpanId":"","name":"POST /orders","kind":2,"startTimeUnixNano":"1765900000000000000","endTimeUnixNano":"1765900000412000000","droppedAttributesCount":3,"droppedEventsCount":1,"droppedLinksCount":0}]}]}]}
+{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}},{"key":"host.name","value":{"stringValue":"web-1"}}]},"scopeLogs":[{"scope":{"name":"payments","version":"0.3"},"logRecords":[{"timeUnixNano":"1765900000100000000","severityNumber":9,"body":{"stringValue":"cart loaded"},"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174"},{"timeUnixNano":"1765900000200000000","observedTimeUnixNano":"1765900000250000000","severityNumber":17,"severityText":"Error","eventName":"payment.failed","body":{"stringValue":"charge failed\nretry later"},"attributes":[{"key":"exception.type","value":{"stringValue":"CardError"}},{"key":"exception.stacktrace","value":{"stringValue":"CardError: declined\n    at charge (pay.js:12)"}}],"droppedAttributesCount":2,"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174"}]}]}]}
+{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"checkout"}}]},"scopeLogs":[{"logRecords":[{"timeUnixNano":"1765900000300000000","severityNumber":13,"eventName":"cache.miss","traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174"}]}]}]}
+"#;
+
+/// Spec `otel-viewer`, "Chi tiết span": severity, a log opened in place, a log
+/// without a body, and what the SDK dropped.
+fn the_details_show_logs_and_what_was_dropped(root: &std::path::Path) {
+    let cfg = root.join("cfg_logs");
+    std::fs::create_dir_all(&cfg).unwrap();
+    let log = root.join("logs.jsonl");
+    std::fs::write(&log, LOGS_AND_DROPPED).unwrap();
+    // SAFETY: the app before is gone; nothing else reads the environment now.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
+    log_nsh::set_open_path(Some(log));
+    let mut app = start();
+    wait_until(&mut app, "read", |a| bar_says(a, "3 lines"));
+    app.press("id:bottom-view").unwrap();
+    wait_until(&mut app, "the group", |a| shows(a, "bv-tab-otel"));
+    app.press("id:bv-tab-otel").unwrap();
+    wait_until(&mut app, "the traces", |a| shows(a, "otel-trace-0"));
+    app.drag("id:bv-splitter", Point { x: Points(0.0), y: Points(-3000.0) }, DragOptions::default()).unwrap();
+    settle(&mut app, 300);
+    app.press("id:otel-trace-0").unwrap();
+    wait_until(&mut app, "its span", |a| shows(a, "otel-span-0"));
+    app.press("id:otel-span-0").unwrap();
+    wait_until(&mut app, "details", |a| has(a, "Logs (3)"));
+
+    // Each log with its severity and its own text; without a body, its event name.
+    assert!(has(&app, "INFO") && has(&app, "Error") && has(&app, "WARN"), "{:?}", texts(&app));
+    assert!(has(&app, "cart loaded") && has_part(&app, "charge failed") && has(&app, "cache.miss"), "{:?}", texts(&app));
+    // What was dropped, only above 0.
+    assert!(has(&app, "3 attributes dropped by the SDK") && has(&app, "1 event dropped by the SDK"), "{:?}", texts(&app));
+    assert!(!has_part(&app, "link dropped") && !has_part(&app, "links dropped"), "{:?}", texts(&app));
+    assert!(has(&app, "http 1.2.0") && has(&app, "lib.language"), "{:?}", texts(&app));
+    assert!(!has(&app, "exception.type") && !has(&app, "web-1"), "closed: {:?}", texts(&app));
+
+    // The second log (line 17 of the details) opens in place.
+    app.press("id:otel-log-open-17").unwrap();
+    wait_until(&mut app, "the opened log", |a| has(a, "exception.type"));
+    assert!(has(&app, "charge failed") && has(&app, "retry later") && has(&app, "payment.failed"), "{:?}", texts(&app));
+    assert!(has(&app, "CardError") && has(&app, "payments 0.3") && has(&app, "observed time"), "{:?}", texts(&app));
+    assert!(has(&app, "2 attributes dropped by the SDK"), "{:?}", texts(&app));
+    // Only the resource key the span does not have.
+    assert!(has(&app, "host.name") && has(&app, "web-1"), "{:?}", texts(&app));
+    assert_eq!(texts(&app).iter().filter(|t| *t == "service.name").count(), 1, "{:?}", texts(&app));
+    app.press("id:otel-log-body").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(app.screen().clipboard().unwrap_or_default().to_string(), "charge failed\nretry later");
+    app.press("id:otel-stacktrace").unwrap();
+    settle(&mut app, 200);
+    assert_eq!(app.screen().clipboard().unwrap_or_default().to_string(), "CardError: declined\n    at charge (pay.js:12)");
+
+    // The chevron closes it again.
+    app.press("id:otel-log-open-17").unwrap();
+    wait_until(&mut app, "closed", |a| !has(a, "exception.type"));
     drop(app);
 }
 

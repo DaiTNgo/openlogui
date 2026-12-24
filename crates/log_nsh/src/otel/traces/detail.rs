@@ -2,6 +2,9 @@
 
 use crate::kit::overlay::tip_wrapped;
 use crate::kit::tokens::AppTheme;
+use crate::kit::tokens::Palette;
+use crate::otel::Model;
+use crate::otel::traces::ByPtr;
 use crate::otel::traces::CHOOSE_READER;
 use crate::otel::traces::TELEMETRY_READER;
 use crate::otel::traces::Tab;
@@ -16,16 +19,21 @@ use crate::otel::traces::log_says;
 use crate::otel::traces::no_telemetry_text;
 use crate::otel::traces::node_hint;
 use crate::otel::traces::share_of_trace;
+use log_core::model::LogLevel;
 use log_core::telemetry::AttrValue;
 use log_core::telemetry::Attrs;
+use log_core::telemetry::LogRec;
+use log_core::telemetry::Severity;
 use log_core::telemetry::SpanId;
 use log_core::telemetry::SpanRec;
 use log_core::telemetry::Src;
 use log_core::telemetry::StatusCode;
 use log_core::telemetry::TraceId;
+use log_core::telemetry::assemble::LogRef;
 use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::assemble::TraceTree;
 use log_core::telemetry::assemble::TreeRow;
+use log_core::telemetry::attr;
 use log_core::telemetry::diag::DiagGroup;
 use log_core::telemetry::diag::Level;
 use nsh_base::theme;
@@ -33,13 +41,41 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Weak;
 
 /// The attribute of an `exception` event whose value is a whole stack trace.
 const STACKTRACE: &str = "exception.stacktrace";
 
+/// Which log record a row stands for: the line it starts at, and which of that line's it is.
+type LogKey = (Src, u16);
+
+/// The logs read again for the rows drawn and opened, so a redraw reads none twice. Of one model: cleared with another.
+#[derive(Clone, Default)]
+struct LogsRead(Rc<RefCell<(Weak<Model>, HashMap<LogKey, Rc<LogRec>>)>>);
+
+impl LogsRead {
+    fn get(&self, tab: Tab, log: &LogRef) -> Option<Rc<LogRec>> {
+        let model: ByPtr<Model> = tab.model.get_untracked()?;
+        let mut kept = self.0.borrow_mut();
+        if kept.0.as_ptr() != std::sync::Arc::as_ptr(&model.0) {
+            *kept = (std::sync::Arc::downgrade(&model.0), HashMap::new());
+        }
+        let key = (log.src, log.nth);
+        if let Some(l) = kept.1.get(&key) {
+            return Some(l.clone());
+        }
+        let l = Rc::new(model.full_log_of(log)?);
+        kept.1.insert(key, l.clone());
+        Some(l)
+    }
+}
+
 /// One line of the details: a heading, a key and its value, an attribute of the
-/// event or link above it, a link, a log record, or a note.
+/// event, link or log above it, a link, a log record, a log's body, or a note.
 #[derive(Clone, PartialEq)]
 pub(super) enum Line {
     Head(String),
@@ -47,7 +83,13 @@ pub(super) enum Line {
     Sub(String, String),
     /// The `at`th link of the span; `read`: its trace is in the Log Space.
     Link { at: usize, trace: TraceId, span: SpanId, read: bool },
-    Log(String, Src),
+    /// A log record, `since` nanoseconds after the row's start. It is read when the row is drawn.
+    Log { log: LogRef, since: u64 },
+    /// The whole body of the opened log above.
+    Body(String),
+    /// A heading and a note under an event, link or log.
+    SubHead(String),
+    SubNote(String),
     Note(String),
 }
 
@@ -59,7 +101,47 @@ pub(super) fn attrs_lines(out: &mut Vec<Line>, title: &str, attrs: &Attrs) {
     out.extend(attrs.iter().map(|(k, v): &(String, AttrValue)| Line::Kv(k.clone(), v.to_string())));
 }
 
-/// The attributes of an event or a link, under its line.
+/// What the SDK dropped, when it dropped any: without it the data looks whole.
+fn dropped_text(n: u32, what: &str) -> Option<String> {
+    (n > 0).then(|| format!("{} dropped by the SDK", plural(n, what)))
+}
+
+/// The scope's name and version, as far as they are given.
+fn scope_text(name: &str, version: &str) -> Option<String> {
+    let parts: Vec<&str> = [name, version].into_iter().filter(|p| !p.is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// What an opened log shows under its row; `span`: the span it is listed under, if that was read.
+fn log_lines(out: &mut Vec<Line>, log: &LogRec, span: Option<&SpanRec>) {
+    if !log.body.trim().is_empty() {
+        out.push(Line::Body(log.body.clone()));
+        if !log.event_name.is_empty() {
+            out.push(Line::Sub("event name".into(), log.event_name.clone()));
+        }
+    }
+    if !log.attrs.is_empty() {
+        out.push(Line::SubHead("Attributes".into()));
+        sub_lines(out, &log.attrs);
+    }
+    out.extend(dropped_text(log.dropped_attrs, "attribute").map(Line::SubNote));
+    out.extend(scope_text(&log.scope, &log.scope_version).map(|s| Line::Sub("scope".into(), s)));
+    // Only what the span's own resource does not already say.
+    let own: Attrs = log.resource.iter().filter(|(k, v)| span.and_then(|s| attr(&s.resource, k)) != Some(v)).cloned().collect();
+    if !own.is_empty() {
+        out.push(Line::SubHead("Resource".into()));
+        sub_lines(out, &own);
+    }
+    if let Some(seen) = log.observed_ns.filter(|t| *t != log.time_ns) {
+        out.push(Line::Sub("observed time".into(), date_time_text(seen)));
+    }
+    if !log.scope_attrs.is_empty() {
+        out.push(Line::SubHead("Scope attributes".into()));
+        sub_lines(out, &log.scope_attrs);
+    }
+}
+
+/// The attributes of an event, a link or a log, under its line.
 fn sub_lines(out: &mut Vec<Line>, attrs: &Attrs) {
     out.extend(attrs.iter().map(|(k, v): &(String, AttrValue)| Line::Sub(k.clone(), v.to_string())));
 }
@@ -75,8 +157,9 @@ fn linked_traces_read(tab: Tab, full: &SpanRec) -> HashSet<TraceId> {
 }
 
 /// What the details say of the span chosen: its own fields first, then
-/// what is read again from its line (attributes, events), then its logs.
-pub(super) fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&SpanRec>) -> Vec<Line> {
+/// what is read again from its line (attributes, events), then its logs. Only the
+/// logs `opened` are read here; the others are when their rows are drawn.
+fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&SpanRec>, opened: &[LogKey], logs: &LogsRead) -> Vec<Line> {
     let mut out = vec![Line::Head(r.span.name.to_string())];
     if let Some(h) = node_hint(r.kind) {
         out.push(Line::Note(h.to_string()));
@@ -101,56 +184,69 @@ pub(super) fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&S
         out.push(Line::Kv("parent".into(), p.to_string()));
     }
     if let Some(f) = full {
-        if !f.scope.is_empty() {
-            out.push(Line::Kv("scope".into(), f.scope.clone()));
-        }
+        out.extend(scope_text(&f.scope, &f.scope_version).map(|s| Line::Kv("scope".into(), s)));
         attrs_lines(&mut out, "Attributes", &f.attrs);
+        out.extend(dropped_text(f.dropped_attrs, "attribute").map(Line::Note));
         attrs_lines(&mut out, "Resource", &f.resource);
         if !f.events.is_empty() {
             out.push(Line::Head("Events".into()));
             for e in &f.events {
                 out.push(Line::Kv(format!("+{}", duration_text(e.time_ns.saturating_sub(r.start_ns))), e.name.clone()));
                 sub_lines(&mut out, &e.attrs);
+                out.extend(dropped_text(e.dropped_attrs, "attribute").map(Line::SubNote));
             }
         }
+        out.extend(dropped_text(f.dropped_events, "event").map(Line::Note));
         if !f.links.is_empty() {
             out.push(Line::Head(format!("Links ({})", f.links.len())));
             let read = linked_traces_read(tab, f);
             for (at, l) in f.links.iter().enumerate() {
                 out.push(Line::Link { at, trace: l.trace_id, span: l.span_id, read: read.contains(&l.trace_id) });
                 sub_lines(&mut out, &l.attrs);
+                out.extend(dropped_text(l.dropped_attrs, "attribute").map(Line::SubNote));
             }
         }
+        out.extend(dropped_text(f.dropped_links, "link").map(Line::Note));
+        attrs_lines(&mut out, "Scope attributes", &f.scope_attrs);
     } else if r.kind == NodeKind::Span {
         out.push(Line::Note("Its attributes could not be read again from its line.".into()));
     }
     if !r.logs.is_empty() {
         out.push(Line::Head(format!("Logs ({})", r.logs.len())));
-        let m = tab.model.get_untracked();
         for l in &r.logs {
-            let body = m.as_ref().and_then(|m| m.full_log_of(l)).map_or_else(|| "a log record".to_string(), |l| log_says(&l));
-            out.push(Line::Log(format!("+{}  {body}", duration_text(l.time_ns.saturating_sub(r.start_ns))), l.src));
+            out.push(Line::Log { log: *l, since: l.time_ns.saturating_sub(r.start_ns) });
+            if opened.contains(&(l.src, l.nth)) {
+                match logs.get(tab, l) {
+                    Some(read) => log_lines(&mut out, &read, full),
+                    None => out.push(Line::SubNote("It could not be read again from its line.".into())),
+                }
+            }
         }
     }
     out
 }
 
 pub(super) fn detail(w: Ws, tab: Tab) -> View {
+    let opened = signal(Vec::<LogKey>::new());
+    let logs = LogsRead::default();
+    let for_lines = logs.clone();
     let lines = computed(move || {
+        let open = opened.get();
         let key = tab.span.get()?;
         let _ = tab.seen.get().0;
         let t = tab.tree.get()?;
         let r = t.rows.iter().find(|r| fold_key(r) == key)?.clone();
         untracked(|| {
             let full = (r.kind == NodeKind::Span).then(|| tab.model.get().and_then(|m| m.full_span(t.trace_id, &r.span))).flatten();
-            Some((detail_lines(tab, &t, &r, full.as_deref()), r.span.src, r.kind == NodeKind::Span))
+            Some((detail_lines(tab, &t, &r, full.as_deref(), &open, &for_lines), r.span.src, r.kind == NodeKind::Span))
         })
     });
     let list = nsh_core::element::list(move || lines.with(|l| l.as_ref().map_or(0, |l| l.0.len())), move |at| {
         let i = at.index();
         let line = computed(move || lines.with(|l| l.as_ref().and_then(|l| l.0.get(i).cloned())));
+        let logs = logs.clone();
         view().child(dynamic(move || match line.get() {
-            Some(l) => untracked(|| detail_line(w, tab, i, l)),
+            Some(l) => untracked(|| detail_line(w, tab, &logs, opened, i, l)),
             None => view(),
         }))
     })
@@ -185,21 +281,80 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
         .child(list)
 }
 
-pub(super) fn detail_line(w: Ws, tab: Tab, i: usize, l: Line) -> View {
+fn detail_line(w: Ws, tab: Tab, logs: &LogsRead, opened: Signal<Vec<LogKey>>, i: usize, l: Line) -> View {
     match l {
         Line::Head(t) => view().pt_2().px_2().child(cap(t)),
         Line::Note(t) => view().px_2().child(note(t, NoteTone::Hint)),
+        Line::SubHead(t) => view().pt_1().pl(px(sp::XL)).child(cap(t)),
+        Line::SubNote(t) => view().pl(px(sp::XL)).pr_2().child(note(t, NoteTone::Hint)),
+        Line::Body(t) => block_row(w, "otel-body", "otel-log-body", "body".to_string(), t),
         Line::Kv(k, v) => kv_row(w, i, list_row(format!("otel-kv-{i}")), k, v),
         // A stack trace takes the whole width, under its key.
         Line::Sub(k, v) if k == STACKTRACE => stack_row(w, k, v),
         Line::Sub(k, v) => kv_row(w, i, list_row(format!("otel-kv-{i}")).indent(sp::XL), k, v),
         Line::Link { at, trace, span, read } => link_row(w, tab, at, trace, span, read),
-        Line::Log(t, src) => list_row(format!("otel-detail-log-{i}"))
-            .grows()
-            .on_press(move || go_to_line(w, src))
-            .label("Open its line in the view above")
-            .child(mono(t).flex_1().min_w(px(0.0)).truncate().text_xs()),
+        Line::Log { log, since } => log_row(w, tab, logs, opened, i, log, since),
     }
+}
+
+/// The level a log's severity number stands for; without a number, the level its text names.
+fn level_of(severity: Severity, text: &str) -> LogLevel {
+    match severity.0 {
+        0 => LogLevel::from_token(text),
+        1..=4 => LogLevel::Verbose,
+        5..=8 => LogLevel::Debug,
+        9..=12 => LogLevel::Info,
+        13..=16 => LogLevel::Warn,
+        17..=20 => LogLevel::Error,
+        _ => LogLevel::Fatal,
+    }
+}
+
+/// `severity_text` when given, else the name of the number's range; empty with neither.
+fn severity_name(severity: Severity, text: &str) -> String {
+    let range = match severity.0 {
+        0 => "",
+        1..=4 => "TRACE",
+        5..=8 => "DEBUG",
+        9..=12 => "INFO",
+        13..=16 => "WARN",
+        17..=20 => "ERROR",
+        _ => "FATAL",
+    };
+    (if text.is_empty() { range } else { text }).to_string()
+}
+
+/// A log record: the chevron opens it in place, the row goes to its line.
+fn log_row(w: Ws, tab: Tab, logs: &LogsRead, opened: Signal<Vec<LogKey>>, i: usize, log: LogRef, since: u64) -> View {
+    let key = (log.src, log.nth);
+    let read = logs.get(tab, &log);
+    let text = read.as_ref().map_or_else(|| "a log record".to_string(), |l| log_says(l));
+    let written = read.as_ref().map_or("", |l| l.severity_text.as_str());
+    let severity = severity_name(log.severity, written);
+    let color = rgb(level_color(&Palette::now(), level_of(log.severity, written)));
+    let mut row = list_row(format!("otel-detail-log-{i}"))
+        .grows()
+        .on_press(move || go_to_line(w, log.src))
+        .label("Open its line in the view above")
+        .child(mono(format!("+{}", duration_text(since))).flex_none().text_xs().text_color(theme().muted_foreground));
+    if !severity.is_empty() {
+        row = row.child(mono(severity).flex_none().text_xs().text_color(color));
+    }
+    let row = row.child(mono(text).flex_1().min_w(px(0.0)).truncate().text_xs());
+    let chevron = chevron_btn(move || opened.with(|o| o.contains(&key)), "Show the whole log", format!("otel-log-open-{i}")).on_press(move || {
+        let mut open = opened.get_untracked();
+        match open.iter().position(|k| *k == key) {
+            Some(at) => {
+                open.remove(at);
+            }
+            None => open.push(key),
+        }
+        opened.set(open);
+    });
+    view()
+        .flex_row()
+        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().pl_2().child(chevron))
+        .child(view().flex_1().min_w(px(0.0)).child(row))
 }
 
 fn copy_value(w: Ws, v: String) {
@@ -225,21 +380,26 @@ fn kv_row(w: Ws, i: usize, row: ListRow, k: String, v: String) -> View {
         .child(mono(v).flex_1().min_w(px(0.0)).whitespace_normal().text_xs())
 }
 
-/// `exception.stacktrace`: each of its lines on a line of its own, none cut; a press copies all of it.
+/// `exception.stacktrace`.
 fn stack_row(w: Ws, k: String, v: String) -> View {
+    block_row(w, "otel-stack", "otel-stacktrace", k, v)
+}
+
+/// A long value under its key: each of its lines on a line of its own, none cut; a press copies all of it.
+fn block_row(w: Ws, id: &str, test_id: &str, k: String, v: String) -> View {
     let copy = v.clone();
     let mut text = view()
         .flex_1()
         .min_w(px(0.0))
         .flex_col()
-        .test_id("otel-stacktrace")
+        .test_id(test_id)
         .child(mono(k).text_xs().text_color(theme().muted_foreground));
     for line in v.lines() {
         // A blank line keeps its height.
         let line = if line.is_empty() { " " } else { line };
         text = text.child(mono(line.to_string()).whitespace_normal().text_xs());
     }
-    list_row("otel-stack")
+    list_row(id)
         .indent(sp::XL)
         .grows()
         .on_press(move || copy_value(w, copy.clone()))

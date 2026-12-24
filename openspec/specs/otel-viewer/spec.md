@@ -81,7 +81,11 @@ Waterfall SHALL vẽ cây span của trace đang chọn: mỗi span một hàng,
 - **THEN** thanh của span có một chấm ở vị trí 380 ms; rê chuột lên chấm hiện body của log
 
 ### Requirement: Chi tiết span
-Cột chi tiết span SHALL hiện: tên, kind, status và status message, start, duration, phần trăm duration so với trace, service, trace id và span id (bấm để sao chép), attributes chia thành nhóm span và resource, events, span links, và Log Record gắn vào span. Key dài hơn cột key SHALL đọc được trọn (tooltip). Mỗi event SHALL có các attribute của nó ngay dưới, thụt vào; event không có attribute chỉ có thời điểm và tên. Giá trị `exception.stacktrace` SHALL giữ nguyên các chỗ xuống dòng, SHALL NOT bị cắt, và bấm vào SHALL sao chép toàn bộ. Khi span có link, cột SHALL có phần "Links (n)" liệt kê trace id, span id và attribute của từng link; không có link thì không có phần này. Bấm một link tới trace có trong Log Space SHALL mở trace đó, kể cả khi ô lọc đang ẩn nó, với span đó được chọn. Link tới trace chưa đọc SHALL nói điều đó, và bấm vào chỉ sao chép hai id. Mỗi Log Record SHALL có nút mở dòng của nó trong Main View. Chi tiết span SHALL có nút "Mở dòng gốc".
+Cột chi tiết span SHALL hiện: tên, kind, status và status message, start, duration, phần trăm duration so với trace, service, trace id và span id (bấm để sao chép), attributes chia thành nhóm span và resource, events, span links, và Log Record gắn vào span. Key dài hơn cột key SHALL đọc được trọn (tooltip). Mỗi event SHALL có các attribute của nó ngay dưới, thụt vào; event không có attribute chỉ có thời điểm và tên. Giá trị `exception.stacktrace` SHALL giữ nguyên các chỗ xuống dòng, SHALL NOT bị cắt, và bấm vào SHALL sao chép toàn bộ. Khi span có link, cột SHALL có phần "Links (n)" liệt kê trace id, span id và attribute của từng link; không có link thì không có phần này. Bấm một link tới trace có trong Log Space SHALL mở trace đó, kể cả khi ô lọc đang ẩn nó, với span đó được chọn. Link tới trace chưa đọc SHALL nói điều đó, và bấm vào chỉ sao chép hai id. Chi tiết span SHALL có nút "Mở dòng gốc".
+
+Cột SHALL ghi version của scope cạnh tên scope, và scope attributes ở cuối các phần của span. Số attribute, event và link mà SDK đã bỏ của span (và số attribute đã bỏ của từng event, link, Log Record) SHALL được ghi là "N … dropped by the SDK", chỉ khi lớn hơn 0.
+
+Mỗi Log Record là một hàng gồm thời điểm tính từ đầu span, severity (`severity_text` nếu có, không thì tên của khoảng số) theo màu level của Main View (INFO trung tính), và body; không có body thì event name, không có cả hai thì "(no body)". Bấm hàng SHALL mở dòng của nó trong Main View. Mỗi hàng SHALL có nút mở log tại chỗ. Log đã mở SHALL hiện: toàn bộ body (không cắt, bấm để sao chép), event name khi có cả body, attributes (`exception.stacktrace` như của event), số attribute bị bỏ, tên và version của scope, các key resource có giá trị khác resource của span, thời điểm quan sát khi khác thời điểm của log, và scope attributes ở cuối. Body và attribute của log SHALL chỉ được đọc lại cho hàng đang trong tầm nhìn hoặc đã mở.
 
 #### Scenario: Xem attribute
 - **WHEN** người dùng chọn một span có attribute `http.route = /orders`
@@ -90,6 +94,18 @@ Cột chi tiết span SHALL hiện: tên, kind, status và status message, start
 #### Scenario: Event exception
 - **WHEN** người dùng chọn một span có event `exception` mang `exception.type` và `exception.stacktrace`
 - **THEN** hai attribute đó hiện ngay dưới event, stacktrace còn nguyên từng dòng, và bấm vào stacktrace sao chép cả đoạn
+
+#### Scenario: Mở một log
+- **WHEN** span có một Log Record severity 17 mang `exception.stacktrace` và người dùng bấm nút mở của nó
+- **THEN** ngay dưới hàng hiện toàn bộ body và các attribute, stacktrace còn nguyên từng dòng
+
+#### Scenario: Log không có body
+- **WHEN** Log Record chỉ có event name `cache.miss`
+- **THEN** hàng của nó ghi `cache.miss`
+
+#### Scenario: Dữ liệu bị SDK bỏ
+- **WHEN** span có `droppedAttributesCount` 3 và `droppedLinksCount` 0
+- **THEN** cột ghi "3 attributes dropped by the SDK" và không ghi gì về link
 
 #### Scenario: Mở link
 - **WHEN** span của consumer có link tới span của producer ở một trace khác trong Log Space, và người dùng bấm link đó
