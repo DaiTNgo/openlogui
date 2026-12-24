@@ -185,9 +185,9 @@ fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl 
             v = v.child(peek::with_card(w, tab, id, k, chip));
         }
         if !part.is_empty() {
-            // A space at the end of a text takes no width: before a chip it must.
-            let part = part.strip_suffix(' ').map_or_else(|| part.to_string(), |p| format!("{p}\u{a0}"));
-            v = v.child(mono(part).text_xs());
+            // A space at the end of a text takes no width: before a chip the next view stands off by it.
+            let text = mono(part.to_string()).text_xs();
+            v = v.child(if part.ends_with(' ') { text.mr(px(crate::kit::data_font::char_w())) } else { text });
         }
     }
     v
