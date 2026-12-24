@@ -514,7 +514,7 @@ A template mined from the MESSAGE of Parent Lines: the message is masked (Compar
 _Avoid_: Cluster, group of similar lines, signature, template (for the thing the user sees).
 
 **Patterns**:
-The group of the Bottom View, one tab, always there, listing each Pattern of a Log Space with its count and share, highest LEVEL, template, first and last time and a 32-column sparkline, counted over the Main View by default or over the Focus. Sorted by count, level, first or last; "Find in patterns" narrows only the list. Selecting a row (or one of its `∅` chips) opens the Pattern's details beside the list (its whole text, Focus, Hide, previous and next line, chart, values behind each wildcard; × closes them) and goes to the pattern's first line; N and ⇧N step through its lines. Counting is a background Scan started when the group is first shown.
+The group of the Bottom View, one tab, always there, listing each Pattern of a Log Space with its count and share, highest LEVEL, template, first and last time and a 32-column sparkline, counted over the Main View by default or over the Focus. Its head is one row that wraps: "Find in patterns", the summary ("30 patterns in 1,000,000 lines", "4 of 30 patterns" while narrowed), Level (All levels or several, by the highest LEVEL of a Pattern), Sort (Most lines, Worst level, Newest first, Last seen; also the column titles), New since, Main View | Focus. Find and Level narrow only the list; neither is kept across restarts. Selecting a row (or one of its `∅` chips) opens the Pattern's details beside the list (its whole text, Focus, Hide, previous and next line, chart, values behind each wildcard; × closes them) and goes to the pattern's first line; N and ⇧N step through its lines. Counting is a background Scan started when the group is first shown.
 _Avoid_: Pattern pane, log clustering, Loki Patterns.
 
 **Pattern Condition**:
@@ -526,7 +526,7 @@ What one `∅` of a Pattern covers, listed in the Pattern's details beside the l
 _Avoid_: Variables, parameters, inspector.
 
 **New since**:
-A time (any form Go to Time reads) in the Patterns header: patterns whose first line in the counted rows is at or after it carry a New badge, and Only new narrows the list to them. One-press choices: since this tab was opened (Live), since the last Break, since the current line. Not kept across restarts.
+A time set from the New since button of the Patterns head: patterns whose first line in the counted rows is at or after it carry a New badge. Setting it turns Only new on (the list keeps only them); "Show all, mark new" turns that off. Choices: since this tab was opened (Live), since the last Break, since the current line, at a time (any form Go to Time reads; one that cannot be read is said and changes nothing). Not kept across restarts.
 _Avoid_: Diff, new errors.
 
 **Focus Window**:

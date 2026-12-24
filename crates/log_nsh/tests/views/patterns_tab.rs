@@ -195,35 +195,45 @@ fn the_patterns_group() {
     settle(&mut app, 600);
     assert!(has(&app, "2 lines"), "{:?}", texts(&app));
 
-    // New since: a pattern first seen at or after the time gets a New badge; Only new narrows the list to them.
+    // New since: "At a time…" opens the field; a time turns Only new on, the button says it.
     app.press("id:bv-tab-pat").unwrap();
     settle(&mut app, 600);
-    assert!(!shows(&app, "id:patterns-new-0") && !shows(&app, "id:patterns-new-1") && !shows(&app, "id:patterns-new-2"), "no field, no badge");
-    app.type_text("id:patterns-since", "10:00:04").unwrap();
-    settle(&mut app, 300);
-    let news = (0..3).filter(|i| shows(&app, &format!("id:patterns-new-{i}"))).count();
-    assert_eq!(news, 1, "only the connection pattern started at 10:00:04: {:?}", texts(&app));
-    app.press("id:patterns-only-new").unwrap();
-    settle(&mut app, 300);
-    assert!(shows(&app, "id:patterns-row-0") && !shows(&app, "id:patterns-row-1"), "{:?}", texts(&app));
-    // A time it cannot read marks nothing and narrows nothing away but the badges' meaning: no New at all.
-    app.clear("id:patterns-since").unwrap();
-    app.type_text("id:patterns-since", "zzz").unwrap();
-    settle(&mut app, 300);
-    assert!(!shows(&app, "id:patterns-new-0"), "{:?}", texts(&app));
-    // Since the current line: the menu fills the field with that line's time.
-    app.press("id:patterns-only-new").unwrap();
-    app.clear("id:patterns-since").unwrap();
-    settle(&mut app, 200);
+    assert!(!shows(&app, "id:patterns-new-0") && !shows(&app, "id:patterns-new-1") && !shows(&app, "id:patterns-new-2"), "no time, no badge");
     app.press("id:patterns-since-menu").unwrap();
     settle(&mut app, 150);
-    app.choose_menu_item("Since the current line").unwrap();
+    app.press("id:patterns-since-at").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:patterns-since", "10:00:04").unwrap();
     settle(&mut app, 300);
-    assert!(shows(&app, "id:patterns-row-0"), "{:?}", texts(&app));
+    assert!(has(&app, "New since 10:00:04"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:patterns-new-0") && shows(&app, "id:patterns-row-0") && !shows(&app, "id:patterns-row-1"), "only the connection pattern started at 10:00:04: {:?}", texts(&app));
+    // A time that cannot be read is said beside the field and changes nothing.
+    app.type_text("id:patterns-since", "zzz").unwrap();
+    settle(&mut app, 300);
+    assert!(shows(&app, "id:patterns-since-error") && has(&app, "New since 10:00:04") && !shows(&app, "id:patterns-row-1"), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 200);
+    // "Show all, mark new": every row, the badge stays.
+    app.press("id:patterns-since-menu").unwrap();
+    settle(&mut app, 150);
+    app.press("id:patterns-only-new").unwrap();
+    settle(&mut app, 300);
+    assert!(shows(&app, "id:patterns-row-2"), "{:?}", texts(&app));
+    assert_eq!((0..3).filter(|i| shows(&app, &format!("id:patterns-new-{i}"))).count(), 1, "{:?}", texts(&app));
+    app.press("id:patterns-since-clear").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:patterns-new-0") && !shows(&app, "id:patterns-since-clear") && has(&app, "New since…"), "{:?}", texts(&app));
+    // Since the current line: the menu takes that line's time.
+    app.press("id:patterns-since-menu").unwrap();
+    settle(&mut app, 150);
+    app.press("id:patterns-since-current").unwrap();
+    settle(&mut app, 300);
+    assert!(shows(&app, "id:patterns-row-0") && shows(&app, "id:patterns-since-clear"), "{:?}", texts(&app));
+    app.press("id:patterns-since-clear").unwrap();
+    settle(&mut app, 200);
 
     // The pointer over the list holds its order; a sort the user asks for still applies at once,
     // and "Re-sort" shows only when the order held differs from the sorted one (nothing came here).
-    app.clear("id:patterns-since").unwrap();
     app.hover("id:patterns-list").unwrap();
     settle(&mut app, 300);
     app.press("id:patterns-sort-count").unwrap();

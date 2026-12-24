@@ -167,12 +167,31 @@ Một **điều kiện mẫu** SHALL gồm một mẫu (các từ, có từ là 
 - **WHEN** Scope có điều kiện Hide cho một mẫu chưa có dòng nào trong Live Log Space, rồi một dòng của mẫu đó đến
 - **THEN** dòng đó không hiện trong Main View
 
+### Requirement: Đầu danh sách một hàng
+Phần đầu nhóm Patterns SHALL là một hàng, xuống dòng khi hẹp và không cắt control nào: **Find in patterns**, dòng tóm tắt, **Level**, **Sort**, **New since**, **Main View | Focus**. Dòng tóm tắt SHALL ghi "30 patterns in 1,000,000 lines" (số có phân nhóm), và "4 of 30 patterns" khi Find, Level hoặc Only new đang thu hẹp danh sách; "counting… 38%", "stopped" và "paused" giữ nguyên. **Sort** SHALL có Most lines, Worst level, Newest first và Last seen; tiêu đề cột Lines và Level vẫn sắp được, và hai chỗ SHALL luôn nói cùng một thứ tự. **Level** SHALL là All levels hoặc một hay nhiều trong Fatal, Error, Warn, Info, Debug, Verbose, No level; nó lọc theo LEVEL cao nhất của mẫu (như cột Level), chỉ thu hẹp danh sách và SHALL NOT được nhớ qua lần khởi động lại. All levels SHALL hiện mọi mẫu; khi chọn level cụ thể, mẫu không có LEVEL biết được SHALL chỉ hiện nếu chọn No level. Đổi Level SHALL áp dụng ngay, kể cả khi con trỏ đang ở trên danh sách. Danh sách rỗng SHALL nói điều gì làm nó rỗng (chữ đã gõ, Level hay New since). Lệnh `patterns.list` SHALL nhận `level` (tên cách nhau bằng dấu phẩy, `none` là No level).
+
+#### Scenario: Chọn hai level
+- **WHEN** người dùng chọn Error rồi Warn trong Level
+- **THEN** danh sách chỉ còn các mẫu có LEVEL cao nhất là ERROR hoặc WARN, dòng tóm tắt ghi "2 of 4 patterns", Main View không đổi
+
+#### Scenario: Nhóm hẹp
+- **WHEN** nhóm Patterns rộng 360 pt
+- **THEN** các control xuống dòng và không control nào bị cắt
+
 ### Requirement: New since
-Đầu danh sách SHALL có trường **New since** nhận một thời điểm ở mọi dạng Go to Time đọc được. Mẫu có dòng đầu (trong các dòng được đếm) ở hoặc sau thời điểm đó SHALL mang nhãn **New**, và **Only new** SHALL thu hẹp danh sách chỉ còn chúng. Menu của trường SHALL có Since this tab was opened (chỉ ở Live Log Space), Since the last Break và Since the current line. Thời điểm không đọc được SHALL làm trường đỏ và không đánh dấu gì. Trường SHALL NOT được nhớ qua lần khởi động lại.
+Đầu danh sách SHALL có một nút **New since** kèm menu: Since this tab was opened (chỉ ở Live Log Space), Since the last Break, Since the current line, **At a time…** (mở ô nhận mọi dạng Go to Time đọc được) và Clear. Khi đã đặt, nút SHALL ghi thời điểm và có × để xoá. Đặt New since SHALL bật **Only new**; **Show all, mark new** trong menu SHALL tắt nó và giữ nhãn **New**. Mẫu có dòng đầu (trong các dòng được đếm) ở hoặc sau thời điểm đó SHALL mang nhãn **New**. Thời điểm không đọc được SHALL được báo cạnh ô và SHALL NOT thay đổi gì. New since SHALL NOT được nhớ qua lần khởi động lại.
 
 #### Scenario: Mẫu mới sau khi deploy
-- **WHEN** người dùng gõ `10:30` vào New since và bật Only new
-- **THEN** danh sách chỉ còn các mẫu có dòng đầu lúc 10:30 hoặc muộn hơn, mỗi mẫu mang nhãn New
+- **WHEN** người dùng chọn At a time… và gõ `10:30`
+- **THEN** nút ghi "New since 10:30:00", danh sách chỉ còn các mẫu có dòng đầu lúc 10:30 hoặc muộn hơn, mỗi mẫu mang nhãn New
+
+#### Scenario: Hiện lại tất cả
+- **WHEN** New since đang đặt và người dùng chọn Show all, mark new
+- **THEN** mọi mẫu trở lại danh sách, các mẫu mới vẫn mang nhãn New
+
+#### Scenario: Thời điểm không đọc được
+- **WHEN** người dùng gõ `zzz` vào ô
+- **THEN** ô báo không đọc được, thời điểm đã đặt trước đó và danh sách giữ nguyên
 
 #### Scenario: Từ lúc mở tab Live
 - **WHEN** trong Live Log Space người dùng chọn Since this tab was opened

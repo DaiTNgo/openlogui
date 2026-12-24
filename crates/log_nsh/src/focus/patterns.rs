@@ -288,6 +288,14 @@ struct Tab {
     in_details: Signal<bool>,
     details_ref: ElementRef,
     scroller: ElementRef,
+    // patterns-ux/07
+    /// Level: the chosen levels, empty for all (`Unknown`: no level). Not kept over a restart.
+    levels: Signal<Vec<log_core::model::LogLevel>>,
+}
+
+/// What narrows the list now.
+fn narrow_of(tab: Tab) -> Narrow {
+    Narrow { find: tab.find.get(), since: tab.since_at.get(), only_new: tab.only_new.get(), levels: tab.levels.get() }
 }
 
 /// The Patterns group's body.
@@ -327,6 +335,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         in_details: signal(false),
         details_ref: element_ref(),
         scroller: element_ref(),
+        levels: signal(Vec::new()),
     };
     follow(w, tab);
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
@@ -371,8 +380,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     // The list as the sort and the narrowing say, and as it is shown: the pointer over it holds its order.
     let fresh = computed(move || {
         let Some(s) = tab.snap.get() else { return Rc::new(Vec::new()) };
-        let narrow = Narrow { find: tab.find.get(), since: tab.since_at.get(), only_new: tab.only_new.get() };
-        Rc::new(ordering::arrange(&s.items, tab.sort.get(), &narrow))
+        Rc::new(ordering::arrange(&s.items, tab.sort.get(), &narrow_of(tab)))
     });
     let shown = computed(move || {
         let order = fresh.get();
@@ -397,9 +405,9 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
             }
         });
     });
-    // A sort, Find or New since the user changed applies at once, even under the pointer.
+    // A sort, Find, level or New since the user changed applies at once, even under the pointer.
     effect(move || {
-        let _ = (tab.sort.get(), tab.find.get(), tab.only_new.get(), tab.since_at.get());
+        let _ = (tab.sort.get(), tab.find.get(), tab.only_new.get(), tab.since_at.get(), tab.levels.get());
         untracked(|| {
             if tab.pointer.get() {
                 resort(tab, fresh);
@@ -439,7 +447,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         .test_id("patterns")
         .child(keys)
         .child(escape)
-        .child(head(w, tab))
+        .child(head(w, tab, fresh))
         .child(view().flex_1().min_h(px(0.0)).flex_row().child(list).child(when(move || tab.open.get(), move || pane(w, tab))))
 }
 

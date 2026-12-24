@@ -33,7 +33,7 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
         COUNT_W + LEVEL_W + widest.max(PATTERN_MIN_W) + 2.0 * TIME_W + WHEN_W + 5.0 * sp::SM + 2.0 * sp::MD
     });
     let titles = titles_row()
-        .child(sort_title(tab.sort, "Count", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
+        .child(sort_title(tab.sort, "Lines", Some(Sort::Count), Some(COUNT_W), "patterns-sort-count"))
         .child(sort_title(tab.sort, "Level", Some(Sort::Level), Some(LEVEL_W), "patterns-sort-level"))
         .child(view().flex_1().min_w(px(PATTERN_MIN_W)).child(ui("Pattern").text_xs().text_color(theme().muted_foreground)))
         .child(sort_title(tab.sort, "First", Some(Sort::First), Some(TIME_W), "patterns-sort-first"))
@@ -60,10 +60,8 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
             "Nothing to count yet."
         } else if tab.snap.get().is_none() {
             "Counting…"
-        } else if !tab.find.get().trim().is_empty() {
-            "No pattern matches what you typed."
         } else {
-            "No pattern in the counted lines."
+            empty_why(tab)
         };
         empty_state(text, NoteTone::Hint, "patterns-empty", vec![])
     }))
@@ -106,6 +104,31 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
         ),
     )
     .child(chip)
+}
+
+/// Why no row shows: what was typed, the level, or New since.
+fn empty_why(tab: Tab) -> &'static str {
+    let narrow = narrow_of(tab);
+    let typed = !narrow.find.trim().is_empty();
+    let level = !narrow.levels.is_empty();
+    let new = narrow.only_new && narrow.since.is_some();
+    // Whether rows come back when one narrowing is taken away.
+    let back = |without: Narrow| tab.snap.with(|s| s.as_ref().is_some_and(|s| !ordering::arrange(&s.items, Sort::Count, &without).is_empty()));
+    if !typed && !level && !new {
+        "No pattern in the counted lines."
+    } else if level && back(Narrow { levels: Vec::new(), ..narrow.clone() }) {
+        "No pattern has the chosen level."
+    } else if new && back(Narrow { only_new: false, ..narrow.clone() }) {
+        "No pattern is new since that time."
+    } else if typed && !level && !new {
+        "No pattern matches what you typed."
+    } else if level && !typed && !new {
+        "No pattern has the chosen level."
+    } else if new && !typed && !level {
+        "No pattern is new since that time."
+    } else {
+        "No pattern matches what is chosen: what you typed, the level or New since."
+    }
 }
 
 /// The `∅` of a pattern's text: pressed, it shows what that wildcard covers; `marked` while the details

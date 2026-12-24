@@ -202,6 +202,15 @@ fn segmented() -> Group {
                 let rows = vec![segment(0, "threadtime", "g-d0"), segment(1, "brief", "g-d1"), segment(2, "long", "g-d2").disabled_because("needs Android 7")];
                 line().child(dropdown("Line layout", "g-d", rows).value(at).width(size::NAME_W).on_change(move |v| at.set(v)))
             }),
+            item(&["dropdown.checked_by"], "Several of many: ticks, the menu stays open; the caller says what the trigger shows.", "", || {
+                let at = signal(Vec::<i32>::new());
+                let rows = vec![segment(0, "Error", "g-m0"), segment(1, "Warn", "g-m1"), segment(2, "Info", "g-m2")];
+                let many = dropdown("Level", "g-m", rows)
+                    .size(FieldSize::Small)
+                    .checked_by(move |v| at.with(|a| a.contains(v)))
+                    .shows(move || SharedString::from(format!("{} chosen", at.with(Vec::len))));
+                line().child(many.on_change(move |v| at.update(|a| if a.contains(&v) { a.retain(|x| *x != v) } else { a.push(v) })))
+            }),
         ],
     }
 }

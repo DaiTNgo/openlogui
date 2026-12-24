@@ -14,8 +14,11 @@
 - [ ] The line can be closed, for this Log Space until the app restarts
 - [ ] New since is not offered when no pattern has a time
 - [ ] When, and the chart in the details, go by line number then, and say so
+- [ ] First and Last leave the list while the details are beside it and below 660 pt
 - [ ] Headless tests: a log with both, with neither, and with a level only
 
 ## Comments
 
 2026-12-24. The mockup shows the button always. For an OTLP file another Log Format may lose the OpenTelemetry tab, so it must not be offered blindly.
+
+2026-12-25. The box "First and Last leave the list while the details are beside it and below 660 pt" moved here from ticket 07.
