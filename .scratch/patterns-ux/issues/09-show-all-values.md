@@ -4,17 +4,23 @@
 
 **Blocked by:** 03.
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] "Show all n" opens the list of that wildcard in the details, with a way back; the scroll position before it is kept
-- [ ] At most 1,000 values, most frequent first; past that "+n more values"
-- [ ] Find in values narrows it (contains, without case) over the values listed, and says when more are not listed
-- [ ] The rows are those of the details: bar, count, share, press to focus, Copy value
+- [x] "Show all n" opens the list of that wildcard in the details, with a way back; the scroll position before it is kept
+- [x] At most 1,000 values, most frequent first; past that "+n more values"
+- [x] Find in values narrows it (contains, without case) over the values listed, and says when more are not listed
+- [x] The rows are those of the details: bar, count, share, press to focus, Copy value
 - [ ] The list is virtual: 1,000 rows do not slow the scroll
-- [ ] The values are not kept after the details close or show another pattern
-- [ ] `patterns.values` gains an optional `limit`, 10 by default and at most 1,000
+- [x] The values are not kept after the details close or show another pattern
+- [x] `patterns.values` gains an optional `limit`, 10 by default and at most 1,000
 - [ ] Tests in `log_core` for the limit and the rest, headless for find and focus
 
 ## Comments
 
 2026-12-24. `TOP` is 10 today and stays the default for agents.
+
+2026-12-25. Code written, nothing compiled or run. Open boxes need a run: the scroll of 1,000 rows (the list is `nsh_core::element::list`), and the tests (`log_core` `pattern::values`; `views` `patterns_all_values`, `patterns_details`, `registry_order`).
+
+A second reading, not 1,000 values kept per wildcard. The details keep reading 10. Keeping 1,000 for every wildcard of every pattern chosen would hold, for a pattern with 30 wildcards of long values, tens of MB (each value is stored as its text and again in its `fix`) for a list that is rarely opened; it would also make `read_now` and its cache carry them. The list reads at most 100,000 lines again, in the background, keeps one wildcard's values and drops them when it closes. The price: a short "Reading the lines…", and in a Live Log Space its counts can be newer than those under it.
+
+The details stay under the list, `invisible`, so their scroll is kept without being saved and put back.

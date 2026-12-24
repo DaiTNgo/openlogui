@@ -56,6 +56,7 @@ mod no_literals;
 mod no_own_looks;
 mod palette;
 mod palette_scope;
+mod patterns_all_values;
 mod patterns_details;
 mod patterns_hover;
 mod patterns_resort;

@@ -12,12 +12,13 @@
 //! Filter and Search pass.
 
 use crate::spaces::{SharedSpace};
+mod all_values;
 pub(crate) mod cmds;
 mod details;
 mod head;
 mod list;
 
-use details::{close_details, follow, mark, open_details, pane, select, tally_values};
+use details::{close_details, follow, mark, open_details, pane, select, tally_top, value_row};
 use head::head;
 use list::{hidden_section, resort, spark, table_view, wildcard_chip};
 
@@ -288,6 +289,14 @@ struct Tab {
     in_details: Signal<bool>,
     details_ref: ElementRef,
     scroller: ElementRef,
+    // patterns-ux/09: all the values of one wildcard.
+    /// The wildcard whose values are all listed, over the details.
+    all: Signal<Option<all_values::Open>>,
+    /// What was read for that list, and what is typed to narrow it.
+    all_read: Signal<Option<ByPtr<all_values::Read>>>,
+    all_find: Signal<String>,
+    /// The wildcard whose "Show all" takes the keyboard back.
+    all_back: Signal<Option<usize>>,
 }
 
 /// The Patterns group's body.
@@ -327,6 +336,10 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         in_details: signal(false),
         details_ref: element_ref(),
         scroller: element_ref(),
+        all: signal(None),
+        all_read: signal(None),
+        all_find: signal(String::new()),
+        all_back: signal(None),
     };
     follow(w, tab);
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
@@ -420,8 +433,10 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     });
     // Only while the keyboard is in the details: elsewhere Esc is not theirs.
     let escape = when(move || tab.open.get() && tab.in_details.get(), move || {
-        let o = KeyOptions { for_focus: true, ..KeyOptions::default() };
-        on_key_with("escape", o, move |_| close_details(tab));
+        // Also while typing in "Find in values".
+        let o = KeyOptions { for_focus: true, when: nsh_core::keymap::When::Always, over_focused: nsh_core::keymap::OverFocused::Always, ..KeyOptions::default() };
+        // From the list of all values back to the details first.
+        on_key_with("escape", o, move |_| if tab.all.with_untracked(Option::is_some) { all_values::back(tab) } else { close_details(tab) });
         view()
     });
     let list = view()
