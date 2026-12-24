@@ -271,9 +271,14 @@ fn spans(cx: &Ctx) -> Result<Value, String> {
                 if one.is_some() {
                     o["resource"] = attrs_json(&full.resource);
                     o["scope"] = json!(full.scope);
+                    o["scope_version"] = json!(full.scope_version);
+                    o["scope_attributes"] = attrs_json(&full.scope_attrs);
+                    o["dropped_attributes"] = json!(full.dropped_attrs);
+                    o["dropped_events"] = json!(full.dropped_events);
+                    o["dropped_links"] = json!(full.dropped_links);
                     o["status_message"] = json!(full.status_message);
-                    o["events"] = Value::Array(full.events.iter().map(|e| json!({ "name": e.name, "time": stamp(e.time_ns), "attributes": attrs_json(&e.attrs) })).collect());
-                    o["links"] = Value::Array(full.links.iter().map(|l| json!({ "trace_id": l.trace_id.to_string(), "span_id": l.span_id.to_string(), "attributes": attrs_json(&l.attrs) })).collect());
+                    o["events"] = Value::Array(full.events.iter().map(|e| json!({ "name": e.name, "time": stamp(e.time_ns), "attributes": attrs_json(&e.attrs), "dropped_attributes": e.dropped_attrs })).collect());
+                    o["links"] = Value::Array(full.links.iter().map(|l| json!({ "trace_id": l.trace_id.to_string(), "span_id": l.span_id.to_string(), "attributes": attrs_json(&l.attrs), "dropped_attributes": l.dropped_attrs })).collect());
                 }
             }
         }
