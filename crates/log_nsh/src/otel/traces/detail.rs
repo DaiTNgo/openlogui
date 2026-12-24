@@ -5,16 +5,17 @@ use crate::kit::tokens::AppTheme;
 use crate::otel::traces::CHOOSE_READER;
 use crate::otel::traces::TELEMETRY_READER;
 use crate::otel::traces::Tab;
+use crate::otel::traces::date_time_text;
 use crate::otel::traces::diag_text;
 use crate::otel::traces::duration_text;
 use crate::otel::traces::empty_text;
 use crate::otel::traces::fold_key;
 use crate::otel::traces::go_to_line;
 use crate::otel::traces::link::show_span;
+use crate::otel::traces::log_says;
 use crate::otel::traces::no_telemetry_text;
 use crate::otel::traces::node_hint;
 use crate::otel::traces::share_of_trace;
-use crate::otel::traces::time_text;
 use log_core::telemetry::AttrValue;
 use log_core::telemetry::Attrs;
 use log_core::telemetry::SpanId;
@@ -88,7 +89,7 @@ pub(super) fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&S
     };
     let msg = full.map(|f| f.status_message.clone()).filter(|m| !m.is_empty());
     out.push(Line::Kv("status".into(), msg.map_or_else(|| status.to_string(), |m| format!("{status} · {m}"))));
-    out.push(Line::Kv("start".into(), time_text(r.start_ns)));
+    out.push(Line::Kv("start".into(), date_time_text(r.start_ns)));
     let dur = duration_text(r.end_ns.saturating_sub(r.start_ns));
     out.push(Line::Kv("duration".into(), if r.open { format!("{dur} so far (no end yet)") } else { format!("{dur} · {}% of the trace", share_of_trace(t, r)) }));
     out.push(Line::Kv("service".into(), r.span.service.to_string()));
@@ -127,7 +128,7 @@ pub(super) fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&S
         out.push(Line::Head(format!("Logs ({})", r.logs.len())));
         let m = tab.model.get_untracked();
         for l in &r.logs {
-            let body = m.as_ref().and_then(|m| m.full_log(l.src)).map_or_else(|| "a log record".to_string(), |l| l.body);
+            let body = m.as_ref().and_then(|m| m.full_log_of(l)).map_or_else(|| "a log record".to_string(), |l| log_says(&l));
             out.push(Line::Log(format!("+{}  {body}", duration_text(l.time_ns.saturating_sub(r.start_ns))), l.src));
         }
     }

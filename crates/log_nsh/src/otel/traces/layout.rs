@@ -247,8 +247,13 @@ pub fn time_text(ns: u64) -> String {
     chrono::DateTime::from_timestamp_nanos(ns as i64).format("%H:%M:%S%.3f").to_string()
 }
 
+/// What a log record says where one line stands for it: its body, else its event
+/// name (a log needs no body), else that it has none.
+pub fn log_says(l: &log_core::telemetry::LogRec) -> String {
+    [&l.body, &l.event_name].into_iter().find(|t| !t.trim().is_empty()).cloned().unwrap_or_else(|| "(no body)".to_string())
+}
+
 /// Date and time, UTC, to the millisecond: "2026-12-05 10:05:12.481 UTC".
-#[allow(dead_code)] // for the span details (ticket 08, second wave)
 pub fn date_time_text(ns: u64) -> String {
     chrono::DateTime::from_timestamp_nanos(ns as i64).format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string()
 }

@@ -14,6 +14,7 @@ use crate::otel::traces::fold_key;
 use crate::otel::traces::go_to_line;
 use crate::otel::traces::lane_width;
 use crate::otel::traces::log_dots;
+use crate::otel::traces::log_says;
 use crate::otel::traces::row_says;
 use crate::otel::traces::scale_steps;
 use crate::otel::traces::service_color;
@@ -177,6 +178,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     // Under the log dots.
     let mut lane = view().flex_1().min_w(px(0.0)).h_full().relative().child(bar_v).child(label);
     for (j, (x, l)) in log_dots(t, r).into_iter().zip(r.logs.iter()).enumerate() {
+        let log = *l;
         let src = l.src;
         let sev = l.severity;
         let model = tab.model;
@@ -189,7 +191,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
                 .h(px(size::ROW_H - 8.0))
                 .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
                 .cursor_pointer()
-                .label(move || SharedString::from(model.get().and_then(|m| m.full_log(src)).map_or_else(|| "A log record".to_string(), |l| l.body)))
+                .label(move || SharedString::from(model.get().and_then(|m| m.full_log_of(&log)).map_or_else(|| "A log record".to_string(), |l| log_says(&l))))
                 .test_id(&format!("otel-log-{n}-{j}"))
                 .on_press(move || go_to_line(w, src)),
         );
