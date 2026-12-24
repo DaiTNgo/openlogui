@@ -30,3 +30,5 @@ In the user's screenshots Level is marked as the sort, the Level column is empty
 - `stale` false while the shown order differs: `shown` differs from `fresh` only when the ids of `fresh` differ from `held`, which is what `stale` compares.
 
 **Seen on the way, not changed (not this symptom):** if the pointer enters before the first snapshot, `resort` sets `held` to an empty list: "Re-sort" shows although the rows are sorted, and the order is not held until it is pressed.
+
+2026-12-25, by the coordinator. `re_sort_is_over_the_list_and_takes_a_press` was run without the fix: it fails, "`id:patterns-resort` is covered". With the fix it passes, with `patterns_tab`, `patterns_hover` and `patterns_scope`. Still open: whether this is what the user's screenshots show.
