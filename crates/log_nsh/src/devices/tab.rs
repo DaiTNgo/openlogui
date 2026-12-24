@@ -10,7 +10,7 @@
 
 use nsh_icon_lucide::Lucide;
 use super::dock::dot_color;
-use super::{Conn, DPanel, View as DView};
+use super::{Conn, DPanel, Retry, View as DView};
 use log_core::device::{Device, Kind, ShellIn};
 use crate::kit::*;
 use nsh_base::theme;
@@ -258,12 +258,10 @@ fn shell(w: Ws, name: String) -> View {
             let what = {
                 let n = n.clone();
                 move || {
-                    SharedString::from(devs.rt_with(&n, |rt| {
-                        if asks {
-                            format!("Connection lost at {} — {n} asks questions when signing in, so it waits for you.", rt.lost_at)
-                        } else {
-                            format!("Connection lost at {} — retrying ({}). Files shows what was there then.", rt.lost_at, rt.retries + 1)
-                        }
+                    SharedString::from(devs.rt_with(&n, |rt| match rt.retry {
+                        _ if asks => format!("Connection lost at {} — {n} asks questions when signing in, so it waits for you.", rt.lost_at),
+                        Retry::Stopped => format!("Connection lost at {} — could not reconnect, so it stopped trying. Files shows what was there then.", rt.lost_at),
+                        Retry::Waiting | Retry::Trying => format!("Connection lost at {} — retrying ({}). Files shows what was there then.", rt.lost_at, rt.retries + 1),
                     }))
                 }
             };
@@ -319,7 +317,11 @@ fn shell(w: Ws, name: String) -> View {
                         })))
                         .child(item("New Shell", "dev-shell-new", Box::new({
                             let n = n.clone();
-                            move || super::start_shell(w, &n)
+                            move || {
+                                devs.update(&n, |rt| rt.shell_menu = false);
+                                // Not connected: that comes first, as with Enter.
+                                if devs.rt_with(&n, |rt| rt.conn) == Conn::On { super::start_shell(w, &n) } else { super::shell_again(w, &n) }
+                            }
                         }))),
                 )
         }
@@ -385,15 +387,15 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     // The bar reads the Device's runtime state through memos of what it shows: a transfer chunk,
     // a cwd tick or another Device's write runs neither of its two regions.
     let n = name.clone();
-    let linked = computed(move || devs.rt_with(&n, |rt| (rt.conn, rt.latency)));
+    let linked = computed(move || devs.rt_with(&n, |rt| (rt.conn, rt.latency, rt.retry)));
     let n = name.clone();
     let state = dynamic(move || {
         let Some(d) = devs.get(&n) else { return view() };
-        let (conn, latency) = linked.get();
+        let (conn, latency, retry) = linked.get();
         let (t, c) = match (d.supported(), conn) {
             (false, _) => (format!("{} · not built yet", d.kind.label()), theme().hint()),
             (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), theme().ok_text()),
-            (_, Conn::Lost) => (d.lost_words(), theme().warn_text()),
+            (_, Conn::Lost) => (super::lost_words(&d, retry), theme().warn_text()),
             (_, Conn::Connecting) => ("Connecting…".to_string(), theme().hint()),
             (_, Conn::Off) => ("Not connected".to_string(), theme().hint()),
         };

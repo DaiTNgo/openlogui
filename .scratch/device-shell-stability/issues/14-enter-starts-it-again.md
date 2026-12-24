@@ -52,3 +52,19 @@ With `FakeRemote`:
 Over the test sshd:
 
 - [ ] Cut the connection until the retries run out, bring it back, press Enter: a new Shell takes a command.
+
+## Comments
+
+- 2026-12-24: Built, not compiled, not run and not seen on screen (agents working in parallel only write code): the boxes above stay open until the tests pass.
+  - `Rt::retry` (`devices/state.rs`) is what a lost connection does next: `Waiting`, `Trying` or `Stopped`. The banner, the dock and the status bar read it. A stopped one says "stopped retrying", a Device that asks questions "waits for you". `Rt::retries` stays the count of failed tries since the loss: commands that wait for a Device see a failed try by it.
+  - `shell_again` (`devices/shell.rs`) is what Enter does with no Shell. `connect` is the user's try: the automatic ones start over after it, and the one waiting on its timer is dropped (it looks at the connection's generation). `Side::starting` keeps a second Enter from opening a second Shell.
+  - `say_after_program` leaves the alternate screen and ends the modes first. It also ends a scroll region and the line drawing characters, which `vim` and `mc` leave behind in the same way.
+  - The code said otherwise in one place: a lost Device whose try asked something and then failed went to "Not connected", with "Could not connect". It stays lost now, with "Could not reconnect".
+  - "Could not reconnect" is said once per loss. The exception is a Device that asks questions: each of its tries is the user's own, so each says how it went.
+  - An ADB Device over USB is retried for ever, so it never says "Could not reconnect".
+  - New Shell while the connection is lost connects first, as Enter does. Before, it tried to open a Shell on the lost connection.
+  - A Device Browser is not changed: its hub retries for ever, and its bar says so.
+  - `device_shell_input.rs` did not compile after 06 was merged: its played Shells gave a plain channel where `Shell::output` is now an `OutputReceiver`, and never said why they ended. Both are fixed there, and the new tests use the same Shells.
+  - Tests, from `crates/log_nsh`:
+    - `../../scripts/agent-cargo.sh cargo nextest run --test devices_files device_shell_again device_shell_input device_shell_end devices::`
+    - over the test sshd (`scripts/ssh-test-env.sh`): `../../scripts/agent-cargo.sh cargo nextest run --test devices_files device_shell_sshd`

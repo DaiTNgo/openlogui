@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -11,39 +11,63 @@ use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
+/// What a Shell the test plays does next.
+enum Play {
+    Print(Vec<u8>),
+    End(ShellEnd),
+}
+
 /// A [`FakeRemote`] with Shells the test plays, the first one numbered 0.
-struct Played {
-    fake: Arc<FakeRemote>,
-    /// What each Shell prints to; None: it ended.
-    outs: Mutex<Vec<Option<mpsc::UnboundedSender<Vec<u8>>>>>,
+pub(crate) struct Played {
+    pub(crate) fake: Arc<FakeRemote>,
+    outs: Mutex<Vec<mpsc::UnboundedSender<Play>>>,
     /// What each Shell was sent, as text.
     got: Arc<Mutex<Vec<String>>>,
+    /// How many connections were tried.
+    pub(crate) connects: AtomicUsize,
+    /// No Shell starts, though the Device is connected.
+    pub(crate) no_shell: AtomicBool,
     /// Connecting asks a code first, and asks the terminal two things with it.
-    asks: AtomicBool,
+    pub(crate) asks: AtomicBool,
     answers: Arc<Mutex<Vec<String>>>,
 }
 
 impl Played {
-    fn print(&self, shell: usize, text: &str) {
-        self.outs.lock().unwrap()[shell].as_ref().expect("the Shell runs").send(text.as_bytes().to_vec()).expect("something reads the Shell");
+    pub(crate) fn print(&self, shell: usize, text: &str) {
+        // One that is gone (a New Shell took its place) prints to nobody.
+        let _ = self.outs.lock().unwrap()[shell].send(Play::Print(text.as_bytes().to_vec()));
     }
 
-    fn got(&self, shell: usize) -> String {
+    /// Ends a Shell: `exit`, or a lost connection.
+    pub(crate) fn end(&self, shell: usize, why: ShellEnd) {
+        let _ = self.outs.lock().unwrap()[shell].send(Play::End(why));
+    }
+
+    pub(crate) fn exit(&self, shell: usize) {
+        self.end(shell, ShellEnd::Exited { status: Some(0), signal: None });
+    }
+
+    pub(crate) fn got(&self, shell: usize) -> String {
         self.got.lock().unwrap()[shell].clone()
     }
 
-    fn shells(&self) -> usize {
+    pub(crate) fn shells(&self) -> usize {
         self.outs.lock().unwrap().len()
+    }
+
+    pub(crate) fn connects(&self) -> usize {
+        self.connects.load(Ordering::SeqCst)
     }
 }
 
 impl Remote for Played {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
+        self.connects.fetch_add(1, Ordering::SeqCst);
         if !self.asks.load(Ordering::SeqCst) {
             return self.fake.connect(d, events);
         }
@@ -79,19 +103,40 @@ impl Remote for Played {
         self.fake.read_file(d, remote, out, progress)
     }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
+        if self.no_shell.load(Ordering::SeqCst) {
+            return Err("No terminal left.".into());
+        }
         // The fake's own Shell with both ends replaced: its echo is not wanted here.
         let mut shell = self.fake.shell(d, cols, rows)?;
-        let (print, output) = mpsc::unbounded_channel();
+        let (print, mut plays) = mpsc::unbounded_channel();
         let (input, mut sent) = mpsc::unbounded_channel();
+        let (printed, output) = device::output();
+        let (end, ended) = oneshot::channel();
         shell.output = output;
         shell.input = input;
+        shell.ended = ended;
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+            while let Some(play) = plays.blocking_recv() {
+                match play {
+                    Play::Print(b) => {
+                        rt.block_on(printed.send(&b));
+                    }
+                    Play::End(why) => {
+                        drop(printed);
+                        let _ = end.send(why);
+                        return;
+                    }
+                }
+            }
+        });
         let got = self.got.clone();
         let at = {
             let mut got = got.lock().unwrap();
             got.push(String::new());
             got.len() - 1
         };
-        self.outs.lock().unwrap().push(Some(print));
+        self.outs.lock().unwrap().push(print);
         std::thread::spawn(move || {
             while let Some(m) = sent.blocking_recv() {
                 match m {
@@ -108,24 +153,24 @@ impl Remote for Played {
     }
 }
 
-fn texts(app: &Headless) -> Vec<String> {
+pub(crate) fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
 
-fn has_part(app: &Headless, t: &str) -> bool {
+pub(crate) fn has_part(app: &Headless, t: &str) -> bool {
     texts(app).iter().any(|x| x.contains(t))
 }
 
-fn shows(app: &Headless, sel: &str) -> bool {
+pub(crate) fn shows(app: &Headless, sel: &str) -> bool {
     app.screen().count(sel).unwrap_or(0) > 0
 }
 
-fn settle(app: &mut Headless, ms: u64) {
+pub(crate) fn settle(app: &mut Headless, ms: u64) {
     app.wait(Duration::from_millis(ms)).unwrap();
 }
 
 /// Waits up to 3 s for `f`.
-fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
+pub(crate) fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
     for _ in 0..60 {
         if f(app) {
             return;
@@ -135,8 +180,9 @@ fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
     panic!("never: {what}\n{:?}", texts(app));
 }
 
-/// The app with two SSH Devices, prod-2 and other, and prod-2 connecting in its tab.
-fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
+/// The app with SSH Devices, prod-2, other and one that asks questions (coded), and prod-2
+/// connecting in its tab.
+pub(crate) fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
     // SAFETY: under `serial()`, before the engine starts.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
@@ -146,6 +192,7 @@ fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
     let agent = AuthMethod::Agent { socket: Default::default(), preferred_key: None };
     servers.save(Server::new("prod-2", "10.20.4.12", "deploy", agent.clone())).unwrap();
     servers.save(Server::new("other", "10.20.4.13", "deploy", agent)).unwrap();
+    servers.save(Server::new("coded", "10.20.4.14", "deploy", AuthMethod::KeyboardInteractive)).unwrap();
     std::fs::create_dir_all(root.join("cfg")).unwrap();
     servers.save_to(&root.join("cfg/servers.json")).unwrap();
     let mut store = Store::load();
@@ -155,7 +202,7 @@ fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
 
     let fake = FakeRemote::new();
     fake.put("/var/log/api/app.log", "2026-12-08 10:00:01.000 INFO api one\n");
-    let played = Arc::new(Played { fake, outs: Mutex::default(), got: Arc::default(), asks: AtomicBool::new(asks), answers: Arc::default() });
+    let played = Arc::new(Played { fake, outs: Mutex::default(), got: Arc::default(), connects: AtomicUsize::new(0), no_shell: AtomicBool::new(false), asks: AtomicBool::new(asks), answers: Arc::default() });
     device::set_remote(played.clone() as Arc<dyn Remote>);
 
     log_nsh::set_open_path(None);
@@ -173,7 +220,7 @@ fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
 }
 
 /// [`start`], with the first Shell at its prompt.
-fn start_shell(root: &Path) -> (Headless, Arc<Played>) {
+pub(crate) fn start_shell(root: &Path) -> (Headless, Arc<Played>) {
     let (mut app, played) = start(root, false);
     until(&mut app, "a Shell", |_| played.shells() == 1);
     played.print(0, "ready$ ");
@@ -184,7 +231,7 @@ fn start_shell(root: &Path) -> (Headless, Arc<Played>) {
 }
 
 /// Device Settings and back: the Terminal is made again.
-fn settings_and_back(app: &mut Headless) {
+pub(crate) fn settings_and_back(app: &mut Headless) {
     app.press("id:dev-gear").unwrap();
     until(app, "Settings", |a| shows(a, "id:dev-settings"));
     app.press("id:dev-gear").unwrap();
@@ -193,7 +240,7 @@ fn settings_and_back(app: &mut Headless) {
 }
 
 /// Pastes `text` in the Shell, as from the clipboard.
-fn paste(app: &mut Headless, text: &str) {
+pub(crate) fn paste(app: &mut Headless, text: &str) {
     let mut p = nsh_core::PasteEvent::default();
     p.text = text.to_string();
     app.paste("id:dev-shell", &p).unwrap();
@@ -201,7 +248,7 @@ fn paste(app: &mut Headless, text: &str) {
     settle(app, 200);
 }
 
-fn new_shell(app: &mut Headless, played: &Played) {
+pub(crate) fn new_shell(app: &mut Headless, played: &Played) {
     let before = played.shells();
     app.right_click("id:dev-shell").unwrap();
     until(app, "the menu", |a| shows(a, "id:dev-shell-new"));
@@ -261,7 +308,7 @@ fn a_new_shell_shows_nothing_of_the_old_one() {
     let (mut app, played) = start_shell(root.path());
     new_shell(&mut app, &played);
     // The old one goes on printing for a moment.
-    let _ = played.outs.lock().unwrap()[0].as_ref().map(|o| o.send(b"old and late\r\n".to_vec()));
+    played.print(0, "old and late\r\n");
     played.print(1, "second$ ");
     until(&mut app, "the new prompt", |a| has_part(a, "second$"));
     settle(&mut app, 200);
@@ -337,7 +384,7 @@ fn a_paste_never_reaches_another_shell() {
     // ---- The Shell ends while the dialog asks: it goes.
     paste(&mut app, "one\ntwo");
     assert!(shows(&app, "id:dev-paste"));
-    played.outs.lock().unwrap()[0] = None;
+    played.exit(0);
     until(&mut app, "the dialog gone", |a| !shows(a, "id:dev-paste") && has_part(a, "The shell ended"));
 
     // ---- With no Shell a paste is dropped, with no question.

@@ -104,4 +104,18 @@ fn exit_ends_and_a_cut_connection_comes_back() {
     settle(&mut app, 1000);
     app.type_text("id:dev-shell", "echo one''two\n").unwrap();
     until(&mut app, "the new Shell takes a command", 10, |a| says(a, "onetwo"));
+
+    // ---- Cut until the retries run out, then back: Enter starts it again.
+    log_nsh::devices::set_retry_wait(Some(100));
+    net.cut();
+    until(&mut app, "it gave up", 60, |a| says(a, "Could not reconnect: "));
+    net.back();
+    settle(&mut app, 1000);
+    assert!(shows(&app, "id:dev-lost"), "it waits for the user");
+    app.type_text("id:dev-shell", "\n").unwrap();
+    until(&mut app, "connected again", 20, |a| !shows(a, "id:dev-lost"));
+    log_nsh::devices::set_retry_wait(None);
+    settle(&mut app, 1000);
+    app.type_text("id:dev-shell", "echo three''four\n").unwrap();
+    until(&mut app, "the new Shell takes a command", 10, |a| says(a, "threefour"));
 }

@@ -30,12 +30,14 @@ use super::replay;
 const FLOOD_PAUSE: Duration = Duration::from_millis(8);
 
 /// Starts a Shell (a new one replaces the current): its output goes to the
-/// Terminal. A Shell that ends says why: `exit` (then New Shell), or the
-/// connection dropped (then it reconnects by itself).
+/// Terminal. A Shell that ends says why: `exit` (then Enter or New Shell), or
+/// the connection dropped (then it reconnects by itself).
 pub fn start_shell(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     let (old, generation) = side(name, |s| {
         s.shell_gen += 1;
+        s.starting = true;
+        s.pid = None;
         (s.shell.take(), s.shell_gen)
     });
     // A New Shell starts on an empty screen; the first one goes on under what connecting printed.
@@ -59,7 +61,13 @@ pub fn start_shell(w: Ws, name: &str) {
             let mut sh = match r {
                 Ok(sh) => sh,
                 Err(e) => {
-                    write_term(&n, format!("Could not start a shell: {e}\r\n").as_bytes());
+                    // Another Shell was started, the connection was lost or the tab closed meanwhile.
+                    if side(&n, |s| s.shell_gen) != generation {
+                        return;
+                    }
+                    side(&n, |s| s.starting = false);
+                    say(&n, &format!("Could not start a shell: {}. Press Enter to try again.", super::conn::reason(&e)));
+                    w.dev.update(&n, |rt| rt.shell_ended = true);
                     return;
                 }
             };
@@ -68,6 +76,7 @@ pub fn start_shell(w: Ws, name: &str) {
                 return;
             }
             let size = side(&n, |s| {
+                s.starting = false;
                 s.shell = Some(sh.input.clone());
                 s.pid = Some(sh.pid.clone());
                 s.term_size
@@ -96,8 +105,11 @@ pub fn start_shell(w: Ws, name: &str) {
                 return;
             }
             if exited && w.dev.rt_of(&n).conn == Conn::On {
-                side(&n, |s| s.shell = None);
-                write_term(&n, b"\r\n[The shell ended. Right-click: New Shell]\r\n");
+                side(&n, |s| {
+                    s.shell = None;
+                    s.pid = None;
+                });
+                say_after_program(&n, "The shell ended. Press Enter for a new one.");
                 w.dev.update(&n, |rt| rt.shell_ended = true);
             } else {
                 lost(w, &n);
@@ -145,6 +157,18 @@ pub(super) fn say(name: &str, line: &str) {
     write_term(name, format!("{line}\r\n").as_bytes());
 }
 
+/// Ends what a program cut in its middle left on in the terminal: the alternate screen, a scroll
+/// region (the cursor stays), a hidden cursor, a color, the line drawing characters, and the
+/// application cursor and bracketed paste modes.
+const LEAVE_PROGRAM: &str = "\x1b[?1049l\x1b7\x1b[r\x1b8\x1b[?25h\x1b[0m\x1b(B\x0f\x1b[?1l\x1b[?2004l";
+
+/// [`say`] once a Shell is gone: on the normal screen and a line of its own, whatever ran in it. A
+/// new Shell goes on under it.
+pub(super) fn say_after_program(name: &str, line: &str) {
+    write_term(name, LEAVE_PROGRAM.as_bytes());
+    say(name, &format!("\r\n{line}"));
+}
+
 pub(super) fn focus_term(name: &str) {
     if let Some(api) = term_api(name) {
         api.focus();
@@ -153,8 +177,8 @@ pub(super) fn focus_term(name: &str) {
 
 /// What is typed in a Device tab's Shell. While connecting it answers the
 /// question printed there (a passphrase is not echoed, as `ssh` does;
-/// ⌃C cancels); once a connection failed or was cancelled, Enter connects
-/// again; else it goes to the Device's shell ([`super::send_text`]).
+/// ⌃C cancels); with no Shell, Enter alone starts it again ([`shell_again`])
+/// and the rest is dropped; else it goes to the Device's shell ([`super::send_text`]).
 pub fn term_input(w: Ws, name: &str, data: &str) {
     set_list_focus(w.dev, name, false);
     let rt = w.dev.rt_of(name);
@@ -211,13 +235,20 @@ pub fn term_input(w: Ws, name: &str, data: &str) {
                 }
             }
         }
-        Conn::Off => {
-            // Enter alone: a paste is dropped, as there is no Shell.
-            if matches!(data, "\r" | "\n") {
-                connect(w, name);
-            }
-        }
+        // Enter alone: a paste is dropped, as there is no Shell.
+        _ if matches!(data, "\r" | "\n") && side(name, |s| s.shell.is_none()) => shell_again(w, name),
+        Conn::Off => {}
         Conn::On | Conn::Lost => super::send_text(w, name, data),
+    }
+}
+
+/// Starts the Shell of `name` when it has none: connects first when it is not connected. Nothing
+/// more while that is under way.
+pub fn shell_again(w: Ws, name: &str) {
+    match w.dev.rt_with(name, |rt| rt.conn) {
+        Conn::Off | Conn::Lost => connect(w, name),
+        Conn::On if side(name, |s| s.shell.is_none() && !s.starting) => start_shell(w, name),
+        Conn::On | Conn::Connecting => {}
     }
 }
 
