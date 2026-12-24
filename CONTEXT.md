@@ -522,7 +522,7 @@ A template with a Value State, Hide (in the Scope) or Show (in the Filter), stor
 _Avoid_: Pattern filter, pattern rule.
 
 **Values behind a wildcard**:
-What one `∅` of a Pattern covers, listed on demand under its row: the ten most frequent original values with counts and shares ("closed · 12 · 80%", "reset · 3 · 20%"), read in the background from at most 100 000 of the pattern's lines and kept nowhere. A value that is a whole word has Focus on this value (a Pattern condition with that wildcard fixed) and Copy value.
+What one `∅` of a Pattern covers, listed on demand under its row: the ten most frequent original values with counts and shares ("closed · 12 · 80%", "reset · 3 · 20%"), read in the background from at most 100 000 of the pattern's lines and kept nowhere. A value that is a whole word has Focus on this value (a Pattern condition with that wildcard fixed) and Copy value. Each wildcard also has a name taken from the pattern's text only (`user` for `user=∅`, else "after depth", else "start"; a repeated one "after POST, 2nd"), the number of its distinct values, the value of the first line read, and a kind: Varied, Same (one value) or Different (a value of its own on every line).
 _Avoid_: Variables, parameters, inspector.
 
 **New since**:

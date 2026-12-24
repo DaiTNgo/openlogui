@@ -53,6 +53,12 @@ Với mỗi Parent Line, MESSAGE SHALL được **che** trước: UUID, hex từ
 ### Requirement: Xem giá trị sau chỗ thay đổi
 Bấm một chip `∅` trong hàng, hoặc **Show values** trong menu của hàng, SHALL mở danh sách giá trị dưới hàng: với mỗi chỗ thay đổi của mẫu, tối đa 10 giá trị gặp nhiều nhất kèm số lần và tỉ lệ, rồi "+n more values". Giá trị SHALL là văn bản thật ở vị trí đó của dòng (giá trị gốc cho chỗ đã che, từ gốc cho chỗ Drain gộp). Giá trị SHALL được đọc khi người dùng yêu cầu, chạy nền, từ các dòng của mẫu trong các dòng được đếm, tối đa 100 000 dòng; vượt quá thì danh sách SHALL ghi số dòng đã đọc trên tổng. Menu chuột phải của một giá trị SHALL có **Focus on this value** (thêm vào Filter điều kiện mẫu Show của chính mẫu đó với chỗ thay đổi ấy cố định bằng giá trị) và **Copy value**.
 
+Mỗi chỗ thay đổi SHALL còn có: số giá trị khác nhau (kể cả các giá trị không được liệt kê), giá trị của dòng đầu tiên được đọc, một **loại** và một **tên**. Loại SHALL là **Same** khi chỉ có một giá trị (mẫu có một dòng thì mọi chỗ đều là Same), **Different** khi có từ hai dòng trở lên và mỗi dòng một giá trị, còn lại là **Varied**. Khi chỉ đọc 100 000 dòng đầu, loại và các con số SHALL tính trên các dòng đó. Tên SHALL chỉ lấy từ văn bản mẫu, không đọc dòng nào: phần `tên` trong `tên=∅` hoặc `tên=#∅`; nếu không thì `after <từ>` với từ cố định gần nhất đứng trước (bỏ dấu câu bao quanh); nếu không có từ nào thì `start`; tên đã dùng được đánh thứ tự (`after POST, 2nd`). Các nhóm SHALL được xếp theo thứ tự Varied, Same, Different, trong một nhóm theo thứ tự của văn bản, và số `∅ n` SHALL giữ nguyên theo văn bản. `patterns.values` SHALL trả thêm `name`, `kind`, `distinct` và `first` cho mỗi chỗ thay đổi.
+
+#### Scenario: Tên của các chỗ thay đổi
+- **WHEN** mẫu là `∅ ERROR ∅ POST ∅ ∅ in ∅`
+- **THEN** tên lần lượt là `start`, `after ERROR`, `after POST`, `after POST, 2nd`, `after in`
+
 #### Scenario: Thấy hai lỗi bị gộp
 - **WHEN** mẫu `connection ∅ by peer` gộp 12 dòng `closed` và 3 dòng `reset`, người dùng bấm chip `∅`
 - **THEN** danh sách ghi `closed · 12 · 80%` và `reset · 3 · 20%`

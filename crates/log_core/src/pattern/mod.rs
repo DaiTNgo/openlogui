@@ -13,6 +13,7 @@
 //!   Scope's, the Filter's or the Search's rows, reading no text.
 //! - [`list`]: the rows of the list, their order and what narrows them.
 //! - [`values`]: the values behind a wildcard.
+//! - [`slots`]: the name, kind and group order of each wildcard.
 //! - [`of_space`]: what mining needs of a Log Space.
 //! - [`scan`]: the background Scan that feeds the table, and Live batches.
 //!
@@ -25,6 +26,7 @@ pub mod mask;
 pub mod of_space;
 pub mod recount;
 pub mod scan;
+pub mod slots;
 pub mod table;
 pub mod template;
 pub mod values;
