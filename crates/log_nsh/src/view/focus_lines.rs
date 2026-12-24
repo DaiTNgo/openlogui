@@ -12,10 +12,10 @@ use crate::kit::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
 
 /// The pane's gutter: its list is `fp.shown`, with its own anchor, drag and hover.
-pub(crate) fn pane_gutter(w: Ws, row_h: f32) -> Gutter {
+pub(crate) fn pane_gutter(w: Ws) -> Gutter {
     let fp = w.fp;
     let g = fp.gutter();
-    Gutter { shown: Some(g.shown), anchor: g.anchor, drag: g.drag, hover: g.hover, row_h, pane: true }
+    Gutter { shown: Some(g.shown), anchor: g.anchor, drag: g.drag, hover: g.hover, pane: true }
 }
 
 // ----- drawing -------------------------------------------------------------------

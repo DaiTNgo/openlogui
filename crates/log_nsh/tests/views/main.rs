@@ -33,6 +33,7 @@ mod filter_highlights;
 mod filter_values;
 mod focus_pane;
 mod go_to_time;
+mod gutter_drag;
 mod gutter_width;
 mod inspector;
 mod kept_bookmarks;

@@ -1,5 +1,5 @@
-//! Measures Search over one large file, against variants of the same scan
-//! that work on whole blocks of bytes instead of line by line.
+//! Measures Search over one large file, against testing
+//! each line and against a bare regex over whole blocks of bytes.
 //!
 //! Ignored: it is a measurement, not a check. Run it in release:
 //!
@@ -149,6 +149,7 @@ fn search_speed() {
         ("không thể", false, Some(r"không[ \t]+thể")),
         ("timeout || refused || mismatch", false, Some("timeout|refused|mismatch")),
         ("payment && error && timeout", false, None),
+        ("lỗi", false, Some("lỗi")),
         ("checksum", true, Some("checksum")),
         (r"timeout after \d{5}ms", true, Some(r"timeout after \d{5}ms")),
         (r"took=2\d{3}ms", true, Some(r"took=2\d{3}ms")),
@@ -158,17 +159,13 @@ fn search_speed() {
     for (text, rx, same) in cases {
         println!("{}{text}", if *rx { "regex: " } else { "" });
         let c = Compiled::compile(text, *rx, Tone::Light).unwrap_or_else(|e| panic!("{}", e.message)).unwrap();
-        let scan = || space.scan_rows(0..space.len(), &never, &|_, _| {}, &|l| c.is_match(l)).unwrap().len();
+        let scan = || log_core::search_scan::scan_range(&space, 0..space.len(), &c, &never, &|_, _| {}).unwrap().len();
         show("app", timed(scan));
+        show("each line", timed(|| space.scan_rows(0..space.len(), &never, &|_, _| {}, &|l| c.is_match(l)).unwrap().len()));
         show("app, 1 thread", one.install(|| timed(scan)));
         if let Some(same) = same {
-            // The regex on each line, as the app runs one, but each thread with a copy of its own.
-            let text_re = regex::RegexBuilder::new(same).case_insensitive(true).build().unwrap();
-            let own: Vec<regex::Regex> = (0..rayon::current_num_threads()).map(|_| text_re.clone()).collect();
-            show("app's scan, a regex per thread", timed(|| space.scan_rows(0..space.len(), &never, &|_, _| {}, &|l| own[rayon::current_thread_index().unwrap_or(0)].is_match(l)).unwrap().len()));
             let re = regex::bytes::RegexBuilder::new(same).case_insensitive(true).build().unwrap();
             show("whole blocks", timed(|| by_block(&path, |b| lines_hit(&re, b))));
-            show("whole blocks, 1 thread", one.install(|| timed(|| by_block(&path, |b| lines_hit(&re, b)))));
         }
     }
 }

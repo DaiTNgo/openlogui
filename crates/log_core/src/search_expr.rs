@@ -11,7 +11,7 @@
 //! double quotes is split on whitespace into words and may contain any of the
 //! special characters. `and` / `or` are ordinary words.
 
-use crate::unicode_text::Needle;
+use crate::unicode_text::{Loose, Needle};
 use regex::{Regex, RegexBuilder};
 use std::ops::Range;
 
@@ -412,6 +412,14 @@ impl Matcher {
         self.keys.iter().map(String::as_str).collect()
     }
 
+    /// A regex every line that satisfies the expression holds a match of
+    /// (`search_candidates`): any part of an `||`, the longest part of an `&&`.
+    pub(crate) fn candidate_pattern(&self) -> String {
+        let mut loose = Loose::default();
+        let pattern = candidate(&self.root, &mut loose).0;
+        loose.or(pattern)
+    }
+
     /// Whether `line` satisfies the expression.
     pub fn is_match(&self, line: &str) -> bool {
         eval(&self.root, line)
@@ -488,6 +496,33 @@ impl Matcher {
             start = end;
         }
         out.drain(base..base + raw);
+    }
+}
+
+/// The candidate pattern of `node` and the length of the text it asks for at least; what the
+/// pattern leaves out goes to `loose`.
+fn candidate(node: &Node, loose: &mut Loose) -> (String, usize) {
+    match node {
+        Node::Phrase(_, words) => {
+            let parts: Vec<String> = words.iter().map(|w| w.pattern(loose)).collect();
+            // Whitespace, not the line break: a Phrase stays in its line.
+            (parts.join(r"[\s&&[^\n]]+"), words.iter().map(Needle::len).sum())
+        }
+        // A line needs every part of an `&&`: the longest is the rarest, as a guess.
+        Node::And(parts) => {
+            let all = parts.iter().map(|p| {
+                let mut own = Loose::default();
+                (candidate(p, &mut own), own)
+            });
+            let ((pattern, len), own) = all.max_by_key(|((_, len), _)| *len).expect("an && has parts");
+            loose.extend(own);
+            (pattern, len)
+        }
+        Node::Or(parts) => {
+            let parts: Vec<_> = parts.iter().map(|p| candidate(p, loose)).collect();
+            let len = parts.iter().map(|p| p.1).min().unwrap_or(0);
+            (format!("(?:{})", parts.into_iter().map(|p| p.0).collect::<Vec<_>>().join("|")), len)
+        }
     }
 }
 

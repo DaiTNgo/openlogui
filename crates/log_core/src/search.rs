@@ -1,9 +1,9 @@
 //! A Search compiled: its Engine and the color of each Phrase. Pure; the app's Search and Focus Find both use it.
 
 use crate::palette::Tone;
+use crate::search_candidates::{Candidates, ScanRegex};
 use crate::search_color::{phrase_hues, phrase_rgb};
 use crate::search_expr::{self, Matcher};
-use regex::Regex;
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -12,34 +12,12 @@ enum Engine {
     Regex(ScanRegex),
 }
 
-/// A regex run on millions of short lines by every thread of the pool at once.
-/// Threads that share one `Regex` queue for its scratch memory on each call,
-/// which costs more than the match itself; a clone has scratch of its own (and
-/// shares the compiled program), so each pool thread gets one.
-struct ScanRegex {
-    re: Regex,
-    /// By the thread's index in the pool; made by the first scan.
-    per_thread: OnceLock<Vec<Regex>>,
-}
-
-impl ScanRegex {
-    fn new(re: Regex) -> Self {
-        Self { re, per_thread: OnceLock::new() }
-    }
-
-    fn is_match(&self, line: &str) -> bool {
-        // Off the pool the shared one does, and the pool is not started for its size.
-        let own = rayon::current_thread_index().and_then(|i| {
-            self.per_thread.get_or_init(|| vec![self.re.clone(); rayon::current_num_threads()]).get(i)
-        });
-        own.unwrap_or(&self.re).is_match(line)
-    }
-}
-
 /// A Search ready to run on lines: a Search Expression or one regex, and the
 /// color of each of its Phrases (one color for a regex).
 pub struct Compiled {
     engine: Engine,
+    /// Made by the first scan, off the UI thread; `None` when every line is one.
+    candidates: OnceLock<Option<Candidates>>,
     pub colors: Vec<u32>,
     /// The text and whether it is a regex, it was compiled from.
     pub source: (String, bool),
@@ -61,11 +39,11 @@ impl Compiled {
             Ok(None) => Ok(None),
             Ok(Some(search_expr::Compiled::Regex(re))) => {
                 let colors = vec![phrase_rgb(phrase_hues(&[text])[0], tone)];
-                Ok(Some(Compiled { engine: Engine::Regex(ScanRegex::new(re)), colors, source: (text.to_string(), true) }))
+                Ok(Some(Compiled { engine: Engine::Regex(ScanRegex::new(re)), candidates: OnceLock::new(), colors, source: (text.to_string(), true) }))
             }
             Ok(Some(search_expr::Compiled::Expr(m))) => {
                 let colors = phrase_hues(&m.phrase_keys()).into_iter().map(|h| phrase_rgb(h, tone)).collect();
-                Ok(Some(Compiled { engine: Engine::Expr(m), colors, source: (text.to_string(), false) }))
+                Ok(Some(Compiled { engine: Engine::Expr(m), candidates: OnceLock::new(), colors, source: (text.to_string(), false) }))
             }
             Err(e) => {
                 let span = e.span(text);
@@ -87,6 +65,15 @@ impl Compiled {
             Engine::Expr(m) => m.is_match(line),
             Engine::Regex(r) => r.is_match(line),
         }
+    }
+
+    /// Where in a block of lines it may match.
+    pub(crate) fn candidates(&self) -> Option<&Candidates> {
+        let make = || match &self.engine {
+            Engine::Expr(m) => Candidates::of_pattern(&m.candidate_pattern()),
+            Engine::Regex(_) => Candidates::of_regex(&self.source.0),
+        };
+        self.candidates.get_or_init(make).as_ref()
     }
 
     /// The matched stretches of `s`, sorted and apart, each with the index of its color.

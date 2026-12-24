@@ -22,3 +22,7 @@ The live protocol is bounded (`Outbox`, capacity 32), but several paths bypass i
 
 - [ ] No unbounded channel carries log lines or command output
 - [ ] Close is heard while a source waits for room
+
+## Comments
+
+2026-12-24: the Device Shell, Pipe and Commands part is written out in `.scratch/device-shell-stability/issues/`, tickets 06 (Device Shell) and 10 (Pipe, Commands); do it there. CDP, local files and `pattern/scan.rs` stay here.

@@ -5,6 +5,7 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 
 mod cache;
+mod drag;
 mod frame;
 mod gutter;
 mod header;

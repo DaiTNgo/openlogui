@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use log_core::search::Matches;
+use log_core::search_scan::scan_range;
 use crate::focus::scan::{PAUSE, SEARCHING, ScanStep, Scanner, position_text, wrap_step};
 use super::Compiled;
 
@@ -185,19 +186,20 @@ pub fn start(v: SearchView, w: Ws) {
                     if is_append { None } else { Some(search_progress) },
                     move |stop, pct| {
                         if let Some((old_len, prev_rows)) = append_from {
-                            let more = space.scan_rows(old_len..new_len, stop, &|_, _| {}, &|line| c2.is_match(line))?;
+                            let more = scan_range(&space, old_len..new_len, &c2, stop, &|_, _| {})?;
                             let mut merged = (*prev_rows).clone();
                             merged.union_with(&more);
                             merged.optimize();
                             Some(merged)
                         } else {
-                            let rows = space.scan_rows(
+                            let rows = scan_range(
+                                &space,
                                 0..new_len,
+                                &c2,
                                 stop,
                                 &|done, total| {
                                     pct.store(((done * 100) / total.max(1)).min(99) as u8, Ordering::Relaxed);
                                 },
-                                &|line| c2.is_match(line),
                             )?;
                             Some(rows)
                         }

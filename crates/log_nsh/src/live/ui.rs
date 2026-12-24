@@ -328,6 +328,11 @@ pub fn row_break_text(w: Ws, n: usize) -> Option<String> {
     })
 }
 
+/// Whether row `n` has a Break above it (not tracked).
+pub fn has_break(w: Ws, n: usize) -> bool {
+    untracked(|| row_break_text(w, n)).is_some()
+}
+
 /// The Break above row `n` that says `t`.
 pub fn break_of(n: usize, t: Option<String>) -> Option<View> {
     Some(strip(

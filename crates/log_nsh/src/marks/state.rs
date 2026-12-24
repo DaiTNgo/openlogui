@@ -37,8 +37,8 @@ pub struct Marks {
     pub(in crate::marks) lines: Signal<Vec<usize>>,
     /// Where a Shift-click range starts.
     pub(in crate::marks) anchor: Signal<Option<usize>>,
-    /// The row a gutter drag started on and where (y in the window), while the button is down.
-    pub(in crate::marks) drag: Signal<Option<(usize, f32)>>,
+    /// The gutter drag, while the button is down.
+    pub(in crate::marks) drag: Signal<Option<GutterDrag>>,
     /// The row whose gutter the mouse is over (it shows +).
     pub(in crate::marks) hover: Signal<Option<usize>>,
     /// The text selected in a line, to paint (none when it is not in one line).
@@ -106,11 +106,26 @@ pub fn row_mark_index(markers: &[RowMarks]) -> RowMarkIndex {
     Arc::new(m)
 }
 
+/// The button held down in a gutter since a plain press. The row it started on
+/// is the gutter's `anchor` (a Live batch moves that with its line).
+#[derive(Clone, Copy, PartialEq)]
+pub struct GutterDrag {
+    /// Which drag: the task that follows one ends when another begins.
+    pub id: u64,
+    /// Where the button went down, and where the pointer is (y in the window).
+    pub y0: f32,
+    pub y: f32,
+    /// The button is still down.
+    pub held: bool,
+    /// It selected a range: letting go is not a click on the row.
+    pub moved: bool,
+}
+
 /// What the gutter keeps while the pointer works it: where a range starts, the drag, the row hovered.
 #[derive(Clone, Copy)]
 pub struct GutterSignals {
     pub anchor: Signal<Option<usize>>,
-    pub drag: Signal<Option<(usize, f32)>>,
+    pub drag: Signal<Option<GutterDrag>>,
     pub hover: Signal<Option<usize>>,
 }
 
