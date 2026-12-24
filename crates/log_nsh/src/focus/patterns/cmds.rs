@@ -21,6 +21,7 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::TabView;
+use log_core::pattern::slots::slot_names;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -307,7 +308,7 @@ fn read_values(r: &Ready, snap: &Snapshot, id: PatternId) -> Result<(Item, Templ
     Ok((item, template, vals))
 }
 
-/// Patterns: Values: what the ∅ of a pattern stand for (the tab's ∅ chip), most frequent first.
+/// Patterns: Values: what the ∅ of a pattern stand for (the tab's ∅ chip), most frequent first; each ∅ has its name, kind (varied, same or different on every line), number of distinct values and first value read.
 fn values(cx: &Ctx) -> Result<Value, String> {
     let r = match ready(cx)? {
         Ok(r) => r,
@@ -316,6 +317,7 @@ fn values(cx: &Ctx) -> Result<Value, String> {
     let id = id_of(cx)?;
     let snap = snapshot_of(&r, over_of(cx));
     let (item, template, vals) = read_values(&r, &snap, id)?;
+    let names = slot_names(&template);
     let slots: Vec<Value> = vals
         .slots
         .iter()
@@ -323,6 +325,10 @@ fn values(cx: &Ctx) -> Result<Value, String> {
         .map(|(n, s)| {
             json!({
                 "slot": n + 1,
+                "name": names.get(n),
+                "kind": s.kind.as_str(),
+                "distinct": s.distinct,
+                "first": s.first,
                 "lines": s.total,
                 "more_values": s.more,
                 "values": s.values.iter().map(|v| json!({

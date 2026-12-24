@@ -9,6 +9,7 @@
 //! most [`MAX_LINES`] of them, and kept nowhere.
 
 use super::mask::{Analyzed, WILD};
+use super::slots::ValueKind;
 use super::template::{SlotKind, Template, Token};
 use std::collections::HashMap;
 
@@ -38,6 +39,12 @@ pub struct SlotValues {
     pub more: usize,
     /// Lines tallied for this wildcard: the shares are over it.
     pub total: usize,
+    /// Distinct values, the listed ones and the `more`.
+    pub distinct: usize,
+    /// The value of the first line read; empty when `total` is 0.
+    pub first: String,
+    /// How the values differ over those `total` lines.
+    pub kind: ValueKind,
 }
 
 /// The values of every wildcard of a template.
@@ -65,6 +72,7 @@ pub struct ValueTally {
     slots: Vec<SlotKind>,
     maps: Vec<HashMap<String, Entry>>,
     totals: Vec<usize>,
+    firsts: Vec<String>,
     read: usize,
 }
 
@@ -73,7 +81,8 @@ impl ValueTally {
         let slots = template.slots();
         let maps = vec![HashMap::new(); slots.len()];
         let totals = vec![0; slots.len()];
-        Self { template, slots, maps, totals, read: 0 }
+        let firsts = vec![String::new(); slots.len()];
+        Self { template, slots, maps, totals, firsts, read: 0 }
     }
 
     /// Lines taken in so far.
@@ -117,6 +126,9 @@ impl ValueTally {
                     (text.clone(), text, None)
                 }
             };
+            if self.totals[n] == 0 {
+                self.firsts[n] = text.clone();
+            }
             self.totals[n] += 1;
             self.maps[n]
                 .entry(key)
@@ -132,15 +144,20 @@ impl ValueTally {
             .maps
             .into_iter()
             .zip(self.totals)
-            .map(|(map, total)| {
+            .zip(self.firsts)
+            .map(|((map, total), first)| {
                 let mut all: Vec<Entry> = map.into_values().collect();
                 all.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.text.cmp(&b.text)));
-                let more = all.len().saturating_sub(TOP);
+                let distinct = all.len();
+                let more = distinct.saturating_sub(TOP);
                 all.truncate(TOP);
                 SlotValues {
                     values: all.into_iter().map(|e| ValueCount { text: e.text, count: e.count, fix: e.fix }).collect(),
                     more,
                     total,
+                    distinct,
+                    first,
+                    kind: ValueKind::of(distinct, total),
                 }
             })
             .collect();
