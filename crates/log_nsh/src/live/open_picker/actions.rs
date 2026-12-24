@@ -26,8 +26,8 @@ pub fn browse_mac(w: Ws) {
     let close_picker = move || close_picker(w);
     close_picker();
     root.run(|| spawn(async move {
-        let dialog = nsh_core::file_dialog::OpenDialog::files().multiple(true).title(if follow { "Follow log files" } else { "Open log files" }).button_label(if follow { "Follow" } else { "Open" });
-        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+        let dialog = file_dialog().title(if follow { "Follow log files" } else { "Open log files" }).button_label(if follow { "Follow" } else { "Open" });
+        if let Ok(paths) = dialog.open_files().await && !paths.is_empty() {
             browsed(w, paths, follow, into);
         }
     }));

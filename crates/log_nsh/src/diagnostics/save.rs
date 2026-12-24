@@ -104,8 +104,8 @@ fn save_cmd(cx: &Ctx) -> Result<Value, String> {
         let cx = cx.clone();
         w.root.run(|| {
             spawn(async move {
-                let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(default_file_name(chrono::Local::now().date_naive())).title("Save Diagnostics");
-                let Ok(Some(path)) = nsh_core::element::pick_save_path(dialog).await else { return };
+                let dialog = file_dialog().file_name(default_file_name(chrono::Local::now().date_naive())).title("Save Diagnostics");
+                let Ok(Some(path)) = dialog.save_file().await else { return };
                 let full = cx.flag("full_paths").unwrap_or(false);
                 let _ = save_cmd(&cx.with_args(json!({ "path": path.to_string_lossy().into_owned(), "full_paths": full })));
             })

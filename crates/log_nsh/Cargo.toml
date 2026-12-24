@@ -33,12 +33,12 @@ testing = ["log_core/testing"]
 [dependencies]
 log_core = { path = "../log_core" }
 # Keep every nsh-* crate at the version of the `nsh` CLI you run (`nsh --version`).
-nsh-core = "0.10.1"
-nsh-base = "0.10.1"
+nsh-core = "0.11.0"
+nsh-base = "0.11.0"
 # Icons (`kit::ic`): Lucide's, one `Lucide::X` constant each, as a `data:` URI string
-# (nsh-core 0.10 has only the `svg` element, no icon set; ISC AND MIT).
-nsh-icon = "0.2.5"
-nsh-icon-lucide = "0.2.5"
+# (nsh-core 0.11 has only the `svg` element, no icon set; ISC AND MIT).
+nsh-icon = "0.2.6"
+nsh-icon-lucide = "0.2.6"
 # Number grouping by the user's locale (CLDR data, compiled in): `kit::grouped`.
 icu_decimal = "2.4"
 icu_locale_core = "2.4"
@@ -86,13 +86,13 @@ qrcode = { version = "0.15", default-features = false }
 # goes through log_core (SSH/SFTP) and axum (MCP), and it plays no sound.
 # nsh-platform-macos has no `net` or `sound` feature at all.
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-macos = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.10.1", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
+nsh-platform-windows = { version = "0.11.0", default-features = false, features = ["shader", "editor", "emoji-picker", "highlight", "math", "plot", "rich-editor", "term", "websocket", "updater", "svg"] }
 
 [dev-dependencies]
 # This crate with `testing` on, so `tests/` see `device::FakeRemote`.
@@ -101,8 +101,8 @@ log_nsh = { path = ".", features = ["testing"] }
 tempfile = "3.27.0"
 # The Zed files the built-in nsh themes were generated from (`tests/views/kit_themes_gen.rs`), and every theme as Zed tokens for the tests.
 log_core = { path = "../log_core", features = ["bundled-zed"] }
-nsh-testing = "0.10.1"
-nsh-engine = { version = "0.10.1", default-features = false }
+nsh-testing = "0.11.0"
+nsh-engine = { version = "0.11.0", default-features = false }
 # Makes the Reader Plugin of `tests/otel_plugin.rs` a component.
 wit-component = "0.264"
 
@@ -139,9 +139,3 @@ codegen-units = 1
 
 [profile.test]
 debug = "line-tables-only"
-
-# russh-sftp 4.0.0 needs wasm-bindgen-futures ^0.4.80 (wasm32 only), which pins wasm-bindgen
-# =0.2.130, while nsh-gpu 0.10.0 pins =0.2.129. Only its wasm requirement changes here.
-# See vendor/russh-sftp/README-log_nsh.md.
-[patch.crates-io]
-russh-sftp = { path = "vendor/russh-sftp" }

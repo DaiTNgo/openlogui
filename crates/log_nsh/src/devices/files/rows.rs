@@ -241,9 +241,9 @@ pub(super) fn upload_into(w: Ws, name: &str, dir: String, folders: bool) {
     let n = name.to_string();
     w.root.run(|| {
         spawn(async move {
-            let dialog = if folders { nsh_core::file_dialog::OpenDialog::folders() } else { nsh_core::file_dialog::OpenDialog::files_and_folders() };
-            let dialog = dialog.multiple(true).title("Upload to the Device").button_label("Upload");
-            if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            let dialog = file_dialog().title("Upload to the Device").button_label("Upload");
+            let picked = if folders { dialog.open_folders().await } else { dialog.open_files().await };
+            if let Ok(paths) = picked && !paths.is_empty() {
                 crate::devices::upload_to(w, &n, paths, dir);
             }
         })

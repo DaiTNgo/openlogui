@@ -175,6 +175,9 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
                 .on_focus(move || focused.set(true))
                 .on_blur(move || focused.set(false))
                 .element_ref(&gt_field)
+                // Closed, the frame is no wider than the icon, which left the input no width: nsh
+                // gives a view with no area no keyboard focus, so `focus()` would not open it.
+                .min_w(px(1.0))
                 .test_id("go-to-time-input"),
         )
         .child(dynamic(move || {

@@ -70,7 +70,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
 
     // Export lines… of the tab: the file has its 300 lines, written off the UI thread.
     let focus = root.join("focus.log");
-    app.on_pick_save_path(Some(focus.clone())).unwrap();
+    app.on_save_dialog(Some(focus.clone())).unwrap();
     app.right_click("id:focus-tab-1").unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Export lines…").unwrap();
@@ -92,7 +92,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     // lines whole, written off the UI thread.
     let picked = root.join("bookmarks");
     let md = root.join("bookmarks.md");
-    app.on_pick_save_path(Some(picked)).unwrap();
+    app.on_save_dialog(Some(picked)).unwrap();
     app.press("id:bm-export").unwrap();
     wait_until(&mut app, "the Markdown saved", |_| read(&md).contains("api line 299\n```"));
     assert!(read(&md).contains("## Step 1 · big.log : 1–300"), "{}", read(&md));
@@ -105,7 +105,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
 
     // A name typed with .md keeps that name: no `.md.md`, and no lines alone.
     let typed = root.join("typed.md");
-    app.on_pick_save_path(Some(typed.clone())).unwrap();
+    app.on_save_dialog(Some(typed.clone())).unwrap();
     app.press("id:bm-export").unwrap();
     wait_until(&mut app, "the typed name saved", |_| read(&typed).contains("api line 299\n```"));
     assert!(!root.join("typed.md.md").exists());

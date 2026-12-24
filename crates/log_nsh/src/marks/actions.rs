@@ -287,8 +287,8 @@ pub fn export_bookmarks(w: Ws) {
     let name = format!("{}-bookmarks", crate::spaces::show::space_name(w));
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(name).title("Export the bookmarks");
-            if let Ok(Some(path)) = pick_save_path(dialog).await {
+            let dialog = file_dialog().file_name(name).title("Export the bookmarks");
+            if let Ok(Some(path)) = dialog.save_file().await {
                 let Some(sp) = w.file.get_untracked() else { return };
                 let list = untracked(|| bookmarks(w));
                 let title = crate::spaces::show::space_name(w);

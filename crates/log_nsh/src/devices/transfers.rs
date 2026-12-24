@@ -115,11 +115,9 @@ pub fn download_to(w: Ws, name: &str, files: Vec<String>) {
     let n = name.to_string();
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Download to").button_label("Download here");
-            if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
-                if let Some(to) = paths.pop() {
-                    xfer::download(w, &n, files, Some(to));
-                }
+            let dialog = file_dialog().title("Download to").button_label("Download here");
+            if let Ok(Some(to)) = dialog.open_folder().await {
+                xfer::download(w, &n, files, Some(to));
             }
         })
     });

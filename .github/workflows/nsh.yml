@@ -25,12 +25,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # The nsh CLI must be the version the nsh-* crates in crates/log_nsh/Cargo.toml are pinned
-  # to (`=0.10.0`): change both together; the `nsh-pin` job fails when they differ. The install
+  # to (`0.11.0`): change both together; the `nsh-pin` job fails when they differ. The install
   # scripts take it as a release tag.
-  NSH_VERSION: v0.10.0
+  NSH_VERSION: v0.11.0
 
 jobs:
-  # NSH_VERSION above and every `nsh-* = "=X.Y.Z"` pin in crates/log_nsh/Cargo.toml agree.
+  # NSH_VERSION above and every `nsh-* = "X.Y.Z"` version in crates/log_nsh/Cargo.toml agree (nsh-icon* has versions of its own).
   nsh-pin:
     name: nsh version matches the crate pins
     runs-on: ubuntu-latest
@@ -39,7 +39,7 @@ jobs:
       - name: Compare NSH_VERSION with Cargo.toml
         run: |
           want="${NSH_VERSION#v}"
-          pins=$(grep -oE '^nsh-[a-z-]+ = (\{ version = )?"=[0-9.]+"' crates/log_nsh/Cargo.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -u)
+          pins=$(grep -oE '^nsh-[a-z-]+ = (\{ version = )?"=?[0-9.]+"' crates/log_nsh/Cargo.toml | grep -v '^nsh-icon' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -u)
           echo "NSH_VERSION: $want"; echo "pins: $pins"
           [ -n "$pins" ] || { echo "no nsh-* pin found in crates/log_nsh/Cargo.toml"; exit 1; }
           [ "$pins" = "$want" ] || { echo "NSH_VERSION ($want) differs from the nsh-* pins ($pins)"; exit 1; }

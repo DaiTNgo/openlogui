@@ -32,7 +32,7 @@ unicode-width = "0.2.3"
 # newtype over it.
 smol_str = { version = "0.3.7", features = ["serde"] }
 
-russh = "0.66.2"
+russh = "0.67.1"
 russh-sftp = "4.0.0"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros", "fs", "process"] }
 async-channel = "2.5.0"
@@ -79,7 +79,7 @@ vte = { version = "0.15.0", default-features = false }
 # in the app (ADR-0037, change `reader-plugins` design decision 1). No `wat`:
 # plugins are binary components; no WASI: plugins get no files, network or
 # commands.
-wasmtime = { version = "51", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
+wasmtime = { version = "52", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
 # A plugin's `plugin.toml`, its `[config]` in the manifest's order; and View Settings Text
 # (`view_settings`, which reads and writes TOML).
 toml = { version = "1.2", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }

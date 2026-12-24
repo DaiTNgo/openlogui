@@ -220,11 +220,9 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
-                        let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Download folder").button_label("Choose");
-                        if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
-                            if let Some(p) = paths.pop() {
-                                set_value(w, key, p.display().to_string());
-                            }
+                        let dialog = file_dialog().title("Download folder").button_label("Choose");
+                        if let Ok(Some(p)) = dialog.open_folder().await {
+                            set_value(w, key, p.display().to_string());
                         }
                     })
                 });
@@ -275,11 +273,9 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .child(btn("Choose…", format!("set-{key}-choose")).on_press(move || {
                 w.root.run(|| {
                     spawn(async move {
-                        let dialog = nsh_core::file_dialog::OpenDialog::files().title("ADB program").button_label("Choose");
-                        if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
-                            if let Some(p) = paths.pop() {
-                                set_value(w, key, p.display().to_string());
-                            }
+                        let dialog = file_dialog().title("ADB program").button_label("Choose");
+                        if let Ok(Some(p)) = dialog.open_file().await {
+                            set_value(w, key, p.display().to_string());
                         }
                     })
                 });

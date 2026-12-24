@@ -86,8 +86,8 @@ fn import_sets(cx: &Ctx) -> Result<Value, String> {
 pub fn import_dialog(w: Ws) {
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::files().multiple(true).title("Import commands").button_label("Import");
-            if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            let dialog = nsh_core::prelude::file_dialog().title("Import commands").button_label("Import");
+            if let Ok(paths) = dialog.open_files().await && !paths.is_empty() {
                 let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
                 let _ = import_sets(&Ctx::shown(w).with_args(json!({ "paths": paths })));
             }

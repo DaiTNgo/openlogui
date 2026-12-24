@@ -469,12 +469,11 @@ impl RemoteHub {
         let mut hops: Vec<Handle<ClientHandler>> = Vec::new();
         for (i, server) in chain.iter().enumerate() {
             // Each hop keeps itself alive with its own Server's settings.
-            let config = Arc::new(client::Config {
-                keepalive_interval: Some(Duration::from_secs(u64::from(server.keepalive_interval_secs))),
-                keepalive_max: server.keepalive_max_missed as usize,
-                nodelay: true,
-                ..Default::default()
-            });
+            let mut config = client::Config::default();
+            config.keepalive_interval = Some(Duration::from_secs(u64::from(server.keepalive_interval_secs)));
+            config.keepalive_max = server.keepalive_max_missed as usize;
+            config.nodelay = true;
+            let config = Arc::new(config);
             let refused = Arc::new(Mutex::new(None));
             let key_checked = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let handler = ClientHandler {

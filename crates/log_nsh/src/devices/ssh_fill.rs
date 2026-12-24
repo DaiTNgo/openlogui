@@ -259,11 +259,9 @@ fn browse_into(w: Ws, name: &str, title: &'static str, set: fn(&mut Device, Stri
     let n = name.to_string();
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::files().title(title).button_label("Use").directory(ssh_config::config_ssh_dir());
-            if let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await {
-                if let Some(path) = paths.pop() {
-                    settings::edit(w, &n, |d| set(d, path.display().to_string()));
-                }
+            let dialog = file_dialog().title(title).button_label("Use").directory(ssh_config::config_ssh_dir());
+            if let Ok(Some(path)) = dialog.open_file().await {
+                settings::edit(w, &n, |d| set(d, path.display().to_string()));
             }
         })
     });

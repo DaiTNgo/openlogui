@@ -39,12 +39,12 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             .px_2()
             .border_b(px(1.0))
             .border_color(theme().cell_line())
-            .child(tool_text(Lucide::Upload, "Upload", format!("Upload files or folders from this computer to {dir} — or drop them on the list"), "dev-upload", true, move || {
+            .child(tool_text(Lucide::Upload, "Upload", format!("Upload files from this computer to {dir} — or drop files and folders on the list"), "dev-upload", true, move || {
                 let n = a.clone();
                 w.root.run(|| {
                     spawn(async move {
-                        let dialog = nsh_core::file_dialog::OpenDialog::files_and_folders().multiple(true).title("Upload to the Device").button_label("Upload");
-                        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+                        let dialog = file_dialog().title("Upload to the Device").button_label("Upload");
+                        if let Ok(paths) = dialog.open_files().await && !paths.is_empty() {
                             crate::devices::upload(w, &n, paths);
                         }
                     })
@@ -205,12 +205,11 @@ pub(super) fn install_apks(w: Ws, name: &str) {
                     return;
                 }
             }
-            let dialog = nsh_core::file_dialog::OpenDialog::files()
-                .multiple(true)
+            let dialog = file_dialog()
                 .title("Install APK")
                 .button_label("Install")
                 .filter(nsh_core::file_dialog::FileFilter::new("Android apps", ["apk"]));
-            if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
+            if let Ok(paths) = dialog.open_files().await && !paths.is_empty() {
                 crate::devices::install(w, &n, paths);
             }
         })

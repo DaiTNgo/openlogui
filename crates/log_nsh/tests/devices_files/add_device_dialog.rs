@@ -579,7 +579,7 @@ fn add_device_dialog() {
     app.press("id:set-key-menu").unwrap();
     app.choose_menu_item("id_ed25519").unwrap();
     until(&mut app, "the key from the menu", |a| text_of(a, "id:set-key") == home_ssh.join("id_ed25519").display().to_string());
-    app.on_pick_paths(vec![home_ssh.join("id_rsa")]).unwrap();
+    app.on_open_dialog(vec![home_ssh.join("id_rsa")]).unwrap();
     app.press("id:set-key-browse").unwrap();
     until(&mut app, "the key from Browse…", |a| text_of(a, "id:set-key") == home_ssh.join("id_rsa").display().to_string());
     app.press("id:add-dialog-cancel").unwrap();

@@ -1,7 +1,7 @@
 //! Settings › Plugins (change `reader-plugins`, task group 9; spec `settings`,
 //! "Trang Plugins"): every Reader Plugin of the store, each with its name, version,
 //! kind, the Log Formats that read with it, the last read of it a Traces tab saw, and
-//! why it cannot be used when it cannot. "Install Plugin…" picks a folder or a `.zip`,
+//! why it cannot be used when it cannot. "Install Plugin…" picks a `.zip`, "From a Folder…" a folder,
 //! shows the plugin's name, version and what the sandbox lets it do, and installs it
 //! once the user says so; then it offers the Log Formats the manifest suggests. Each
 //! row's ⋯ menu: Reload (the `.wasm` read again, the Log Spaces that read with it read
@@ -174,20 +174,25 @@ fn read_again(w: Ws, name: &str) -> usize {
     n
 }
 
-/// Install Plugin…: the system's dialog for a folder or a `.zip`; what it picked is read
-/// and waits for the user's Install.
-pub fn install(w: Ws) {
+/// Install Plugin… (a `.zip`) and From a Folder… (`folder`): the system's dialog, which takes
+/// files or folders, never both; what it picked is read and waits for the user's Install.
+pub fn install(w: Ws, folder: bool) {
     let p = w.plugins;
     p.note.set(String::new());
     p.offer.set(None);
     w.root.run(|| {
         spawn(async move {
-            let dialog = nsh_core::file_dialog::OpenDialog::files_and_folders()
-                .title("Install a Reader Plugin: its folder or a .zip of it")
-                .button_label("Choose")
-                .filter(nsh_core::file_dialog::FileFilter::new("Plugin (.zip)", ["zip"]));
-            let Ok(Some(mut paths)) = nsh_core::element::pick_paths(dialog).await else { return };
-            let Some(from) = paths.pop() else { return };
+            let dialog = file_dialog().button_label("Choose");
+            let picked = if folder {
+                dialog.title("Install a Reader Plugin: its folder").open_folder().await
+            } else {
+                dialog
+                    .title("Install a Reader Plugin: a .zip of it")
+                    .filter(nsh_core::file_dialog::FileFilter::new("Plugin (.zip)", ["zip"]))
+                    .open_file()
+                    .await
+            };
+            let Ok(Some(from)) = picked else { return };
             pick(w, from);
         })
     });
@@ -428,7 +433,16 @@ fn row(w: Ws, l: Listed, lib: &[LogFormat], last: Option<LastRead>) -> View {
 pub fn page(w: Ws) -> View {
     let p = w.plugins;
     view()
-        .child(view().flex_row().items_center().mb_2().child(spacer()).child(btn("Install Plugin…", "plugin-install").primary(true).size(BtnSize::Bar).on_press(move || install(w))))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .mb_2()
+                .child(spacer())
+                .child(btn("From a Folder…", "plugin-install-folder").size(BtnSize::Bar).on_press(move || install(w, true)))
+                .child(btn("Install Plugin…", "plugin-install").primary(true).size(BtnSize::Bar).on_press(move || install(w, false))),
+        )
         .child(dynamic(move || {
             let said = p.note.get();
             if said.is_empty() { view() } else { view().mb_2().test_id("plugin-note").child(note(said, NoteTone::Error)) }

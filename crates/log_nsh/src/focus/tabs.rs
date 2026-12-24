@@ -1562,8 +1562,8 @@ pub fn export_lines(cx: &Ctx) -> Result<Value, String> {
         let cx = cx.clone();
         w.root.run(|| {
             spawn(async move {
-                let dialog = nsh_core::file_dialog::SaveDialog::new().file_name(name).title("Export the lines of this Focus Tab");
-                if let Ok(Some(path)) = pick_save_path(dialog).await {
+                let dialog = file_dialog().file_name(name).title("Export the lines of this Focus Tab");
+                if let Ok(Some(path)) = dialog.save_file().await {
                     let _ = export_lines(&cx.with_args(json!({ "path": path.to_string_lossy().into_owned() })));
                 }
             })

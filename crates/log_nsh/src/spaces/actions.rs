@@ -128,19 +128,9 @@ pub fn drop_files(w: Ws, e: &FileDropEvent) {
 pub fn open_folder(w: Ws) {
     crate::files::picker::actions::close_picker(w);
     w.root.run(|| spawn(async move {
-        let dialog = nsh_core::file_dialog::OpenDialog::folders().title("Open a folder of logs").button_label("Open");
-        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-            open_paths(w, paths);
-        }
-    }));
-}
-
-/// The ▾ of Open Files, on macOS: the system's dialog for files and folders alike.
-pub fn open_files_or_folders(w: Ws) {
-    w.root.run(|| spawn(async move {
-        let dialog = nsh_core::file_dialog::OpenDialog::files_and_folders().multiple(true).title("Open logs").button_label("Open");
-        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-            open_paths(w, paths);
+        let dialog = file_dialog().title("Open a folder of logs").button_label("Open");
+        if let Ok(Some(path)) = dialog.open_folder().await {
+            open_paths(w, vec![path]);
         }
     }));
 }
@@ -149,11 +139,9 @@ pub fn open_files_or_folders(w: Ws) {
 /// Log Space `id`, which was not found; the file picked takes its place.
 pub fn locate_file(w: Ws, id: u64, i: usize, name: String) {
     w.root.run(|| spawn(async move {
-        let dialog = nsh_core::file_dialog::OpenDialog::files().title(format!("Locate {name}")).button_label("Locate");
-        if let Ok(Some(paths)) = nsh_core::element::pick_paths(dialog).await {
-            if let Some(path) = paths.into_iter().next() {
-                locate(w, id, i, path);
-            }
+        let dialog = file_dialog().title(format!("Locate {name}")).button_label("Locate");
+        if let Ok(Some(path)) = dialog.open_file().await {
+            locate(w, id, i, path);
         }
     }));
 }

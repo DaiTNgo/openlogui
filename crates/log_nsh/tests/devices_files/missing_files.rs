@@ -99,7 +99,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     let moved = root.join("moved");
     std::fs::create_dir_all(&moved).unwrap();
     std::fs::write(moved.join("worker.log"), "2026-12-08 10:00:03.000 WARN wk two\n2026-12-08 10:00:04.000 INFO wk four\n").unwrap();
-    app.on_pick_paths(vec![moved.join("worker.log")]).unwrap();
+    app.on_open_dialog(vec![moved.join("worker.log")]).unwrap();
     app.choose_menu_item("Locate…").unwrap();
     wait_for_text(&mut app, "label:4 lines");
     assert!(!shows(&app, "id:missing-1-1") && !has(&app, "Missing"), "{:?}", texts(&app));

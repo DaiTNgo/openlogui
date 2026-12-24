@@ -139,7 +139,7 @@ fn live_bookmarks_keep_lines_no_longer_held() {
 
     // Export…: the Markdown has the note and api line 4; nothing for api line 2.
     let md_path = root.join("held.md");
-    app.on_pick_save_path(Some(md_path.clone())).unwrap();
+    app.on_save_dialog(Some(md_path.clone())).unwrap();
     app.press("id:bm-export").unwrap();
     until(&mut app, "the Markdown saved", |_| std::fs::read_to_string(&md_path).is_ok_and(|m| m.contains("api line 4")));
     let md = std::fs::read_to_string(&md_path).unwrap();

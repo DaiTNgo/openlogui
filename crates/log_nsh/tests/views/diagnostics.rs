@@ -71,7 +71,7 @@ fn saved_diagnostics_hold_the_facts_and_none_of_the_secrets() {
 
     // Palette: Save Diagnostics…, to a file of our choosing.
     let out = root.join("diag.txt");
-    app.on_pick_save_path(Some(out.clone())).unwrap();
+    app.on_save_dialog(Some(out.clone())).unwrap();
     app.press_key("mod+k").unwrap();
     settle(&mut app, 200);
     app.clear("id:pal-input").unwrap();

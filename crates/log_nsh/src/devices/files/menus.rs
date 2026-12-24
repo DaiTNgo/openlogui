@@ -130,13 +130,15 @@ pub(super) fn dir_menu(w: Ws, name: &str) -> View {
     let dir = devs.rt_with(name, |rt| rt.dir.clone());
     let n = name.to_string();
     let (a, b, c, d, e, f) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
-    let (d1, d2, d3) = (dir.clone(), dir.clone(), dir.clone());
+    let (d1, d2, d3, d4) = (dir.clone(), dir.clone(), dir.clone(), dir.clone());
+    let up = name.to_string();
     let mut m = menu_list("dev-dir-menu").child(menu_row("New folder", "", false, false, "dev-dm-mkdir", Box::new(move || crate::devices::start_new(w, &a, true))));
     if !is_adb(devs, name) {
         m = m.child(menu_row("New file", "", false, false, "dev-dm-newfile", Box::new(move || crate::devices::start_new(w, &b, false))));
     }
     m = m
         .child(menu_row("Upload here…", "", false, false, "dev-dm-upload", Box::new(move || upload_into(w, &c, d1.clone(), false))))
+        .child(menu_row("Upload a folder here…", "", false, false, "dev-dm-upload-folder", Box::new(move || upload_into(w, &up, d4.clone(), true))))
         .child(menu_sep())
         .child(menu_row("Refresh", if apple_keys() { "⌘R" } else { "F5" }, false, false, "dev-dm-refresh", Box::new(move || crate::devices::refresh(w, &d))))
         .child(menu_row("Copy path", "", false, false, "dev-dm-copy-path", Box::new(move || {
