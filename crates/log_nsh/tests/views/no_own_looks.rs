@@ -5,7 +5,7 @@
 //!
 //! - `press`: `.on_press(` / `.on_mouse_down(` on a box made here (`view()`, `row_btn()`, …). Use `btn`, `ibtn`, `link_btn`…
 //! - `surface`: a `view()` with rounded corners and an edge or a ground. Use `card`, `pill`, `chip`…
-//! - `input`: a bare `input()`. Use `field`, `field_sm`, `bare_field`.
+//! - `input`: a bare `input()`. Use `field`, `bare_field`, or `text_input` for a look of its own.
 //! - `sans`: `text(..).font_family(sans())`. Use `note`, `note_line`, `ui`.
 //! - `token-ok`: a size of its own. Use `kit::size`.
 //!
@@ -44,7 +44,6 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("highlight/panel.rs", [1, 1, 0, 0, 1]),
     ("live/console/panel.rs", [1, 1, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
-    ("live/open_picker/dialog.rs", [0, 0, 1, 0, 0]),
     ("live/picker.rs", [1, 0, 0, 0, 0]),
     ("live/sources.rs", [0, 0, 0, 0, 4]),
     ("marks/bookmarks.rs", [2, 0, 0, 0, 0]),
@@ -59,13 +58,11 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("settings/keymap_page.rs", [1, 0, 0, 0, 0]),
     ("settings/page.rs", [0, 0, 0, 1, 1]),
     ("settings/row.rs", [0, 0, 0, 0, 1]),
-    ("shell/bottom_view.rs", [0, 4, 1, 0, 1]),
+    ("shell/bottom_view.rs", [0, 4, 0, 0, 1]),
     ("shell/start.rs", [1, 0, 0, 1, 0]),
     ("shell/status_bar.rs", [0, 0, 0, 0, 1]),
     ("shell/tab_bar.rs", [1, 2, 0, 0, 0]),
-    ("terminal/input.rs", [0, 0, 1, 0, 0]),
-    ("view/bar.rs", [0, 1, 1, 0, 0]),
-    ("view/focus_lines.rs", [0, 0, 1, 0, 0]),
+    ("view/bar.rs", [0, 1, 0, 0, 0]),
     ("view/grid/gutter.rs", [2, 1, 0, 0, 0]),
     ("view/grid/header.rs", [0, 0, 0, 1, 0]),
     ("view/grid/list.rs", [1, 0, 0, 0, 0]),
@@ -256,4 +253,27 @@ fn a_row_with_a_switch_or_a_tick_is_one_tab_stop() {
     let mut wrong = Vec::new();
     look(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut wrong);
     assert!(wrong.is_empty(), "give the switch or checkbox its row as .label(..): {wrong:?}");
+}
+
+/// The system's corrections are on by default (nsh 0.11 applies them on Windows too): the one `input()`
+/// of this app, `kit::text_input`, turns them off. `kit` is looked at here, unlike above.
+#[test]
+fn every_text_input_has_the_system_s_corrections_off() {
+    fn look(root: &Path, dir: &Path, found: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).expect("src folder") {
+            let p = e.expect("entry").path();
+            if p.is_dir() {
+                look(root, &p, found);
+                continue;
+            }
+            let src = std::fs::read_to_string(&p).unwrap_or_default();
+            let code: String = src.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+            let rel = p.strip_prefix(root).expect("under src").to_string_lossy().replace('\\', "/");
+            found.extend(calls(&code, "input()").map(|i| format!("{rel}: {}", code[i..].lines().next().unwrap_or_default())));
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    look(&root, &root, &mut found);
+    assert_eq!(found, ["kit/fields.rs: input().auto_correct(false)"], "start a text field from `kit::text_input()`");
 }

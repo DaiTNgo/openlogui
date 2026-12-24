@@ -298,6 +298,7 @@ fn fields() -> Group {
                     .child(message_slot("f1", move || bad.get().then(|| "The port is a number up to 65535".to_string()), || Some(("22 when empty".to_string(), theme().hint(), None))))
                     .child(link_btn("Flip the error", "f2").on_press(flip))
             }),
+            item(&["text_input"], "Under every field: no corrections by the system, no look. For a field that paints its own.", "", || wide().child(text_input().label("Plain").placeholder("timeout|refused"))),
             item(&["field_box", "bare_field"], "A box around several things, and the field without an edge inside it; ringed while the focus is inside.", "", || {
                 wide()
                     .gap_2()

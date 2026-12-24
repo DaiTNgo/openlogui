@@ -6,7 +6,6 @@ use nsh_base::theme;
 use crate::files::paths as picker;
 use crate::files::picker::{Choice, Pick, Section};
 use crate::ws::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::live::open_picker::into_now;
@@ -81,7 +80,7 @@ fn field_bar(w: Ws) -> View {
 /// Not a `kit` field: the picker's one query field, mono and `text_sm`, in its own framed box.
 fn path_field(w: Ws) -> impl IntoElement {
     let (pk_q, o) = (w.pk.q(), w.pk.opt());
-    input()
+    crate::kit::text_input()
         .flex_1()
         .font_family(crate::kit::mono_family())
         .text_sm()

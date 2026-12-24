@@ -6,7 +6,6 @@
 //! this computer.
 
 use crate::kit::*;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 
 /// The prompt row's height, in both terminals.
@@ -16,7 +15,7 @@ pub const PROMPT_H: f32 = 34.0;
 /// submits. The caller adds what is its own (its placeholder, handlers,
 /// `element_ref`, test id). Not `bare_field()`: the Terminal's prompt is mono.
 pub(crate) fn line_field(value: Signal<String>) -> nsh_core::element::Input {
-    input().flex_1().font_family(mono_family()).text_xs().value(value).submit_behavior(nsh_core::SubmitBehavior::Submit)
+    crate::kit::text_input().flex_1().font_family(mono_family()).text_xs().value(value).submit_behavior(nsh_core::SubmitBehavior::Submit)
 }
 
 /// Stop, while a command runs: no taller than the prompt row. Pressed, it

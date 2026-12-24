@@ -7,7 +7,6 @@ use crate::view::grid::{FrameIds, Gutter, ListKind};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_base::theme;
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
@@ -116,7 +115,7 @@ fn find_field(w: Ws) -> View {
         })
     };
     // Not a kit field: its text lies over `query_field`'s paint, as Search's.
-    let field_input = input()
+    let field_input = crate::kit::text_input()
         .font_family(crate::kit::mono_family())
         .text_sm()
         .placeholder(move || if fp.find_regex().get() { "Find (regex) in these lines".to_string() } else { "Find — && || \" \"".to_string() })

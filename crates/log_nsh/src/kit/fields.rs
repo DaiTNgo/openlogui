@@ -34,16 +34,22 @@ impl FieldSize {
     }
 }
 
+/// A bare text input, with the system's corrections off: on Windows, macOS and iOS they would
+/// rewrite a path, a regex, a command or a name as it is typed. Every text field starts here.
+pub(crate) fn text_input() -> Input {
+    input().auto_correct(false)
+}
+
 /// A text field of a form, in mono, `Medium` until [`FieldLook::sized`] says otherwise.
 pub(crate) fn field() -> Input {
-    framed(input()).h(px(FieldSize::Medium.height()))
+    framed(text_input()).h(px(FieldSize::Medium.height()))
 }
 
 /// A field of several lines, `rows` high at first; it grows with its text.
 pub(crate) fn text_area(rows: u32) -> Input {
     // Padding and both edges around the lines.
     let min = rows as f32 * size::LINE_MONO + 2.0 * sp::SM + 2.0;
-    framed(input()).multiline(true).min_h(px(min)).py_1p5().line_height(px(size::LINE_MONO))
+    framed(text_input()).multiline(true).min_h(px(min)).py_1p5().line_height(px(size::LINE_MONO))
 }
 
 /// The edge, ground, type and ring of a field.
@@ -61,7 +67,7 @@ fn framed(field: Input) -> Input {
 
 /// A field inside a box that draws the edge.
 pub(crate) fn bare_field() -> Input {
-    input().flex_1().min_w(px(0.0)).font_family(sans()).text_xs()
+    text_input().flex_1().min_w(px(0.0)).font_family(sans()).text_xs()
 }
 
 /// What a form says about a [`field`].

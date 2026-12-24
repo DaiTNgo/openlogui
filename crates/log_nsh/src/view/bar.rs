@@ -9,7 +9,7 @@ use crate::files::reading::{fmt_clock, GoTo};
 use crate::kit::*;
 use crate::kit::Appearance;
 use crate::ws::*;
-use nsh_core::element::{input, ComponentBuilder};
+use nsh_core::element::ComponentBuilder;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -370,7 +370,7 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
     };
     let on_enter = step.clone();
     // Not a kit field: its text lies over `query_field`'s paint, so font and size must match it.
-    let field_input = input()
+    let field_input = crate::kit::text_input()
         .font_family(crate::kit::mono_family())
         .text_sm()
         .placeholder(move || {

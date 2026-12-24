@@ -36,7 +36,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         // Not a kit field: it lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
         view().min_w(px(0.0)).relative().child(name.opacity(0.0)).child(
-            nsh_core::element::input()
+            crate::kit::text_input()
                 .absolute()
                 .left(px(-sp::XS))
                 .right(px(-sp::XS))

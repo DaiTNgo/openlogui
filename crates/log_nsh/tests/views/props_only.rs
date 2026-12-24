@@ -20,7 +20,7 @@ const CEILINGS: &[(&str, usize)] = &[];
 const HELPERS: &[&str] = &["ui", "mono", "colored", "icon", "more_dots", "spacer", "dot", "tip", "tip_live", "tip_wrapped", "tip_bubble", "sans", "mono_family", "mono_stack", "no_ground", "soft_ground"];
 
 /// Parts a look is built from, not components.
-const RAW_PARTS: &[&str] = &["row_btn", "pressable", "btn_face", "bare_field"];
+const RAW_PARTS: &[&str] = &["row_btn", "pressable", "btn_face", "bare_field", "text_input"];
 
 fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
