@@ -34,6 +34,7 @@ mod filter_highlights;
 mod filter_values;
 mod focus_pane;
 mod go_to_time;
+mod gutter_drag;
 mod inspector;
 mod kept_bookmarks;
 mod kept_bookmarks_notes;

@@ -137,9 +137,9 @@ pub struct Fp {
     pub(in crate::focus) find_at: Signal<Option<usize>>,
     /// Lines selected in this pane's gutter: B gives their Bookmark the tab's note.
     pub(in crate::focus) sel: Signal<Vec<usize>>,
-    /// Where a Shift-click range starts, and a gutter drag (place in the list, y), in the pane.
+    /// Where a Shift-click range starts, and a gutter drag, in the pane.
     pub(in crate::focus) anchor: Signal<Option<usize>>,
-    pub(in crate::focus) drag: Signal<Option<(usize, f32)>>,
+    pub(in crate::focus) drag: Signal<Option<crate::marks::GutterDrag>>,
     pub(in crate::focus) hover: Signal<Option<usize>>,
     /// A click in the pane selected the line: the pane does not scroll to it.
     pub(in crate::focus) from_pane: Signal<bool>,
@@ -170,7 +170,7 @@ pub struct Mirror {
 pub struct GutterSignals {
     pub shown: Signal<Arc<Vec<usize>>>,
     pub anchor: Signal<Option<usize>>,
-    pub drag: Signal<Option<(usize, f32)>>,
+    pub drag: Signal<Option<crate::marks::GutterDrag>>,
     pub hover: Signal<Option<usize>>,
 }
 

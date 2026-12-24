@@ -4,11 +4,19 @@
 Bookmark: gom các dòng log chứng minh một lỗi thành từng đoạn có ghi chú, theo thứ tự người dùng sắp, để đọc lại và gửi đi (ADR-0020). Chọn dòng ở Gutter tách khỏi chọn text; tạo và sửa Bookmark với ít thao tác nhất, không hộp xác nhận.
 ## Requirements
 ### Requirement: Chọn dòng ở Gutter
-Bấm vào Gutter của một dòng, trong view hay Bottom View, SHALL chọn trọn dòng đó (Line Selection) và bỏ chọn các dòng khác. Shift-bấm SHALL chọn từ dòng đã chọn đầu tiên tới dòng được bấm. ⌘-bấm SHALL thêm hoặc bỏ một dòng. Kéo dọc trên Gutter SHALL chọn các dòng đi qua. Chọn một dòng SHALL chọn kèm Continuation Line của nó. Dòng đang chọn SHALL có nền riêng. Line Selection SHALL NOT tự mở gì, và SHALL tách khỏi vùng chọn text trong ô.
+Bấm vào Gutter của một dòng, trong view hay Bottom View, SHALL chọn trọn dòng đó (Line Selection) và bỏ chọn các dòng khác. Shift-bấm SHALL chọn từ dòng đã chọn đầu tiên tới dòng được bấm. ⌘-bấm SHALL thêm hoặc bỏ một dòng. Kéo dọc trên Gutter SHALL chọn các dòng đi qua. Khi danh sách cuộn trong lúc giữ chuột, vùng chọn SHALL kéo dài tới dòng đang ở dưới con trỏ, kể cả khi con trỏ đứng yên. Kéo tới mép trên hoặc mép dưới của danh sách SHALL làm danh sách tự cuộn về phía đó cho tới khi thả chuột hoặc hết dòng. Chọn một dòng SHALL chọn kèm Continuation Line của nó. Dòng đang chọn SHALL có nền riêng. Line Selection SHALL NOT tự mở gì, và SHALL tách khỏi vùng chọn text trong ô.
 
 #### Scenario: Chọn một khoảng
 - **WHEN** người dùng bấm Gutter dòng 9 rồi Shift-bấm Gutter dòng 11
 - **THEN** dòng 9, 10, 11 được chọn và không có menu hay thanh nào hiện
+
+#### Scenario: Cuộn khi đang kéo
+- **WHEN** người dùng giữ chuột ở Gutter dòng 3, lăn con lăn cho tới khi dòng 105 ở dưới con trỏ rồi thả chuột
+- **THEN** dòng 3 tới 105 được chọn
+
+#### Scenario: Tự cuộn ở mép
+- **WHEN** người dùng kéo từ Gutter dòng 3 xuống quá mép dưới của danh sách và giữ chuột ở đó
+- **THEN** danh sách tự cuộn xuống và vùng chọn kéo dài theo, tới dòng cuối nếu vẫn giữ chuột
 
 #### Scenario: Chọn rời
 - **WHEN** dòng 9 đang chọn và người dùng ⌘-bấm Gutter dòng 15
