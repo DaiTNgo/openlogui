@@ -129,9 +129,11 @@ pub fn full_out(out: PFull, file: u32) -> FullOut {
             scope: String::new(),
             attrs: attrs(s.attrs.clone()),
             resource: attrs(s.resource.clone()),
-            events: s.events.iter().map(|e| Event { time_ns: e.time_ns, name: e.name.clone(), attrs: attrs(e.attrs.clone()) }).collect(),
+            events: s.events.iter().map(|e| Event { time_ns: e.time_ns, name: e.name.clone(), attrs: attrs(e.attrs.clone()), dropped_attrs: 0 }).collect(),
             links: Vec::new(),
             src: Src { file, line: l.lines.first },
+            // The plugin contract gives no dropped counts and no scope.
+            ..Default::default()
         };
         records.push(match l.part {
             PPart::Whole => Record::Span(rec),
@@ -152,6 +154,7 @@ pub fn full_out(out: PFull, file: u32) -> FullOut {
             attrs: attrs(g.attrs.clone()),
             resource: Vec::new(),
             src: Src { file, line: l.lines.first },
+            ..Default::default()
         }));
     }
     let hits = out.diags.iter().map(|d| diag(d, text).hit(file)).collect::<Vec<DiagHit>>();

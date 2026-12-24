@@ -180,6 +180,8 @@ pub struct Event {
     pub time_ns: u64,
     pub name: String,
     pub attrs: Attrs,
+    /// Attributes the SDK dropped from it.
+    pub dropped_attrs: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -187,6 +189,8 @@ pub struct Link {
     pub trace_id: TraceId,
     pub span_id: SpanId,
     pub attrs: Attrs,
+    /// Attributes the SDK dropped from it.
+    pub dropped_attrs: u32,
 }
 
 /// A span as read from one line: whole, or the start or end part of it
@@ -208,6 +212,13 @@ pub struct SpanRec {
     pub resource: Attrs,
     pub events: Vec<Event>,
     pub links: Vec<Link>,
+    /// What the SDK dropped from the span: above 0, the data is not whole.
+    pub dropped_attrs: u32,
+    pub dropped_events: u32,
+    pub dropped_links: u32,
+    /// Version and attributes of the scope named by `scope`; empty: none given.
+    pub scope_version: String,
+    pub scope_attrs: Attrs,
     pub src: Src,
 }
 
@@ -216,12 +227,24 @@ pub struct LogRec {
     pub time_ns: u64,
     pub severity: Severity,
     pub severity_text: String,
+    /// Empty when the record has none (OpenTelemetry's `Body` is optional).
     pub body: String,
+    /// Not empty: the record is an Event of this name.
+    pub event_name: String,
     pub trace_id: Option<TraceId>,
     pub span_id: Option<SpanId>,
     pub service: String,
     pub attrs: Attrs,
     pub resource: Attrs,
+    /// Attributes the SDK dropped from the record.
+    pub dropped_attrs: u32,
+    /// The instrumentation scope; empty: not given.
+    pub scope: String,
+    pub scope_version: String,
+    pub scope_attrs: Attrs,
+    /// When the record was observed, as written; `time_ns` is this one when the
+    /// record gives no time of its own.
+    pub observed_ns: Option<u64>,
     pub src: Src,
 }
 
@@ -375,8 +398,8 @@ impl ReadOut {
     /// log is none; no line count is one line). A span needs its trace id,
     /// span id, a name (a Span Start or Span End may leave it to the other
     /// part) and a time: start or end for a whole span, start for a Span Start, end for a
-    /// Span End. A log record needs its time; its body is the reader's to
-    /// check, as only reading it again gives it.
+    /// Span End. A log record needs its time and nothing else: its body is
+    /// optional.
     pub fn check(&mut self) {
         let mut diags = std::mem::take(&mut self.diags);
         let strings = &self.strings;

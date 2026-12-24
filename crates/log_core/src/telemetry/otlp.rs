@@ -51,7 +51,7 @@ pub fn read(line: &str, src: Src) -> FullOut {
         for rs in list {
             let (service, resource) = resource_of(rs);
             for ss in arr(rs, "scopeSpans") {
-                let scope = ss.pointer("/scope/name").and_then(Value::as_str).unwrap_or("").to_string();
+                let scope = scope_of(ss);
                 for sp in arr(ss, "spans") {
                     if let Some(s) = r.span(sp, &service, &resource, &scope) {
                         out.records.push(Record::Span(s));
@@ -63,8 +63,9 @@ pub fn read(line: &str, src: Src) -> FullOut {
         for rl in list {
             let (service, resource) = resource_of(rl);
             for sl in arr(rl, "scopeLogs") {
+                let scope = scope_of(sl);
                 for lr in arr(sl, "logRecords") {
-                    if let Some(l) = r.log(lr, &service, &resource) {
+                    if let Some(l) = r.log(lr, &service, &resource, &scope) {
                         out.records.push(Record::Log(l));
                     }
                 }
@@ -97,6 +98,24 @@ fn resource_of(v: &Value) -> (String, Attrs) {
         _ => UNKNOWN_SERVICE.into(),
     };
     (service, attrs)
+}
+
+/// The instrumentation scope of a `scopeSpans` or `scopeLogs`.
+struct Scope {
+    name: String,
+    version: String,
+    attrs: Attrs,
+}
+
+fn scope_of(v: &Value) -> Scope {
+    let text = |key| v.pointer(key).and_then(Value::as_str).unwrap_or("").to_string();
+    Scope { name: text("/scope/name"), version: text("/scope/version"), attrs: v.pointer("/scope/attributes").map(attributes).unwrap_or_default() }
+}
+
+/// A `dropped…Count` of `v`, written as a number or a string; 0 when not given.
+fn count(v: &Value, key: &str) -> u32 {
+    let n = v.get(key).and_then(|n| n.as_u64().or_else(|| n.as_str().and_then(|s| s.parse().ok())));
+    n.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
 }
 
 /// OTLP `[{key, value: AnyValue}]` as attributes.
@@ -189,7 +208,7 @@ impl Reader {
         }
     }
 
-    fn span(&mut self, sp: &Value, service: &str, resource: &Attrs, scope: &str) -> Option<SpanRec> {
+    fn span(&mut self, sp: &Value, service: &str, resource: &Attrs, scope: &Scope) -> Option<SpanRec> {
         let trace = self.required_id("trace id", sp.get("traceId"), 16);
         let span = self.required_id("span id", sp.get("spanId"), 8);
         let parent = self.id("parent span id", sp.get("parentSpanId"), 8).ok().flatten();
@@ -222,6 +241,7 @@ impl Reader {
                 time_ns: self.u64_of("event time", e.get("timeUnixNano")).unwrap_or(0),
                 name: e.get("name").and_then(Value::as_str).unwrap_or("").into(),
                 attrs: e.get("attributes").map(attributes).unwrap_or_default(),
+                dropped_attrs: count(e, "droppedAttributesCount"),
             })
             .collect();
         let links = arr(sp, "links")
@@ -229,7 +249,12 @@ impl Reader {
             .filter_map(|l| {
                 let t = self.id("link trace id", l.get("traceId"), 16).ok().flatten()?;
                 let s = self.id("link span id", l.get("spanId"), 8).ok().flatten()?;
-                Some(Link { trace_id: TraceId::from_slice(&t)?, span_id: SpanId::from_slice(&s)?, attrs: l.get("attributes").map(attributes).unwrap_or_default() })
+                Some(Link {
+                    trace_id: TraceId::from_slice(&t)?,
+                    span_id: SpanId::from_slice(&s)?,
+                    attrs: l.get("attributes").map(attributes).unwrap_or_default(),
+                    dropped_attrs: count(l, "droppedAttributesCount"),
+                })
             })
             .collect();
         Some(SpanRec {
@@ -243,36 +268,55 @@ impl Reader {
             status,
             status_message: sp.pointer("/status/message").and_then(Value::as_str).unwrap_or("").into(),
             service: service.into(),
-            scope: scope.into(),
+            scope: scope.name.clone(),
             attrs: sp.get("attributes").map(attributes).unwrap_or_default(),
             resource: resource.clone(),
             events,
             links,
+            dropped_attrs: count(sp, "droppedAttributesCount"),
+            dropped_events: count(sp, "droppedEventsCount"),
+            dropped_links: count(sp, "droppedLinksCount"),
+            scope_version: scope.version.clone(),
+            scope_attrs: scope.attrs.clone(),
             src: self.src,
         })
     }
 
-    fn log(&mut self, lr: &Value, service: &str, resource: &Attrs) -> Option<LogRec> {
-        let time = self.u64_of("time", lr.get("timeUnixNano")).filter(|t| *t > 0).or_else(|| self.u64_of("time", lr.get("observedTimeUnixNano")).filter(|t| *t > 0));
+    fn log(&mut self, lr: &Value, service: &str, resource: &Attrs, scope: &Scope) -> Option<LogRec> {
+        let own = self.u64_of("time", lr.get("timeUnixNano")).filter(|t| *t > 0);
+        let observed_ns = self.u64_of("observed time", lr.get("observedTimeUnixNano")).filter(|t| *t > 0);
+        let time = own.or(observed_ns);
         if time.is_none() {
             self.hits.push(DiagHit::error("time", Reason::Missing, self.src));
         }
-        let body = lr.get("body").map(any_value);
-        if body.is_none() {
-            self.hits.push(DiagHit::error("body", Reason::Missing, self.src));
-        }
+        let body = lr.get("body").filter(|b| !b.is_null()).map(|b| any_value(b).to_string()).unwrap_or_default();
+        let attrs = lr.get("attributes").map(attributes).unwrap_or_default();
+        // `event.name` is the attribute `eventName` replaced.
+        let event_name = match lr.get("eventName").and_then(Value::as_str) {
+            Some(n) if !n.is_empty() => n.to_string(),
+            _ => match attr(&attrs, "event.name") {
+                Some(AttrValue::Str(n)) => n.clone(),
+                _ => String::new(),
+            },
+        };
         let trace_id = self.id("trace id", lr.get("traceId"), 16).ok().flatten().and_then(|b| TraceId::from_slice(&b));
         let span_id = self.id("span id", lr.get("spanId"), 8).ok().flatten().and_then(|b| SpanId::from_slice(&b));
         Some(LogRec {
             time_ns: time?,
             severity: lr.get("severityNumber").and_then(Value::as_u64).filter(|n| (1..=24).contains(n)).map(|n| Severity(n as u8)).unwrap_or_default(),
             severity_text: lr.get("severityText").and_then(Value::as_str).unwrap_or("").into(),
-            body: body?.to_string(),
+            body,
+            event_name,
             trace_id,
             span_id,
             service: service.into(),
-            attrs: lr.get("attributes").map(attributes).unwrap_or_default(),
+            attrs,
             resource: resource.clone(),
+            dropped_attrs: count(lr, "droppedAttributesCount"),
+            scope: scope.name.clone(),
+            scope_version: scope.version.clone(),
+            scope_attrs: scope.attrs.clone(),
+            observed_ns,
             src: self.src,
         })
     }
