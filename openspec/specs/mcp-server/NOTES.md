@@ -161,7 +161,7 @@ the shown tab's value only (`ViewState::capture`/`apply` on a tab switch).
 - `state.rs`: `ViewId(u32)` (`ViewId::USER` = 0), `GroupId(u32)` (only the
   key; the group table is task 3.1), `TabView` (named so: nsh's prelude has
   an element `View`) with one signal per field: `file, query, regex, filter,
-  time_from, time_to, filter_columns, cols, det_cols, selected, focus_tabs,
+  time_from, time_to, cols, det_cols, selected, focus_tabs,
   focus_active, found, search_error, pending, passing, paints, columns,
   listed`, its `owner` and its `runs` (`ViewRuns`: one `Latest` each for
   Search, passing rows, paints; the last work of passing rows and lines).

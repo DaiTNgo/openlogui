@@ -6,6 +6,7 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use crate::filter::columns::{ColumnCards, column_cards};
 use crate::filter::values::{ListState, Press, value_list};
 use std::rc::Rc;
 
@@ -93,28 +94,32 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
 fn scope_panel(w: Ws) -> View {
     let typed = signal(String::new());
     let id_of = move || crate::spaces::show::view_key(w).map(|(id, _)| id);
-    // (how many conditions, how many of them unticked sources, off). A memo: a Live batch sets `w.spaces`.
+    // (how many conditions, how many of them unticked sources, off, whether "Clear all" has something to clear). A memo: a Live batch sets `w.spaces`.
     let state = computed(move || {
         let scope = id_of().map(|id| crate::live::scope::scope_tracked(w, id)).unwrap_or_default();
-        (scope.condition_count(), scope.sources_count(), scope.off)
+        (scope.condition_count(), scope.sources_count(), scope.off, scope.can_clear())
     });
     let summary = move || {
-        let (on, _, off) = state.get();
+        let (on, _, off, _) = state.get();
         on_count(on, off.then_some("off"))
     };
+    // From the memo: built again with every batch, a button could lose the press on it.
     let actions = dynamic(move || {
-        let Some(id) = id_of() else { return view() };
-        let scope = crate::live::scope::scope_tracked(w, id);
+        let (on, _, off, can_clear) = state.get();
         let mut row = view().flex_row().items_center();
-        if !scope.is_empty() && !scope.off {
+        if on > 0 && !off {
             row = row.child(link_btn("Show all lines", "scope-show-all").on_press(move || {
-                crate::live::scope::show_all_lines(w, id);
+                if let Some(id) = id_of() {
+                    crate::live::scope::show_all_lines(w, id);
+                }
             }));
         }
         // Not for the ticks of the Sources, which it leaves alone.
-        if scope.can_clear() {
+        if can_clear {
             row = row.child(link_btn("Clear all", "scope-clear-all").on_press(move || {
-                crate::live::scope::clear_all(w, id);
+                if let Some(id) = id_of() {
+                    crate::live::scope::clear_all(w, id);
+                }
             }));
         }
         row
@@ -182,7 +187,7 @@ fn scope_panel(w: Ws) -> View {
     // Files read once have no Sources list: there the row itself keeps them again.
     let listed = computed(move || crate::live::shown(w).is_some());
     let sources = dynamic(move || {
-        let (_, n, off) = state.get();
+        let (_, n, off, _) = state.get();
         let Some(id) = id_of().filter(|_| n > 0) else { return view() };
         let said = match (n, off) {
             (1, false) => "1 source is not kept".to_string(),
@@ -248,9 +253,7 @@ fn scope_panel(w: Ws) -> View {
             .test_id("scope-name")
             )
     });
-    // A card for each column of the Log Format with values among the lines kept, and for each column the Scope has
-    // a condition on (its values may all be hidden, so none is detected): the same list as the Filter's
-    // (`filter/values.rs`). SOURCE is ticked in Sources.
+    // The same cards as the Filter's (`filter/columns.rs`), over the Scope. SOURCE is ticked in Sources.
     let open_cols = signal(Vec::<String>::new());
     let finds = signal(Vec::<(String, String)>::new());
     // Another Log Space shows: the cards fold and what was typed goes, as in the Filter panel.
@@ -259,45 +262,26 @@ fn scope_panel(w: Ws) -> View {
         open_cols.set(Vec::new());
         finds.set(Vec::new());
     });
-    // Columns are kept by key and name, without the counts, which every Live batch changes.
-    let cols = computed(move || {
-        use log_core::highlight::MESSAGE_COLUMN;
-        use log_core::scope::SOURCE_COLUMN;
-        let Some((id, _)) = w.shown_key.get() else { return Vec::<(String, String)>::new() };
-        let scope = crate::live::scope::scope_tracked(w, id);
-        let set = |key: &str| scope.column(key).is_some_and(|c| c.is_active());
-        w.hl.columns().with(|cols| {
-            let mut out: Vec<(String, String)> = cols
-                .iter()
-                .filter(|c| c.key != SOURCE_COLUMN && c.key != MESSAGE_COLUMN && (!c.overflow && !c.values.is_empty() || set(&c.key)))
-                .map(|c| (c.key.clone(), c.name.clone()))
-                .collect();
-            // A condition on a column the Log Format does not have (any more).
-            for c in scope.columns.iter().filter(|c| c.is_active()) {
-                let key = &c.condition.column;
-                if key != SOURCE_COLUMN && key != MESSAGE_COLUMN && !cols.iter().any(|x| x.key == *key) {
-                    out.push((key.clone(), key.to_uppercase()));
-                }
-            }
-            // Message lists no values: its card is there while the Scope has a text for it.
-            if set(MESSAGE_COLUMN) {
-                out.push((MESSAGE_COLUMN.to_string(), "Message".to_string()));
-            }
-            out
-        })
-    });
-    // One card per column; `open_cols` is the list of the open ones.
-    let columns = view().child(each(move || cols.get(), |c: &(String, String)| c.clone(), move |c: ReadSignal<(String, String)>, _| {
-        let (key, name) = c.get_untracked();
-        let (card_id, head_id) = (format!("sisland-{key}"), format!("scol-{key}"));
-        let (k_body, k_on) = (key.clone(), key.clone());
-        let on = computed(move || id_of().map_or(0, |id| crate::live::scope::scope_tracked(w, id).column(&k_on).map_or(0, |c| c.condition_count())));
-        accordion_card(key, move || name.clone(), open_cols)
-            .ids(card_id, head_id)
-            .conditions(move || on.get(), move || state.get().2)
-            .body(move || scope_values(w, k_body.clone(), finds))
-            .in_dock()
-    }));
+    let columns = column_cards(
+        w,
+        ColumnCards {
+            prefix: "s",
+            open: open_cols,
+            conditions: Rc::new(move || {
+                let Some(id) = id_of() else { return Vec::new() };
+                crate::live::scope::scope_tracked(w, id).columns.iter().filter(|c| c.is_active()).map(|c| (c.condition.column.clone(), c.condition_count())).collect()
+            }),
+            source: Rc::new(|| false),
+            held: Rc::new(move || state.get().2),
+            gone: crate::view::actions::column_gone,
+            clear: Rc::new(move |key, name| {
+                let Some(id) = id_of() else { return };
+                let said = format!("Cleared {name} in the Scope");
+                crate::live::scope::change(w, id, |s| s.clear_column(key), move |_| said);
+            }),
+            values: Rc::new(move |key| scope_values(w, key, finds)),
+        },
+    );
     view()
         .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
         .child(dock_body().child(notice).child(hint).child(add).child(sources).child(saved_button).child(name_field).child(patterns).child(columns))

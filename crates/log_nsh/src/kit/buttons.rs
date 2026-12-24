@@ -67,16 +67,6 @@ pub(crate) fn disclosure_trigger(head: View, open: impl Fn() -> bool + 'static) 
     head.role(AccessibilityRole::Button).accessibility_state(move || AccessibilityState { expanded: Some(open()), ..AccessibilityState::default() })
 }
 
-/// The open items of an nsh-base `Accordion` (several at once) as it takes them, from the app's list of keys.
-pub(crate) fn accordion_value(open: Signal<Vec<String>>) -> Memo<Vec<SharedString>> {
-    computed(move || open.with(|o| o.iter().map(|k| SharedString::from(k.clone())).collect()))
-}
-
-/// The app's list of keys from the open items an `Accordion` reports.
-pub(crate) fn accordion_keys(next: &[SharedString]) -> Vec<String> {
-    next.iter().map(|k| k.to_string()).collect()
-}
-
 /// What is drawn inside a button nsh-base makes itself (a `NumberInput` step, a `Menu` trigger): `w`×`h`, its icon in
 /// the middle; the caller sets the corners. Not a button of its own: those are `ibtn` and `btn`.
 pub(crate) fn btn_face(w: f32, h: f32) -> View {

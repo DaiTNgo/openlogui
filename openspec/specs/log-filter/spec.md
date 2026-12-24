@@ -28,17 +28,17 @@ Hệ thống SHALL cho phép lọc theo giá trị trên mọi cột có tối �
 
 #### Scenario: Cột quá ngưỡng
 - **WHEN** cột `request_id` có hơn 1000 giá trị riêng biệt
-- **THEN** cột đó hiển thị mờ kèm số giá trị riêng biệt và lý do, và không thể thêm Filter cho nó
+- **THEN** thẻ của cột đó hiện mờ kèm chữ "over 1000 values" và lý do, không mở được, và không thể thêm Filter cho nó
 
 #### Scenario: Cột luôn bị loại
-- **WHEN** người dùng chọn cột để thêm Filter
-- **THEN** `timestamp` và `message`/payload không có trong danh sách chọn cột giá trị
+- **WHEN** người dùng mở panel Filter
+- **THEN** `timestamp` không có thẻ, và thẻ Message không liệt kê giá trị
 
 ### Requirement: Thẻ Message
-Hệ thống SHALL có mục Message ở cuối danh sách chọn cột để thêm Filter. Thẻ Message SHALL NOT liệt kê checkbox giá trị; nó SHALL chỉ nhận Custom Value, khớp các dòng có message chứa chuỗi đã nhập theo cùng quy tắc của Add value, và SHALL có Hide Mode như các thẻ khác.
+Panel Filter và panel Scope SHALL luôn có thẻ Message ở cuối danh sách thẻ cột. Thẻ Message SHALL NOT liệt kê checkbox giá trị; nó SHALL chỉ nhận Custom Value, khớp các dòng có message chứa chuỗi đã nhập theo cùng quy tắc của Add value, và SHALL có Hide Mode như các thẻ khác.
 
 #### Scenario: Thêm điều kiện trên message
-- **WHEN** người dùng chọn Message trong danh sách chọn cột và thêm Custom Value `timeout`
+- **WHEN** người dùng mở thẻ Message và thêm Custom Value `timeout`
 - **THEN** chỉ các dòng có message chứa `timeout`, không phân biệt hoa thường, được hiển thị
 
 #### Scenario: Thẻ Message không có checkbox
@@ -242,30 +242,30 @@ Hệ thống SHALL lập danh sách giá trị và thứ tự của chúng cho m
 - **WHEN** cột `module` liệt kê `API`, `DB`, `AUTH` và người dùng tích `ERROR` ở cột `level`
 - **THEN** cột `module` vẫn liệt kê `API`, `DB`, `AUTH` theo đúng thứ tự đó
 
-### Requirement: Cột vượt ngưỡng trong danh sách chọn cột
-Danh sách chọn cột để thêm Filter SHALL liệt kê mỗi cột bằng tên, không kèm số đếm. Cột có hơn 1000 giá trị riêng biệt SHALL hiện mờ kèm chữ "too many values", và chọn nó SHALL báo rằng cột có quá nhiều giá trị để lọc thay vì thêm nó.
+### Requirement: Mỗi cột một thẻ
+Panel Filter SHALL bày sẵn một thẻ gập cho mỗi Filterable Column, không cần bước thêm cột, cùng cột và cùng thứ tự với panel Scope; riêng SOURCE chỉ có thẻ ở Filter khi nhiều file đang gộp. Thẻ SHALL ghi số điều kiện đang bật của cột. Khi cột có điều kiện, thẻ SHALL có × để bỏ hết điều kiện của cột, hoàn tác được bằng Undo; thẻ SHALL ở lại. Cột có hơn 1000 giá trị riêng biệt SHALL hiện mờ kèm chữ "over 1000 values", và bấm nó SHALL báo rằng cột có quá nhiều giá trị để lọc thay vì mở thẻ; nếu đã có điều kiện thì thẻ vẫn mở và xoá được.
 
 #### Scenario: Cột lọc được
-- **WHEN** người dùng mở "+ Filter by column"
-- **THEN** `level` và `module` được liệt kê bằng tên, không có con số
+- **WHEN** người dùng mở panel Filter và chưa có điều kiện nào
+- **THEN** `level` và `module` mỗi cột có một thẻ gập, không có con số
 
 #### Scenario: Cột vượt ngưỡng
-- **WHEN** cột `request_id` có hơn 1000 giá trị riêng biệt và người dùng chọn nó
-- **THEN** cột không được thêm, và hệ thống báo cột có quá nhiều giá trị để lọc
+- **WHEN** cột `request_id` có hơn 1000 giá trị riêng biệt và người dùng bấm thẻ của nó
+- **THEN** thẻ không mở, và hệ thống báo cột có quá nhiều giá trị để lọc
 
-### Requirement: Mục Filter không hiện số đếm
-Mục Filter SHALL NOT hiện số điều kiện đang bật, số dòng qua Filter, hay tổng số dòng. Dòng đầu của mục SHALL ghi "paused" khi Filter đang tạm tắt và SHALL NOT ghi gì khi Filter đang chạy.
+### Requirement: Mục Filter ghi số điều kiện, không ghi số dòng
+Dòng đầu của mục Filter SHALL ghi số điều kiện đang bật ("N on"), thêm "paused" khi Filter đang tạm tắt, và SHALL NOT ghi gì khi không có điều kiện. Mục Filter SHALL NOT hiện số dòng qua Filter hay tổng số dòng.
 
 #### Scenario: Đang chạy
 - **WHEN** Filter có hai điều kiện đang chạy
-- **THEN** dòng đầu mục Filter không có chữ hay số nào về điều kiện, và cuối mục không có dòng đếm
+- **THEN** dòng đầu mục Filter ghi "2 on", và cuối mục không có dòng đếm
 
 #### Scenario: Tạm tắt
-- **WHEN** người dùng tạm tắt Filter
-- **THEN** dòng đầu mục Filter ghi "paused"
+- **WHEN** Filter có hai điều kiện và người dùng tạm tắt nó
+- **THEN** dòng đầu mục Filter ghi "2 on · paused"
 
 ### Requirement: Clear all
-Dòng đầu mục Filter SHALL có "Clear all" khi Filter có ít nhất một điều kiện hoặc Time Range khác rỗng. Bấm SHALL bỏ mọi giá trị đã tích và mọi Custom Value, đưa mọi cột về chế độ hiện, xoá Time Range và bỏ trạng thái tạm tắt; các cột đã thêm vào mục SHALL ở lại. Thao tác SHALL NOT hỏi xác nhận và SHALL hoàn tác được bằng Undo. Khi Filter rỗng, "Clear all" SHALL NOT hiện.
+Dòng đầu mục Filter SHALL có "Clear all" khi Filter có ít nhất một điều kiện hoặc Time Range khác rỗng. Bấm SHALL bỏ mọi giá trị đã tích và mọi Custom Value, đưa mọi cột về chế độ hiện, xoá Time Range và bỏ trạng thái tạm tắt; thẻ của các cột SHALL ở lại, gập. Thao tác SHALL NOT hỏi xác nhận và SHALL hoàn tác được bằng Undo. Khi Filter rỗng, "Clear all" SHALL NOT hiện.
 
 #### Scenario: Gỡ hết
 - **WHEN** Filter có `level` = `ERROR`, `module` ẩn `HEALTH`, và Time Range từ 10:00, rồi người dùng bấm "Clear all"
@@ -313,7 +313,7 @@ Filter SHALL hiện Column Label của cột nếu có, thay cho tên trường.
 - **THEN** mục Filter hiện `Service` với `DB` vẫn được tick
 
 ### Requirement: Điều kiện trên cột không còn được đọc
-Khi một cột có điều kiện Filter không còn được đọc (Extraction Rule bị tắt hoặc xoá, Log Format bị đổi, Detected Field bị tắt), hệ thống SHALL giữ điều kiện, SHALL coi mọi dòng là không có giá trị ở cột đó, và SHALL hiện chú thích "column no longer read" ở mục Filter của cột. Bỏ điều kiện SHALL làm mục Filter của cột đó biến mất.
+Khi một cột có điều kiện Filter không còn được đọc (Extraction Rule bị tắt hoặc xoá, Log Format bị đổi, Detected Field bị tắt), hệ thống SHALL giữ điều kiện, SHALL coi mọi dòng là không có giá trị ở cột đó, và SHALL hiện chú thích "column no longer read" ở mục Filter của cột. Bỏ điều kiện SHALL làm thẻ của cột đó biến mất.
 
 #### Scenario: Tắt Extraction Rule
 - **WHEN** Filter chỉ hiện `user` = `alice` và người dùng tắt Extraction Rule `user`

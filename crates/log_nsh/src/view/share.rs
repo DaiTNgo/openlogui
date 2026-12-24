@@ -316,11 +316,6 @@ pub(crate) fn apply(w: Ws, snap: &Snap, plan: &Plan, agent: bool) -> Applied {
                 looks.time_to = f.time_range.to.clone();
                 f.time_range = TimeRange::default();
                 f.columns.extend(snap.kept_source.iter().cloned());
-                for c in f.columns.iter().filter(|c| c.is_active()) {
-                    if !looks.filter_columns.contains(&c.condition.column) {
-                        looks.filter_columns.push(c.condition.column.clone());
-                    }
-                }
                 narrowed |= p.changes_view();
                 looks.filter = f;
             }

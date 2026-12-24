@@ -42,12 +42,10 @@ pub struct TabView {
     /// Search: the field and its Regex switch.
     pub query: Signal<String>,
     pub regex: Signal<bool>,
-    /// The Filter's conditions and its Time Range (as typed), and the
-    /// columns with a row in the Filter panel.
+    /// The Filter's conditions and its Time Range (as typed).
     pub filter: Signal<FilterState>,
     pub time_from: Signal<String>,
     pub time_to: Signal<String>,
-    pub filter_columns: Signal<Vec<String>>,
     /// Its columns, and the Detected Fields switched on.
     pub cols: Signal<Cols>,
     pub det_cols: Signal<Vec<String>>,
@@ -133,7 +131,6 @@ impl TabView {
                     filter: signal(init.filter.clone()),
                     time_from: signal(init.time_from.clone()),
                     time_to: signal(init.time_to.clone()),
-                    filter_columns: signal(init.filter_columns.clone()),
                     cols: signal(init.cols.clone()),
                     det_cols: signal(init.det_cols.clone()),
                     selected: signal(None),
@@ -203,7 +200,6 @@ impl TabView {
             filter: self.filter.get_untracked(),
             time_from: self.time_from.get_untracked(),
             time_to: self.time_to.get_untracked(),
-            filter_columns: self.filter_columns.get_untracked(),
             focus_tabs: self.focus_tabs.get_untracked(),
             focus_active: self.focus_active.get_untracked(),
             cols: self.cols.get_untracked(),

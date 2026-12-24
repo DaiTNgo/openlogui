@@ -147,7 +147,6 @@ pub fn user_view(w: Ws) -> TabView {
         filter: w.filter.mirror().filter,
         time_from: w.filter.mirror().time_from,
         time_to: w.filter.mirror().time_to,
-        filter_columns: w.filter.mirror().shown,
         cols: w.vw.cols,
         det_cols: w.vw.det_cols,
         selected: w.selected,
@@ -274,7 +273,6 @@ fn put_on_window(w: Ws, v: TabView) {
             }
             copy(v.regex, u.regex);
             copy(v.filter, u.filter);
-            copy(v.filter_columns, u.filter_columns);
             copy(v.cols, u.cols);
             copy(v.det_cols, u.det_cols);
             copy(v.selected, u.selected);
@@ -305,7 +303,6 @@ fn start_mirror(w: Ws, v: TabView) {
             both_ways(v.filter, u.filter);
             both_ways(v.time_from, u.time_from);
             both_ways(v.time_to, u.time_to);
-            both_ways(v.filter_columns, u.filter_columns);
             both_ways(v.cols, u.cols);
             both_ways(v.det_cols, u.det_cols);
             both_ways(v.selected, u.selected);

@@ -117,7 +117,6 @@ fn view_commands_run_on_the_view_they_are_given() {
     assert_eq!(out["conditions"], 1, "{out}");
     wait_seen(&mut app, agent, |s| s.passing == Some(vec![3, 5]));
     assert_eq!(level(&mut app, agent).map(|c| c.show), Some(vec!["error".to_string()]));
-    assert!(off_ui(&mut app, vt::filter_columns(agent)).contains(&"level".to_string()), "the panel has its row");
     assert_eq!(level(&mut app, None), None, "the user's Filter stays");
     assert_eq!(seen(&mut app, None).passing, None);
     // By its name, any case; a column there is not, refused.
@@ -156,7 +155,6 @@ fn view_commands_run_on_the_view_they_are_given() {
     // The column's ×, then Clear All.
     ok(&mut app, agent, "filter.clear_column", json!({ "column": "level" }));
     assert_eq!(level(&mut app, agent), None);
-    assert!(!off_ui(&mut app, vt::filter_columns(agent)).contains(&"level".to_string()));
     ok(&mut app, agent, "filter.set", json!({ "column": "level", "show": ["WARN"] }));
     ok(&mut app, agent, "filter.set_time_range", json!({ "to": "10:00:05" }));
     let out = ok(&mut app, agent, "filter.clear_all", Value::Null);

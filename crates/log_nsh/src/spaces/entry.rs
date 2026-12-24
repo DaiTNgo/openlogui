@@ -270,7 +270,7 @@ pub struct ViewState {
     pub query: String,
     #[serde(skip)]
     pub regex: bool,
-    /// The Filter's conditions, its Time Range, and the columns with a row in the Filter panel.
+    /// The Filter's conditions, and its Time Range.
     /// Kept across a start of the app (spec `log-filter`, ADR-0040 reversing
     /// ADR-0030); its pause is not (`FilterState::paused` is not saved).
     #[serde(default, skip_serializing_if = "is_default")]
@@ -279,7 +279,6 @@ pub struct ViewState {
     pub time_from: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_to: String,
-    pub filter_columns: Vec<String>,
     /// The Highlight Rules a view had before they were the Project's (file
     /// version 0): read from an older file to move them into [`SpacesFile::rules`]
     /// and from there into each Log Space, never written.
@@ -315,7 +314,6 @@ impl Default for ViewState {
             filter: FilterState::default(),
             time_from: String::new(),
             time_to: String::new(),
-            filter_columns: Vec::new(),
             rules: Vec::new(),
             // None kept: one tab with no Find when shown (`focus_pane::put_tabs`).
             focus_tabs: Vec::new(),
@@ -1216,7 +1214,6 @@ mod tests {
             filter: FilterState { time_range: TimeRange { from: "-1h".into(), to: String::new() }, ..FilterState::default() },
             time_from: "-15m".into(),
             time_to: "10:00".into(),
-            filter_columns: vec!["level".into()],
             ..ViewState::default()
         }
     }
@@ -1230,7 +1227,6 @@ mod tests {
             assert!(json.get(key).is_some(), "{key} not written: {json}");
         }
         assert!(json["filter"].get("paused").is_none(), "{json}");
-        assert_eq!(json["filter_columns"][0], "level");
         // An empty one is not written at all.
         v = ViewState::default();
         let json = serde_json::to_value(&v).unwrap();
@@ -1245,7 +1241,6 @@ mod tests {
         for v in [&back.view, &back.part_views[&0]] {
             assert!(v.filter.is_applied() && v.filter == filtered_view().filter, "{:?}", v.filter);
             assert_eq!((v.time_from.as_str(), v.time_to.as_str()), ("-15m", "10:00"));
-            assert_eq!(v.filter_columns, ["level"]);
         }
     }
 
@@ -1262,7 +1257,8 @@ mod tests {
         let e = &f.spaces[0];
         assert_eq!((e.view.time_from.as_str(), e.view.time_to.as_str(), e.view.filter.active_count()), ("-1h", "10:00", 1));
         assert_eq!((e.part_views[&0].time_from.as_str(), e.part_views[&0].filter.active_count()), ("-5m", 1));
-        assert_eq!(e.view.filter_columns, ["level"]);
+        // Which columns were added to the panel by hand was kept once: read over, not written again.
+        assert!(!f.to_json().contains("filter_columns"));
     }
 
     #[test]
@@ -1279,10 +1275,10 @@ mod tests {
 
     #[test]
     fn a_space_entry_round_trips_without_its_lines() {
-        let mut e = SpaceEntry::new(7, "payments".into(), SpaceKind::Static, ViewState { filter_columns: vec!["level".into()], ..ViewState::default() });
+        let mut e = SpaceEntry::new(7, "payments".into(), SpaceKind::Static, ViewState { det_cols: vec!["svc".into()], ..ViewState::default() });
         e.sources = vec![SourceSpec::Local("/x/api.log".into()), SourceSpec::Local("/x/db.log".into())];
         e.names = vec!["api.log".into(), "db.log".into()];
-        e.part_views.insert(1, ViewState { filter_columns: vec!["module".into()], ..ViewState::default() });
+        e.part_views.insert(1, ViewState { det_cols: vec!["req".into()], ..ViewState::default() });
         e.bookmarks = vec![Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into()], lines: vec![(0, 3)], by: None }];
         round_trip(&e);
         round_trip(&TabRef { pinned: true, ..TabRef::user(7, Some(1)) });

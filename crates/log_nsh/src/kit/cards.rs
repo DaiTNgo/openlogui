@@ -5,7 +5,9 @@ use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
 use std::rc::Rc;
 use crate::kit::tokens::AppTheme;
-use crate::kit::{HoverBg, accordion_keys, accordion_value, alpha, dialog_surface, icon, mono, on_count, ui};
+use crate::kit::overlay::tip_wrapped;
+use crate::kit::row_focus::Held;
+use crate::kit::{HoverBg, alpha, dialog_surface, icon, mono, on_count, remove_btn, ui};
 use crate::size;
 
 /// What every card stands on: round corners, a 1 pt edge in `edge`, the page's ground.
@@ -71,6 +73,17 @@ pub(crate) fn dialog_foot_bar(buttons: Vec<View>) -> View {
         .children(buttons)
 }
 
+/// The × at the end of a card's head: its name, its test id, its press.
+type Clear = (String, String, Rc<dyn Fn()>);
+
+/// Why a card does not open: while it is so, the words on the head, the whole reason, and what a press does with it.
+struct Locked {
+    on: Rc<dyn Fn() -> bool>,
+    said: String,
+    why: String,
+    press: Rc<dyn Fn(&str)>,
+}
+
 /// A card of a dock that folds under its head line: its settings, until [`AccordionCard::body`] builds it.
 pub(crate) struct AccordionCard {
     key: String,
@@ -78,7 +91,8 @@ pub(crate) struct AccordionCard {
     name: Rc<dyn Fn() -> String>,
     card_id: String,
     head_id: String,
-    action: Option<View>,
+    clear: Option<Clear>,
+    locked: Option<Locked>,
     dim: Rc<dyn Fn() -> bool>,
     on: Rc<dyn Fn() -> usize>,
     held: Rc<dyn Fn() -> bool>,
@@ -86,7 +100,7 @@ pub(crate) struct AccordionCard {
 
 /// The card of `key`, open while `open` holds it (several cards may share `open`). `name` is its head.
 pub(crate) fn accordion_card(key: impl Into<String>, name: impl Fn() -> String + 'static, open: Signal<Vec<String>>) -> AccordionCard {
-    AccordionCard { key: key.into(), open, name: Rc::new(name), card_id: String::new(), head_id: String::new(), action: None, dim: Rc::new(|| false), on: Rc::new(|| 0), held: Rc::new(|| false) }
+    AccordionCard { key: key.into(), open, name: Rc::new(name), card_id: String::new(), head_id: String::new(), clear: None, locked: None, dim: Rc::new(|| false), on: Rc::new(|| 0), held: Rc::new(|| false) }
 }
 
 impl AccordionCard {
@@ -97,9 +111,17 @@ impl AccordionCard {
         self
     }
 
-    /// A button at the end of the head, beside the part that folds.
-    pub(crate) fn action(mut self, action: View) -> Self {
-        self.action = Some(action);
+    /// A × at the end of the head while the card has [`AccordionCard::conditions`] on: `press` takes them off. The
+    /// card stays, its room too, and the keyboard focus goes from the × to the head.
+    pub(crate) fn clear(mut self, name: impl Into<String>, id: impl Into<String>, press: impl Fn() + 'static) -> Self {
+        self.clear = Some((name.into(), id.into(), Rc::new(press)));
+        self
+    }
+
+    /// While `on` the card does not open: dimmed, no chevron, `said` on its head, `why` in its tooltip and given to
+    /// `press`. Pass a memo.
+    pub(crate) fn locked(mut self, on: impl Fn() -> bool + 'static, said: impl Into<String>, why: impl Into<String>, press: impl Fn(&str) + 'static) -> Self {
+        self.locked = Some(Locked { on: Rc::new(on), said: said.into(), why: why.into(), press: Rc::new(press) });
         self
     }
 
@@ -119,24 +141,43 @@ impl AccordionCard {
 
     /// The card. `body` is built each time it opens.
     pub(crate) fn body(self, body: impl Fn() -> View + 'static) -> View {
-        let AccordionCard { key, open, name, card_id, head_id, action, dim, on, held } = self;
-        let is_open = {
-            let key = key.clone();
-            move || open.with(|o| o.contains(&key))
+        let AccordionCard { key, open, name, card_id, head_id, clear, locked, dim, on, held } = self;
+        let (is_locked, said, why, press_locked): (Rc<dyn Fn() -> bool>, String, String, Rc<dyn Fn(&str)>) = match locked {
+            Some(l) => (l.on, l.said, l.why, l.press),
+            None => (Rc::new(|| false), String::new(), String::new(), Rc::new(|_| {})),
         };
-        let (chevron_open, line_open) = (is_open.clone(), is_open.clone());
+        let is_open = {
+            let (key, is_locked) = (key.clone(), is_locked.clone());
+            computed(move || !is_locked() && open.with(|o| o.contains(&key)))
+        };
+        // The × goes with the last condition: the keyboard focus it had goes to the head first.
+        let (head_ref, clear_ref) = (element_ref(), element_ref());
+        let toggle = {
+            let (key, is_locked, why) = (key.clone(), is_locked.clone(), why.clone());
+            move || {
+                if untracked(|| is_locked()) {
+                    return press_locked(&why);
+                }
+                open.update(|o| match o.iter().position(|k| *k == key) {
+                    Some(at) => {
+                        o.remove(at);
+                    }
+                    None => o.push(key.clone()),
+                });
+            }
+        };
         // `dynamic`: nsh-base's trigger looks up its item where it is built, and a `view()` builds its children at once,
-        // before the item is there. It reads nothing itself, so the action keeps the keyboard focus.
-        let action = std::cell::RefCell::new(action);
+        // before the item is there. It reads nothing itself, so the head keeps the keyboard focus.
         let head = dynamic(move || {
-            let (name, head_id, chevron_open, line_open, dim) = (name.clone(), head_id.clone(), chevron_open.clone(), line_open.clone(), dim.clone());
-            // Not in a `dynamic` of its own: there the trigger finds no item, and its press does nothing.
-            let label = name.clone();
-            let (on_said, on_shown, held_name) = (on.clone(), on.clone(), held.clone());
-            let held = held.clone();
+            let (label, shown) = (name.clone(), name.clone());
+            let (on_said, on_shown, on_clear) = (on.clone(), on.clone(), on.clone());
+            let (held_name, held, dim) = (held.clone(), held.clone(), dim.clone());
+            let (locked_said, locked_chevron, locked_shown, locked_dim, locked_tip) = (is_locked.clone(), is_locked.clone(), is_locked.clone(), is_locked.clone(), is_locked.clone());
+            let (said, said_shown, why) = (said.clone(), said.clone(), why.clone());
             let count_id = format!("{head_id}-on");
             let trigger = accordion_trigger()
                 .h(px(size::ROW_H))
+                .relative()
                 .flex_row()
                 .items_center()
                 .gap_1p5()
@@ -144,37 +185,67 @@ impl AccordionCard {
                 .cursor_pointer()
                 .accessibility_label(move || {
                     Some(SharedString::from(match on_said() {
+                        0 if locked_said() => format!("{}, {said}", label()),
                         0 => label(),
                         n => format!("{}, {}", label(), crate::kit::plural(n, "condition")),
                     }))
                 })
                 .test_id(&head_id)
-                .child(dynamic(move || icon(if chevron_open() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground)))
-                .child(mono(move || SharedString::from(name())).flex_1().min_w(px(0.0)).truncate().text_color(move || if held_name() { theme().muted_foreground } else { theme().foreground }))
-                .child(ui(move || on_count(on_shown(), None)).flex_none().text_xs().pr_1().text_color(move || if held() { theme().muted_foreground } else { theme().primary }).test_id(&count_id));
+                .element_ref(&head_ref)
+                // Its room stays where there is none, so the names line up.
+                .child(view().w(px(size::ICON_XS)).flex_none().child(dynamic(move || {
+                    if locked_chevron() {
+                        return view();
+                    }
+                    view().child(icon(if is_open.get() { Lucide::ChevronDown } else { Lucide::ChevronRight }, size::ICON_XS).text_color(theme().muted_foreground))
+                })))
+                .child(mono(move || SharedString::from(shown())).flex_1().min_w(px(0.0)).truncate().text_color(move || if held_name() { theme().muted_foreground } else { theme().foreground }))
+                .child(
+                    ui(move || if locked_shown() { SharedString::from(said_shown.clone()) } else { on_count(on_shown(), None) })
+                        .flex_none()
+                        .text_xs()
+                        .pr_1()
+                        .text_color({
+                            let locked = is_locked.clone();
+                            move || if held() || locked() { theme().muted_foreground } else { theme().primary }
+                        })
+                        .test_id(&count_id),
+                )
+                // Over the whole head, inside the trigger, so a press still reaches it.
+                .child(when(move || locked_tip(), move || view().absolute().inset_0().tooltip(tip_wrapped(why.clone()))));
             let mut head = view()
                 .h(px(size::ROW_H))
                 .flex_row()
                 .items_center()
                 .gap_1()
                 .hover_bg()
-                .opacity(move || if dim() { alpha::DIM } else { 1.0_f32 })
+                .opacity(move || if dim() || locked_dim() { alpha::DIM } else { 1.0_f32 })
                 .child(view().flex_1().min_w(px(0.0)).child(trigger));
-            if let Some(action) = action.borrow_mut().take() {
-                head = head.pr_1().child(action);
+            if let Some((name, id, press)) = clear.clone() {
+                head = head.pr_1().child(view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none().child(when(
+                    move || on_clear() > 0,
+                    move || {
+                        let press = press.clone();
+                        remove_btn(name.clone(), id.clone()).in_row().held(Held { target: clear_ref, on_focus: Box::new(|| {}), on_blur: Box::new(|| {}) }).on_press(move || {
+                            head_ref.focus_back(clear_ref);
+                            press();
+                        })
+                    },
+                )));
             }
             // Over the head's own foot, so opening moves nothing.
-            head.child(when(move || line_open(), || view().absolute().left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(1.0)).bg(theme().cell_line())))
+            head.child(when(move || is_open.get(), || view().absolute().left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(1.0)).bg(theme().cell_line())))
         });
         let body = Rc::new(body);
-        let panel = accordion_panel().child(when(is_open, move || {
+        let panel = accordion_panel().child(when(move || is_open.get(), move || {
             let body = body.clone();
             untracked(move || body())
         }));
+        let item_key = SharedString::from(key.clone());
         let item = accordion()
             .multiple(true)
-            .value(accordion_value(open))
-            .on_change(move |next: &Vec<SharedString>| open.set(accordion_keys(next)))
+            .value(computed(move || if is_open.get() { vec![item_key.clone()] } else { Vec::new() }))
+            .on_change(move |_: &Vec<SharedString>| toggle())
             .child(accordion_item().value(key).child(accordion_header().child(head)).child(panel));
         compact_card().test_id(&card_id).child(item)
     }

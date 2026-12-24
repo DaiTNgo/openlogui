@@ -95,6 +95,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
                 w.say(format!("Focus no longer lists only {focus_column} “{short}”"));
             } else {
                 w.filter.edit(|f| f.set_value(&focus_cell.key, &focus_cell.value, ValueState::Show));
+                w.filter.open_card(&focus_cell.key);
                 crate::bottom::open_on(w, FpTab::Focus);
                 w.say(format!("Focus lists {focus_column} “{short}”"));
             }

@@ -154,13 +154,6 @@ fn filter_column(v: TabView, given: &str) -> Result<String, String> {
     }
 }
 
-/// Column `key` gets a row in View `v`'s Filter panel (as "+ Filter by column" gives it).
-fn in_panel(v: TabView, key: &str) {
-    if !v.filter_columns.with_untracked(|c| c.iter().any(|c| c == key)) {
-        v.filter_columns.update(|c| c.push(key.to_string()));
-    }
-}
-
 /// How many conditions View `v`'s Filter has on: columns with one, and the Time Range.
 fn conditions(v: TabView) -> usize {
     let time = !v.time_from.get_untracked().trim().is_empty() || !v.time_to.get_untracked().trim().is_empty();
@@ -206,7 +199,6 @@ pub fn set_filter(cx: &Ctx) -> Result<Value, String> {
             f.set_value(&key, x, ValueState::Hide);
         }
     });
-    in_panel(v, &key);
     Ok(column_state(v, &key))
 }
 
@@ -239,20 +231,14 @@ pub fn set_custom(cx: &Ctx) -> Result<Value, String> {
             _ => {}
         }
     });
-    in_panel(v, &key);
     Ok(column_state(v, &key))
 }
 
-/// Filter: Clear Column: every condition of a column goes, and its row
-/// leaves the Filter panel (its ×).
+/// Filter: Clear Column: every condition of a column goes (the × of its card).
 pub fn clear_column(cx: &Ctx) -> Result<Value, String> {
     let v = cx.tab_view()?;
     let key = filter_column(v, cx.text("column").unwrap_or_default())?;
     v.filter.update(|f| f.clear_column(&key));
-    v.filter_columns.update(|c| c.retain(|x| *x != key));
-    if cx.on_screen() {
-        cx.w.filter.fold(&key);
-    }
     Ok(column_state(v, &key))
 }
 
