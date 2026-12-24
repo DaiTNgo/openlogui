@@ -157,6 +157,104 @@ impl AdbRemote {
     }
 }
 
+/// How long the end of an old `shell:` waits for adb's list to say that the device is gone: the
+/// list may change a moment after the socket closes.
+const LIST_WITHIN: Duration = Duration::from_secs(1);
+
+/// A terminal on a device joined to the app: what it prints, what it is sent, why it ended.
+struct Joined {
+    output: OutputReceiver,
+    input: mpsc::UnboundedSender<ShellIn>,
+    ended: tokio::sync::oneshot::Receiver<ShellEnd>,
+}
+
+/// Runs the two halves of `exec`, a command on a terminal of the device of `session`, each in a
+/// task. They end together, so the socket closes at once: when the command ends, on
+/// `ShellIn::Close`, and when the app let go of `input` or `output`.
+fn join_pty(rt: &tokio::runtime::Handle, exec: AdbExec, session: &Arc<AdbSession>) -> Joined {
+    let (mut reader, mut writer) = exec.split();
+    let (printed, output) = output();
+    let (itx, mut input) = mpsc::unbounded_channel::<ShellIn>();
+    let (end, ended) = tokio::sync::oneshot::channel();
+    // Either task ending tells the other.
+    let (read_done, mut read_ended) = tokio::sync::oneshot::channel::<()>();
+    let (write_done, mut write_ended) = tokio::sync::oneshot::channel::<()>();
+    let v2 = session.v2;
+    let on = Arc::downgrade(session);
+    rt.spawn(async move {
+        let exited = |status| ShellEnd::Exited { status, signal: None };
+        // None: the old `shell:`, which has no exit packet, closed.
+        let why = loop {
+            tokio::select! {
+                ev = reader.next() => match ev {
+                    Some(ExecEvent::Stdout(b)) | Some(ExecEvent::Stderr(b)) => {
+                        // Without room the socket is not read: the device slows down.
+                        let wanted = tokio::select! {
+                            sent = printed.send(&b) => sent,
+                            _ = &mut write_ended => false,
+                        };
+                        if !wanted {
+                            break Some(exited(None));
+                        }
+                    }
+                    Some(ExecEvent::Exited(Some(status))) => break Some(exited(Some(status))),
+                    // Shell v2 always says that a command ended: the device or the server is gone.
+                    Some(ExecEvent::Exited(None)) | None if v2 => break Some(ShellEnd::Lost),
+                    Some(ExecEvent::Exited(None)) | None => break None,
+                },
+                _ = &mut write_ended => break Some(exited(None)),
+            }
+        };
+        let _ = read_done.send(());
+        drop((reader, printed));
+        let why = match why {
+            Some(why) => why,
+            None if left_the_list(&on).await => ShellEnd::Lost,
+            None => exited(None),
+        };
+        let _ = end.send(why);
+    });
+    rt.spawn(async move {
+        loop {
+            tokio::select! {
+                m = input.recv() => match m {
+                    // A write that fails ends nothing here: the reader may still have the last
+                    // output and the exit status to read, and then sees the socket closed.
+                    Some(ShellIn::Data(b)) => {
+                        let _ = writer.write_stdin(&b).await;
+                    }
+                    Some(ShellIn::Resize(c, r)) => {
+                        let _ = writer.resize(c, r).await;
+                    }
+                    Some(ShellIn::Close) => {
+                        let _ = writer.close_stdin().await;
+                        break;
+                    }
+                    None => break,
+                },
+                _ = &mut read_ended => break,
+            }
+        }
+        let _ = write_done.send(());
+    });
+    Joined { output, input: itx, ended }
+}
+
+/// Whether the device of a session left adb's list, now or within [`LIST_WITHIN`]; a session
+/// already let go of (connected again since) counts as gone.
+async fn left_the_list(session: &std::sync::Weak<AdbSession>) -> bool {
+    let deadline = tokio::time::Instant::now() + LIST_WITHIN;
+    loop {
+        if session.upgrade().is_none_or(|s| s.is_closed()) {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// `mkdir -p -- '<path>'`: every part of the name quoted, none run as a command.
 fn mkdir_command(path: &str) -> String {
     format!("mkdir -p -- {}", shell_quote(trim_slash(path)))
@@ -534,52 +632,8 @@ impl Remote for AdbRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let s = self.session(d)?;
         let exec = self.rt.block_on(AdbExec::start_login(&s.server, &s.serial, s.v2, cols, rows)).map_err(|e| e.to_string())?;
-        let (mut reader, mut writer) = exec.split();
-        let (otx, orx) = mpsc::unbounded_channel::<Vec<u8>>();
-        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
-        // Either task ending tells the other, so the socket closes at once.
-        let (read_done, mut read_ended) = tokio::sync::oneshot::channel::<()>();
-        let (write_done, mut write_ended) = tokio::sync::oneshot::channel::<()>();
-        self.rt.spawn(async move {
-            loop {
-                tokio::select! {
-                    ev = reader.next() => match ev {
-                        Some(ExecEvent::Stdout(b)) | Some(ExecEvent::Stderr(b)) => {
-                            if otx.send(b).is_err() {
-                                break;
-                            }
-                        }
-                        Some(ExecEvent::Exited(_)) | None => break,
-                    },
-                    _ = &mut write_ended => break,
-                }
-            }
-            let _ = read_done.send(());
-        });
-        self.rt.spawn(async move {
-            loop {
-                tokio::select! {
-                    m = irx.recv() => match m {
-                        Some(ShellIn::Data(b)) => {
-                            if writer.write_stdin(&b).await.is_err() {
-                                break;
-                            }
-                        }
-                        Some(ShellIn::Resize(c, r)) => {
-                            let _ = writer.resize(c, r).await;
-                        }
-                        Some(ShellIn::Close) => {
-                            let _ = writer.close_stdin().await;
-                            break;
-                        }
-                        None => break,
-                    },
-                    _ = &mut read_ended => break,
-                }
-            }
-            let _ = write_done.send(());
-        });
-        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(0)) })
+        let joined = join_pty(self.rt.handle(), exec, &s);
+        Ok(Shell { output: joined.output, input: joined.input, pid: Arc::new(AtomicU32::new(0)), ended: joined.ended })
     }
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         None

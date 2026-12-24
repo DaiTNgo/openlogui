@@ -15,6 +15,7 @@ pub mod adb;
 pub mod adb_server;
 pub mod browser_launch;
 pub mod browser_url;
+mod output;
 mod remote;
 mod ssh;
 mod store;
@@ -24,9 +25,11 @@ mod fake;
 mod fake_shell;
 
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
+pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
     CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
+pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;
 pub use store::{HOST_MESSAGE, Invalid, PATH_HISTORY_MAX, PORT_MESSAGE, Store, free_name_by, free_name_sep};
 #[cfg(any(test, feature = "testing"))]

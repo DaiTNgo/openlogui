@@ -1,6 +1,6 @@
 # 04: SSH: `exit` ends the Shell, a lost connection reconnects
 
-**Status:** ready-for-agent
+**Status:** built, not run
 
 **Blocked by:** 01
 
@@ -30,3 +30,22 @@ Over the test sshd:
 With `FakeRemote`:
 
 - [ ] Disconnect by the user does not reconnect.
+
+## Comments
+
+**2026-12-24.** Built, **not compiled and not run**. No fault was reproduced first: that needs a run.
+
+- `ShellEnd` (`log_core::remote`, also `log_core::device`): `Exited { status, signal }` or `Lost`. `Shell::ended` is a oneshot that tells it once the output ended.
+- `ShellOutput::next` (`crates/log_core/src/remote/session.rs`) reads on after `Eof`, up to 2 s of silence (`END_WITHIN`), keeps the exit status or signal, and `ShellOutput::end` gives it. A channel that ends with neither a status nor a close from the Server is `Lost`. A status that comes before the last output (sshd may do that) does not cut the output.
+- When the Server closed the channel and gave no status, `SshRemote::shell` looks at the session the Shell ran on through a `Weak`; it never connects.
+- `pipe` reads through the same `ShellOutput`, so a Terminal shell on a Server that never closes its channel ends 2 s after its output.
+- `FakeRemote`: `exit` or `exit 3` typed ends a Shell, `exit_shells(status)` too; `drop_shells` is a lost connection.
+- As with `ssh`: a job in the background that keeps the terminal open holds the Shell open after `exit`.
+- A Server that shuts down may kill the shell first and say so. That reads as ended, not lost, as the ticket asks (a signal means exited).
+
+```sh
+# with the test sshd of ticket 01:
+scripts/agent-cargo.sh cargo nextest run -p log_core --test device_shell_sshd --success-output immediate exit_ends a_killed a_cut a_hung
+# from crates/log_nsh (device_shell_sshd is skipped without the test sshd):
+../../scripts/agent-cargo.sh cargo nextest run --test devices_files --success-output immediate device_shell_end device_shell_sshd devices::
+```
