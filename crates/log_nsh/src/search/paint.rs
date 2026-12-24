@@ -3,13 +3,18 @@
 use nsh_base::theme;
 use crate::kit::tokens::Palette;
 use crate::kit::*;
-use crate::kit::text_layers::{Paint, Span, hit_spans, layer, render_layers};
+use crate::kit::text_layers::{Paint, Span, hit_spans, render_layers};
+#[cfg(test)]
+use crate::kit::text_layers::layer;
 use log_core::search_color::{CURRENT_MATCH_OPACITY, MATCH_OPACITY};
-use log_core::search_expr::{self};
+#[cfg(test)]
+use log_core::search_expr;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::ops::Range;
-use super::{Bad, Compiled};
+#[cfg(test)]
+use super::Bad;
+use super::Compiled;
 
 /// The color behind a Match: stronger on the selected row. A data color (`0xRRGGBB`, a phrase hue) laid over
 /// the page ground of the Palette at the opacity.
@@ -130,6 +135,7 @@ pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<
 /// (`Matches::compiled`), already compiled from the field by `install`: it
 /// colors the Phrases only while it was compiled from this very text, so a
 /// keystroke never compiles the Search a second time.
+#[cfg(test)]
 pub fn field_segments(p: &Palette, text: &str, regex: bool, bad: Option<&Bad>, compiled: Option<&Compiled>) -> Vec<(Range<usize>, Option<u32>, bool)> {
     let mut colored: Vec<Span> = Vec::new();
     if bad.is_none() {

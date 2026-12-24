@@ -68,12 +68,6 @@ pub fn set_open_path(path: Option<PathBuf>) {
     *OPEN_PATH.lock().unwrap() = path;
 }
 
-/// How many times the Scope chip's View was built (for tests).
-#[doc(hidden)]
-pub fn scope_chip_builds() -> usize {
-    view::bar::scope_chip_builds()
-}
-
 fn open_path() -> Option<PathBuf> {
     OPEN_PATH.lock().unwrap().clone()
 }
@@ -160,7 +154,7 @@ pub fn App() -> impl IntoElement {
             w.vw.keep_cols_only(&fields);
         }
     });
-    // The commands' shortcuts (⌘K, ⌘O, ⌃G, ⌘I, ...) are bound by the
+    // The commands' shortcuts (⇧⌘P, ⌘O, ⌃G, ⌘I, ...) are bound by the
     // Command Palette's registry: `palette::palette_keys` below.
     on_key("escape", move |_| {
         if devices::add_dialog::escape_over(w) {
@@ -177,6 +171,7 @@ pub fn App() -> impl IntoElement {
         }
     });
     marks::keys(w);
+    shell::keys::install(w);
     focus::tabs::install(w, view::actions::user_view(w).into());
     search::history::install(w);
     // The Terminal Commands are read before the console binds their shortcuts.

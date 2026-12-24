@@ -1,15 +1,15 @@
 # command-palette Specification
 
 ## Purpose
-Command Palette: một ô nổi để chạy bất kỳ Command nào bằng cách gõ tên, mở bằng ⌘K. Mỗi Command hiện kèm Shortcut của nó, lấy từ Keymap; cách đổi Shortcut do trang Keymap của spec `settings` quy định.
+Command Palette: một ô nổi để chạy bất kỳ Command nào bằng cách gõ tên, mở bằng ⇧⌘P (hoặc F1, ⌘K). Mỗi Command hiện kèm Shortcut của nó, lấy từ Keymap; cách đổi Shortcut do trang Keymap của spec `settings` quy định.
 
 ## Requirements
 
 ### Requirement: Mở và đóng Command Palette
-Hệ thống SHALL mở Command Palette bằng ⌘K hoặc nút ⌘K trên title bar, thành một ô nổi ở giữa phía trên cửa sổ, ô gõ có sẵn con trỏ. Esc, bấm ra ngoài ô, hoặc chạy một Command SHALL đóng Command Palette. Đóng Command Palette SHALL xoá chữ đã gõ.
+Hệ thống SHALL mở Command Palette bằng ⇧⌘P, F1, ⌘K hoặc nút ⇧⌘P trên title bar, thành một ô nổi ở giữa phía trên cửa sổ, ô gõ có sẵn con trỏ. Esc, bấm ra ngoài ô, hoặc chạy một Command SHALL đóng Command Palette. Đóng Command Palette SHALL xoá chữ đã gõ.
 
 #### Scenario: Mở bằng phím
-- **WHEN** người dùng đang xem Log Space "api-prod" và nhấn ⌘K
+- **WHEN** người dùng đang xem Log Space "api-prod" và nhấn ⇧⌘P
 - **THEN** Command Palette mở với ô gõ trống và con trỏ nằm trong ô
 
 #### Scenario: Đóng bằng Esc

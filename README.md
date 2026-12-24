@@ -50,7 +50,8 @@ minimap of where the errors and warnings are.
   saved as a **Template** per log format.
 - **Markers** color a stretch of text, and **Bookmarks** keep lines together with a note,
   as proof of what happened.
-- `⌘K` opens the **Command Palette**; every action is in it with its shortcut.
+- `⇧⌘P` (or `F1`, `⌘K`) opens the **Command Palette**; every action is in it with its shortcut.
+  Shortcuts follow VS Code (`⌘B`, `⌘J`, `⌃Tab`, `F8`…) and can be changed in Settings › Keymap.
 
 ### Live logs from other machines
 

@@ -106,7 +106,7 @@ pub struct Ws {
     pub hl: crate::highlight::Highlights,
     /// Lines selected in the gutter, Bookmarks, Markers (`marks`).
     pub marks: crate::marks::Marks,
-    /// The Command Palette (⌘K) and its registry of commands.
+    /// The Command Palette (⇧⌘P) and its registry of commands.
     pub palette: crate::palette::Palette,
     /// Settings and the Log Format editors.
     pub set: crate::settings::SettingsState,

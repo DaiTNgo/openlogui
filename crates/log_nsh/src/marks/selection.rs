@@ -65,7 +65,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
     let mut items = vec![
         MenuItem::new(if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }).on_select(move || copy_lines(w)),
         MenuItem::separator(),
-        MenuItem::new("Bookmark  B").on_select(move || crate::marks::actions::bookmark_lines(w, None)),
+        MenuItem::new(w.palette.named("Bookmark", log_core::keymap::Command::AddBookmark)).on_select(move || crate::marks::actions::bookmark_lines(w, None)),
     ];
     // A cell with a value of a Filterable Column under the pointer: Hide it from the Scope.
     let cell = w.marks.cell().get_untracked().filter(|c| c.row == n && !c.value.trim().is_empty() && !c.value.starts_with('_'));
@@ -101,7 +101,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
         }));
     }
     let last = w.marks.kept().with(|k| k.last);
-    let add: Vec<MenuItem> = add_to_items(&crate::marks::actions::bookmarks(w), last, Platform::current())
+    let add: Vec<MenuItem> = w.palette.keymap().with_untracked(|km| add_to_items(&crate::marks::actions::bookmarks(w), last, km, Platform::current()))
         .into_iter()
         .map(|(id, label)| MenuItem::new(label).on_select(move || crate::marks::actions::add_to_bookmark(w, id, crate::marks::actions::lines_for(w, None))))
         .collect();
@@ -120,7 +120,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
 
 
 /// The keys of line selection, Bookmarks and Markers (bound in the root component).
-/// B, ⇧B, M, H and ⌘⇧H are commands of the palette's registry (`more_cmds`), which binds them.
+/// B, ⇧B, M, H and ⌘⇧H are commands of the palette's registry (`marks::cmds`), which binds them.
 pub fn keys(w: Ws) {
     on_key("mod+z", move |_| w.undo());
     on_key("mod+c", move |_| copy(w));

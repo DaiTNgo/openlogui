@@ -1,6 +1,6 @@
 //! Hiding a value from a cell (headless, `nsh-testing`): the Line Menu on a
 //! cell of a Filterable Column offers "Hide level “error”"; choosing it
-//! reads the file again under the Scope (the line goes, the chip says so, a
+//! reads the file again under the Scope (the line goes, the status bar says so, a
 //! note names what is not kept), and ⌘Z puts the Scope back and the line
 //! with it. Its own test binary (the open path is one per process).
 
@@ -69,16 +69,10 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.choose_menu_item("Hide level “error”").unwrap();
     settle(&mut app, 1500);
     assert!(bar_says(&app, "11 lines"), "the line went: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "the chip: {:?}", texts(&app));
     assert!(texts(&app).iter().any(|t| t.starts_with("Not kept from now: level “error”")), "the note: {:?}", texts(&app));
 
-    // Lines appended that the Scope drops, or nothing at all: the chip says the same, so its builder does not run again.
-    let builds = log_nsh::scope_chip_builds();
-    settle(&mut app, 600);
-    assert_eq!(log_nsh::scope_chip_builds(), builds, "an unchanged chip is not built again");
-
     // The Scope section lists the condition.
-    app.press("id:scope-chip").unwrap();
+    app.press_key("mod+alt+4").unwrap();
     settle(&mut app, 200);
     assert!(app.screen().count("id:scope-hint").unwrap() == 0, "a file is read again: no warning: {:?}", texts(&app));
 
@@ -86,7 +80,6 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.press_key("mod+z").unwrap();
     settle(&mut app, 1500);
     assert!(bar_says(&app, "12 lines"), "{:?}", texts(&app));
-    assert!(!texts(&app).iter().any(|t| t.starts_with("Scope ·")), "no chip: {:?}", texts(&app));
 
     // The Scope section lists the values the lines kept have: two presses on `error` hide it (Off → Show → Hide).
     app.press("id:panel-scope").unwrap();
@@ -99,7 +92,6 @@ fn hiding_a_value_from_a_cell_reads_the_file_under_the_scope_and_undo_puts_it_ba
     app.press("id:sval-level-error").unwrap();
     settle(&mut app, 1500);
     assert!(bar_says(&app, "11 lines"), "Hide: every other line: {:?}", texts(&app));
-    assert!(texts(&app).iter().any(|t| t == "Scope · 1"), "{:?}", texts(&app));
 
     // From the keyboard (ui-behaviors/06): off (a hidden value stays listed though no kept line has it), then Space on the value twice. The first reads the file again;
     // the box keeps the focus through it, so the second goes on from Show to Hide.

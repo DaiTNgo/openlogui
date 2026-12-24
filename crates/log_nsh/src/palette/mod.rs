@@ -1,8 +1,8 @@
-//! Palette — the Command Palette (⌘K).
+//! Palette — the Command Palette (⇧⌘P).
 //! Belongs here: the ⌘K card, the palette's state, ranking and keys; the `Command` contract lives in `command/`; the features' commands come from `shell/registry.rs` (R4).
 //! Not here: a command's logic → the feature's `cmds.rs`; MCP tools → `mcp/`.
 //!
-//! The Command Palette (⌘K, or the ⌘K button of the title bar), over the
+//! The Command Palette (⇧⌘P, F1 or ⌘K, or the button of the title bar), over the
 //! workspace: one field, the commands that work in the tab shown, each with
 //! its shortcut on the right.
 //!

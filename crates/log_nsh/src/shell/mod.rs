@@ -21,3 +21,4 @@ mod start;
 pub(crate) use start::start_page;
 pub(crate) mod registry;
 pub(crate) mod cmds;
+pub(crate) mod keys;

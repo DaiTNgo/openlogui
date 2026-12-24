@@ -157,7 +157,7 @@ fn server_rows(w: Ws) -> View {
     if !all && n > 4 {
         v = v.child(row(list_row("pk-dev-more"), Lucide::Server, theme().ghost(), format!("+{} more", n - 4), String::new(), String::new()).on_press(move || o.apply(Choice::MoreDevs(true))));
     }
-    v = v.child(row(list_row("pk-quick"), Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), crate::kit::key_label("mod+shift+o")).on_press(move || {
+    v = v.child(row(list_row("pk-quick"), Lucide::Plus, theme().hint(), "Quick Connect…".into(), "a server that is no Device yet".into(), w.palette.shortcut(log_core::keymap::Command::QuickConnect)).on_press(move || {
         o.apply(Choice::Quick(true));
         pk_field.focus();
     }));

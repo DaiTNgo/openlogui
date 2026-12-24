@@ -63,21 +63,17 @@ pub(crate) fn focus_tab(w: Ws) -> View {
 /// The Find bar's height: one of a kind (the field, `size::FIELD_H` like
 /// Search's, and its inset above and below).
 const FIND_BAR_H: f32 = 36.0;
-/// The Find field's widest (when there is room) and narrowest: one of a kind.
-/// It holds the same buttons as Search's (↑ ↓, the clock, Regex), so its least
-/// leaves the text some room beside them.
-const FIND_FIELD_MAX_W: f32 = 360.0;
-const FIND_FIELD_MIN_W: f32 = 180.0;
+/// The Find field's narrowest: one of a kind. It holds the count and the same
+/// buttons as Search's (↑ ↓, the clock, Regex), so its least leaves the text
+/// some room beside them.
+const FIND_FIELD_MIN_W: f32 = 240.0;
+/// The Find History list's width.
+const FIND_HISTORY_W: f32 = 360.0;
 /// Where the empty tab's notice sits below the top of the rows (under the column header): one of a kind.
 const NOTICE_TOP: f32 = 34.0;
-/// Room the count keeps: it never wraps to a line of its own as it ticks (one of a kind).
-const COUNT_MIN_W: f32 = 80.0;
-
-/// The Find bar: the field (↑ ↓ inside it, as in Search), Find Filter, then
-/// the count. The count is last, outside the field: it changes width as it
-/// ticks ("41 finds", "1 of 41", "10 of 41"), so inside, before the arrows,
-/// it would move them under the pointer. In a narrow column Search Highlight,
-/// with its words, and the count go to a second line.
+/// The Find bar: the field, as wide as the bar leaves it (the count and ↑ ↓
+/// inside it, as in Search), then Find Filter and Search Highlight. In a narrow
+/// column the buttons go to a second line.
 fn find_bar(w: Ws) -> View {
     let fp = w.fp;
     view()
@@ -102,11 +98,10 @@ fn find_bar(w: Ws) -> View {
         )
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
         .child(crate::settings::setting_control(w, search_highlight_def(), Lucide::Highlighter, "fp-search-highlight"))
-        .child(mono(move || SharedString::from(count_now(w))).ml_1p5().flex_1().min_w(px(COUNT_MIN_W)).truncate().text_xs().text_color(theme().muted_foreground).test_id("fp-count"))
 }
 
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open
-/// tab's Find. As wide as 360 when there is room; narrower, the field gives way, not the buttons after it.
+/// tab's Find. It takes the bar's spare width; narrower, the field gives way, not the buttons after it.
 fn find_field(w: Ws) -> View {
     use crate::search::history::{self, Which};
     let fp = w.fp;
@@ -148,10 +143,8 @@ fn find_field(w: Ws) -> View {
         .element_ref(&fp.find_field())
         .test_id("fp-find");
     let q = super::bar::QueryField {
-        text: fp.find_binding(),
         regex: fp.regex_binding(),
         error: fp.find_error(),
-        compiled: std::rc::Rc::new(move || fp.hits().with(|h| h.compiled.clone())),
         tip: std::rc::Rc::new(tip),
         step,
         prev_label: "Previous find  ↑".to_string(),
@@ -163,12 +156,14 @@ fn find_field(w: Ws) -> View {
         loading: fp.find_progress(),
         loading_id: "fp-find-loading",
     };
-    super::bar::query_field(q, field_input, None, history::button(w, Which::Find))
+    let count = mono(move || SharedString::from(count_now(w))).text_xs().text_color(theme().muted_foreground).test_id("fp-count");
+    // ↑ ↓ only while there is a Find to step through.
+    let finding = computed(move || !fp.find_binding().get().is_empty());
+    super::bar::query_field(q, field_input, Some(count), history::button(w, Which::Find), finding)
         .flex_1()
-        .max_w(px(FIND_FIELD_MAX_W))
         .min_w(px(FIND_FIELD_MIN_W))
         .element_ref(&find_box)
-        .child(history::list(w, Which::Find, find_box, FIND_FIELD_MAX_W))
+        .child(history::list(w, Which::Find, find_box, FIND_HISTORY_W))
 }
 
 /// Why the tab is empty; when only the Find Filter emptied it, the button that turns it off.

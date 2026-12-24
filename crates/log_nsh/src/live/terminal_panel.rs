@@ -90,8 +90,8 @@ impl Default for TerminalUi {
 pub fn button_rooms(terminal: bool, has_files: bool) -> (f32, f32) {
     match (terminal, has_files) {
         (false, _) => (0.0, size::BTN),
-        (true, false) => (size::BAR_TERMINAL_W, 0.0),
-        (true, true) => (size::BAR_TERMINAL_W, size::BTN),
+        (true, false) => (size::BTN, 0.0),
+        (true, true) => (size::BTN, size::BTN),
     }
 }
 
@@ -163,25 +163,18 @@ pub fn note_text(state: &TerminalState) -> Option<String> {
 // ----- the button ---------------------------------------------------------------
 
 /// The Terminal button of a Terminal Log Space (nothing elsewhere), with the
-/// panel hanging from it. While `icons`, an icon alone.
-pub(crate) fn button(w: Ws, icons: Memo<bool>) -> View {
+/// panel hanging from it: an icon, with its tooltip.
+pub(crate) fn button(w: Ws) -> View {
     let t = w.live.terminal;
     let here = computed(move || is_here(w));
-    let full_w = move || if icons.get() { size::BTN } else { size::BAR_TERMINAL_W };
-    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { full_w() } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&t.anchor).w(move || Length::from(px(if here.get() { size::BTN } else { 0.0 }))).h(px(size::BTN)).child(dynamic(move || {
         if !here.get() {
             return view();
         }
         let alert = t.alert;
         let name = "Terminal — type commands here; their output is this Log Space";
-        let face = if icons.get() {
+        view().flex_row().child(
             ibtn(Lucide::Terminal, name, "live-terminal")
-        } else {
-            btn("Terminal", "live-terminal").icon(Lucide::Terminal).name(name)
-        };
-        // At the right of its room: the bar's right edge while ⋯ is not beside it.
-        view().flex_row().justify_end().child(
-            face.appearance(crate::kit::Appearance::Subtle)
                 .size(BtnSize::Medium)
                 .icon_color(theme().muted_foreground)
                 .popup(move || t.open.get())

@@ -79,7 +79,7 @@ pub fn title(w: Ws) -> TitleBarElement {
             )))
             .child(spacer())
             .child(
-                btn(crate::kit::key_label("mod+k"), "palette-button")
+                btn(Some(w.palette.shortcut(log_core::keymap::Command::CommandPalette)).filter(|s| !s.is_empty()).unwrap_or_else(|| "Commands".into()), "palette-button")
                     .appearance(crate::kit::Appearance::Subtle)
                     .size(BtnSize::Medium)
                     .name("Command Palette")

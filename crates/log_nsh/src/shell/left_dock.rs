@@ -45,11 +45,13 @@ pub struct Sidebar {
     /// Drop destination currently hovered during a file drag: `(space, file, below)`, the file
     /// being the one at the edge of the block the dragged file would go next to.
     file_over: Signal<Option<(u64, usize, bool)>>,
+    /// The panel the left dock showed last: ⌘B brings it back.
+    pub(in crate::shell) last: Signal<LeftPanel>,
 }
 
 impl Sidebar {
     pub fn new() -> Self {
-        Sidebar { hover: signal(None), drop_over: signal(None), file_over: signal(None) }
+        Sidebar { hover: signal(None), drop_over: signal(None), file_over: signal(None), last: signal(LeftPanel::Spaces) }
     }
 }
 
@@ -539,7 +541,7 @@ pub fn left_dock(w: Ws) -> View {
                     // ▾: the quick ways to open, each straight to its step. The button itself
                     // opens the picker with everything.
                     let more = more.clone();
-                    let main = btn("Open Files…", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus).key(crate::kit::key_label("mod+o"));
+                    let main = btn("Open Files…", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus).key(w.palette.shortcut(log_core::keymap::Command::NewLogSpace));
                     return split_btn(main, "More ways to open logs", "open-files-more").on_press(open_picker, move |arrow| {
                         let trigger = arrow.popup(move || open_menu.get()).face().element_ref(&more);
                         crate::live::open_picker::open_menu(w, trigger)

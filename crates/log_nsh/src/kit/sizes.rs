@@ -101,10 +101,6 @@ pub(crate) mod size {
     pub const PAGE_COMPACT_BELOW: f32 = 600.0;
     /// A column of rows narrower than this has each row's control under its text.
     pub const ROWS_STACK_BELOW: f32 = 520.0;
-    /// The room of Copy as file in the View Bar, icon and words.
-    pub const BAR_COPY_W: f32 = 112.0;
-    /// The room of Terminal in the View Bar, icon and words.
-    pub const BAR_TERMINAL_W: f32 = 128.0;
     /// The Bottom View's tab row and each tab inside a group.
     pub const BOTTOM_ROW_H: f32 = 36.0;
     pub const BOTTOM_TAB_H: f32 = 29.0;

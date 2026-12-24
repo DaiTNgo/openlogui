@@ -123,7 +123,7 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
     });
 
     let list = menu_list("dev-menu")
-        .child(menu_row_with("Quick Connect…", "user@host, opened at once", crate::kit::key_label("mod+shift+o"), false, false, "dev-menu-quick", move || dev.quick.set(Some(String::new()))))
+        .child(menu_row_with("Quick Connect…", "user@host, opened at once", w.palette.shortcut(log_core::keymap::Command::QuickConnect), false, false, "dev-menu-quick", move || dev.quick.set(Some(String::new()))))
         .child(menu_row_with("Import from ~/.ssh/config…", "every Host that is not a Device yet", "", false, false, "dev-menu-import", move || super::import_ssh_config(w)))
         .child(menu_row_with("Add Device…", "SSH, ADB or Browser", "", false, false, "dev-menu-add", move || super::add_device(w)));
     let menu = menu()

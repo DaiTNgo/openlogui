@@ -291,7 +291,7 @@ Khi Project chưa có Log Space nào, chưa có Device nào và không có tab n
 - tiêu đề "Open a log to begin" kèm icon và một câu nói mỗi lần mở thành một Log Space bên trái;
 - mục "Open" với dòng "Open Files…" (⌘O) và "Open Folder…", dưới đó một dòng chữ nói rằng thả file hay thư mục vào đâu trong cửa sổ cũng được, và ghi chú file được đọc tại chỗ, không bị đổi;
 - mục "On a server" với Quick Connect… (⌘⇧O), "Import N hosts from ~/.ssh/config" khi tìm thấy host chưa lưu, và "Add Device…";
-- mục "More" với Command Palette (⌘K) và Settings (⌘,).
+- mục "More" với Command Palette (⇧⌘P) và Settings (⌘,).
 Trang SHALL NOT có Recent, mẹo hay tour. Dock Log Spaces SHALL ghi "No Log Spaces yet" kèm Open Files…. Khi có Log Space đầu tiên, trang SHALL được thay bằng tab của Log Space đó. Đóng tab cuối cùng khi đã có Log Space SHALL NOT quay về trang này, mà để trống vùng giữa.
 
 #### Scenario: Lần đầu mở app

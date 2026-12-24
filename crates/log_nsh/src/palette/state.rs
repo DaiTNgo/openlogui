@@ -3,7 +3,7 @@
 use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
-use log_core::keymap::Keymap;
+use log_core::keymap::{self, Keymap};
 use nsh_core::prelude::*;
 
 /// The most commands "Recently used" lists.
@@ -120,6 +120,25 @@ impl Palette {
             Some(i) => v[i] = c,
             None => v.push(c),
         });
+    }
+
+    /// Every shortcut of `c` now, as nsh writes keystrokes, the one shown first.
+    pub(super) fn strokes(self, c: &Command) -> Vec<String> {
+        match c.keymap {
+            Some(k) => self.keymap.with(|m| m.shortcuts(k).iter().map(stroke_of).collect()),
+            None if c.key.is_empty() => Vec::new(),
+            None => vec![c.key.to_string()],
+        }
+    }
+
+    /// The shortcut of `k` as this platform writes it (`⌘J`), as the user has it now; "" when it has none.
+    pub fn shortcut(self, k: keymap::Command) -> String {
+        self.keymap.with(|m| crate::kit::shortcut_in(m, k, log_core::files::picker::Platform::current()))
+    }
+
+    /// `name` and the shortcut of `k` after it, for a tooltip: `Bottom View  ⌘J`.
+    pub fn named(self, name: &str, k: keymap::Command) -> String {
+        crate::kit::with_key(name, &self.shortcut(k))
     }
 
     /// The shortcut of `c` now, as nsh writes keystrokes, and whether the user changed it.

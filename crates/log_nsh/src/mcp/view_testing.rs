@@ -403,6 +403,8 @@ pub struct CmdSeen {
     pub needs: &'static str,
     /// The argument that names its Device.
     pub device_arg: Option<&'static str>,
+    /// As the Command Palette lists it ("Group: Title").
+    pub name: String,
     /// Its arguments: name, and whether required.
     pub args: Vec<(&'static str, bool)>,
     /// The Keymap command it runs, by its `keymap.json` id.
@@ -414,7 +416,7 @@ pub async fn registry() -> Vec<CmdSeen> {
     on_ui(|w| {
         w.palette.commands().with_untracked(|v| {
             v.iter()
-                .map(|c| CmdSeen { id: c.id.to_string(), asks: c.asks, palette: c.palette, needs: c.needs.word(), device_arg: c.device_arg, args: c.args.iter().map(|a| (a.name, a.required)).collect(), keymap: c.keymap.map(|k| k.id()) })
+                .map(|c| CmdSeen { id: c.id.to_string(), name: c.name(), asks: c.asks, palette: c.palette, needs: c.needs.word(), device_arg: c.device_arg, args: c.args.iter().map(|a| (a.name, a.required)).collect(), keymap: c.keymap.map(|k| k.id()) })
                 .collect()
         })
     })

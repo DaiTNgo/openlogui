@@ -1125,13 +1125,13 @@ fn commands(w: Ws) {
     use crate::command::{Command, Scope};
     use log_core::keymap::Command as K;
     // The Bottom View is the window's: these run where it shows.
-    let c = |id: &'static str, title: &'static str, key: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { key: key.into(), keymap, log_only: true, on, ..Command::window(id, "Bottom View", title, run) };
+    let c = |id: &'static str, title: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { keymap, log_only: true, on, ..Command::window(id, "Bottom View", title, run) };
     // On the View of the run, shown or not.
     let v = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, group, title, run) };
     for cmd in [
-        c("focus_pane.new_tab", "New Focus Tab", "mod+shift+f", None, None, new_tab),
-        c("focus_pane.toggle", "Show / Hide", "", Some(K::ToggleFocusPane), Some(|w| w.focus_open.get()), crate::bottom::toggle),
-        c("focus_pane.bookmarks", "Bookmarks", "mod+shift+b", None, None, |w| crate::bottom::open_on(w, FpTab::Bookmarks)),
+        c("focus_pane.new_tab", "New Focus Tab", Some(K::NewFocusTab), None, new_tab),
+        c("focus_pane.toggle", "Show / Hide", Some(K::ToggleFocusPane), Some(|w| w.focus_open.get()), crate::bottom::toggle),
+        c("focus_pane.bookmarks", "Bookmarks", Some(K::ShowBookmarks), None, |w| crate::bottom::open_on(w, FpTab::Bookmarks)),
         Command { on: Some(|w| w.fp.find_filter.get()), args: FIND_FILTER_ARGS, ..v("focus_pane.toggle_find_filter", "Bottom View", "Find Filter", Some(K::ToggleFindFilter), toggle_find_filter) },
         Command { asks: true, args: FIND_ARGS, ..v("focus_pane.find", "Focus Find", "Focus the Find Field", Some(K::FocusFind), set_find) },
         // ⌘F: the Find field while the keyboard is in the Bottom View, else Search.
@@ -1140,10 +1140,10 @@ fn commands(w: Ws) {
         Command { keymap: Some(K::ToggleSearchHighlight), log_only: true, on: Some(search_highlight), ..Command::shared("focus_pane.toggle_search_highlight", "Bottom View", search_highlight_def().label, |w| {
             crate::settings::flip(w, search_highlight_def())
         }) },
-        c("focus_pane.copy_lines", "Copy All Lines", "", Some(K::CopyFocusLines), None, copy_lines),
+        c("focus_pane.copy_lines", "Copy All Lines", Some(K::CopyFocusLines), None, copy_lines),
         // The lines the pane shows (worked out for the View shown only): on the window.
         Command { keymap: Some(K::SaveFocusLines), log_only: true, asks: true, args: EXPORT_ARGS, scope: Scope::Window, ..Command::view("focus_pane.save_lines", "Bottom View", "Export Lines…", export_lines) },
-        c("focus_pane.bookmark_all", "Bookmark All Lines", "", None, None, bookmark_all),
+        c("focus_pane.bookmark_all", "Bookmark All Lines", None, None, bookmark_all),
     ] {
         w.palette.add(cmd);
     }

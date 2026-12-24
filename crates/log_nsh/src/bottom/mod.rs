@@ -138,7 +138,7 @@ pub fn install(w: Ws) {
     }
     // ⌘I and ⌃` hide what they show (the same ids as the commands they replace).
     w.palette.add(Command { keymap: Some(log_core::keymap::Command::ToggleInspector), log_only: true, on: Some(|w| in_sight(w, FpTab::Inspector)), ..Command::window("inspector.toggle", "Inspector", "Show / Hide", |w| toggle_part(w, FpTab::Inspector)) });
-    w.palette.add(Command { key: "ctrl+`".into(), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| {
+    w.palette.add(Command { keymap: Some(log_core::keymap::Command::ToggleTerminal), log_only: true, on: Some(|w| in_sight(w, FpTab::Terminal)), ..Command::window("terminal.toggle", "Terminal", "Show / Hide", |w| {
         // On a Terminal Log Space ⌃` is its Log Terminal's: open, focus, or collapse it.
         if crate::live::terminal_panel::is_here(w) {
             crate::live::terminal_panel::toggle(w);

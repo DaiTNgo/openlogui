@@ -124,6 +124,9 @@ pub(crate) fn stroke_of(s: &log_core::keymap::Shortcut) -> String {
     if s.cmd {
         out.push_str("mod+");
     }
+    if s.ctrl {
+        out.push_str("ctrl+");
+    }
     if s.alt {
         out.push_str("alt+");
     }
@@ -133,6 +136,16 @@ pub(crate) fn stroke_of(s: &log_core::keymap::Shortcut) -> String {
     // nsh writes the plus key as `plus`.
     out.push_str(if s.key == "+" { "plus" } else { &s.key });
     out
+}
+
+/// The Shortcut of `c` in `km` as `platform` writes it (its first one), or "" when it has none.
+pub(crate) fn shortcut_in(km: &log_core::keymap::Keymap, c: log_core::keymap::Command, platform: Platform) -> String {
+    km.shortcuts(c).first().map(|s| shortcut_label(&stroke_of(s), platform)).unwrap_or_default()
+}
+
+/// `name` with its shortcut after it, as a tooltip or a menu item says it: `Bottom View  ⌘J`.
+pub(crate) fn with_key(name: &str, key: &str) -> String {
+    if key.is_empty() { name.to_string() } else { format!("{name}  {key}") }
 }
 
 /// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the

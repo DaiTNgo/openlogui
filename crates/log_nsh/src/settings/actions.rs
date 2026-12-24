@@ -84,10 +84,10 @@ pub(crate) fn commit_number(w: Ws, key: &'static str, typed: &str, field: Signal
     }
 }
 
-/// A key press as a Shortcut (Control counts as ⌘, as the Keymap reads it).
+/// A key press as a Shortcut: ⌃ is a key of its own on macOS, and Ctrl is `cmd` elsewhere.
 fn shortcut_of(e: &KeyEvent) -> Shortcut {
     let m = e.modifiers;
-    Shortcut { cmd: m.cmd || m.ctrl, alt: m.alt, shift: m.shift, key: log_core::keymap::normalize_key(&e.key.to_lowercase()) }
+    Shortcut { cmd: m.cmd || (m.ctrl && !apple_keys()), ctrl: m.ctrl && apple_keys(), alt: m.alt, shift: m.shift, key: log_core::keymap::normalize_key(&e.key.to_lowercase()) }
 }
 
 pub(crate) fn record(w: Ws, e: &KeyEvent) {

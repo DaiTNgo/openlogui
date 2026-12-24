@@ -315,7 +315,6 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
         app.press_key("mod+z").unwrap();
         settle(&mut app, 1500);
     }
-    assert!(!texts(&app).iter().any(|t| t.starts_with("Scope ·")), "no Scope now: {:?}", texts(&app));
     let again = c.call(&mut app, "apply_view_settings", json!({ "text": TEXT })).unwrap();
     assert_eq!(again["applied"], true, "{again}");
     settle(&mut app, 1500);

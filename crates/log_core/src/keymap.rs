@@ -4,210 +4,223 @@
 //! the Commands nobody changed.
 //!
 //! A Shortcut is written `cmd-shift-f`: `cmd` is ⌘ on macOS and Ctrl
-//! elsewhere (the app reads Ctrl as ⌘ too). Escape, the arrow keys, `cmd-c`,
-//! `cmd-1`…`cmd-9` and `cmd-tab` are Fixed Keys and cannot be taken.
+//! elsewhere; `ctrl` is ⌃ on macOS, and the same Ctrl elsewhere. The Fixed
+//! Keys ([`Shortcut::is_fixed`]) cannot be taken: Escape, the arrow keys, the
+//! editing keys (copy, paste, undo…), the tab numbers and what the system keeps.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Something the user can run from the Command Palette or a Shortcut.
+/// Whether the app runs on macOS: `cmd` is ⌘ there and `ctrl` ⌃; elsewhere both are Ctrl.
+const MAC: bool = cfg!(target_os = "macos");
+
+/// Something the user can run from the Command Palette or a Shortcut. Every one
+/// has a Command in the palette's registry (a test in log_nsh sees to it), so the
+/// Keymap page lists none that does nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Command {
+    CommandPalette,
+    NewLogSpace,
+    QuickConnect,
+    OpenSettings,
+    OpenKeymap,
+    CloseTab,
+    CloseOtherTabs,
+    NextTab,
+    PrevTab,
+    ToggleSidebar,
+    ToggleContextSidebar,
+    ShowLogSpaces,
+    ShowDevices,
+    ShowCommands,
+    ShowFilter,
+    ShowColumns,
+    ShowHighlights,
+    ShowScope,
+    ToggleFocusPane,
+    ToggleTerminal,
+    ToggleInspector,
+    ToggleInspectorPretty,
+    ShowBookmarks,
+    NewFocusTab,
+    CopyFocusLines,
+    SaveFocusLines,
     ToggleSearch,
     NextMatch,
     PrevMatch,
+    ToggleRegex,
     ShowSearchHistory,
-    ShowFindHistory,
-    ToggleFilter,
-    ToggleFocusPane,
-    MoveFocusToWindow,
-    ToggleFindFilter,
     FocusFind,
+    ShowFindHistory,
+    ToggleFindFilter,
     ToggleSearchHighlight,
-    ToggleSyntaxColor,
-    ToggleHistogram,
-    ToggleMinimap,
-    CopyFocusLines,
-    SaveFocusLines,
-    ShowHighlights,
-    ColorSelection,
-    ToggleValueColors,
+    GoToTime,
     GoNextError,
     GoPrevError,
     GoNextWarning,
     GoPrevWarning,
-    GoNextMarker,
-    GoPrevMarker,
     GoNextBookmark,
     GoPrevBookmark,
+    GoNextMarker,
+    GoPrevMarker,
     GoNextBreak,
     GoPrevBreak,
-    GoToLine,
+    AddMarker,
+    HighlightEverywhere,
+    ColorSelection,
+    AddBookmark,
+    AddToLastBookmark,
+    ToggleFollow,
+    TogglePause,
     ZoomIn,
     ZoomOut,
     ResetZoom,
-    SetCompact,
-    SetComfortable,
-    SetUltraCompact,
-    ManageServers,
-    ToggleFollow,
-    TogglePause,
-    ClearFile,
-    OpenInFull,
-    ToggleInspector,
-    ToggleInspectorPretty,
-    NewLogSpace,
-    ToggleProjectSwitcher,
-    ToggleSidebar,
-    ToggleContextSidebar,
-    CloseTab,
-    CloseOtherTabs,
-    CommandPalette,
-    OpenSettings,
-    OpenKeymap,
-    LoadDemo,
-    UnpinAllColumns,
 }
 
 impl Command {
-    /// In the order the Command Palette and the Keymap settings list them.
-    pub const ALL: [Command; 54] = [
+    /// In the order the Keymap settings list them.
+    pub const ALL: [Command; 56] = [
+        Command::CommandPalette,
+        Command::NewLogSpace,
+        Command::QuickConnect,
+        Command::OpenSettings,
+        Command::OpenKeymap,
+        Command::CloseTab,
+        Command::CloseOtherTabs,
+        Command::NextTab,
+        Command::PrevTab,
+        Command::ToggleSidebar,
+        Command::ToggleContextSidebar,
+        Command::ShowLogSpaces,
+        Command::ShowDevices,
+        Command::ShowCommands,
+        Command::ShowFilter,
+        Command::ShowColumns,
+        Command::ShowHighlights,
+        Command::ShowScope,
+        Command::ToggleFocusPane,
+        Command::ToggleTerminal,
+        Command::ToggleInspector,
+        Command::ToggleInspectorPretty,
+        Command::ShowBookmarks,
+        Command::NewFocusTab,
+        Command::CopyFocusLines,
+        Command::SaveFocusLines,
         Command::ToggleSearch,
         Command::NextMatch,
         Command::PrevMatch,
+        Command::ToggleRegex,
         Command::ShowSearchHistory,
-        Command::ShowFindHistory,
-        Command::ToggleFilter,
-        Command::ToggleFocusPane,
-        Command::MoveFocusToWindow,
-        Command::ToggleFindFilter,
         Command::FocusFind,
+        Command::ShowFindHistory,
+        Command::ToggleFindFilter,
         Command::ToggleSearchHighlight,
-        Command::ToggleSyntaxColor,
-        Command::ToggleHistogram,
-        Command::ToggleMinimap,
-        Command::CopyFocusLines,
-        Command::SaveFocusLines,
-        Command::ShowHighlights,
-        Command::ColorSelection,
-        Command::ToggleValueColors,
+        Command::GoToTime,
         Command::GoNextError,
         Command::GoPrevError,
         Command::GoNextWarning,
         Command::GoPrevWarning,
-        Command::GoNextMarker,
-        Command::GoPrevMarker,
         Command::GoNextBookmark,
         Command::GoPrevBookmark,
+        Command::GoNextMarker,
+        Command::GoPrevMarker,
         Command::GoNextBreak,
         Command::GoPrevBreak,
-        Command::GoToLine,
+        Command::AddMarker,
+        Command::HighlightEverywhere,
+        Command::ColorSelection,
+        Command::AddBookmark,
+        Command::AddToLastBookmark,
+        Command::ToggleFollow,
+        Command::TogglePause,
         Command::ZoomIn,
         Command::ZoomOut,
         Command::ResetZoom,
-        Command::SetCompact,
-        Command::SetComfortable,
-        Command::SetUltraCompact,
-        Command::ManageServers,
-        Command::ToggleFollow,
-        Command::TogglePause,
-        Command::ClearFile,
-        Command::OpenInFull,
-        Command::ToggleInspector,
-        Command::ToggleInspectorPretty,
-        Command::NewLogSpace,
-        Command::ToggleProjectSwitcher,
-        Command::ToggleSidebar,
-        Command::ToggleContextSidebar,
-        Command::CloseTab,
-        Command::CloseOtherTabs,
-        Command::CommandPalette,
-        Command::OpenSettings,
-        Command::OpenKeymap,
-        Command::LoadDemo,
-        Command::UnpinAllColumns,
     ];
 
     /// The name `keymap.json` knows it by; never changes.
     pub fn id(self) -> &'static str {
-        self.meta().0
+        self.meta(MAC).0
     }
 
-    /// The name shown in the Command Palette and the Keymap settings.
+    /// The name the Command Palette and the Keymap settings show.
     pub fn name(self) -> &'static str {
-        self.meta().1
+        self.meta(MAC).1
     }
 
-    /// The Shortcuts it has until the user changes them.
-    fn default_shortcuts(self) -> &'static [&'static str] {
-        self.meta().2
+    /// The Shortcuts it has until the user changes them, the one shown in menus and tooltips first.
+    fn defaults(self, mac: bool) -> Vec<Shortcut> {
+        self.meta(mac).2.iter().filter_map(|s| Shortcut::parse_on(s, mac)).collect()
     }
 
-    fn meta(self) -> (&'static str, &'static str, &'static [&'static str]) {
+    /// Its id, name and default Shortcuts. The defaults are VS Code's wherever it has the
+    /// same action (docs/adr/0053); the others keep clear of VS Code's.
+    fn meta(self, mac: bool) -> (&'static str, &'static str, &'static [&'static str]) {
         match self {
+            // ⇧⌘P and F1 as in VS Code; ⌘K stays for those who know it from before.
+            Command::CommandPalette => ("app.command_palette", "Workspace: Command Palette", &["cmd-shift-p", "f1", "cmd-k"]),
+            Command::NewLogSpace => ("log_space.new", "Workspace: Open Files…", &["cmd-o", "cmd-p"]),
+            Command::QuickConnect => ("workspace.quick_connect", "Workspace: Quick Connect…", &["cmd-shift-o"]),
+            Command::OpenSettings => ("app.settings", "Workspace: Settings", &["cmd-,"]),
+            Command::OpenKeymap => ("app.keymap", "Workspace: Keymap", &[]),
+            Command::CloseTab => ("tabs.close", "Workspace: Close Tab", &["cmd-w"]),
+            Command::CloseOtherTabs => ("tabs.close_others", "Workspace: Close Other Tabs", &["cmd-alt-t"]),
+            Command::NextTab => ("tabs.next", "Workspace: Next Tab", if mac { &["ctrl-tab", "cmd-shift-]", "cmd-alt-right"] } else { &["ctrl-tab", "ctrl-pagedown"] }),
+            Command::PrevTab => ("tabs.previous", "Workspace: Previous Tab", if mac { &["ctrl-shift-tab", "cmd-shift-[", "cmd-alt-left"] } else { &["ctrl-shift-tab", "ctrl-pageup"] }),
+            Command::ToggleSidebar => ("view.sidebar", "Dock: Left Sidebar", &["cmd-b"]),
+            Command::ToggleContextSidebar => ("view.context_sidebar", "Dock: Right Sidebar", &["cmd-alt-b"]),
+            Command::ShowLogSpaces => ("dock.log_spaces", "Dock: Log Spaces", &["cmd-shift-e"]),
+            Command::ShowDevices => ("dock.devices", "Dock: Devices", &[]),
+            Command::ShowCommands => ("dock.commands", "Dock: Commands", &[]),
+            Command::ShowFilter => ("panel.filter", "Panel: Filter", &["cmd-alt-1"]),
+            Command::ShowColumns => ("panel.columns", "Panel: Columns", &["cmd-alt-2"]),
+            Command::ShowHighlights => ("panel.highlights", "Panel: Highlights", &["cmd-alt-3"]),
+            Command::ShowScope => ("panel.scope", "Panel: Scope", &["cmd-alt-4"]),
+            Command::ToggleFocusPane => ("focus_pane.toggle", "Bottom View: Show / Hide", &["cmd-j"]),
+            Command::ToggleTerminal => ("terminal.toggle", "Terminal: Show / Hide", &["ctrl-`"]),
+            Command::ToggleInspector => ("inspector.toggle", "Inspector: Show / Hide", &["cmd-i"]),
+            Command::ToggleInspectorPretty => ("inspector.toggle_pretty", "Inspector: Toggle Pretty", &[]),
+            Command::ShowBookmarks => ("focus_pane.bookmarks", "Bottom View: Bookmarks", &["cmd-shift-b"]),
+            Command::NewFocusTab => ("focus_pane.new_tab", "Bottom View: New Focus Tab", &["cmd-shift-f"]),
+            Command::CopyFocusLines => ("focus_pane.copy_lines", "Bottom View: Copy All Lines", &["cmd-shift-c"]),
+            Command::SaveFocusLines => ("focus_pane.save_lines", "Bottom View: Export Lines…", &[]),
             Command::ToggleSearch => ("search.find", "Search: Find in Log", &["cmd-f"]),
-            Command::NextMatch => ("search.next_match", "Search: Next Match", &["cmd-g", "enter"]),
-            Command::PrevMatch => ("search.prev_match", "Search: Previous Match", &["cmd-shift-g", "shift-enter"]),
-            // No default Shortcut: the history opens from the clock in the field.
+            // On Windows and Linux Ctrl+G is Go to Time, as it is Go to Line in VS Code.
+            Command::NextMatch => ("search.next_match", "Search: Next Match", if mac { &["cmd-g", "f3"] } else { &["f3"] }),
+            Command::PrevMatch => ("search.prev_match", "Search: Previous Match", if mac { &["cmd-shift-g", "shift-f3"] } else { &["shift-f3"] }),
+            Command::ToggleRegex => ("search.regex", "Search: Regex", &["cmd-alt-r"]),
             Command::ShowSearchHistory => ("search.show_history", "Search: Show History", &[]),
-            Command::ShowFindHistory => ("focus_find.show_history", "Focus Find: Show History", &[]),
-            Command::ToggleFilter => ("filter.open", "Filter: Open Filter Builder", &["cmd-shift-f"]),
-            Command::ToggleFocusPane => ("focus_pane.toggle", "Focus Pane: Show or Hide", &["cmd-j"]),
-            Command::MoveFocusToWindow => ("focus_pane.to_window", "Focus Pane: Move to Window", &[]),
-            Command::ToggleFindFilter => ("focus_pane.toggle_find_filter", "Focus Pane: Toggle Find Filter", &[]),
             // No Shortcut of its own: ⌘F (Search: Find in Log) runs it while the
             // keyboard is in the Bottom View (log_nsh).
             Command::FocusFind => ("focus_pane.find", "Focus Find: Focus the Find Field", &[]),
-            Command::ToggleSearchHighlight => {
-                ("focus_pane.toggle_search_highlight", "Focus Pane: Toggle Search Highlight", &[])
-            }
-            Command::ToggleSyntaxColor => ("view.toggle_syntax_color", "View: Toggle Syntax Color", &[]),
-            Command::ToggleHistogram => ("view.toggle_histogram", "View: Show Time Histogram", &[]),
-            Command::ToggleMinimap => ("view.toggle_minimap", "View: Show Minimap", &[]),
-            Command::CopyFocusLines => ("focus_pane.copy_lines", "Focus Pane: Copy All Lines", &[]),
-            Command::SaveFocusLines => ("focus_pane.save_lines", "Focus Pane: Save Lines As…", &[]),
-            Command::ShowHighlights => ("highlights.open", "Highlights: Open Highlight Rules", &["cmd-shift-m"]),
-            Command::ColorSelection => ("marker.color_selection", "Mark: Color Selection…", &["cmd-shift-h"]),
-            Command::ToggleValueColors => ("view.toggle_value_colors", "View: Toggle Value Colors", &[]),
-            Command::GoNextError => ("navigate.next_error", "Navigate: Jump to Next Error", &["cmd-e"]),
-            Command::GoPrevError => ("navigate.prev_error", "Navigate: Jump to Previous Error", &["cmd-shift-e"]),
-            Command::GoNextMarker => ("navigate.next_marker", "Navigate: Jump to Next Marker", &["cmd-alt-down"]),
-            Command::GoPrevMarker => ("navigate.prev_marker", "Navigate: Jump to Previous Marker", &["cmd-alt-up"]),
+            Command::ShowFindHistory => ("focus_find.show_history", "Focus Find: Show History", &[]),
+            Command::ToggleFindFilter => ("focus_pane.toggle_find_filter", "Bottom View: Find Filter", &[]),
+            Command::ToggleSearchHighlight => ("focus_pane.toggle_search_highlight", "Bottom View: Search Highlight", &[]),
+            Command::GoToTime => ("navigate.go_to_time", "Navigate: Go to Time…", &["ctrl-g"]),
+            Command::GoNextError => ("navigate.next_error", "Navigate: Next Error", &["f8"]),
+            Command::GoPrevError => ("navigate.prev_error", "Navigate: Previous Error", &["shift-f8"]),
             // One letter, Shift for the other way (lnav's `u`/`U`, `w`/`W`); they run only
             // where no text is typed (the Main View and the Bottom View), as M, H and B do.
             Command::GoNextWarning => ("navigate.next_warning", "Navigate: Next Warning", &["w"]),
             Command::GoPrevWarning => ("navigate.prev_warning", "Navigate: Previous Warning", &["shift-w"]),
             Command::GoNextBookmark => ("navigate.next_bookmark", "Navigate: Next Bookmark", &["u"]),
             Command::GoPrevBookmark => ("navigate.prev_bookmark", "Navigate: Previous Bookmark", &["shift-u"]),
+            Command::GoNextMarker => ("navigate.next_marker", "Navigate: Next Marker", &["cmd-alt-down"]),
+            Command::GoPrevMarker => ("navigate.prev_marker", "Navigate: Previous Marker", &["cmd-alt-up"]),
             // `r` for rotated / reconnected: no precedent in lnav, the user can change it.
             Command::GoNextBreak => ("navigate.next_break", "Navigate: Next Break", &["r"]),
             Command::GoPrevBreak => ("navigate.prev_break", "Navigate: Previous Break", &["shift-r"]),
-            Command::GoToLine => ("navigate.go_to_line", "Navigate: Go to Line…", &["cmd-l"]),
-            Command::ZoomIn => ("view.zoom_in", "View: Larger Text", &["cmd-=", "cmd-+", "cmd-shift-="]),
+            Command::AddMarker => ("marker.add", "Marker: Add", &["m"]),
+            Command::HighlightEverywhere => ("highlight.add_everywhere", "Highlight: Add Everywhere", &["h"]),
+            Command::ColorSelection => ("marker.color_selection", "Highlight: Color…", &["cmd-shift-h"]),
+            Command::AddBookmark => ("bookmark.add_lines", "Bookmark: Add Lines", &["b"]),
+            Command::AddToLastBookmark => ("bookmark.add_to_last", "Bookmark: Add to Last Used", &["shift-b"]),
+            Command::ToggleFollow => ("live.follow", "Live: Follow newest lines", &["cmd-alt-f"]),
+            Command::TogglePause => ("live.pause", "Live: Pause / Resume", &["cmd-alt-p"]),
+            Command::ZoomIn => ("view.zoom_in", "View: Larger Text", &["cmd-=", "cmd-shift-="]),
             Command::ZoomOut => ("view.zoom_out", "View: Smaller Text", &["cmd--"]),
             Command::ResetZoom => ("view.zoom_reset", "View: Reset Text Size", &["cmd-0"]),
-            Command::SetCompact => ("density.compact", "Density: Compact (Default)", &[]),
-            Command::SetComfortable => ("density.comfortable", "Density: Comfortable", &[]),
-            Command::SetUltraCompact => ("density.ultra_compact", "Density: Ultra Compact", &[]),
-            Command::ManageServers => ("servers.manage", "Servers: Manage…", &[]),
-            Command::ToggleFollow => ("live.follow", "Live: Toggle Follow", &["cmd-alt-f"]),
-            Command::TogglePause => ("live.pause", "Live: Toggle Pause", &["cmd-alt-p"]),
-            Command::ClearFile => ("live.clear_file", "Live: Clear File", &[]),
-            Command::OpenInFull => ("live.open_in_full", "Live: Open in Full…", &[]),
-            Command::ToggleInspector => ("inspector.toggle", "Inspector: Toggle Slide-out Inspector", &["cmd-i"]),
-            Command::ToggleInspectorPretty => ("inspector.toggle_pretty", "Inspector: Toggle Pretty", &[]),
-            Command::NewLogSpace => ("log_space.new", "Log Space: New Log Space…", &["cmd-o"]),
-            Command::ToggleProjectSwitcher => ("project.switch", "Project: Switch Project", &["cmd-p"]),
-            Command::ToggleSidebar => ("view.sidebar", "View: Show or Hide Projects Sidebar", &["cmd-b"]),
-            Command::ToggleContextSidebar => ("view.context_sidebar", "View: Show or Hide Context Sidebar", &["cmd-alt-b"]),
-            Command::CloseTab => ("tabs.close", "Tabs: Close Tab", &["cmd-w"]),
-            Command::CloseOtherTabs => ("tabs.close_others", "Tabs: Close Other Tabs", &["cmd-alt-t"]),
-            Command::CommandPalette => ("app.command_palette", "App: Command Palette", &["cmd-k"]),
-            Command::OpenSettings => ("app.settings", "App: Open Settings", &["cmd-,"]),
-            Command::OpenKeymap => ("app.keymap", "App: Keyboard Shortcuts", &[]),
-            Command::LoadDemo => ("data.load_demo", "Data: Load Demo Log Space", &[]),
-            Command::UnpinAllColumns => ("columns.unpin_all", "Columns: Unpin All", &[]),
         }
     }
 
@@ -216,10 +229,13 @@ impl Command {
     }
 }
 
-/// One key with the modifiers held, as the app reads it: Ctrl counts as ⌘.
+/// One key with the modifiers held.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Shortcut {
+    /// ⌘ on macOS, Ctrl elsewhere.
     pub cmd: bool,
+    /// ⌃, on macOS only (elsewhere Ctrl is `cmd`).
+    pub ctrl: bool,
     pub alt: bool,
     pub shift: bool,
     /// Lowercase, in gpui's names: `f`, `enter`, `up`, `space`, `f5`, `,`.
@@ -227,9 +243,13 @@ pub struct Shortcut {
 }
 
 impl Shortcut {
-    /// Read `cmd-shift-f`; `ctrl` is taken as `cmd`.
+    /// Read `cmd-shift-f`; off macOS `ctrl` is `cmd`.
     pub fn parse(text: &str) -> Option<Shortcut> {
-        let mut shortcut = Shortcut { cmd: false, alt: false, shift: false, key: String::new() };
+        Shortcut::parse_on(text, MAC)
+    }
+
+    fn parse_on(text: &str, mac: bool) -> Option<Shortcut> {
+        let mut shortcut = Shortcut { cmd: false, ctrl: false, alt: false, shift: false, key: String::new() };
         let text = text.trim().to_lowercase();
         // The last part is the key, so `cmd--` reads as ⌘ and `-`.
         let (mods, key) = match text.rsplit_once('-') {
@@ -239,6 +259,7 @@ impl Shortcut {
         };
         for part in mods.split('-').filter(|p| !p.is_empty()) {
             match part {
+                "ctrl" | "control" if mac => shortcut.ctrl = true,
                 "cmd" | "ctrl" | "control" | "super" | "platform" => shortcut.cmd = true,
                 "alt" | "option" => shortcut.alt = true,
                 "shift" => shortcut.shift = true,
@@ -258,6 +279,9 @@ impl Shortcut {
         if self.cmd {
             out.push_str("cmd-");
         }
+        if self.ctrl {
+            out.push_str("ctrl-");
+        }
         if self.alt {
             out.push_str("alt-");
         }
@@ -268,15 +292,27 @@ impl Shortcut {
         out
     }
 
-    /// Escape, arrows, copy, tab numbers and tab cycling keep their meaning.
+    /// Keys that keep their meaning: Escape, the arrows, the editing keys, the
+    /// tab numbers (⌘1–⌘9, Alt+1–Alt+9 off macOS) and what the system keeps for
+    /// itself (quit, hide, minimize, full screen, ⌘Tab).
     fn is_fixed(&self) -> bool {
+        self.is_fixed_on(MAC)
+    }
+
+    fn is_fixed_on(&self, mac: bool) -> bool {
         let key = self.key.as_str();
-        match (self.cmd, self.alt) {
-            (false, false) => matches!(key, "escape" | "up" | "down" | "left" | "right" | "tab" | "backspace"),
-            (true, false) if !self.shift => {
-                key == "c" || key == "tab" || matches!(key.parse::<u8>(), Ok(1..=9))
+        let digit = matches!(key.parse::<u8>(), Ok(1..=9));
+        match (self.cmd, self.ctrl, self.alt) {
+            (false, false, false) => {
+                matches!(key, "escape" | "up" | "down" | "left" | "right" | "tab" | "backspace") || (!mac && !self.shift && key == "f11")
             }
-            (true, false) => key == "tab",
+            (true, false, false) if mac && key == "tab" => true,
+            (true, false, false) if !self.shift => {
+                matches!(key, "a" | "c" | "v" | "x" | "z" | "q") || (mac && (digit || matches!(key, "h" | "m")))
+            }
+            (true, false, true) => mac && !self.shift && key == "h",
+            (true, true, false) => mac && !self.shift && key == "f",
+            (false, false, true) => !mac && !self.shift && (digit || key == "f4"),
             _ => false,
         }
     }
@@ -369,9 +405,8 @@ impl Keymap {
             Some(list) => list.clone(),
             // A default the user gave to another Command is theirs: it stays with that one.
             None => command
-                .default_shortcuts()
-                .iter()
-                .filter_map(|s| Shortcut::parse(s))
+                .defaults(MAC)
+                .into_iter()
                 .filter(|s| !self.changed.values().any(|list| list.contains(s)))
                 .collect(),
         }
@@ -388,9 +423,7 @@ impl Keymap {
 
     /// Give `command` exactly `shortcuts`.
     fn set(&mut self, command: Command, shortcuts: Vec<Shortcut>) {
-        let defaults: Vec<Shortcut> =
-            command.default_shortcuts().iter().filter_map(|s| Shortcut::parse(s)).collect();
-        if shortcuts == defaults {
+        if shortcuts == command.defaults(MAC) {
             self.changed.remove(command.id());
         } else {
             self.changed.insert(command.id(), shortcuts);
@@ -431,16 +464,67 @@ mod tests {
 
     #[test]
     fn no_two_commands_have_the_same_default_shortcut() {
-        let mut seen: BTreeMap<String, &str> = BTreeMap::new();
-        for c in Command::ALL {
-            for s in c.default_shortcuts() {
-                let key = Shortcut::parse(s).unwrap().text();
-                if let Some(other) = seen.insert(key, c.id()) {
-                    panic!("{s} is the default of {other} and of {}", c.id());
+        // Off macOS ⌃ and ⌘ are one Ctrl: ⌃G and ⌘G would be the same key there.
+        for mac in [true, false] {
+            let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+            for c in Command::ALL {
+                assert_eq!(c.defaults(mac).len(), c.meta(mac).2.len(), "a default of {} cannot be read", c.id());
+                for s in c.defaults(mac) {
+                    let key = s.text();
+                    assert!(!s.is_fixed_on(mac), "{key} of {} is a Fixed Key (mac: {mac})", c.id());
+                    if let Some(other) = seen.insert(key.clone(), c.id()) {
+                        panic!("{key} is the default of {other} and of {} (mac: {mac})", c.id());
+                    }
                 }
-                assert!(!Shortcut::parse(s).unwrap().is_fixed(), "{s} of {} is a Fixed Key", c.id());
             }
         }
+    }
+
+    #[test]
+    fn no_two_commands_have_the_same_id() {
+        let mut ids: Vec<&str> = Command::ALL.iter().map(|c| c.id()).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), Command::ALL.len());
+    }
+
+    #[test]
+    fn the_defaults_are_those_of_vs_code() {
+        let first = |c: Command, mac: bool| c.defaults(mac)[0].text();
+        for (c, mac, other) in [
+            (Command::CommandPalette, "cmd-shift-p", "cmd-shift-p"),
+            (Command::ToggleSidebar, "cmd-b", "cmd-b"),
+            (Command::ToggleContextSidebar, "cmd-alt-b", "cmd-alt-b"),
+            (Command::ToggleFocusPane, "cmd-j", "cmd-j"),
+            (Command::ToggleTerminal, "ctrl-`", "cmd-`"),
+            (Command::ShowLogSpaces, "cmd-shift-e", "cmd-shift-e"),
+            (Command::NextMatch, "cmd-g", "f3"),
+            (Command::GoToTime, "ctrl-g", "cmd-g"),
+            (Command::GoNextError, "f8", "f8"),
+            (Command::GoPrevError, "shift-f8", "shift-f8"),
+            (Command::NextTab, "ctrl-tab", "cmd-tab"),
+        ] {
+            assert_eq!((first(c, true).as_str(), first(c, false).as_str()), (mac, other), "{}", c.id());
+        }
+    }
+
+    #[test]
+    fn control_is_a_key_of_its_own_on_macos_only() {
+        let (mac, other) = (Shortcut::parse_on("ctrl-g", true).unwrap(), Shortcut::parse_on("ctrl-g", false).unwrap());
+        assert!(mac.ctrl && !mac.cmd);
+        assert_eq!(Shortcut::parse_on(&mac.text(), true), Some(mac), "written and read back");
+        assert_eq!(Some(other), Shortcut::parse_on("cmd-g", false));
+    }
+
+    #[test]
+    fn the_editing_keys_and_the_tab_numbers_cannot_be_taken() {
+        let fixed = |t: &str, mac: bool| Shortcut::parse_on(t, mac).unwrap().is_fixed_on(mac);
+        for mac in [true, false] {
+            assert!(["escape", "up", "cmd-c", "cmd-v", "cmd-z", "cmd-q"].iter().all(|t| fixed(t, mac)), "mac: {mac}");
+            assert!(!fixed("cmd-shift-z", mac) && !fixed("f8", mac));
+        }
+        assert!(fixed("cmd-1", true) && fixed("cmd-tab", true) && !fixed("ctrl-tab", true) && !fixed("ctrl-1", true));
+        assert!(fixed("alt-1", false) && !fixed("ctrl-tab", false) && !fixed("ctrl-1", false));
     }
 
     #[test]

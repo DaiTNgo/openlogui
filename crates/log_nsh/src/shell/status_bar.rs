@@ -128,12 +128,12 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
-            dock_btn(Lucide::PanelBottom, format!("Bottom View  {} — Focus, Bookmarks, Terminal, Inspector", key_label("mod+j")), "bottom-view", move || focus_open.get())
+            dock_btn(Lucide::PanelBottom, format!("{} — Focus, Bookmarks, Terminal, Inspector", w.palette.named("Bottom View", log_core::keymap::Command::ToggleFocusPane)), "bottom-view", move || focus_open.get())
                 .on_press(move || crate::bottom::toggle(w)),
         )
         // Only while the right dock is not on screen: when it shows, its footer's hide button sits in this corner.
         .child(when(move || !side.get() || w.dock_hidden.get().1, move || {
-            dock_btn(Lucide::PanelRight, format!("Show the right dock: Filter, Highlights, Columns  {}", key_label("mod+alt+b")), "dock-right", false)
+            dock_btn(Lucide::PanelRight, w.palette.named("Show the right dock: Filter, Highlights, Columns", log_core::keymap::Command::ToggleContextSidebar), "dock-right", false)
                 .on_press(move || side.set(true))
         }));
     bar(w, width, Some(left), Some(right))

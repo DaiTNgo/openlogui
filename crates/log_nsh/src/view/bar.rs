@@ -1,6 +1,6 @@
-//! The view bar: Search, Go to time, the Scope chip and the Live buttons. As the bar narrows they give way in the
+//! The view bar: Search, Go to time and the Live buttons. As the bar narrows they give way in the
 //! tiers of `kit/bar_tier.rs`, by the bar's own width (ADR-0050): Copy as file and Terminal become icons, ⋯ drops its count (under Full),
-//! Go to time an icon that opens its field (under Medium), the Scope chip icon and count (under Narrow). Search
+//! Go to time an icon that opens its field (under Medium), the gaps narrow (under Narrow). Search
 //! shrinks last: a short field drops its icon, History and Regex, and keeps ↑ ↓ and the count.
 
 use nsh_base::{theme, toolbar, ToolbarElement};
@@ -13,9 +13,8 @@ use nsh_core::element::{input, ComponentBuilder};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use crate::search::{Bad, Compiled};
+use crate::search::Bad;
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// Go to time's width: room for `2026-12-08 10:42:07`.
 const GO_TO_W: f32 = 186.0;
@@ -73,7 +72,7 @@ fn field_btn(glyph: &'static str, id: &'static str, name: String, tone: BtnTone,
 
 /// Go to time, right of Search: jumps to the first line at or after a moment. While `compact`, an icon that
 /// opens the field over what stands beside it, so nothing is pushed. The field is one element in every form, so
-/// its text and the keyboard focus stay through a tier change, and `focus()` on it (Ctrl+G) opens it.
+/// its text and the keyboard focus stay through a tier change, and `focus()` on it (⌃G) opens it.
 /// `bar_w`: the view bar's width, to keep the open field inside it.
 fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
     let (gt_q, gt_field) = (w.vw.gt_q, w.gt_field);
@@ -117,7 +116,7 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
             .map(|(a, b)| format!("{} – {}", fmt_clock(a), fmt_clock(b)))
             .unwrap_or_else(|| "no times".to_string());
         SharedString::from(match g {
-            GoTo::Empty => format!("Go to time  {} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", crate::kit::key_label("ctrl+g")),
+            GoTo::Empty => format!("{} — the first line at or after it. 10:42, 10:42:07, 2026-12-08 10:42, -15m", w.palette.named("Go to time", log_core::keymap::Command::GoToTime)),
             GoTo::Bad => "Not a time: try 10:42, 10:42:07, 2026-12-08 10:42 or -15m".to_string(),
             GoTo::At(t) if gt_target().is_some() => format!("Enter goes to the first line at or after {}", fmt_clock(t)),
             GoTo::At(_) => format!("Outside this view: it spans {spans}"),
@@ -189,13 +188,14 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
             } else {
                 // A `BTN_SM`-high slot, the key cap in its middle: its edge as far
                 // from the border as the clock's stroke at the other end.
-                view()
+                let slot = view()
                     .h(px(size::BTN_SM))
                     .flex_none()
                     .flex_row()
                     .items_center()
-                    .px(px((size::BTN_SM - size::ICON) / 2.0))
-                    .child(key_cap(crate::kit::key_label("ctrl+g")))
+                    .px(px((size::BTN_SM - size::ICON) / 2.0));
+                let key = w.palette.shortcut(log_core::keymap::Command::GoToTime);
+                if key.is_empty() { slot } else { slot.child(key_cap(key)) }
             }
         }))
         // Escape closes the opened field.
@@ -209,7 +209,7 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
         if !closed.get() {
             return view();
         }
-        let name = format!("Go to time  {}", crate::kit::key_label("ctrl+g"));
+        let name = w.palette.named("Go to time", log_core::keymap::Command::GoToTime);
         ibtn(Lucide::Clock, name, "go-to-time-open")
             .size(BtnSize::Medium)
             .icon_color(if typed.get() { theme().primary } else { theme().muted_foreground })
@@ -236,13 +236,9 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
 /// look is one (`query_field`); only what it reads and what its buttons do
 /// differ.
 pub(crate) struct QueryField {
-    /// The field's text, its Regex switch, and why the text is no valid search.
-    pub text: Signal<String>,
+    /// The field's Regex switch, and why the text is no valid search.
     pub regex: Signal<bool>,
     pub error: ReadSignal<Option<Bad>>,
-    /// The search in use, read tracked: it colors the Phrases while it was
-    /// compiled from the very text in the field.
-    pub compiled: Rc<dyn Fn() -> Option<Arc<Compiled>>>,
     /// The tooltip: the error's message while the text is wrong.
     pub tip: Rc<dyn Fn() -> SharedString>,
     /// What the arrows do (`true`: the next one).
@@ -265,51 +261,19 @@ fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn 
 
 /// The look of Search, for Search and for Focus Find alike: the field's box
 /// (red edge while the text is wrong, the accent ring while Regex is on), the
-/// search icon, `input` with each Phrase on its color under it and the wrong
-/// part underlined, the error as the tooltip, then `count` (if any), ↑ ↓,
+/// search icon, `input` (its text as typed: no colors behind it, so it never
+/// drifts from a scrolled text), the error as the tooltip, then `count` (if any), ↑ ↓,
 /// `history` (the clock) and Regex. The caller sizes the field, names it
 /// (`element_ref`, `test_id`) and adds its History list.
-pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View) -> View {
-    query_field_sized(q, input, count, history, computed(|| false))
+pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, arrows: Memo<bool>) -> View {
+    query_field_sized(q, input, count, history, computed(|| false), arrows)
 }
 
 /// [`query_field`] that, while `short`, drops its icon and its Regex button (kept while Regex is on, to switch
-/// it off).
-fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, short: Memo<bool>) -> View {
-    let QueryField { text: query, regex, error, compiled, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id } = q;
+/// it off). ↑ ↓ show only while `arrows`.
+fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, short: Memo<bool>, arrows: Memo<bool>) -> View {
+    let QueryField { regex, error, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id } = q;
     let bad = move || error.with(|e| e.is_some());
-    // The text again, under the input: each Phrase on its color, the wrong part underlined.
-    let backdrop = dynamic(move || {
-        let q = query.get();
-        // The search compiled from this text (the install of the field sets
-        // it in the same effect run): reused, never compiled again here.
-        let compiled = compiled();
-        let segs = crate::search::field_segments(&crate::kit::tokens::Palette::now(), &q, regex.get(), error.get().as_ref(), compiled.as_deref());
-        let mut t = mono("").text_sm().text_color(rgba(0));
-        for (r, bg, ud) in segs {
-            let mut s = text(SharedString::from(q[r].to_string()));
-            if let Some(c) = bg {
-                s = s.bg(rgb(c)).rounded_xs();
-            }
-            if ud {
-                s = s
-                    .underline()
-                    .text_decoration_wavy()
-                    .text_decoration_color(theme().destructive)
-                    .test_id("search-wrong");
-            }
-            t = t.child(s);
-        }
-        view()
-            .absolute()
-            .top(px(0.0))
-            .bottom(px(0.0))
-            .left(px(0.0))
-            .right(px(0.0))
-            .justify_center()
-            .pointer_events(PointerEvents::None)
-            .child(t)
-    });
     let mut f = field_frame()
         .border_color(move || {
             if bad() {
@@ -334,7 +298,8 @@ fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>
                 .h_full()
                 .relative()
                 .justify_center()
-                .child(backdrop)
+                // A long word with no space runs past the box: clip it so it does not paint over the count.
+                .overflow_hidden()
                 .child(input),
         );
     if let Some(count) = count {
@@ -347,8 +312,17 @@ fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>
             .flex_row()
             .items_center()
             .gap_0p5()
-            .child(arrow_btn("↑", prev_label, prev_id, step.clone(), false))
-            .child(arrow_btn("↓", next_label, next_id, step, true))
+            .child(dynamic(move || {
+                if !arrows.get() {
+                    return view();
+                }
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_0p5()
+                    .child(arrow_btn("↑", prev_label.clone(), prev_id, step.clone(), false))
+                    .child(arrow_btn("↓", next_label.clone(), next_id, step.clone(), true))
+            }))
             .child(history)
             .child(dynamic(move || {
                 if short.get() && !regex.get() {
@@ -371,9 +345,8 @@ fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>
     }))
 }
 
-/// Search, left of Go to time: a Search Expression (or one regex with `.*`), each
-/// Phrase on its color; red with a wavy underline while it is wrong, the
-/// Matches of the last valid Search staying. ↑↓, Enter and ⇧Enter move between
+/// Search, left of Go to time: a Search Expression (or one regex with `.*`); red edge
+/// while it is wrong, the Matches of the last valid Search staying. ↑↓, Enter and ⇧Enter move between
 /// the Matches. The clock before `.*` opens its Search History.
 fn search_field(w: Ws, tight: Memo<bool>) -> View {
     use crate::search::history::{self, Which};
@@ -432,10 +405,8 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         })
         .test_id("search-count");
     let q = QueryField {
-        text: query,
         regex,
         error: search.error(),
-        compiled: Rc::new(move || search.found().with(|m| m.compiled.clone())),
         tip: Rc::new(tip),
         step,
         prev_label: format!("Previous match  {}", shift_enter()),
@@ -452,7 +423,9 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
     let width = signal(f32::INFINITY);
     let short = computed(move || width.get() < SEARCH_SPARE_W);
     let history_btn = view().flex_none().child(dynamic(move || if short.get() { view() } else { history::button(w, Which::Search) }));
-    query_field_sized(q, field_input, Some(count), history_btn, short)
+    // ↑ ↓ only while there is a Search to step through.
+    let searching = computed(move || !query.get().is_empty());
+    query_field_sized(q, field_input, Some(count), history_btn, short, searching)
         .flex_1()
         .min_w(move || Length::from(px(if tight.get() { 0.0 } else { SEARCH_MIN_W })))
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
@@ -494,60 +467,9 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
         })
         .child(search_field(w, tight))
         .child(go_to_field(w, no_go_to, bar_w).ml(gap))
-        .child(scope_chip(w, tight))
         .child(crate::live::ui::top_buttons(w, icons, tight));
     // For a harness, which resizes the window and reads the tier here; not said in a release build.
     #[cfg(debug_assertions)]
     let bar = bar.accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(format!("{:?}", width.tier()).into()), ..Default::default() }));
     bar
-}
-
-/// How many times the chip's View was built (a test reads it: a Live batch that changes nothing the chip says builds none).
-static SCOPE_CHIP_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-#[doc(hidden)]
-pub fn scope_chip_builds() -> usize {
-    SCOPE_CHIP_BUILDS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The Scope's chip: while the Log Space shown has a Scope with a condition,
-/// "Scope · 3" (the counts in its tooltip and in the Scope panel's notice), or
-/// "Scope off". Pressing it opens the Scope section of the right dock; nothing
-/// shows without conditions. While `tight`, the chip is the Scope icon and the count ("off" while off).
-/// Not a kit chip: it opens a place (no on/off) and its text is cut when the bar is short.
-fn scope_chip(w: Ws, tight: Memo<bool>) -> View {
-    // It gives way to Search and the live buttons when the bar is short: its text is cut with "…".
-    // What the chip says, not the file: every Live batch sets `w.file`, so the counts are read again with it,
-    // but a batch that changes neither the text nor the Scope leaves this equal and the builder below does not run.
-    let state: Memo<Option<(u64, crate::live::scope::Chip, usize)>> = computed(move || {
-        let _ = w.file.get();
-        let _ = w.spaces.get();
-        let (id, _) = crate::spaces::show::view_key(w)?;
-        Some((id, crate::live::scope::chip(w, id)?, crate::live::scope::hidden_count(w, id)))
-    });
-    // No `min_w(0)` on these rows: the chip never gets narrower than its square.
-    view().flex_row().items_center().flex_shrink(1.0).child(dynamic(move || {
-        let Some((_, chip, hidden)) = state.get() else { return view() };
-        let tight = tight.get();
-        SCOPE_CHIP_BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let off = chip.text == "Scope off";
-        // An edge while it narrows, not a toggle's ground: a press opens the panel and switches nothing.
-        let label = match (tight, off) {
-            (false, _) => chip.text.clone(),
-            (true, false) => crate::kit::grouped(hidden as u64),
-            (true, true) => "off".to_string(),
-        };
-        let main = btn(label, "scope-chip")
-            .appearance(if off { Appearance::Subtle } else { Appearance::Secondary })
-            .tone(if off { BtnTone::Neutral } else { BtnTone::Accent })
-            .size(BtnSize::Small)
-            .name(format!("Which lines are kept: open the Scope ({})", chip.tip))
-            .tip(chip.tip.clone());
-        let main = if tight { main.icon(Lucide::Scan) } else { main.cut() };
-        let main = main.on_press(move || {
-            w.panel.set(Panel::Scope);
-            w.side.set(true);
-        });
-        view().flex_row().items_center().flex_shrink(1.0).ml(px(if tight { sp::XS } else { sp::LG })).child(main)
-    }))
 }

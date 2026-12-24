@@ -1,12 +1,13 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{cap, color_mark, list_row, mono, remove_btn, shortcut_label, sp, switch};
+use crate::kit::{cap, color_mark, list_row, mono, remove_btn, shortcut_in, sp, switch, with_key};
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;
 use crate::ws::Ws;
 use log_core::filter::FilterState;
 use log_core::highlight::MESSAGE_COLUMN;
+use log_core::keymap::{Command as K, Keymap};
 use log_core::palette::{HighlightColor, Hue, Shade};
 use log_core::text_highlight::add_text_highlight;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
@@ -73,12 +74,13 @@ pub enum TextAct {
 }
 
 impl TextAct {
-    /// Its menu label, the shortcut as `platform` writes it.
-    pub fn label(self, platform: Platform) -> String {
+    /// Its menu label, with its shortcut in `km` as `platform` writes it.
+    pub fn label(self, km: &Keymap, platform: Platform) -> String {
+        let keyed = |name: &str, k: K| with_key(name, &shortcut_in(km, k, platform));
         match self {
-            TextAct::Mark => "Mark here  M".to_string(),
-            TextAct::Everywhere => "Highlight everywhere  H".to_string(),
-            TextAct::Color => format!("Color…  {}", shortcut_label("mod+shift+h", platform)),
+            TextAct::Mark => keyed("Mark here", K::AddMarker),
+            TextAct::Everywhere => keyed("Highlight everywhere", K::HighlightEverywhere),
+            TextAct::Color => keyed("Color…", K::ColorSelection),
             TextAct::RemoveMarker => "Remove marker".to_string(),
             TextAct::RemoveHighlight => "Remove highlight".to_string(),
             TextAct::HideLines => "Hide lines containing…".to_string(),
@@ -162,14 +164,14 @@ pub(super) fn text_menu_of(k: &Kept, sel: &TextSel) -> TextMenu {
     TextMenu { colors: true, marker, highlight, hide: sel.message.then(|| sel.text.clone()) }
 }
 
-/// "Add to Bookmark ▸": the Bookmark used last first (with ⇧B), then the
+/// "Add to Bookmark ▸": the Bookmark used last first (with its shortcut), then the
 /// others by number, each with its note.
-pub fn add_to_items(bms: &[Bookmark], last: Option<u64>, platform: Platform) -> Vec<(u64, String)> {
-    let shift_b = shortcut_label("shift+b", platform);
+pub fn add_to_items(bms: &[Bookmark], last: Option<u64>, km: &Keymap, platform: Platform) -> Vec<(u64, String)> {
+    let last_key = shortcut_in(km, K::AddToLastBookmark, platform);
     let label = |i: usize, b: &Bookmark| {
         let note = if b.note.is_empty() { String::new() } else { format!(" · {}", b.note) };
-        let key = if Some(b.id) == last { format!("  {shift_b}") } else { String::new() };
-        format!("Bookmark {}{note}{key}", i + 1)
+        let key = if Some(b.id) == last { last_key.as_str() } else { "" };
+        with_key(&format!("Bookmark {}{note}", i + 1), key)
     };
     let mut out: Vec<(u64, String)> = bms.iter().enumerate().filter(|(_, b)| Some(b.id) == last).map(|(i, b)| (b.id, label(i, b))).collect();
     out.extend(bms.iter().enumerate().filter(|(_, b)| Some(b.id) != last).map(|(i, b)| (b.id, label(i, b))));
@@ -395,7 +397,7 @@ pub fn text_menu(w: Ws) -> Vec<MenuItem> {
             Some(a) => MenuItem::new(match (a, &m.hide) {
                 (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{}”", crate::live::scope::short(text)),
                 (TextAct::FocusLines, Some(text)) => focus_text_label(text, focused),
-                _ => a.label(Platform::current()),
+                _ => w.palette.keymap().with_untracked(|km| a.label(km, Platform::current())),
             }).on_select({ let hide = m.hide.clone(); move || match a {
                 TextAct::Mark => mark_here(w, None),
                 TextAct::Everywhere => mark_everywhere(w, None),
@@ -615,12 +617,12 @@ mod tests {
 
     #[test]
     fn the_selection_menu_has_copy_colors_and_removals_only() {
-        let labels = |m: &TextMenu| text_menu_items(m).into_iter().map(|a| a.map_or("—".to_string(), |a| a.label(Platform::MacOs))).collect::<Vec<_>>();
+        let labels = |m: &TextMenu| text_menu_items(m).into_iter().map(|a| a.map_or("—".to_string(), |a| a.label(&Keymap::default(), Platform::MacOs))).collect::<Vec<_>>();
         // Over two lines (or not in a line): Copy alone.
         assert!(text_menu_items(&TextMenu::default()).is_empty());
         let plain = TextMenu { colors: true, ..TextMenu::default() };
         assert_eq!(labels(&plain), vec!["Mark here  M", "Highlight everywhere  H", "—", "Color…  ⇧⌘H"]);
-        assert_eq!(TextAct::Color.label(Platform::Windows), "Color…  Ctrl+Shift+H");
+        assert_eq!(TextAct::Color.label(&Keymap::default(), Platform::Windows), "Color…  Ctrl+Shift+H");
         let on = TextMenu { colors: true, marker: true, highlight: Some("timeout".into()), hide: None };
         assert_eq!(labels(&on)[4..], ["—", "Remove marker", "Remove highlight"]);
         for l in labels(&on) {
@@ -687,16 +689,16 @@ mod tests {
         assert_eq!(focus_value_label("level", "ERROR", true), "Stop focusing on level “ERROR”");
         assert_eq!(focus_text_label("health check", false), "Focus on lines containing “health check”");
         assert_eq!(focus_text_label("health check", true), "Stop focusing on lines containing “health check”");
-        assert_eq!(TextAct::FocusLines.label(Platform::MacOs), "Focus on lines containing…");
+        assert_eq!(TextAct::FocusLines.label(&Keymap::default(), Platform::MacOs), "Focus on lines containing…");
     }
 
     #[test]
     fn add_to_bookmark_lists_the_last_used_first() {
         let bm = |id, note: &str| Bookmark { id, space: 1, rows: vec![id as usize].into(), note: note.into(), list: 1, gone: Default::default(), by: None };
         let bms = vec![bm(10, ""), bm(11, "timeouts"), bm(12, "")];
-        assert_eq!(add_to_items(&bms, Some(11), Platform::MacOs), vec![(11, "Bookmark 2 · timeouts  ⇧B".to_string()), (10, "Bookmark 1".to_string()), (12, "Bookmark 3".to_string())]);
-        assert_eq!(add_to_items(&bms, Some(11), Platform::Windows)[0].1, "Bookmark 2 · timeouts  Shift+B");
-        assert!(add_to_items(&[], None, Platform::MacOs).is_empty());
+        assert_eq!(add_to_items(&bms, Some(11), &Keymap::default(), Platform::MacOs), vec![(11, "Bookmark 2 · timeouts  ⇧B".to_string()), (10, "Bookmark 1".to_string()), (12, "Bookmark 3".to_string())]);
+        assert_eq!(add_to_items(&bms, Some(11), &Keymap::default(), Platform::Windows)[0].1, "Bookmark 2 · timeouts  Shift+B");
+        assert!(add_to_items(&[], None, &Keymap::default(), Platform::MacOs).is_empty());
     }
 
     #[test]

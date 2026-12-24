@@ -113,7 +113,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     retype(&mut app, "id:keys-search", "settings");
     let all = texts(&app);
     println!("KEYMAP {all:?}");
-    assert!(all.iter().any(|x| x == "App: Open Settings"), "{all:?}");
+    assert!(all.iter().any(|x| x == "Workspace: Settings"), "{all:?}");
     assert!(all.iter().any(|x| x == "⌘,"), "{all:?}");
     assert!(all.iter().any(|x| x == "Default"), "{all:?}");
 
@@ -166,12 +166,12 @@ fn search_links_commands_and_log_formats_to_their_pages() {
     settle(&mut app, 300);
 
     // A Command's name: a link row, and no "No setting matches".
-    retype(&mut app, "id:settings-search", "open settings");
-    assert!(has(&app, "App: Open Settings") && has(&app, "Keymap"), "{:?}", texts(&app));
+    retype(&mut app, "id:settings-search", "workspace: settings");
+    assert!(has(&app, "Workspace: Settings") && has(&app, "Keymap"), "{:?}", texts(&app));
     assert!(!texts(&app).iter().any(|x| x.starts_with("No setting matches")), "{:?}", texts(&app));
     app.press("id:set-link-cmd-app.settings").unwrap();
     settle(&mut app, 300);
-    assert_eq!(app.screen().input_text("id:keys-search").unwrap(), Some("App: Open Settings"), "filtered");
+    assert_eq!(app.screen().input_text("id:keys-search").unwrap(), Some("Workspace: Settings"), "filtered");
     assert_eq!(app.screen().count("id:key-app.settings").unwrap(), 1);
     assert_eq!(app.screen().input_text("id:settings-search").unwrap(), Some(""), "the search is over");
 
@@ -843,7 +843,7 @@ fn the_palettes_keyboard_button_waits_for_the_commands_new_shortcut() {
     assert!(has(&app, "Press keys…  Esc cancels"), "{:?}", texts(&app));
     app.press_key("mod+alt+9").unwrap();
     settle(&mut app, 200);
-    assert!(texts(&app).iter().any(|t| t.contains("now runs App: Keyboard Shortcuts")), "{:?}", texts(&app));
+    assert!(texts(&app).iter().any(|t| t.contains("now runs Workspace: Keymap")), "{:?}", texts(&app));
     std::fs::remove_file(dir().join("config/keymap.json")).unwrap();
 
     // A command the Keymap does not have says so, and nothing waits.

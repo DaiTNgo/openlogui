@@ -10,14 +10,15 @@ use crate::ws::*;
 use serde_json::{Value, json};
 
 pub fn commands() -> Vec<Command> {
+    use log_core::keymap::Command as K;
     // On the View of the run, shown or not.
-    let v = |id: &'static str, group: &'static str, title: &'static str, key: &'static str, run: fn(&Ctx) -> Result<Value, String>| Command { key: key.into(), log_only: true, ..Command::view(id, group, title, run) };
+    let v = |id: &'static str, group: &'static str, title: &'static str, k: K, run: fn(&Ctx) -> Result<Value, String>| Command { keymap: Some(k), log_only: true, ..Command::view(id, group, title, run) };
     vec![
-        Command { args: MARKER_ARGS, ..v("marker.add", "Marker", "Add", "m", marker_add) },
-        Command { args: EVERYWHERE_ARGS, ..v("highlight.add_everywhere", "Highlight", "Add Everywhere", "h", add_everywhere) },
-        Command { asks: true, args: COLOR_ARGS, ..v("highlight.color", "Highlight", "Color…", "mod+shift+h", highlight_color) },
-        v("bookmark.add_lines", "Bookmark", "Add Lines", "b", |cx| bookmark(cx, false)),
-        v("bookmark.add_to_last", "Bookmark", "Add to Last Used", "shift+b", |cx| bookmark(cx, true)),
+        Command { args: MARKER_ARGS, ..v("marker.add", "Marker", "Add", K::AddMarker, marker_add) },
+        Command { args: EVERYWHERE_ARGS, ..v("highlight.add_everywhere", "Highlight", "Add Everywhere", K::HighlightEverywhere, add_everywhere) },
+        Command { asks: true, args: COLOR_ARGS, ..v("highlight.color", "Highlight", "Color…", K::ColorSelection, highlight_color) },
+        v("bookmark.add_lines", "Bookmark", "Add Lines", K::AddBookmark, |cx| bookmark(cx, false)),
+        v("bookmark.add_to_last", "Bookmark", "Add to Last Used", K::AddToLastBookmark, |cx| bookmark(cx, true)),
     ]
 }
 

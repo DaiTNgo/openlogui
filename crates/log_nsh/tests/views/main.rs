@@ -71,6 +71,7 @@ mod search_history;
 mod settings;
 mod shell_two_phase_start;
 mod shipped_row_ids;
+mod shortcuts;
 mod smoke;
 mod spaces_sidebar;
 mod splitters;

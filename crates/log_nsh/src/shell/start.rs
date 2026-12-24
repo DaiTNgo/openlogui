@@ -61,6 +61,8 @@ fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, 
 }
 
 pub fn start_page(w: Ws) -> View {
+    use log_core::keymap::Command as K;
+    let key = |k: K| Some(w.palette.shortcut(k)).filter(|s| !s.is_empty());
     let title = view()
         .flex_row()
         .items_center()
@@ -77,7 +79,7 @@ pub fn start_page(w: Ws) -> View {
     let open = section(
         "OPEN",
         vec![
-            entry(Lucide::File, "Open Files…", None, Some(key_label("mod+o")), "start-open-files", move || crate::files::picker::actions::open_picker(w)),
+            entry(Lucide::File, "Open Files…", None, key(K::NewLogSpace), "start-open-files", move || crate::files::picker::actions::open_picker(w)),
             entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || crate::spaces::actions::open_folder(w)),
             view()
                 .px_3()
@@ -89,7 +91,7 @@ pub fn start_page(w: Ws) -> View {
     let servers = section(
         "ON A SERVER",
         vec![
-            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), Some(key_label("mod+shift+o")), "start-quick-connect", move || crate::files::cmds::quick_connect(w)),
+            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), key(K::QuickConnect), "start-quick-connect", move || crate::files::cmds::quick_connect(w)),
             entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)
@@ -100,8 +102,8 @@ pub fn start_page(w: Ws) -> View {
     let more = section(
         "MORE",
         vec![
-            entry(Lucide::TextSearch, "Command Palette", None, Some(key_label("mod+k")), "start-palette", move || crate::palette::open(w)),
-            entry(Lucide::Settings, "Settings", None, Some(key_label("mod+,")), "start-settings", move || crate::ws::show_page(w, Page::Settings)),
+            entry(Lucide::TextSearch, "Command Palette", None, key(K::CommandPalette), "start-palette", move || crate::palette::open(w)),
+            entry(Lucide::Settings, "Settings", None, key(K::OpenSettings), "start-settings", move || crate::ws::show_page(w, Page::Settings)),
         ],
     );
     view()

@@ -101,7 +101,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.right_click("id:cell-level-3").unwrap();
     settle(&mut app, 150);
     app.choose_menu_item("Hide level “INFO”").unwrap();
-    until(&mut app, "the chip", |a| has(a, "Scope · 1"));
+    settle(&mut app, 600);
     settle(&mut app, 600);
     // The chip gives way: ⋯ stays in the bar, not under the right dock.
     let right = |id: &str| app.screen().layout(id).unwrap().map(|l| l.bounds.origin.x.0 + l.bounds.size.width.0).unwrap_or(f32::MAX);
@@ -109,18 +109,14 @@ fn a_scope_change_draws_the_rows_shown_again() {
     assert!(right("id:live-more") <= dock, "⋯ ends at {} under the dock at {dock}", right("id:live-more"));
     // The row is filled: ⋯ ends at the bar's padding.
     assert!(right("id:viewbar") - right("id:live-more") <= 12.0, "room is left after ⋯: {} of {}", right("id:live-more"), right("id:viewbar"));
-    // Its words are cut to it: they do not run over Go to time or Pause.
-    let left = |id: &str| app.screen().layout(id).unwrap().unwrap().bounds.origin.x.0;
-    assert!(left("id:scope-chip-label") >= left("id:scope-chip") && right("id:scope-chip-label") <= right("id:scope-chip"), "the chip's words run over what is beside it");
-    assert!(right("id:scope-chip") <= left("id:live-pause"), "the chip runs over Pause");
     let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);
     assert!(bar_says(&app, "20 lines"), "nothing went: {:?}", texts(&app));
 
-    // The chip opens the Scope panel, whose notice drops the lines: they go; the rows left are drawn again where they moved.
+    // The Scope panel's notice drops the lines: they go; the rows left are drawn again where they moved.
     log_nsh::diagnostics::probe::take();
-    app.press("id:scope-chip").unwrap();
+    app.press_key("mod+alt+4").unwrap();
     settle(&mut app, 300);
     assert!(app.screen().count("id:scope-notice").unwrap() == 1, "the notice: {:?}", texts(&app));
     log_nsh::diagnostics::probe::take();

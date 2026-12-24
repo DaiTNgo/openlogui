@@ -81,7 +81,7 @@ pub fn commands(between: Vec<Command>, after: Vec<Command>) -> Vec<Command> {
     // On a Device an agent must be allowed to use: Allow devices, and the Device named in `device`.
     let on_device = |id: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { args, palette: false, needs: Level::Devices, device_arg: Some("device"), ..d(id, title, run) };
     let mut list = vec![
-        Command { asks: true, args: QUICK_ARGS, key: "mod+shift+o".into(), ..Command::view("workspace.quick_connect", "Workspace", "Quick Connect…", quick_connect) },
+        Command { asks: true, args: QUICK_ARGS, keymap: Some(log_core::keymap::Command::QuickConnect), ..Command::view("workspace.quick_connect", "Workspace", "Quick Connect…", quick_connect) },
         Command { asks: true, args: ADD_ARGS, ..d("devices.add", "Add Device…", add) },
         Command { args: EDIT_ARGS, palette: false, ..d("devices.edit", "Edit Device", edit) },
         Command { args: DEVICE_ARGS, palette: false, ..d("devices.delete", "Delete Device", delete) },

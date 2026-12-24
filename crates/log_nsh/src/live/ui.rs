@@ -35,9 +35,9 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
             let terminal = super::terminal_panel::is_here(w);
             let (term_w, more_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
             let more_w = super::sources::more_room(w, more_w);
-            // As icons, each button that has a room takes a square.
+            // As icons, ⋯ takes a square, with or without a count.
             let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
-            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + room(size::BAR_COPY_W) + room(term_w) + room(more_w)))
+            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + size::BTN + term_w + room(more_w)))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -70,22 +70,21 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
                         .on_press(move || super::clear(w)),
                 )
         })))
-        .child(copy_button(w, paused, icons))
-        .child(super::terminal_panel::button(w, icons))
+        .child(copy_button(w, paused))
+        .child(super::terminal_panel::button(w))
         .child(super::sources::more_button(w, icons))
 }
 
-/// Copy as file: the lines held, as a new Static Log Space. While `icons`, an icon alone.
-fn copy_button(w: Ws, paused: Memo<Option<bool>>, icons: Memo<bool>) -> View {
+/// Copy as file: the lines held, as a new Static Log Space.
+fn copy_button(w: Ws, paused: Memo<Option<bool>>) -> View {
     let live = computed(move || paused.get().is_some());
-    view().flex_none().w(move || Length::from(px(if icons.get() { size::BTN } else { size::BAR_COPY_W }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().w(px(size::BTN)).h(px(size::BTN)).child(dynamic(move || {
         if !live.get() {
             return view();
         }
         let name = "Copy as file — the lines held that the Scope keeps (the Filter is not applied), opened as a new Static Log Space";
-        let face = if icons.get() { ibtn(Lucide::Copy, name, "live-copy") } else { btn("Copy as file", "live-copy").icon(Lucide::Copy).name(name) };
         view().flex_row().child(
-            face.appearance(Appearance::Subtle)
+            ibtn(Lucide::Copy, name, "live-copy")
                 .size(BtnSize::Medium)
                 .icon_color(theme().muted_foreground)
                 .on_press(move || {

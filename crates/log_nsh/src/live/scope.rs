@@ -307,47 +307,14 @@ fn redraw(w: Ws) {
     w.live.scope_epoch.update(|n| *n += 1);
 }
 
-/// What the chip on the Main View's view bar says, and the counts the Scope
-/// panel's notice words.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Chip {
-    pub text: String,
-    /// The chip's tooltip: the conditions and the counts in words.
-    pub tip: String,
-    pub dropped: u64,
-    /// Lines held outside the Scope, which the panel offers to drop.
-    pub outside: u64,
-}
-
-/// The chip of Log Space `id`: none while its Scope has no condition.
-pub fn chip(w: Ws, id: u64) -> Option<Chip> {
+/// The lines dropped and held outside the Scope of Log Space `id`, which the
+/// Scope panel's notice words: none while the Scope has no condition or is off.
+pub fn counts(w: Ws, id: u64) -> Option<(u64, u64)> {
     let scope = scope_of(w, id);
-    if scope.is_empty() {
+    if scope.is_empty() || scope.off {
         return None;
     }
-    let (outside, dropped) = crate::live::scope_counts(id).map(|(o, d, _)| (o, d)).unwrap_or((0, 0));
-    Some(chip_text(&scope, dropped, outside))
-}
-
-/// How many conditions the Scope of Log Space `id` hides by: what the narrow chip says.
-pub fn hidden_count(w: Ws, id: u64) -> usize {
-    scope_of(w, id).condition_count()
-}
-
-/// The words of the chip for `scope`, `dropped` lines dropped and `outside` held outside it.
-pub fn chip_text(scope: &Scope, dropped: u64, outside: u64) -> Chip {
-    if scope.off {
-        return Chip { text: "Scope off".to_string(), tip: "Every new line is kept".to_string(), dropped: 0, outside: 0 };
-    }
-    let text = format!("Scope · {}", scope.condition_count());
-    let mut tip = format!("{} hidden", scope.condition_count());
-    if dropped > 0 {
-        tip.push_str(&format!(" · {} dropped", counted(dropped)));
-    }
-    if outside > 0 {
-        tip.push_str(&format!(" · {} held outside", crate::kit::grouped(outside)));
-    }
-    Chip { text, tip, dropped, outside }
+    Some(crate::live::scope_counts(id).map(|(outside, dropped, _)| (dropped, outside)).unwrap_or((0, 0)))
 }
 
 /// The Scope panel's notice: what the Scope did to the lines read. None while it did nothing.
@@ -396,22 +363,9 @@ mod tests {
     }
 
     #[test]
-    fn the_chip_counts_conditions_drops_and_what_is_held_outside() {
-        let mut s = Scope::default();
-        s.set_value("module", "chatty", ValueState::Hide);
-        s.set_value("module", "BufferQueue", ValueState::Hide);
-        s.add_hidden_custom("message", "heartbeat");
-        let c = chip_text(&s, 18_204, 0);
-        assert_eq!(c.text, "Scope · 3");
-        assert_eq!(c.tip, format!("3 hidden · {} lines dropped", crate::kit::grouped(18_204)));
-        assert_eq!(notice(c.dropped, c.outside), Some(format!("{} lines dropped.", crate::kit::grouped(18_204))));
-        let c = chip_text(&s, 0, 1204);
-        assert_eq!(c.outside, 1204);
-        assert!(c.tip.ends_with(&format!("· {} held outside", crate::kit::grouped(1204))), "{}", c.tip);
+    fn the_notice_words_what_was_dropped_and_what_is_held_outside() {
+        assert_eq!(notice(18_204, 0).unwrap(), format!("{} lines dropped.", crate::kit::grouped(18_204)));
         assert!(notice(0, 1).unwrap().starts_with("1 line read earlier is outside"));
         assert_eq!(notice(0, 0), None);
-        s.show_all();
-        let c = chip_text(&s, 5, 5);
-        assert_eq!((c.text.as_str(), c.dropped, c.outside), ("Scope off", 0, 0));
     }
 }

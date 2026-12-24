@@ -34,4 +34,6 @@ mod paint;
 pub(crate) use model::{Bad, Compiled, SameSearch, Search};
 pub(crate) use scan::scan;
 pub(crate) use actions::{SearchView, install, position, start, step};
-pub(crate) use paint::{Finds, PIECES_AFTER, field_segments, hit_bg, painted_marked, painted_message, painted_pieces};
+pub(crate) use paint::{Finds, PIECES_AFTER, hit_bg, painted_marked, painted_message, painted_pieces};
+#[cfg(test)]
+pub(crate) use paint::field_segments;

@@ -55,7 +55,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
         let mut footer = small_toolbar(true).accessibility_label("Panels").test_id("right-dock-footer");
         for p in Panel::FOOTER {
             footer = footer.child(
-                dock_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p)
+                dock_btn(p.icon(), p.tip(w), p.button_id(), move || panel.get() == p)
                     // A dot while the Filter has conditions on; and while a Highlight Template this Log Space left has
                     // changed and the Highlights panel does not show (no mark on the sidebar).
                     .badge_dot(if p == Panel::Highlights { "hl-changed-dot" } else { "filter-dot" }, move || match p {
@@ -67,7 +67,7 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             );
         }
         let footer = footer.child(spacer()).child(
-            dock_btn(Lucide::PanelRight, format!("Hide the right dock  {}", crate::kit::key_label("mod+alt+b")), "hide-right-dock", true)
+            dock_btn(Lucide::PanelRight, w.palette.named("Hide the right dock", log_core::keymap::Command::ToggleContextSidebar), "hide-right-dock", true)
                 .on_press(move || side.set(false)),
         );
         view()
@@ -135,8 +135,8 @@ fn scope_panel(w: Ws) -> View {
         let _ = w.file.get();
         let _ = w.spaces.get();
         let id = id_of()?;
-        let c = crate::live::scope::chip(w, id)?;
-        Some((id, c.dropped, c.outside))
+        let (dropped, outside) = crate::live::scope::counts(w, id)?;
+        Some((id, dropped, outside))
     });
     let notice = dynamic(move || {
         let Some((id, dropped, outside)) = counts.get() else { return view() };

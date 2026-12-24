@@ -57,7 +57,10 @@ pub fn workspace() -> Vec<Command> {
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.open_settings(log_core::prefs::SetPage::Keymap)
         }),
-        Command { keymap: Some(K::CloseTab), log_only: true, ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
+        all("workspace.next_tab", "Workspace", "Next Tab", Some(K::NextTab), None, |w| super::keys::step_tab(w, true)),
+        all("workspace.prev_tab", "Workspace", "Previous Tab", Some(K::PrevTab), None, |w| super::keys::step_tab(w, false)),
+        // A page's tab too (Settings, a Device).
+        Command { keymap: Some(K::CloseTab), ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
             if let Some(i) = crate::spaces::show::shown_tab(w) {
                 crate::view::tabs::close_other_tabs(w, i)
@@ -109,27 +112,36 @@ pub fn docks() -> Vec<Command> {
     use log_core::keymap::Command as K;
     let all = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { keymap, on, ..Command::shared(id, group, title, run) };
     vec![
-        all("dock.log_spaces", "Dock", "Log Spaces", None, Some(|w| left_shows(w, LeftPanel::Spaces)), |w| toggle_left(w, LeftPanel::Spaces)),
-        all("dock.devices", "Dock", "Devices", None, Some(|w| left_shows(w, LeftPanel::Devices)), |w| toggle_left(w, LeftPanel::Devices)),
-        all("dock.commands", "Dock", "Commands", None, Some(|w| left_shows(w, LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
+        all("dock.log_spaces", "Dock", "Log Spaces", Some(K::ShowLogSpaces), Some(|w| left_shows(w, LeftPanel::Spaces)), |w| toggle_left(w, LeftPanel::Spaces)),
+        all("dock.devices", "Dock", "Devices", Some(K::ShowDevices), Some(|w| left_shows(w, LeftPanel::Devices)), |w| toggle_left(w, LeftPanel::Devices)),
+        all("dock.commands", "Dock", "Commands", Some(K::ShowCommands), Some(|w| left_shows(w, LeftPanel::Commands)), |w| toggle_left(w, LeftPanel::Commands)),
+        all("sidebar.toggle_left", "Dock", "Left Sidebar", Some(K::ToggleSidebar), Some(|w| w.left.get().is_some() && !w.dock_hidden.get().0), super::keys::toggle_left_sidebar),
         all("sidebar.toggle_right", "Dock", "Right Sidebar", Some(K::ToggleContextSidebar), Some(|w| w.side.get() && !w.dock_hidden.get().1), |w| w.side.set(w.dock_hidden.get().1 || !w.side.get())),
         // The window's right dock: only where it shows.
-        Command { key: "mod+alt+4".into(), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| crate::spaces::show::show_panel(w, Panel::Scope)) },
+        Command { keymap: Some(K::ShowScope), log_only: true, ..Command::window("panel.scope", "Panel", "Scope", |w| crate::spaces::show::show_panel(w, Panel::Scope)) },
     ]
 }
 
 /// Panel Filter, Columns, Highlights (the right dock's tabs; Scope is in [`docks`], where it always was listed).
 pub fn panels() -> Vec<Command> {
+    use log_core::keymap::Command as K;
     vec![
-        Command { key: "mod+alt+1".into(), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| crate::spaces::show::show_panel(w, Panel::Filter)) },
-        Command { key: "mod+alt+2".into(), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| crate::spaces::show::show_panel(w, Panel::Columns)) },
-        Command { key: "mod+alt+3".into(), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| crate::spaces::show::show_panel(w, Panel::Highlights)) },
+        Command { keymap: Some(K::ShowFilter), log_only: true, ..Command::window("panel.filter", "Panel", "Filter", |w| crate::spaces::show::show_panel(w, Panel::Filter)) },
+        Command { keymap: Some(K::ShowColumns), log_only: true, ..Command::window("panel.columns", "Panel", "Columns", |w| crate::spaces::show::show_panel(w, Panel::Columns)) },
+        Command { keymap: Some(K::ShowHighlights), log_only: true, ..Command::window("panel.highlights", "Panel", "Highlights", |w| crate::spaces::show::show_panel(w, Panel::Highlights)) },
     ]
 }
 
 /// Close Tab: the tab of the View of `cx`, an Agent Tab's (shown or not)
-/// or the user's tab shown.
+/// or the user's tab shown: a page's when one covers the log.
 fn close_tab(cx: &Ctx) -> Result<Value, String> {
+    if let Some(p) = cx.w.page.get_untracked().filter(|_| cx.view.is_user()) {
+        if cx.actor.is_some() {
+            return Err("only in a log tab".into());
+        }
+        crate::shell::page::close_page(cx.w, &p);
+        return Ok(Value::Null);
+    }
     if !cx.view.is_user() {
         crate::view::agent_groups::close_agent_tab(cx.w, cx.view)?;
         return Ok(Value::Null);

@@ -51,5 +51,4 @@ fn a_new_log_space_starts_on_the_default_saved_scope_of_its_format() {
     app.wait(Duration::from_millis(2500)).unwrap();
     let t = texts(&app);
     assert!(bar_says(&app, "11 lines"), "the line `error` is not kept: {t:?}");
-    assert!(t.iter().any(|x| x == "Scope · 1"), "the chip: {t:?}");
 }

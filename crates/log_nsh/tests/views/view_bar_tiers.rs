@@ -73,7 +73,7 @@ fn set_bar(app: &mut Headless, window: &mut f32, (want, tier): (f32, &str)) {
 }
 
 /// The bar's items, left to right: each whole, inside the bar and clear of the next.
-const ITEMS: [&str; 7] = ["search-field", "go-to-time-slot", "scope-chip", "live-pause", "live-clear", "live-copy", "live-more"];
+const ITEMS: [&str; 6] = ["search-field", "go-to-time-slot", "live-pause", "live-clear", "live-copy", "live-more"];
 
 fn check(app: &Headless, at: f32) {
     let (left, right, _, _) = whole(app, "viewbar");
@@ -129,7 +129,11 @@ fn logcat(tag: &str) -> (Headless, f32, PathBuf) {
     settle(&mut app, 150);
     let hide = app.menu().unwrap_or_default().into_iter().map(|e| e.label).find(|l| l.starts_with("Hide level")).expect("Hide level");
     app.choose_menu_item(&hide).unwrap();
-    until(&mut app, "the Scope's chip", |a| shows(a, "scope-chip"));
+    settle(&mut app, 600);
+    // ↑ ↓ show only while there is a Search.
+    assert!(!shows(&app, "search-prev") && !shows(&app, "search-next"), "no Search yet: {:?}", texts(&app));
+    app.type_text("id:search", "tile").unwrap();
+    until(&mut app, "the arrows", |a| shows(a, "search-prev") && shows(a, "search-next"));
     app.press("id:dock-spaces").unwrap();
     settle(&mut app, 300);
     let window = 1400.0;
@@ -141,7 +145,7 @@ fn bar_at(tier: (f32, &str)) {
     let (mut app, mut window, root) = logcat(&format!("{}_{}", tier.1, tier.0));
     set_bar(&mut app, &mut window, FULL);
     let height = whole(&app, "viewbar").3;
-    let names = [name(&app, "live-copy"), name(&app, "live-more"), name(&app, "scope-chip")];
+    let names = [name(&app, "live-copy"), name(&app, "live-more")];
     let full_copy = whole(&app, "live-copy").2;
 
     set_bar(&mut app, &mut window, tier);
@@ -149,19 +153,16 @@ fn bar_at(tier: (f32, &str)) {
     check(&app, at);
     assert_eq!(whole(&app, "viewbar").3, height, "{at}: the bar's height");
     // A compact item says what its full form says.
-    assert_eq!([name(&app, "live-copy"), name(&app, "live-more"), name(&app, "scope-chip")], names, "{at}");
+    assert_eq!([name(&app, "live-copy"), name(&app, "live-more")], names, "{at}");
 
-    // Copy as file is an icon under Full.
+    // Copy as file is an icon at every width.
     let copy = whole(&app, "live-copy").2;
-    assert_eq!(copy < full_copy, at < FULL.0, "{at}: Copy as file is {copy} wide, {full_copy} at Full");
+    assert_eq!(copy, full_copy, "{at}: Copy as file is {copy} wide, {full_copy} at Full");
     // Go to time is an icon under Medium.
     assert_eq!(shows(&app, "go-to-time-open"), at < MEDIUM.0, "{at}");
     if at < MEDIUM.0 {
         assert!(name(&app, "go-to-time-open").starts_with("Go to time"), "{at}");
     }
-    // The Scope chip is its icon and count under Narrow.
-    let tight = at < NARROW.0;
-    assert_eq!(texts(&app).iter().any(|t| t.starts_with("Scope · ")), !tight, "{at}: {:?}", texts(&app));
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -197,7 +198,7 @@ fn typed_text_and_focus_survive_a_tier_change() {
     let _serial = crate::serial();
     let (mut app, mut window, root) = logcat("typed");
     set_bar(&mut app, &mut window, FULL);
-    app.type_text("id:search", "tile").unwrap();
+    // `logcat` left "tile" in Search.
     app.type_text("id:go-to-time-input", "09:00").unwrap();
     settle(&mut app, 200);
     let typed = |app: &Headless| {

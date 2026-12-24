@@ -108,14 +108,15 @@ impl Panel {
         }
     }
     /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).
-    pub fn tip(self) -> String {
-        let (name, stroke) = match self {
-            Panel::Scope => ("Scope: lines kept, in every view", "mod+alt+4"),
-            Panel::Filter => ("Filter: Focus below only", "mod+alt+1"),
-            Panel::Columns => ("Columns", "mod+alt+2"),
-            Panel::Highlights => ("Highlights", "mod+alt+3"),
+    pub fn tip(self, w: Ws) -> String {
+        use log_core::keymap::Command as K;
+        let (name, k) = match self {
+            Panel::Scope => ("Scope: lines kept, in every view", K::ShowScope),
+            Panel::Filter => ("Filter: Focus below only", K::ShowFilter),
+            Panel::Columns => ("Columns", K::ShowColumns),
+            Panel::Highlights => ("Highlights", K::ShowHighlights),
         };
-        format!("{name}  {}", crate::kit::key_label(stroke))
+        w.palette.named(name, k)
     }
     pub fn button_id(self) -> &'static str {
         match self {

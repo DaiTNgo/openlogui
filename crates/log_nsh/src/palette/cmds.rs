@@ -1,4 +1,4 @@
-//! The Command Palette's own Command: its toggle (⌘K).
+//! The Command Palette's own Command: its toggle (⇧⌘P).
 
 use super::Command;
 

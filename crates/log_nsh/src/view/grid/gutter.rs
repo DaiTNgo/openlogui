@@ -227,10 +227,11 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     };
     g_view
         .child(when(move || hover.get() == Some(n) && (!s.kept || crate::marks::actions::target(w).is_some()), move || {
-            let tip = if g.pane { "Bookmark this line  B".to_string() } else { match crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)) {
-                Some(k) => format!("Add to bookmark {k}  B"),
-                None if picked() && lines.with(|v| v.len() > 1) => "Bookmark the selected lines  B".to_string(),
-                None => "Bookmark this line  B".to_string(),
+            let key = |name: &str| w.palette.named(name, log_core::keymap::Command::AddBookmark);
+            let tip = if g.pane { key("Bookmark this line") } else { match crate::marks::actions::target(w).and_then(|t| crate::marks::actions::bookmark_number(w, t)) {
+                Some(k) => key(&format!("Add to bookmark {k}")),
+                None if picked() && lines.with(|v| v.len() > 1) => key("Bookmark the selected lines"),
+                None => key("Bookmark this line"),
             } };
             view()
                 .absolute()

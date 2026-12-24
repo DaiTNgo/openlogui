@@ -1035,7 +1035,7 @@ pub fn navigate() -> Vec<Command> {
     use crate::view::cmds as vc;
     let nav = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, "Navigate", title, run) };
     vec![
-        Command { key: "ctrl+g".into(), asks: true, args: super::nav::GO_TO_TIME_ARGS, ..nav("navigate.go_to_time", "Go to Time…", None, super::nav::go_to_time) },
+        Command { asks: true, args: super::nav::GO_TO_TIME_ARGS, ..nav("navigate.go_to_time", "Go to Time…", Some(K::GoToTime), super::nav::go_to_time) },
         nav("navigate.next_error", "Next Error", Some(K::GoNextError), |cx| super::nav::jump_error(cx, true)),
         nav("navigate.prev_error", "Previous Error", Some(K::GoPrevError), |cx| super::nav::jump_error(cx, false)),
         nav("navigate.next_bookmark", "Next Bookmark", Some(K::GoNextBookmark), |cx| crate::view::nav::jump_bookmark(cx, true)),

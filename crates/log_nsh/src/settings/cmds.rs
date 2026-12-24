@@ -34,6 +34,26 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
+/// View: Larger Text, Smaller Text, Reset Text Size: the Data Font Size, a point at a time.
+pub fn text_size() -> Vec<Command> {
+    use log_core::keymap::Command as K;
+    let c = |id: &'static str, title: &'static str, k: K, run: fn(Ws)| Command { keymap: Some(k), ..Command::shared(id, "View", title, run) };
+    vec![
+        c("view.zoom_in", "Larger Text", K::ZoomIn, |w| step_text_size(w, 1)),
+        c("view.zoom_out", "Smaller Text", K::ZoomOut, |w| step_text_size(w, -1)),
+        c("view.zoom_reset", "Reset Text Size", K::ResetZoom, |w| crate::settings::reset(w, prefs::DATA_FONT_SIZE)),
+    ]
+}
+
+/// The Data Font Size `by` points larger, within its range.
+fn step_text_size(w: Ws, by: i64) {
+    let now = w.set.prefs().with_untracked(|p| p.number(prefs::DATA_FONT_SIZE));
+    let next = now.saturating_add_signed(by).clamp(prefs::DATA_FONT_SIZE_MIN, prefs::DATA_FONT_SIZE_MAX);
+    if next != now {
+        crate::settings::set_value(w, prefs::DATA_FONT_SIZE, next.to_string());
+    }
+}
+
 /// The Palette's toggle of the Performance Monitor (for this run only; whatever the View).
 pub fn performance_monitor() -> Vec<Command> {
     vec![Command { on: Some(perf_on), ..Command::shared("workspace.toggle_performance_monitor", "Workspace", "Toggle Performance Monitor", toggle_perf) }]
