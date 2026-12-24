@@ -25,9 +25,9 @@ mod waterfall;
 mod detail;
 mod keys;
 
-pub(crate) use layout::{CHOOSE_READER, FOLD_DEPTH, Fitted, FoldKey, Folds, LIST_FULL, LabelSide, LinkGuard, NO_TELEMETRY, Split, TELEMETRY_READER, Widths, bar, bar_label, count_text, counted, date_time_text, day_time_text, diag_text, drag_range, dragged, duration_text, empty_text, fit, fold_key, lane_width, log_dots, log_says, no_telemetry_text, node_hint, of_many_days, parent_row, root_label, row_says, rows_in_sight, scale_steps, service_color, share_of_trace, shows_service, time_text};
+pub(crate) use layout::{CHOOSE_READER, FOLD_DEPTH, Fitted, FoldKey, Folds, LIST_FULL, LabelSide, LinkGuard, NO_TELEMETRY, Split, TELEMETRY_READER, Widths, bar, bar_label, count_text, counted, date_time_text, day_time_text, diag_text, drag_range, dragged, duration_text, empty_text, fit, fold_key, lane_width, left_out_text, log_marks, log_says, no_telemetry_text, node_hint, of_many_days, parent_row, root_label, row_name, row_says, rows_in_sight, scale_steps, service_color, share_of_trace, shows_service, time_text};
 #[cfg(test)]
-pub(crate) use layout::{Bar, FOLD_ABOVE, LANE_MIN, LabelAt, LIST_MIN, MIN_BAR, NAME_MIN, SERVICE_COLORS, WATERFALL_MIN, label_at, visible_traces};
+pub(crate) use layout::{Bar, FOLD_ABOVE, LANE_MIN, LabelAt, LIST_MIN, MARKS_ALL, log_dots, MIN_BAR, NAME_MIN, SERVICE_COLORS, WATERFALL_MIN, label_at, visible_traces};
 
 
 pub use body::body;

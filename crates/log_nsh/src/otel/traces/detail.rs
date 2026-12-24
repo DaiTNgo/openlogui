@@ -311,7 +311,8 @@ pub(super) fn empty_view(w: Ws, tab: Tab) -> View {
     // The most common error (spec `otel-viewer`, "Trạng thái trống").
     let top = snap.as_ref().and_then(|s| s.diagnostics.iter().filter(|g| g.level == Level::Error).max_by_key(|g| g.count).map(|g| g.to_string()));
     let missing = missing_plugin(w);
-    let text = empty_text(missing.as_deref(), errors, top.as_deref());
+    let logs = snap.as_ref().map_or(0, |s| s.log_count);
+    let text = empty_text(missing.as_deref(), errors, top.as_deref(), logs);
     let buttons = match missing {
         // Not installed: Settings › Plugins in place of the Telemetry Reader.
         Some(_) => vec![btn("Open Settings › Plugins", "otel-open-plugins").primary(true).on_press(move || crate::formats::plugins_page::open(w))],

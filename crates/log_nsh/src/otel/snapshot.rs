@@ -93,6 +93,12 @@ pub struct Snapshot {
     pub(super) order: Arc<[u32]>,
     /// Traces with at least one span.
     pub trace_count: usize,
+    /// Traces with log records and no span: not in the list.
+    pub log_only_traces: usize,
+    /// Log records with no trace id: not kept.
+    pub untraced_logs: u64,
+    /// Every log record read.
+    pub log_count: u64,
     /// The trace chosen, and its tree.
     pub chosen: Option<TraceId>,
     pub tree: Option<Arc<TraceTree>>,
@@ -109,6 +115,9 @@ impl Default for Snapshot {
             summaries: Summaries::default(),
             order: Arc::from(Vec::new()),
             trace_count: 0,
+            log_only_traces: 0,
+            untraced_logs: 0,
+            log_count: 0,
             chosen: None,
             tree: None,
             diagnostics: Arc::from(Vec::new()),

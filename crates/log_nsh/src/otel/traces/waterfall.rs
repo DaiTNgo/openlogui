@@ -9,12 +9,14 @@ use crate::otel::traces::Pane;
 use crate::otel::traces::Tab;
 use crate::otel::traces::bar;
 use crate::otel::traces::bar_label;
+use crate::otel::traces::counted;
 use crate::otel::traces::duration_text;
 use crate::otel::traces::fold_key;
 use crate::otel::traces::go_to_line;
 use crate::otel::traces::lane_width;
-use crate::otel::traces::log_dots;
+use crate::otel::traces::log_marks;
 use crate::otel::traces::log_says;
+use crate::otel::traces::row_name;
 use crate::otel::traces::row_says;
 use crate::otel::traces::scale_steps;
 use crate::otel::traces::service_color;
@@ -30,6 +32,8 @@ use nsh_core::prelude::*;
 
 /// The longest service written by a bar; a longer one is cut in the middle.
 const SERVICE_CHARS: usize = 24;
+/// The width of the mark of a log record.
+const MARK_W: f32 = 3.0; // token-ok: a thin mark on the bar
 
 pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
     let list = nsh_core::element::list(move || tab.rows.with(Vec::len), move |at| {
@@ -60,7 +64,9 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
             let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(theme().faint()));
             v = v.child(if q == n { label.right(px(0.0)) } else { label.left(relative(q as f32 / n as f32)) });
         }
-        view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", plural(t.rows.len(), "span"), &t.trace_id.to_string()[..8])).text_xs().text_color(theme().muted_foreground))).child(v)
+        // The made-up rows are no spans.
+        let spans = t.rows.iter().filter(|r| r.kind == NodeKind::Span).count();
+        view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", counted(spans as u64, "span"), &t.trace_id.to_string()[..8])).text_xs().text_color(theme().muted_foreground))).child(v)
     });
     // Said once, over the rows, while the folds a big trace opened with are there.
     let folded = when(
@@ -113,7 +119,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     let b = bar(t, r);
     let color = bar_color(r);
     let chosen = move || tab.span.get() == Some(key);
-    let name = r.span.name.to_string();
+    let name = row_name(r);
     let said = row_says(r);
     let has_children = r.has_children;
     let row_ref = r.clone();
@@ -158,7 +164,9 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     // The service and the duration, by the bar: placed again as the lane's width changes.
     let service = shows_service(t, n).then(|| cut_middle(&r.span.service, SERVICE_CHARS));
     let duration = duration_text(r.end_ns.saturating_sub(r.start_ns));
-    let placed = computed(move || bar_label(b, lane_width(&tab.fitted.get()), service.as_deref(), &duration));
+    // The group of logs has its marks only: it has no duration to write.
+    let timed = r.kind != NodeKind::LogGroup;
+    let placed = computed(move || timed.then(|| bar_label(b, lane_width(&tab.fitted.get()), service.as_deref(), &duration)).flatten());
     let label = dynamic(move || match placed.get() {
         Some((text, at)) => {
             // On a filled bar the text takes the ground's color.
@@ -177,7 +185,8 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     });
     // Under the log dots.
     let mut lane = view().flex_1().min_w(px(0.0)).h_full().relative().child(bar_v).child(label);
-    for (j, (x, l)) in log_dots(t, r).into_iter().zip(r.logs.iter()).enumerate() {
+    for (x, j) in log_marks(t, r) {
+        let l = &r.logs[j];
         let log = *l;
         let src = l.src;
         let sev = l.severity;
@@ -186,8 +195,10 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
             view()
                 .absolute()
                 .top(px(sp::XS))
+                // Inside the lane at both its ends (a log may lie outside the trace's times).
                 .left(relative(x))
-                .w(px(3.0))  // token-ok: the width of the marker
+                .ml(px(-MARK_W * x))
+                .w(px(MARK_W))
                 .h(px(size::ROW_H - 8.0))
                 .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
                 .cursor_pointer()

@@ -87,6 +87,9 @@ pub enum NodeKind {
     VirtualRoot,
     /// "Spans whose parent was not found", at the end of the tree.
     OrphanGroup,
+    /// "Logs with no span", after every other row: the log records of the
+    /// trace that are on none of its spans.
+    LogGroup,
 }
 
 /// One row of a trace's tree, in display order.
@@ -94,7 +97,8 @@ pub enum NodeKind {
 pub struct TreeRow {
     pub kind: NodeKind,
     pub depth: usize,
-    /// The span (for `VirtualRoot` and `OrphanGroup`, a made-up one spanning their rows).
+    /// The span (for the other kinds a made-up one: spanning the trace, or for
+    /// `LogGroup` its logs).
     pub span: SpanCore,
     /// Start and end as drawn: an open span ends at the newest time seen.
     pub start_ns: u64,
@@ -119,6 +123,8 @@ pub struct TraceTree {
 
 pub const VIRTUAL_ROOT_NAME: &str = "(missing root span)";
 pub const ORPHAN_GROUP_NAME: &str = "Spans whose parent was not found";
+pub const LOG_GROUP_NAME: &str = "Logs with no span";
+
 /// What a line of a Log Space was read into: for going from a line of the Main View to the viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpanKey {
@@ -413,6 +419,11 @@ pub struct Assembler {
     open: HashSet<u32>,
     /// `newest_ns` at the last `refresh`.
     refreshed_ns: u64,
+    /// Traces with at least one span.
+    with_spans: usize,
+    /// Log records kept or not, and those of them with no trace id.
+    log_count: u64,
+    untraced_logs: u64,
 }
 
 impl Assembler {
@@ -656,6 +667,9 @@ impl Assembler {
                     None => {
                         let g = self.store.push(span);
                         self.by_src.span_ids.push(s.span_id);
+                        if self.traces[ti as usize].spans.is_empty() {
+                            self.with_spans += 1;
+                        }
                         self.traces[ti as usize].add(&self.store, g);
                         g
                     }
@@ -672,7 +686,11 @@ impl Assembler {
     #[allow(clippy::too_many_arguments)]
     fn put_log(&mut self, src: Src, count: u32, nth: u16, time_ns: u64, severity: Severity, trace_id: Option<TraceId>, span_id: Option<SpanId>) {
         self.newest_ns = self.newest_ns.max(time_ns);
-        let Some(trace_id) = trace_id else { return };
+        self.log_count += 1;
+        let Some(trace_id) = trace_id else {
+            self.untraced_logs += 1;
+            return;
+        };
         let ti = self.trace_of(trace_id);
         self.touch(ti);
         self.traces[ti as usize].logs.push(LogRef { time_ns, span_id, severity, src, count: count.max(1), nth });
@@ -698,6 +716,21 @@ impl Assembler {
 
     pub fn span_count(&self) -> usize {
         self.store.len()
+    }
+
+    /// Every log record read, whether it is on a trace or not.
+    pub fn log_count(&self) -> u64 {
+        self.log_count
+    }
+
+    /// Log records with no trace id: counted, not kept.
+    pub fn untraced_logs(&self) -> u64 {
+        self.untraced_logs
+    }
+
+    /// Traces that have log records and no span: no trace list shows them.
+    pub fn log_only_traces(&self) -> usize {
+        self.traces.len() - self.with_spans
     }
 
     /// The numbers (as in [`Assembler::summary_table`]) of the traces with a
@@ -869,7 +902,7 @@ impl Assembler {
             end = end.max(b);
         }
 
-        let mut rows = Vec::with_capacity(spans.len() + 2);
+        let mut rows = Vec::with_capacity(spans.len() + 3);
         let mut seen: HashSet<SpanId> = HashSet::new();
         let walk = |rows: &mut Vec<TreeRow>, seen: &mut HashSet<SpanId>, top: &Span, depth: usize, parent_start: Option<u64>| {
             // Iterative, so a deep or cyclic tree cannot overflow the stack.
@@ -941,6 +974,15 @@ impl Assembler {
             for o in lost {
                 walk(&mut rows, &mut seen, o, 1, None);
             }
+        }
+        // Last, the logs on no span. Its times are its logs' (sorted), which may
+        // lie outside the trace's: those stay its spans'.
+        if let (Some(first), Some(last)) = (trace_logs.first(), trace_logs.last()) {
+            let mut row = made_up(LOG_GROUP_NAME, NodeKind::LogGroup, 0, false);
+            (row.start_ns, row.end_ns) = (first.time_ns, last.time_ns);
+            (row.span.start_ns, row.span.end_ns) = (Some(first.time_ns), Some(last.time_ns));
+            row.logs = trace_logs.clone();
+            rows.push(row);
         }
         TraceTree { trace_id: t.trace_id, start_ns: start, end_ns: end.max(start), rows, logs: trace_logs }
     }

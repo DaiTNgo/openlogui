@@ -417,6 +417,44 @@ fn a_filter_text_names_a_trace_by_any_of_its_spans() {
     assert!(named("nothing").is_empty());
 }
 
+#[test]
+fn logs_with_no_span_are_a_last_row_that_leaves_the_traces_times_alone() {
+    let mut a = Assembler::new();
+    a.push(Record::Span(span(1, None, "root", 100, 400, 0)));
+    a.push(Record::Span(span(2, Some(9), "lost", 150, 200, 1)));
+    let log = |time_ns, span_id, line| Record::Log(LogRec { time_ns, trace_id: Some(T), span_id, src: src(line), ..Default::default() });
+    // Before the trace starts, after it ends, and of a span that was not read.
+    a.push(log(900, None, 2));
+    a.push(log(50, Some(sid(8)), 3));
+    a.push(log(160, Some(sid(1)), 4));
+    let tree = a.trace(T).unwrap();
+    let last = tree.rows.last().unwrap();
+    assert_eq!((last.kind, last.depth, last.has_children), (NodeKind::LogGroup, 0, false));
+    assert_eq!(&*last.span.name, LOG_GROUP_NAME);
+    assert_eq!((last.start_ns, last.end_ns), (50, 900));
+    assert_eq!(last.logs.iter().map(|l| l.src).collect::<Vec<_>>(), [src(3), src(2)]);
+    assert_eq!((tree.start_ns, tree.end_ns), (100, 400), "the spans' times");
+    a.refresh();
+    let n = a.trace_number(T).unwrap() as usize;
+    assert_eq!(a.summary_table().get(n).cloned().flatten().map(|s| (s.start_ns, s.end_ns, s.span_count)), Some((100, 400, 2)));
+}
+
+#[test]
+fn logs_of_no_trace_and_traces_of_only_logs_are_counted() {
+    let mut a = Assembler::new();
+    let log = |trace_id, line| Record::Log(LogRec { time_ns: 10, trace_id, src: src(line), ..Default::default() });
+    a.push(log(None, 0));
+    a.push(log(Some(T), 1));
+    a.push(log(Some(TraceId([9; 16])), 2));
+    a.push(log(Some(TraceId([9; 16])), 3));
+    assert_eq!((a.log_count(), a.untraced_logs(), a.log_only_traces()), (4, 1, 2));
+    assert!(a.trace(T).is_none(), "a trace of only logs has no tree");
+    // Its first span makes it a trace of the list.
+    a.push(Record::Span(span(1, None, "root", 1, 20, 4)));
+    a.push(Record::Span(span(2, Some(1), "child", 2, 3, 5)));
+    assert_eq!((a.log_count(), a.untraced_logs(), a.log_only_traces()), (4, 1, 1));
+}
+
 /// 1 million spans: run by hand (`cargo test --test telemetry_assemble -- --ignored --nocapture`).
 #[test]
 #[ignore]

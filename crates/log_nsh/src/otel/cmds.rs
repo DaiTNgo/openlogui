@@ -223,6 +223,8 @@ fn traces(cx: &Ctx) -> Result<Value, String> {
         "traces": kept.iter().take(limit).map(trace_json).collect::<Vec<_>>(),
         "all_traces": snap.trace_count,
         "spans": snap.span_count,
+        "traces_with_only_logs": snap.log_only_traces,
+        "logs_without_trace_id": snap.untraced_logs,
         "model": progress(&m),
     }))
 }
@@ -243,6 +245,7 @@ fn spans(cx: &Ctx) -> Result<Value, String> {
             NodeKind::Span => "span",
             NodeKind::VirtualRoot => "missing_root",
             NodeKind::OrphanGroup => "orphans",
+            NodeKind::LogGroup => "logs_without_span",
         };
         let mut o = json!({
             "span_id": r.span.span_id.to_string(),
@@ -287,6 +290,8 @@ fn spans(cx: &Ctx) -> Result<Value, String> {
         "total_rows": tree.rows.len(),
         "rows": rows,
         "trace_logs": tree.logs.len(),
+        "traces_with_only_logs": snap.log_only_traces,
+        "logs_without_trace_id": snap.untraced_logs,
         "model": progress(&m),
     }))
 }
