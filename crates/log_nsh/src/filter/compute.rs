@@ -205,6 +205,15 @@ pub fn clear_filter(w: Ws, v: ViewFilter) {
     }
 }
 
+/// The × of the card of column `key` (named `name`) in View `v`: its conditions go. On screen with an Undo.
+pub fn clear_column(w: Ws, v: ViewFilter, key: &str, name: &str) {
+    let before = undo_point(w, v);
+    v.filter.update(|f| f.clear_column(key));
+    if v.on_screen(w) {
+        w.did(format!("Cleared {name} in the Filter"), before);
+    }
+}
+
 /// The Time Range's × in View `v` (shown or not): From and To emptied. On
 /// screen with an Undo.
 pub fn clear_time_range(w: Ws, v: ViewFilter) {

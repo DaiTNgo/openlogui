@@ -199,14 +199,14 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     wait_listed(&mut app, &[]);
 
     // Where things are before the first condition: nothing below moves when it comes (ticket 18).
-    let (by_column, time_to) = (y(&app, "id:filter-by-column"), bounds(&app, "id:time-to"));
+    let (level, time_to) = (y(&app, "id:fcol-level"), bounds(&app, "id:time-to"));
 
     // Time range: a clock (on the file's day), then -15m back from the newest line (10:20:00).
     type_in(&mut app, "id:time-from", "10:00:04");
     wait_listed(&mut app, &[3, 4, 5]);
     no_counts(&app);
     assert!(shows(&app, "filter-clear-all") && shows(&app, "time-clear"), "{:?}", texts(&app));
-    assert_eq!(y(&app, "id:filter-by-column"), by_column, "nothing below moves");
+    assert_eq!(y(&app, "id:fcol-level"), level, "nothing below moves");
     assert_eq!(bounds(&app, "id:time-to"), time_to, "the × of the Time Range does not narrow the fields");
     type_in(&mut app, "id:time-from", "-15m");
     wait_listed(&mut app, &[5]);

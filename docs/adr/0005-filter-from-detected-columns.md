@@ -4,6 +4,8 @@ _Partly superseded by ADR-0040: Saved Scopes per Log Format return named conditi
 
 _Partly superseded by ADR-0008: Search and Filter now narrow the Focus Pane, and the view always shows every line._
 
+_Amended 2026-12-24: every Filterable Column has a card in the Filter and in the Scope, with no step that adds a column first; which columns were added by hand is no longer kept._
+
 _Extended by ADR-0013: a Filterable Column is a column the app detects or one the user defines (Log Format, Detected Field; the Extraction Rule it named was removed by ADR-0015). Filter still has no regex._
 
 ## Context

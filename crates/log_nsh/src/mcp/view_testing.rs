@@ -324,11 +324,6 @@ pub async fn filter_of(view: Option<u32>) -> (Vec<FilterCol>, bool) {
     .await
 }
 
-/// The columns with a row in View `view`'s Filter panel.
-pub async fn filter_columns(view: Option<u32>) -> Vec<String> {
-    on_ui(move |w| view_of(w, view).filter_columns.get_untracked()).await
-}
-
 /// The key the Bookmarks and Markers of what View `view` shows are kept by (`SharedSpace::key`).
 pub async fn space_key(view: Option<u32>) -> Option<u64> {
     on_ui(move |w| view_of(w, view).file.with_untracked(|f| f.as_ref().map(|f| f.key()))).await

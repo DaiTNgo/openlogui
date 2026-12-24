@@ -21,7 +21,7 @@ use log_core::palette::HighlightColor;
 use nsh_core::prelude::*;
 
 /// What "Apply to my view" copies, and its Undo puts back: Search, its
-/// Regex, the Filter (with the columns of its panel), its Time Range, the
+/// Regex, the Filter, its Time Range, the
 /// columns, and the whole Highlight state (the Template followed or the own
 /// list, and the rules switched off).
 #[derive(Clone, PartialEq)]
@@ -29,7 +29,6 @@ pub struct ViewLooks {
     pub query: String,
     pub regex: bool,
     pub filter: FilterState,
-    pub filter_columns: Vec<String>,
     pub time_from: String,
     pub time_to: String,
     pub cols: Cols,
@@ -43,7 +42,6 @@ impl ViewLooks {
             query: v.query.clone(),
             regex: v.regex,
             filter: v.filter.clone(),
-            filter_columns: v.filter_columns.clone(),
             time_from: v.time_from.clone(),
             time_to: v.time_to.clone(),
             cols: v.cols.clone(),
@@ -57,7 +55,6 @@ impl ViewLooks {
         v.query = self.query;
         v.regex = self.regex;
         v.filter = self.filter;
-        v.filter_columns = self.filter_columns;
         v.time_from = self.time_from;
         v.time_to = self.time_to;
         v.cols = self.cols;
@@ -118,7 +115,6 @@ pub(crate) fn put_user_looks(w: Ws, at: (u64, Option<usize>), looks: ViewLooks) 
             sync_window_rules(w);
             w.search.set_text(looks.query, looks.regex);
             w.filter.set_filter(looks.filter);
-            w.filter.set_shown(looks.filter_columns);
             w.filter.set_time(looks.time_from, looks.time_to);
             w.vw.cols.set(looks.cols);
             w.vw.det_cols.set(looks.det_cols);
