@@ -82,7 +82,7 @@ fn narrow_columns_cut_nothing() {
     app.press("id:panel-highlights").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "hl-empty"), "{:?}", texts(&app));
-    app.press("id:hl-new-empty").unwrap();
+    app.press("id:hl-new").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "hl-new-input"), "{:?}", texts(&app));
     app.press_key("escape").unwrap();

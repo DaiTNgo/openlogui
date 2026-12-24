@@ -183,7 +183,7 @@ pub fn extras(w: Ws, put: crate::highlight::of_view::Put) -> View {
             if n.is_empty() {
                 return view();
             }
-            view().child(note(n, NoteTone::Warn).ml_3().mb_1().test_id("hl-paste-note"))
+            view().child(note(n, NoteTone::Warn).in_dock().test_id("hl-paste-note"))
         }))
 }
 
@@ -192,7 +192,7 @@ fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
     if !i.edited && !i.gone {
         return view();
     }
-    let mut row = view().flex_row().flex_wrap().items_center().gap_1().px_2().pt_1().test_id("hl-template-actions");
+    let mut row = view().flex_row().flex_wrap().items_center().gap_1().in_dock().test_id("hl-template-actions");
     if i.edited {
         row = row.child(link_btn("Back to template", "hl-back").on_press(move || revert(w, put, "Went back to the template")));
         row = row.child(link_btn("Save to template", "hl-save-into").on_press(move || save_into(w, put)));
@@ -200,7 +200,7 @@ fn actions_row(w: Ws, put: crate::highlight::of_view::Put, i: Info) -> View {
     row = row.child(link_btn("Save as new template", "hl-save-new").on_press(move || open_save_box(w)));
     let mut col = view().child(row);
     if i.edited && i.followers > 0 {
-        col = col.child(note_line(format!("Save to template changes {} other {}", i.followers, if i.followers == 1 { "Log Space" } else { "Log Spaces" }), NoteTone::Hint).ml_3p5().mt_0p5().test_id("hl-followers"));
+        col = col.child(note_line(format!("Save to template changes {} other {}", i.followers, if i.followers == 1 { "Log Space" } else { "Log Spaces" }), NoteTone::Hint).in_dock().test_id("hl-followers"));
     }
     col
 }
@@ -219,8 +219,7 @@ fn notice_row(w: Ws, put: crate::highlight::of_view::Put, n: TemplateChanged) ->
         .flex_wrap()
         .items_center()
         .gap_1()
-        .mx_2p5()
-        .mt_1p5()
+        .in_dock()
         .px_2()
         .py_1()
         .rounded_md()
@@ -248,7 +247,7 @@ fn dismiss(w: Ws, put: crate::highlight::of_view::Put) {
 fn diff_panel(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let Some((h, _)) = tracked_state(w) else { return view() };
     let Some(d) = templates::with(|s| h.diff_from_template(s)) else { return view() };
-    let mut panel = compact_card().mx_2p5().my_1p5().test_id("hl-diff-panel");
+    let mut panel = compact_card().in_dock().test_id("hl-diff-panel");
     if d.is_empty() {
         return panel.child(note_line("No differences", NoteTone::Hint).mx_2().my_1());
     }
@@ -400,8 +399,7 @@ fn commit_save(w: Ws, put: crate::highlight::of_view::Put) {
 fn save_card(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let fh = w.hl;
     card()
-        .mx_2p5()
-        .my_2()
+        .in_dock()
         .test_id("hl-save-card")
         .child(note_line("Save as a new Highlight Template", NoteTone::Hint))
         .child(
@@ -533,9 +531,9 @@ struct RuleDrag(u64);
 /// A Highlight Palette swatch to pick (new rule, recolor).
 const SWATCH: f32 = 18.0;
 /// The swatches under a rule being recolored: past its grip, under its color.
-const RECOLOR_X: f32 = 32.0;
+const RECOLOR_X: f32 = 26.0;
 /// Why a rule being edited was not taken: under its condition field.
-const EDIT_ERR_X: f32 = 46.0;
+const EDIT_ERR_X: f32 = 40.0;
 
 /// The Highlights panel: New rule, then the rules with their switch and remove button.
 pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
@@ -561,48 +559,41 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
     view()
         .on_context_menu(move |_: &ContextMenuEvent| section_menu(w, up.put, (up.share_items)(w)))
         .child(panel_head(Panel::Highlights.label(), sum, Some(actions)))
-        .child(untracked(|| crate::highlight::panel::extras(w, up.put)))
-        .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w, up.put))))
-        .child(dynamic(move || {
-            let rules = fh.rules.get();
-            if rules.is_empty() {
-                // The next step, where the eye is: the head's New rule again.
-                let new_here = btn("New rule", "hl-new-empty")
-                    .size(BtnSize::Small)
-                    .tone(BtnTone::Accent)
-                    .icon(Lucide::Plus)
-                    .name("New Highlight Rule")
-                    .on_press(move || {
-                        fh.new_open.set(true);
-                        fh.new_err.set(String::new());
-                    })
-                    .self_start();
-                return view().mt_2p5().mx_3p5().gap_1p5().child(note("No rules yet.", NoteTone::Hint).test_id("hl-empty")).child(new_here);
-            }
-            // Built again when a rule starts or ends being edited or recolored,
-            // not while its field is typed in.
-            let (editing, recolor) = (fh.editing.get(), fh.recolor.get());
-            let mut list = view().pt_1().test_id("hl-rules");
-            for r in rules {
-                let id = r.id;
-                list = list.child(rule_row(w, r, editing == Some(id), up, &rf));
-                if recolor == Some(id) {
-                    list = list.child(recolor_row(w, up.put, id));
-                }
-            }
-            list
-        }))
-        // Esc closes the field of a rule being edited, or its swatches.
-        .child(when(move || fh.editing.get().is_some() || fh.recolor.get().is_some(), move || {
-            let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-            on_key_with("escape", always, move |_| {
-                fh.cancel_edit();
-                fh.recolor.set(None);
-            });
-            view()
-        }))
-        // The Text Highlights (H): drawn by `marks/`, which writes them.
-        .child((up.text_highlights)(w))
+        .child(
+            dock_body()
+                .child(untracked(|| crate::highlight::panel::extras(w, up.put)))
+                .child(when(move || fh.new_open.get(), move || untracked(|| new_rule(w, up.put))))
+                .child(dynamic(move || {
+                    let rules = fh.rules.get();
+                    if rules.is_empty() {
+                        // The next step is the head's New rule, right above.
+                        return view().child(note("No rules yet.", NoteTone::Hint).in_dock().test_id("hl-empty"));
+                    }
+                    // Built again when a rule starts or ends being edited or recolored,
+                    // not while its field is typed in.
+                    let (editing, recolor) = (fh.editing.get(), fh.recolor.get());
+                    let mut list = compact_card().in_dock().test_id("hl-rules");
+                    for r in rules {
+                        let id = r.id;
+                        list = list.child(rule_row(w, r, editing == Some(id), up, &rf));
+                        if recolor == Some(id) {
+                            list = list.child(recolor_row(w, up.put, id));
+                        }
+                    }
+                    list
+                }))
+                // Esc closes the field of a rule being edited, or its swatches.
+                .child(when(move || fh.editing.get().is_some() || fh.recolor.get().is_some(), move || {
+                    let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
+                    on_key_with("escape", always, move |_| {
+                        fh.cancel_edit();
+                        fh.recolor.set(None);
+                    });
+                    view()
+                }))
+                // The Text Highlights (H): drawn by `marks/`, which writes them.
+                .child((up.text_highlights)(w))
+        )
 }
 
 fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
@@ -610,8 +601,7 @@ fn new_rule(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let add = move || fh.add_rule(w, put);
     let swatches = swatch_row(&rule_colors(), &RULE_COLOR_NAMES, SWATCH, move || Some(fh.new_color.get()), "hl-color", move |c| fh.new_color.set(c));
     card()
-        .mx_2p5()
-        .my_2()
+        .in_dock()
         .child(
             field()
                 .error_when(move || !fh.new_err.get().is_empty())
@@ -744,13 +734,11 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
     };
     let row = list_row(format!("hl-row-{id}"))
         .passive()
-        .rounded()
         .indent(sp::XS)
         // Off, or on a column the Log Space shown has not (it paints nothing there).
         .dimmed(move || !on || is_gone())
         .face()
         .relative()
-        .mx_1p5()
         .label(move || match gone_name() {
             Some(c) => SharedString::from(format!("This Log Space has no column {c}")),
             None => SharedString::from("Highlight Rule — tints the rows"),

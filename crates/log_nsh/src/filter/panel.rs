@@ -22,15 +22,6 @@ pub(crate) struct Up {
     pub column_gone: fn(Ws, &str) -> bool,
 }
 
-/// Where the names in the dock's lists start: a Filter column's (after its
-/// chevron and gap), the Time label, the Columns' names (inside their
-/// `sp::SM` margin), and what an open Filter column shows under its name.
-pub(crate) const NAME_X: f32 = 29.0;
-/// The + of "Filter by column": 2 pt right of the chevrons above it, so the
-/// thinner glyph reads in line with them (its own).
-const ADD_X: f32 = 15.0;
-/// Room for "Time" (12 pt) before the From field.
-const TIME_LABEL_W: f32 = 42.0;
 /// The Filter panel: the Time Range, a row per column, "+ Filter by column".
 /// No counts: how many lines pass is read in the Focus Tab's Find bar.
 pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
@@ -83,89 +74,90 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         // The name says what the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
         .child(panel_head_hinted(Panel::Filter.label(), log_core::scope::FILTER_HINT, "filter-head", summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         .child(
-            view()
-                .mt_1()
-                .h(px(size::SMALL_BAR_H))
-                .label("Any time form a log line has, such as 10:30, 2026-12-08 10:30:00 or -15m")
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .pl(px(NAME_X))
-                .pr_2()
-                .child(ui("Time").w(px(TIME_LABEL_W)).text_xs().text_color(theme().foreground))
-                .child(time_field("from", time_from, "time-from"))
-                .child(ui("–").text_color(theme().ghost()))
-                .child(time_field("to", time_to, "time-to"))
-                // × while From or To has something: empties both, with an Undo.
-                // Empty, its room stays, so the fields keep their width while typing.
-                .child(dynamic(move || {
-                    if time_from.get().trim().is_empty() && time_to.get().trim().is_empty() {
-                        return view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none();
-                    }
-                    remove_btn("Clear the Time Range", "time-clear")
-                        .on_press(move || fh.clear_time(w, (up.shown)(w)))
-                })),
+            dock_body()
+                .child(
+                    view()
+                        .in_dock()
+                        .h(px(size::ROW_H))
+                        .test_id("time-row")
+                        .label("Any time form a log line has, such as 10:30, 2026-12-08 10:30:00 or -15m")
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .child(ui("Time").flex_none().text_xs().text_color(theme().foreground))
+                        .child(time_field("from", time_from, "time-from"))
+                        .child(ui("–").text_color(theme().ghost()))
+                        .child(time_field("to", time_to, "time-to"))
+                        // × while From or To has something: empties both, with an Undo.
+                        // Empty, its room stays, so the fields keep their width while typing.
+                        .child(dynamic(move || {
+                            if time_from.get().trim().is_empty() && time_to.get().trim().is_empty() {
+                                return view().w(px(size::BTN_XS)).h(px(size::BTN_XS)).flex_none();
+                            }
+                            remove_btn("Clear the Time Range", "time-clear")
+                                .on_press(move || fh.clear_time(w, (up.shown)(w)))
+                        })),
+                )
+                // An island per column, kept by its key: a Live batch changes neither
+                // `shown` nor `merged`, so the islands stay, with their "Find or add value" field.
+                .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked(), up, &rf)))))
+                .child(patterns_card(w, up))
+                .child(
+                    list_row("filter-by-column")
+                        .rounded()
+                        .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
+                        .in_dock()
+                        .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
+                        .child(ui("Filter by column").text_color(theme().primary)),
+                )
+                .child(when(move || fh.adding.get(), move || {
+                    dynamic(move || {
+                        let shown = fh.shown.get();
+                        let mut menu = compact_card().in_dock().test_id("filter-pick");
+                        let cols: Vec<_> = w.hl.columns().get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
+                        let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
+                        if cols.is_empty() && !message_left {
+                            return view();
+                        }
+                        for c in cols {
+                            let key = c.key.clone();
+                            // The column's name only; dimmed on one that cannot be filtered (why: in its tooltip).
+                            let item = list_row(format!("fpick-{key}"));
+                            let text = mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().ghost() } else { theme().foreground });
+                            let item = if c.overflow {
+                                const WHY: &str = "Too many values to filter (at most 1000). Search for it instead.";
+                                // Not added: says why, in the tooltip and when picked.
+                                item.inert().face().label(WHY).on_press(move || w.say(WHY.to_string()))
+                            } else {
+                                item.on_press(move || {
+                                    let mut v = fh.shown.get_untracked();
+                                    v.push(key.clone());
+                                    fh.shown.set(v);
+                                    let mut o = fh.open.get_untracked();
+                                    o.push(key.clone());
+                                    fh.open.set(o);
+                                    fh.adding.set(false);
+                                })
+                            }
+                            .child(text);
+                            menu = menu.child(item);
+                        }
+                        // Message, last: a card with no values to list, only texts typed by hand (contains, any case).
+                        if message_left {
+                            menu = menu.child(
+                                list_row(format!("fpick-{MESSAGE_COLUMN}"))
+                                    .on_press(move || {
+                                        fh.show_message_card();
+                                        fh.adding.set(false);
+                                    })
+                                    .label("Lines whose message contains a text you type")
+                                    .child(mono("Message").flex_1().text_color(theme().foreground)),
+                            );
+                        }
+                        menu
+                    })
+                }))
         )
-        // An island per column, kept by its key: a Live batch changes neither
-        // `shown` nor `merged`, so the islands stay, with their "Find or add value" field.
-        .child(view().child(each(keys, |k: &String| k.clone(), move |k, _| untracked(|| column_row(w, k.get_untracked(), up, &rf)))))
-        .child(patterns_card(w, up))
-        .child(
-            list_row("filter-by-column")
-                // The + lines up with the chevrons above it.
-                .indent(ADD_X)
-                .on_press(move || fh.adding.set(!fh.adding.get_untracked()))
-                .mt_1()
-                .child(icon(Lucide::Plus, size::ICON_XS).text_color(theme().primary))
-                .child(ui("Filter by column").text_color(theme().primary)),
-        )
-        .child(when(move || fh.adding.get(), move || {
-            dynamic(move || {
-                let shown = fh.shown.get();
-                let mut menu = compact_card().mx_2p5().mb_2().test_id("filter-pick");
-                let cols: Vec<_> = w.hl.columns().get().into_iter().filter(|c| !shown.contains(&c.key)).collect();
-                let message_left = !shown.iter().any(|k| k == MESSAGE_COLUMN);
-                if cols.is_empty() && !message_left {
-                    return view();
-                }
-                for c in cols {
-                    let key = c.key.clone();
-                    // The column's name only; dimmed on one that cannot be filtered (why: in its tooltip).
-                    let item = list_row(format!("fpick-{key}"));
-                    let text = mono(c.name.clone()).flex_1().text_color(if c.overflow { theme().ghost() } else { theme().foreground });
-                    let item = if c.overflow {
-                        const WHY: &str = "Too many values to filter (at most 1000). Search for it instead.";
-                        // Not added: says why, in the tooltip and when picked.
-                        item.inert().face().label(WHY).on_press(move || w.say(WHY.to_string()))
-                    } else {
-                        item.on_press(move || {
-                            let mut v = fh.shown.get_untracked();
-                            v.push(key.clone());
-                            fh.shown.set(v);
-                            let mut o = fh.open.get_untracked();
-                            o.push(key.clone());
-                            fh.open.set(o);
-                            fh.adding.set(false);
-                        })
-                    }
-                    .child(text);
-                    menu = menu.child(item);
-                }
-                // Message, last: a card with no values to list, only texts typed by hand (contains, any case).
-                if message_left {
-                    menu = menu.child(
-                        list_row(format!("fpick-{MESSAGE_COLUMN}"))
-                            .on_press(move || {
-                                fh.show_message_card();
-                                fh.adding.set(false);
-                            })
-                            .label("Lines whose message contains a text you type")
-                            .child(mono("Message").flex_1().text_color(theme().foreground)),
-                    );
-                }
-                menu
-            })
-        }))
 }
 
 /// The Patterns card: the patterns the Focus is on (Focus on pattern in the
@@ -188,15 +180,13 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
     if patterns.is_empty() {
         return view();
     }
-    let mut card = view().mt_1().flex_col().test_id(&format!("{prefix}-patterns")).child(cap("Patterns").ml(px(NAME_X)).mt_1());
+    let mut card = compact_card().in_dock();
     for (i, p) in patterns.into_iter().enumerate() {
         let text = p.text();
         let remove = remove.clone();
         card = card.child(
             list_row(format!("{prefix}-pattern-{i}"))
                 .inert()
-                // The pattern lines up with the column names above.
-                .indent(NAME_X)
                 .face()
                 .label(text.clone())
                 .child(
@@ -210,7 +200,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
                 .child(remove_btn(remove_label, format!("{prefix}-pattern-remove-{i}")).on_press(move || remove(&p))),
         );
     }
-    card
+    view().test_id(&format!("{prefix}-patterns")).child(cap("Patterns").in_dock()).child(card)
 }
 
 /// One column of the Filter as a bounded-height island: its header (name and ×
@@ -239,8 +229,7 @@ fn column_row(w: Ws, key: String, up: Up, rf: &crate::kit::row_focus::RowFocus<S
         // Its column is not in the Log Format any more: kept, matching nothing.
         .dim_when(move || (up.column_gone)(w, &k_gone))
         .body(move || values(w, k_body.clone()))
-        .mx_2p5()
-        .mt_1p5()
+        .in_dock()
 }
 
 /// The value list of column `key`, over the Filter's conditions.

@@ -178,8 +178,7 @@ fn head_row(name: View, sum: impl IntoReactive<SharedString>, action: Option<Vie
         .flex_row()
         .items_center()
         .gap_2()
-        .pl_3()
-        .pr_2()
+        .px_2p5()
         .border_b(px(1.0))
         .border_color(theme().cell_line())
         .test_id("panel-head")
@@ -190,6 +189,22 @@ fn head_row(name: View, sum: impl IntoReactive<SharedString>, action: Option<Vie
     }
     h
 }
+
+/// What stands under a [`panel_head`]: the blocks of the panel, each [`InDock::in_dock`]. The first one starts the
+/// panel's side margin (10 pt) under the head: this room and the block's own.
+pub(crate) fn dock_body() -> View {
+    view().pt_1().pb_2p5().test_id("panel-body")
+}
+
+/// A block of a [`dock_body`]: the side margins and the room over it that every dock panel has. The room is the
+/// block's, not a gap of the body, so that a part with nothing to show takes none.
+pub(crate) trait InDock: Styled + Sized {
+    fn in_dock(self) -> Self {
+        self.mx_2p5().mt_1p5()
+    }
+}
+
+impl<E: Styled> InDock for E {}
 
 /// The color a rule or highlight paints with, beside its text. A state is a [`dot`].
 pub(crate) fn color_mark(color: impl Into<AdaptiveColor>) -> View {

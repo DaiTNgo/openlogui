@@ -1,7 +1,7 @@
 //! Markers and Text Highlights: the text menu, painting, marking text.
 
 use nsh_base::theme;
-use crate::kit::{cap, color_mark, list_row, mono, remove_btn, shortcut_in, sp, switch, with_key};
+use crate::kit::{InDock, cap, color_mark, compact_card, list_row, mono, remove_btn, shortcut_in, sp, switch, with_key};
 use crate::files::paths::Platform;
 use crate::bottom::FpTab;
 use crate::ws::Ws;
@@ -783,11 +783,10 @@ mod tests {
 pub fn text_highlights_section(w: Ws) -> AnyElement {
     dynamic(move || {
         let hs = w.marks.kept().with(|k| k.highlights.clone());
-        let mut list = view();
         if hs.is_empty() {
-            return list;
+            return view();
         }
-        list = list.child(cap("Text Highlights  H").ml_3p5().mt_2p5().mb_0p5().test_id("hl-texts"));
+        let mut list = compact_card().in_dock();
         let off = w.marks.hl_off().get();
         for h in hs {
             let key = h.key();
@@ -796,11 +795,9 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
             list = list.child(
                 list_row(format!("hl-text-row-{key}"))
                     .passive()
-                    .rounded()
                     .indent(sp::XL2)
                     .dimmed(!on)
                     .face()
-                    .mx_1p5()
                     .label("Text Highlight — paints the text everywhere")
                     .child(color_mark(rgb(paint_rgb(&h.color))))
                     .child(mono(h.text.clone()).flex_1().truncate().text_color(theme().foreground))
@@ -812,6 +809,6 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
                     ),
             );
         }
-        list
+        view().child(cap("Text Highlights  H").in_dock().test_id("hl-texts")).child(list)
     })
 }

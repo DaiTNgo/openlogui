@@ -117,7 +117,7 @@ fn scope_panel(w: Ws) -> View {
         if text.is_empty() {
             return view();
         }
-        view().child(note(text, NoteTone::Hint).mx_3().my_1p5().test_id("scope-hint"))
+        view().child(note(text, NoteTone::Hint).in_dock().test_id("scope-hint"))
     });
     let patterns = dynamic(move || {
         let Some(id) = id_of() else { return view() };
@@ -151,7 +151,7 @@ fn scope_panel(w: Ws) -> View {
                     }),
             ));
         }
-        view().child(message_bar(MessageIntent::Info, text, "scope-notice", actions).mx_3().mb_1p5())
+        view().child(message_bar(MessageIntent::Info, text, "scope-notice", actions).in_dock())
     });
     let add = {
         let add = move || {
@@ -163,7 +163,7 @@ fn scope_panel(w: Ws) -> View {
             }
         };
         field()
-            .mx_3()
+            .in_dock()
             .placeholder("Hide lines containing… (Enter)")
             .value(typed)
             .on_change(move |s: &str| typed.set(s.to_string()))
@@ -176,9 +176,11 @@ fn scope_panel(w: Ws) -> View {
         let Some(id) = id_of() else { return view() };
         let n = crate::live::scope::saved_list(w, id).len();
         list_row("scope-saved")
+            .rounded()
             .on_press(move || saved_scopes_menu(w, id))
             .label("Save the conditions under a name, and apply them in another Log Space of this format")
             .says_popup()
+            .in_dock()
             .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_color(theme().primary))
             .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
     });
@@ -203,8 +205,7 @@ fn scope_panel(w: Ws) -> View {
         view().child(field()
             .words()
             .auto_focus(true)
-            .mx_3()
-            .mb_1p5()
+            .in_dock()
             .placeholder(if target.is_some() { "New name (Enter)" } else { "Name of the Saved Scope (Enter)" })
             .value(name)
             .on_change(move |s: &str| name.set(s.to_string()))
@@ -258,18 +259,11 @@ fn scope_panel(w: Ws) -> View {
         accordion_card(key, move || name.clone(), open_cols)
             .ids(card_id, head_id)
             .body(move || scope_values(w, k_body.clone(), finds))
-            .mx_2p5()
-            .mt_1p5()
+            .in_dock()
     }));
     view()
         .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(notice)
-        .child(hint)
-        .child(add)
-        .child(saved_button)
-        .child(name_field)
-        .child(patterns)
-        .child(columns)
+        .child(dock_body().child(notice).child(hint).child(add).child(saved_button).child(name_field).child(patterns).child(columns))
 }
 
 /// The value list of column `key`, over the Scope of the Log Space shown; `finds` keeps what is typed in each.
