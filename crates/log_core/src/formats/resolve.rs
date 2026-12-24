@@ -2,6 +2,8 @@
 
 use crate::index::indexing::IndexOptions;
 use crate::log_format::{FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
+use crate::model::LogLevel;
+use crate::parser::LineParser;
 use crate::space_view::ParsedFile;
 use std::collections::HashMap;
 use std::io::Read;
@@ -34,6 +36,35 @@ fn format_with(lib: &[LogFormat], choices: &FormatChoices, path: &Path) -> Optio
     by_name
 }
 
+/// Whether a Log Format of `lib` other than `current` (the id applied; None: Auto-detect, which is then
+/// not tried again) would read a time (with `time`) or a level (with `level`) from most of the lines of
+/// `sample`, read as the app reads them: a line the format does not match is read by Auto-detect.
+/// A format with a telemetry reader is not one to offer. Reads nothing: run it off the UI thread.
+pub fn other_format_reads(lib: &[LogFormat], current: Option<&str>, sample: &[String], time: bool, level: bool) -> bool {
+    let lines: Vec<&str> = sample.iter().map(String::as_str).filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() || !(time || level) {
+        return false;
+    }
+    let most = |format: Option<&LogFormat>| {
+        let compiled = match format.map(|f| compile_template(&f.template)) {
+            Some(Ok(c)) => Some(Arc::new(c)),
+            Some(Err(_)) => return false,
+            None => None,
+        };
+        let (mut timed, mut levelled) = (0, 0);
+        for (n, line) in lines.iter().enumerate() {
+            // A parser of its own for each line: no line is read as another's continuation.
+            let mut parser = LineParser::new();
+            parser.set_format(compiled.clone());
+            let entry = parser.parse(n, line);
+            timed += usize::from(entry.has_time);
+            levelled += usize::from(entry.level != LogLevel::Unknown);
+        }
+        (time && timed * 2 > lines.len()) || (level && levelled * 2 > lines.len())
+    };
+    (current.is_some() && most(None)) || lib.iter().filter(|f| f.reader.is_none() && current != Some(f.id.as_str())).any(|f| most(Some(f)))
+}
+
 /// What the first lines of a file said it is, by the file's size and time of change.
 type Sniffed = ((u64, Option<std::time::SystemTime>), Option<&'static str>);
 static SNIFFED: std::sync::LazyLock<Mutex<HashMap<PathBuf, Sniffed>>> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -59,6 +90,33 @@ fn sniffed_id(path: &Path) -> Option<&'static str> {
     }
     seen.insert(path.to_path_buf(), (key, id));
     id
+}
+
+#[cfg(test)]
+mod other_format_tests {
+    use super::*;
+    use crate::formats::{BUILT_IN, RAW_FORMAT_ID, built_in};
+
+    fn lib() -> Vec<LogFormat> {
+        BUILT_IN.iter().filter_map(|b| built_in(b.0)).collect()
+    }
+
+    fn lines(all: &[&str]) -> Vec<String> {
+        all.iter().map(|l| l.to_string()).collect()
+    }
+
+    #[test]
+    fn auto_detect_reads_what_the_raw_format_does_not() {
+        let sample = lines(&["2026-12-08 10:00:01.000 INFO api up", "2026-12-08 10:00:02.000 WARN api slow"]);
+        assert!(other_format_reads(&lib(), Some(RAW_FORMAT_ID), &sample, true, true));
+    }
+
+    #[test]
+    fn lines_with_no_time_or_level_have_no_format_to_offer() {
+        let sample = lines(&["starting up", "ready", ""]);
+        assert!(!other_format_reads(&lib(), None, &sample, true, true));
+        assert!(!other_format_reads(&lib(), None, &[], true, true));
+    }
 }
 
 #[cfg(test)]

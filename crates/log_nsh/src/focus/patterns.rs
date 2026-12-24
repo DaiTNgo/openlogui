@@ -14,6 +14,7 @@
 use crate::spaces::{SharedSpace};
 mod all_values;
 pub(crate) mod cmds;
+mod columns;
 mod details;
 mod head;
 mod layout;
@@ -123,6 +124,8 @@ struct Model {
     key: u64,
     /// The Scope the lines were kept by (`ScopeTest::key`): another Scope keeps other lines, so the table is made again.
     scope: String,
+    /// The Log Format the lines were read with: another reads other messages, levels and times.
+    format: String,
     lineage: Cell<u64>,
     table: Arc<RwLock<PatternTable>>,
     scan: RefCell<Option<PatternScan>>,
@@ -159,6 +162,9 @@ struct Snapshot {
     rows: PatternRows,
     counted: RowSet,
     notice: Option<&'static str>,
+    /// The model counted, and whether its Scan had ended (ticket patterns-ux/08).
+    model: usize,
+    complete: bool,
 }
 
 /// The rows that are counted, worked out on a worker.
@@ -181,7 +187,7 @@ fn compute(space: &crate::spaces::timeline::Space, table: &RwLock<PatternTable>,
     let time_of = |r: usize| space.row_time(r).and_then(|(own, _)| own).map(|us| us as f64 / 1e6);
     let rc = recount::recount(&t, &rows, &counted, &time_of);
     let items = ordering::items(&t, &rc, &time_of);
-    Snapshot { items, total: counted.len(), patterns: t.len(), capped: t.is_full(), rows, counted, notice }
+    Snapshot { items, total: counted.len(), patterns: t.len(), capped: t.is_full(), rows, counted, notice, model: 0, complete: false }
 }
 
 /// The Focus's rows: Search ∩ Filter, as the Focus Tab lists them (no Find Filter).
@@ -315,6 +321,10 @@ struct Tab {
     // patterns-ux/07
     /// Level: the chosen levels, empty for all (`Unknown`: no level). Not kept over a restart.
     levels: Signal<Vec<log_core::model::LogLevel>>,
+    // patterns-ux/08
+    /// What the patterns have had so far, and the columns drawn from it and the list's width.
+    found: Signal<columns::Found>,
+    cols: Memo<columns::Columns>,
 }
 
 /// What narrows the list now.
@@ -337,7 +347,16 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     });
     let width = signal(layout::UNMEASURED_W);
     let beside = computed(move || layout::is_beside(width.get()));
+    let found = signal(columns::Found::default());
+    let open = signal(false);
+    let kept = signal(layout::load());
+    let cols = computed(move || {
+        let list_w = (open.get() && beside.get()).then(|| width.get() - layout::details_w(width.get(), kept.get()));
+        columns::decide(found.get(), list_w)
+    });
     let tab = Tab {
+        found,
+        cols,
         shown,
         since,
         since_at,
@@ -352,7 +371,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         sort: signal(Sort::Count),
         find: signal(String::new()),
         chosen: signal(None),
-        open: signal(false),
+        open,
         marked: signal(None),
         values: signal(None),
         again: signal(0),
@@ -364,7 +383,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         peek: signal(None),
         width,
         beside,
-        kept: signal(layout::load()),
+        kept,
         split: signal(None),
         guide: signal(0.0),
         all: signal(None),
@@ -374,6 +393,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         levels: signal(Vec::new()),
     };
     follow(w, tab);
+    columns::follow(tab);
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
     tab.details_ref.on_focus_out(move || tab.in_details.set(false));
     let space_key = computed(move || w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.lineage(), f.space.len()))));
@@ -490,6 +510,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         .child(keys)
         .child(escape)
         .child(head(w, tab, fresh))
+        .child(columns::line(w, tab))
         .child(
             view()
                 .flex_1()
@@ -527,8 +548,9 @@ fn ensure(w: Ws, tab: Tab) {
     // The group is drawn again each time its tab opens: the Scan's work is kept, not redone.
     let have = tab.model.get_untracked().or_else(|| KEPT.with(|k| k.borrow().clone()));
     let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
+    let format = format!("{:?}", sp.space.reading.format);
     // The same Log Space: appended lines (the same lineage) or a later build of it (a Live trim, another Row Order).
-    let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope).and_then(|m| {
+    let go_on = have.filter(|m| m.key == sp.key() && m.scope == scope && m.format == format).and_then(|m| {
         let plan = reconcile(&m.seen.borrow(), &now)?;
         Some((m, plan))
     });
@@ -550,7 +572,7 @@ fn ensure(w: Ws, tab: Tab) {
             tab.rev.update(|r| *r += 1);
         }
         None => {
-            let m = new_model(&sp, scope, sources, now);
+            let m = new_model(&sp, scope, format, sources, now);
             tab.open.set(false);
             tab.marked.set(None);
             tab.chosen.set(None);
@@ -563,10 +585,10 @@ fn ensure(w: Ws, tab: Tab) {
 }
 
 /// A model of Log Space `sp` with its Scan started.
-fn new_model(sp: &SharedSpace, scope: String, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>) -> Model {
+fn new_model(sp: &SharedSpace, scope: String, format: String, sources: Vec<Arc<dyn LineSource>>, now: Vec<Seen>) -> Model {
     let table = Arc::new(RwLock::new(PatternTable::new()));
     let scan = PatternScan::start(table.clone(), sources);
-    Model { key: sp.key(), scope, lineage: Cell::new(sp.space.lineage()), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) }
+    Model { key: sp.key(), scope, format, lineage: Cell::new(sp.space.lineage()), table, scan: RefCell::new(Some(scan)), seen: RefCell::new(now), dirty: Cell::new(false), opened_at: own_time(&sp.space, sp.space.len().saturating_sub(1), true) }
 }
 
 /// Lines that left the head leave their patterns; the new ones are read from where the table stops.
@@ -672,8 +694,11 @@ fn recount_now(w: Ws, tab: Tab) {
         r.get()
     });
     let (space, table) = (sp.space.clone(), m.table.clone());
+    // Asked before the count: a Scan that ends during it is not all in it.
+    let (model, complete) = (Rc::as_ptr(&m.0) as usize, !m.scanning());
     spawn(async move {
-        let Ok(snap) = blocking(move || compute(&space, &table, counting)).await else { return };
+        let Ok(mut snap) = blocking(move || compute(&space, &table, counting)).await else { return };
+        (snap.model, snap.complete) = (model, complete);
         if RECOUNT.with(|r| r.get()) == seq {
             tab.snap.set(Some(ByPtr(Rc::new(snap))));
         }

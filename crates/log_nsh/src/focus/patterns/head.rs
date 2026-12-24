@@ -46,13 +46,16 @@ fn level_menu(tab: Tab) -> View {
         })
 }
 
-fn sort_menu(tab: Tab) -> View {
-    let items = vec![
-        segment(Sort::Count, "Most lines", "patterns-sortby-count"),
-        segment(Sort::Level, "Worst level", "patterns-sortby-level"),
-        segment(Sort::First, "Newest first", "patterns-sortby-first"),
-        segment(Sort::Last, "Last seen", "patterns-sortby-last"),
-    ];
+/// The sorts the log has something for.
+fn sort_menu(tab: Tab, level: bool, time: bool) -> View {
+    let mut items = vec![segment(Sort::Count, "Most lines", "patterns-sortby-count")];
+    if level {
+        items.push(segment(Sort::Level, "Worst level", "patterns-sortby-level"));
+    }
+    if time {
+        items.push(segment(Sort::First, "Newest first", "patterns-sortby-first"));
+        items.push(segment(Sort::Last, "Last seen", "patterns-sortby-last"));
+    }
     dropdown("Sort", "patterns-sort", items).size(FieldSize::Small).value(tab.sort).on_change(move |s| tab.sort.set(s))
 }
 
@@ -222,6 +225,13 @@ pub(super) fn head(w: Ws, tab: Tab, fresh: Memo<Rc<Vec<usize>>>) -> View {
             None => view(),
         }
     });
+    // Apart, so that the list getting narrower draws no control again.
+    let level = computed(move || tab.cols.get().level);
+    let time = computed(move || tab.cols.get().time);
+    let sorts = view().flex_none().child(dynamic(move || {
+        let (level, time) = (level.get(), time.get());
+        untracked(|| sort_menu(tab, level, time))
+    }));
     view()
         .flex_none()
         .flex_col()
@@ -236,9 +246,9 @@ pub(super) fn head(w: Ws, tab: Tab, fresh: Memo<Rc<Vec<usize>>>) -> View {
                 .py_1()
                 .child(find)
                 .child(summary)
-                .child(view().flex_none().child(level_menu(tab)))
-                .child(view().flex_none().child(sort_menu(tab)))
-                .child(since_control(w, tab))
+                .child(when(move || level.get(), move || view().flex_none().child(level_menu(tab))))
+                .child(sorts)
+                .child(when(move || time.get(), move || since_control(w, tab)))
                 .child(over),
         )
         .child(notice)

@@ -115,7 +115,7 @@ Khi nhóm Patterns (đo theo chính độ rộng của nhóm, không theo cửa 
 - **THEN** lần đầu về phần chi tiết, lần sau đóng phần chi tiết
 
 ### Requirement: Danh sách mẫu
-Mỗi mẫu SHALL là một hàng gồm: số lần (kèm tỉ lệ trên số dòng được đếm), LEVEL cao nhất trong các dòng của nó (màu như Level Marker), văn bản mẫu, thời gian dòng đầu và dòng cuối, và một sparkline 32 cột theo thời gian. Văn bản mẫu SHALL là các từ cố định của mẫu, mỗi chỗ thay đổi hiện thành một chip `∅` mờ; nó SHALL nằm trên một dòng, SHALL NOT bị cắt và SHALL NOT xuống dòng: danh sách cuộn ngang. Sparkline SHALL trải trên khoảng thời gian của các dòng được đếm và SHALL được co theo giá trị lớn nhất của chính mẫu đó. Khi log không có timestamp, First và Last SHALL là số dòng và sparkline chia theo vị trí dòng. Đầu danh sách SHALL ghi số mẫu và số dòng được đếm. Danh sách SHALL được sắp theo số lần giảm dần mặc định, và người dùng SHALL sắp được theo Level (cao trước), First (mới nhất trước) hoặc Last (mới nhất trước) bằng cách bấm tiêu đề cột. Trường **Find in patterns** SHALL thu hẹp danh sách theo văn bản mẫu (chứa, không phân biệt hoa thường như Search) và SHALL NOT thu hẹp Main View hay Focus.
+Mỗi mẫu SHALL là một hàng gồm: số lần (kèm tỉ lệ trên số dòng được đếm), LEVEL cao nhất trong các dòng của nó (màu như Level Marker), văn bản mẫu, thời gian dòng đầu và dòng cuối, và một sparkline 32 cột theo thời gian. Văn bản mẫu SHALL là các từ cố định của mẫu, mỗi chỗ thay đổi hiện thành một chip `∅` mờ; nó SHALL nằm trên một dòng, SHALL NOT bị cắt và SHALL NOT xuống dòng: danh sách cuộn ngang. Sparkline SHALL trải trên khoảng thời gian của các dòng được đếm và SHALL được co theo giá trị lớn nhất của chính mẫu đó. Khi log không có timestamp, sparkline chia theo vị trí dòng (xem "Không có cột trống"). Đầu danh sách SHALL ghi số mẫu và số dòng được đếm. Danh sách SHALL được sắp theo số lần giảm dần mặc định, và người dùng SHALL sắp được theo Level (cao trước), First (mới nhất trước) hoặc Last (mới nhất trước) bằng cách bấm tiêu đề cột. Trường **Find in patterns** SHALL thu hẹp danh sách theo văn bản mẫu (chứa, không phân biệt hoa thường như Search) và SHALL NOT thu hẹp Main View hay Focus.
 
 #### Scenario: Hàng của một mẫu
 - **WHEN** mẫu `retry ∅/∅ after ∅` có 3 214 dòng trong 26 800 dòng được đếm, dòng đầu lúc 10:02:11, dòng cuối lúc 10:41:55, có một dòng ERROR
@@ -214,6 +214,21 @@ Phần đầu nhóm Patterns SHALL là một hàng, xuống dòng khi hẹp và 
 #### Scenario: Nhóm hẹp
 - **WHEN** nhóm Patterns rộng 360 pt
 - **THEN** các control xuống dòng và không control nào bị cắt
+
+### Requirement: Không có cột trống
+Khi một Scan đã xong mà không mẫu nào có LEVEL, danh sách SHALL NOT vẽ cột Level, và SHALL NOT có sắp theo Worst level hay control Level. Khi không mẫu nào có thời gian, SHALL NOT vẽ First và Last, SHALL NOT có sắp Newest first và Last seen hay New since; tiêu đề cột biểu đồ SHALL ghi "When, by line" và phần chi tiết SHALL ghi biểu đồ chia theo số dòng. Phần chỗ trống SHALL thuộc về Pattern. Một sắp xếp, lọc Level hay New since đã chọn mà cột của nó không còn SHALL được bỏ (sắp về Most lines, không mẫu nào bị ẩn). Trong lúc Scan, một cột đã hiện SHALL NOT biến mất; chỉ khi Scan xong mới kết luận là thiếu; Live Log Space có thời gian hay LEVEL muộn hơn thì cột hiện ra và ở lại. Khi thiếu, một dòng phía trên danh sách SHALL ghi "These lines have no time or level of their own.", chỉ nêu cái thiếu, có × để đóng cho Log Space đó tới khi khởi động lại. **Choose log format…** SHALL chỉ có bên cạnh khi một Log Format khác của app đọc được cái thiếu từ phần đầu file, và SHALL NOT có với file có tab OpenTelemetry. Khi phần chi tiết ở bên cạnh và danh sách hẹp hơn 660 pt, First và Last SHALL rời danh sách.
+
+#### Scenario: Log không có thời gian và LEVEL
+- **WHEN** Scan xong một log mà không dòng nào có thời gian hay LEVEL
+- **THEN** danh sách không có cột Level, First, Last, control Level và New since không có, và dòng ghi "These lines have no time or level of their own."
+
+#### Scenario: Log chỉ có LEVEL
+- **WHEN** các dòng có LEVEL nhưng không có thời gian
+- **THEN** cột Level và control Level còn, First, Last và New since không có, dòng ghi "These lines have no time of their own."
+
+#### Scenario: Danh sách hẹp bên cạnh phần chi tiết
+- **WHEN** phần chi tiết đang ở bên cạnh và danh sách hẹp hơn 660 pt
+- **THEN** First và Last không được vẽ, các sắp xếp và New since vẫn còn
 
 ### Requirement: New since
 Đầu danh sách SHALL có một nút **New since** kèm menu: Since this tab was opened (chỉ ở Live Log Space), Since the last Break, Since the current line, **At a time…** (mở ô nhận mọi dạng Go to Time đọc được) và Clear. Khi đã đặt, nút SHALL ghi thời điểm và có × để xoá. Đặt New since SHALL bật **Only new**; **Show all, mark new** trong menu SHALL tắt nó và giữ nhãn **New**. Mẫu có dòng đầu (trong các dòng được đếm) ở hoặc sau thời điểm đó SHALL mang nhãn **New**. Thời điểm không đọc được SHALL được báo cạnh ô và SHALL NOT thay đổi gì. New since SHALL NOT được nhớ qua lần khởi động lại.
