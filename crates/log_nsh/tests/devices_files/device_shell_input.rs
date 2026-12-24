@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -81,10 +81,21 @@ impl Remote for Played {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         // The fake's own Shell with both ends replaced: its echo is not wanted here.
         let mut shell = self.fake.shell(d, cols, rows)?;
-        let (print, output) = mpsc::unbounded_channel();
+        let (print, mut printed) = mpsc::unbounded_channel::<Vec<u8>>();
+        let (out, output) = device::output();
+        let (end, ended) = oneshot::channel();
         let (input, mut sent) = mpsc::unbounded_channel();
         shell.output = output;
         shell.input = input;
+        shell.ended = ended;
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+            while let Some(b) = printed.blocking_recv() {
+                rt.block_on(out.send(&b));
+            }
+            drop(out);
+            let _ = end.send(ShellEnd::Exited { status: Some(0), signal: None });
+        });
         let got = self.got.clone();
         let at = {
             let mut got = got.lock().unwrap();

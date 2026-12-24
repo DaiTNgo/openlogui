@@ -285,7 +285,8 @@ fn a_flood_nobody_reads_waits_on_the_server_and_a_follow_goes_on() {
         }
         found
     };
-    wait_for("the follow's first lines", Duration::from_secs(10), || followed("first"));
+    // A file opens at its end: its first event is an empty Tail, and only then are lines followed.
+    wait_for("the follow opens", Duration::from_secs(10), || matches!(follow.events.try_recv(), Ok(SourceEvent::Tail { .. })));
 
     let mut t = Term::open(&remote, &d);
     t.send("echo one''two\r");

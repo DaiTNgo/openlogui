@@ -9,6 +9,7 @@ use crate::ws::*;
 use log_core::device::ShellIn;
 use log_core::text_metrics::text_cells;
 use nsh_base::theme;
+use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -85,6 +86,9 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
     view().absolute().child(when(move || waiting(w, &on).is_some(), move || {
         let Some(p) = waiting(w, &n) else { return view().into_element() };
         let (n1, n2, n3) = (n.clone(), n.clone(), n.clone());
+        // The focus is on a button, not in a field: the app's own Esc would take the key first.
+        let n4 = n.clone();
+        on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| answer(w, &n4, false));
         let go = element_ref();
         set_timeout(FOCUS_WAIT, move || go.focus());
         let card = dialog_card(size::DIALOG_LG)
