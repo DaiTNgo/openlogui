@@ -13,7 +13,7 @@ use crate::view::grid::COL_GUTTER;
 /// View ("fp-columns"): the same columns, in the same order. A right click
 /// on a column's header: "Hide column" (not on TIMESTAMP or MESSAGE),
 /// "Auto-fit all columns" and "Columns…". Every column but MESSAGE has a
-/// Column Resize Handle at its right edge (`view::columns`, test id
+/// Column Resize Handle over its right edge (`view::columns`, test id
 /// `<id>-resize-<key>`). "+N hidden" at its end while columns are switched off.
 pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'static str) -> View {
     let head = |name: String, tag: &'static str, col: Option<ViewCol>| {
@@ -35,9 +35,9 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         }
     };
     // The menu of a right click on the header of column `key` (`hideable`:
-    // not TIMESTAMP or MESSAGE, which always show); its id `<id>-head-<key>`.
+    // not TIMESTAMP or MESSAGE, which always show).
     let menu = move |v: View, key: String, hideable: bool| {
-        v.test_id(&format!("{id}-head-{key}")).on_context_menu(move |e: &ContextMenuEvent| {
+        v.on_context_menu(move |e: &ContextMenuEvent| {
             let mut items = Vec::new();
             if hideable {
                 let k = key.clone();
@@ -52,20 +52,20 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         .h(px(size::COL_HEADER_H))
         .flex_none()
         .flex_row()
+        .relative()
         .bg(theme().sidebar)
         .border_b(px(1.0))
         .border_color(theme().border)
         .test_id(id)
         .child(view().w(px(COL_GUTTER)).flex_none());
+    let head_id = |key: &str| format!("{id}-head-{key}");
     for c in layout {
         let tag = if matches!(c, ViewCol::Detected(_)) { "detected" } else { "" };
         let mut v = head(c.name(), tag, Some(c.clone()));
         if *c == ViewCol::Time {
             v = v.border_color(theme().border);
         }
-        // The Column Resize Handle at the cell's right edge (MESSAGE has none).
-        let v = v.relative().child(crate::view::columns::handle(w, id, c.key()));
-        h = h.child(menu(v, c.key().to_string(), *c != ViewCol::Time));
+        h = h.child(menu(v.test_id(&head_id(c.key())), c.key().to_string(), *c != ViewCol::Time));
     }
     // MESSAGE, and at its end "+N hidden", which opens Columns.
     let mut message = head("MESSAGE".into(), "", None);
@@ -77,5 +77,13 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 .on_press(move || crate::spaces::show::show_panel(w, Panel::Columns)),
         );
     }
-    h.child(menu(message, "message".into(), false))
+    h = h.child(menu(message.test_id(&head_id("message")), "message".into(), false));
+    // The Column Resize Handles (MESSAGE has none), after the cells: over them, on
+    // both sides of each divider. A right click on one is on its column's header.
+    for (i, c) in layout.iter().enumerate() {
+        let upto = layout[..=i].to_vec();
+        let edge = move || COL_GUTTER + w.widths.with(|all| upto.iter().map(|c| all.of(c)).sum::<f32>());
+        h = h.child(menu(crate::view::columns::handle(w, id, c.key(), edge), c.key().to_string(), *c != ViewCol::Time));
+    }
+    h
 }

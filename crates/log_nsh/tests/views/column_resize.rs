@@ -251,6 +251,24 @@ fn a_column_is_resized_by_its_handle_and_auto_fit_puts_it_back() {
         assert!(!shows(&app, &(side.handle)("message")), "{}: no handle on MESSAGE", side.name);
         assert!(app.press(&format!("id:{}", (side.handle)("message"))).is_err(), "{}: nothing to press on MESSAGE", side.name);
     }
+    // ---- A handle lies over its divider, taken from both sides of it, and its line lights the divider itself.
+    for side in [&MAIN, &PANE] {
+        for k in ["time", "level", "module"] {
+            let id = (side.handle)(k);
+            let edge = left(&app, &(side.head)(k)) + width(&app, &(side.head)(k));
+            near(left(&app, &id) + width(&app, &id) / 2.0, edge, 0.1, &format!("{}: the handle's middle is {k}'s right edge", side.name));
+        }
+    }
+    let color = |app: &Headless| app.screen().view_style("id:columns-resize-module >> id:handle-line").unwrap().and_then(|s| s.background_color);
+    let dark = color(&app);
+    let lit = |app: &Headless| color(app) != dark;
+    app.hover("id:columns-resize-module").unwrap();
+    assert!(!lit(&app), "a pointer that only passes lights nothing");
+    settle(&mut app, 300);
+    assert!(lit(&app), "the line shows once the pointer rests");
+    app.hover("id:columns-head-message").unwrap();
+    settle(&mut app, 50);
+    assert!(!lit(&app), "the line goes with the pointer");
     let (time0, level0, module0) = (width(&app, "columns-head-time"), width(&app, "columns-head-level"), width(&app, "columns-head-module"));
     assert!(module0 > 150.0, "MODULE is as wide as its longest value: {module0}");
     for (k, w) in [("time", time0), ("level", level0), ("module", module0)] {

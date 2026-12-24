@@ -4,11 +4,11 @@
 TBD - created by archiving change column-resize. Update Purpose after archive.
 ## Requirements
 ### Requirement: Column Resize Handle trên mỗi cột trừ MESSAGE
-Mỗi Column Header của Main View và của Bottom View SHALL có một Column Resize Handle ở cạnh phải của mọi cột trừ MESSAGE, đủ rộng để bấm trúng, với con trỏ col-resize khi chuột ở trên nó. MESSAGE SHALL NOT có tay nắm và SHALL luôn rộng bằng giá trị dài nhất của nó.
+Mỗi Column Header của Main View và của Bottom View SHALL có một Column Resize Handle ở cạnh phải của mọi cột trừ MESSAGE, đủ rộng để bấm trúng và nằm đều hai bên divider, với con trỏ col-resize khi chuột ở trên nó. MESSAGE SHALL NOT có tay nắm và SHALL luôn rộng bằng giá trị dài nhất của nó.
 
 #### Scenario: Con trỏ trên tay nắm
 - **WHEN** người dùng đưa chuột tới cạnh phải của header MODULE
-- **THEN** con trỏ thành col-resize và một vạch mảnh hiện ở cạnh đó
+- **THEN** con trỏ thành col-resize ngay, và khi chuột dừng ở đó một lúc ngắn thì chính divider sáng lên (vạch đè đúng divider, không nằm cạnh nó)
 
 #### Scenario: MESSAGE không có tay nắm
 - **WHEN** người dùng đưa chuột tới cạnh phải của header MESSAGE
