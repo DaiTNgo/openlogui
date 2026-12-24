@@ -80,7 +80,7 @@ pub(super) fn keys(w: Ws, tab: Tab) -> View {
 mod tests {
     use super::*;
     use crate::otel::{ListFilter, SortBy};
-    use crate::otel::traces::{Bar, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
+    use crate::otel::traces::{Bar, LabelAt, LabelSide, bar_label, date_time_text, day_time_text, label_at, lane_width, of_many_days, row_says, shows_service, CHOOSE_READER, FOLD_ABOVE, Folds, LANE_MIN, LIST_MIN, LinkGuard, MIN_BAR, NAME_MIN, NO_TELEMETRY, SERVICE_COLORS, Split, TELEMETRY_READER, WATERFALL_MIN, Widths, bar, diag_text, drag_range, dragged, duration_text, empty_text, fit, log_dots, no_telemetry_text, rows_in_sight, scale_steps, service_color, share_of_trace, time_text, visible_traces};
     use log_core::telemetry::{SpanId, TraceId};
     use log_core::telemetry::assemble::{NodeKind, TraceSummary, TreeRow};
     use log_core::telemetry::diag::{DiagGroup, Level};
@@ -190,6 +190,7 @@ mod tests {
         let t = tree(rows);
         let f = Folds::opening(&t);
         assert_eq!(rows_in_sight(&t, &f), [0, 1, 2, 3]);
+        assert!(f.says_folded());
         let small = tree(vec![row(0, 0, 1000, 2000, true), row(1, 1, 1000, 2000, false)]);
         assert!(Folds::opening(&small).folded.is_empty());
         let mut kept = Folds::opening(&small);
@@ -224,6 +225,63 @@ mod tests {
         assert_eq!(duration_text(4_200_000_000), "4.2 s");
         assert_eq!(duration_text(125_000_000_000), "2 m 05 s");
         assert_eq!(time_text(1_796_551_512_481_000_000), "10:05:12.481");
+    }
+
+    #[test]
+    fn a_rows_text_stands_after_its_bar_else_before_it_else_inside_and_never_leaves_the_lane() {
+        let at = |left, width| label_at(Bar { left, width }, 200.0, 40.0);
+        assert_eq!(at(0.0, 0.5), Some(LabelAt { side: LabelSide::After, left: 104.0 }));
+        assert_eq!(at(0.5, 0.5), Some(LabelAt { side: LabelSide::Before, left: 56.0 }));
+        assert_eq!(at(0.0, 1.0), Some(LabelAt { side: LabelSide::Inside, left: 4.0 }));
+        assert_eq!(label_at(Bar { left: 0.2, width: 0.6 }, 60.0, 40.0), None, "no room after, before or in it");
+        assert_eq!(label_at(Bar { left: 0.0, width: 1.0 }, 30.0, 40.0), None, "wider than the lane");
+        assert_eq!(label_at(Bar { left: 0.0, width: 1.0 }, 0.0, 40.0), None);
+    }
+
+    #[test]
+    fn the_service_is_dropped_before_the_duration() {
+        let bar = Bar { left: 0.0, width: 0.1 };
+        let text = |lane| bar_label(bar, lane, Some("checkout"), "182 ms").map(|(t, _)| t);
+        assert_eq!(text(400.0).as_deref(), Some("checkout · 182 ms"));
+        assert_eq!(text(80.0).as_deref(), Some("182 ms"));
+        assert_eq!(text(20.0), None);
+    }
+
+    #[test]
+    fn a_row_writes_its_service_where_it_differs_from_its_parents_and_its_label_always() {
+        let mut other = row(2, 1, 1000, 1500, false);
+        other.span.service = Arc::from("db");
+        let t = tree(vec![row(0, 0, 1000, 2000, true), row(1, 1, 1000, 1500, false), other]);
+        assert_eq!([0, 1, 2].map(|i| shows_service(&t, i)), [true, false, true]);
+        assert_eq!(row_says(&t.rows[1]), "s · api · 500 ns");
+    }
+
+    #[test]
+    fn open_all_ends_the_folds_a_big_trace_opened_with_and_what_is_said_of_them() {
+        let mut f = Folds::default();
+        assert!(!f.says_folded());
+        f.folded.insert(crate::otel::traces::FoldKey::VirtualRoot);
+        assert!(!f.says_folded(), "a fold the user made");
+        f.opened_folded = true;
+        assert!(f.says_folded());
+        f.open_all();
+        assert!(f.folded.is_empty() && !f.says_folded());
+    }
+
+    #[test]
+    fn times_are_utc_with_a_date_once_the_traces_are_of_two_days() {
+        let t = 1_796_551_512_481_000_000;
+        assert_eq!(date_time_text(t), "2026-12-06 10:05:12.481 UTC");
+        assert_eq!(day_time_text(t), "12-06 10:05:12");
+        assert!(!of_many_days([]));
+        assert!(!of_many_days([t, t + 1_000_000_000]));
+        assert!(of_many_days([t, t + 86_400_000_000_000]));
+    }
+
+    #[test]
+    fn the_lane_is_the_waterfall_less_the_names() {
+        let f = fit(1600.0, Widths::default(), true);
+        assert_eq!(lane_width(&f), 980.0 - 16.0 - 240.0 - 6.0);
     }
 
     #[test]

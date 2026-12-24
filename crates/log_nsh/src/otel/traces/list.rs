@@ -10,7 +10,9 @@ use crate::otel::traces::LIST_FULL;
 use crate::otel::traces::Pane;
 use crate::otel::traces::Tab;
 use crate::otel::traces::Visible;
+use crate::otel::traces::day_time_text;
 use crate::otel::traces::duration_text;
+use crate::otel::traces::of_many_days;
 use crate::otel::traces::root_label;
 use crate::otel::traces::time_text;
 use log_core::telemetry::assemble::TraceSummary;
@@ -91,15 +93,17 @@ pub(super) fn head(tab: Tab) -> View {
 
 pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
     let titles = titles_row()
-        .child(sort_title(tab.sort, "Root span", Some(SortBy::Start), None, "otel-sort-start"))
+        .child(sort_title(tab.sort, "Root span · UTC", Some(SortBy::Start), None, "otel-sort-start"))
         .child(sort_title(tab.sort, "Duration", Some(SortBy::Duration), Some(64.0), "otel-sort-duration"))
         .child(when(move || full_list(tab), move || sort_title(tab.sort, "Spans", None, Some(40.0), "otel-col-spans")))
         .child(when(move || full_list(tab), move || sort_title(tab.sort, "Errors", Some(SortBy::Errors), Some(40.0), "otel-sort-errors")));
+    // Worked out once for each list published, not for each row drawn.
+    let dated = computed(move || tab.traces.with(|v| v.0.as_ref().is_some_and(|s| of_many_days(s.visible().map(|t| t.start_ns)))));
     let list = nsh_core::element::list(move || tab.traces.with(Visible::len), move |at| {
         let i = at.index();
         let t = computed(move || tab.traces.with(|v| v.get(i)));
         view().child(dynamic(move || match t.get() {
-            Some(t) => untracked(|| trace_row(w, tab, i, t)),
+            Some(t) => untracked(|| trace_row(w, tab, i, t, dated)),
             None => view(),
         }))
     })
@@ -123,12 +127,19 @@ pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
         .child(list)
 }
 
-pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
+pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary, dated: Memo<bool>) -> View {
     let id = t.trace_id;
     let chosen = move || tab.trace.get() == Some(id);
     let errors = t.error_count;
     let span_count = t.span_count;
     let name = root_label(&t).to_string();
+    let service = t.root_service.clone();
+    let start_ns = t.start_ns;
+    // The time first, so a narrow list cuts the service and the id before it.
+    let second = move || {
+        let time = if dated.get() { day_time_text(start_ns) } else { time_text(start_ns) };
+        SharedString::from(format!("{time} · {service} · {}", &id.to_string()[..8]))
+    };
     // `Small`: the insets of `titles_row`, whose columns these stand under.
     list_row(format!("otel-trace-{i}"))
         .size(RowSize::Small)
@@ -155,7 +166,7 @@ pub(super) fn trace_row(w: Ws, tab: Tab, i: usize, t: TraceSummary) -> View {
                         .child(when(move || errors > 0, move || dot(theme().destructive, size::DOT).test_id("otel-trace-error")))
                         .child(ui(name.clone()).truncate().text_color(if t.has_root { theme().foreground } else { theme().muted_foreground })),
                 )
-                .child(mono(format!("{} · {} · {}", t.root_service, time_text(t.start_ns), &id.to_string()[..8])).truncate().text_xs().text_color(theme().faint())),
+                .child(mono(second).truncate().text_xs().text_color(theme().faint())),
         )
         .child(mono(duration_text(t.duration_ns())).w(px(64.0)).flex_none().text_xs())  // token-ok: the width of the Duration column
         .child(when(move || full_list(tab), move || mono(span_count.to_string()).w(px(COUNT_W)).flex_none().text_xs().text_color(theme().muted_foreground)))

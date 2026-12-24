@@ -2,17 +2,22 @@
 
 use crate::kit::tokens::AppTheme;
 use crate::otel::traces::ByPtr;
+use crate::otel::traces::FOLD_DEPTH;
 use crate::otel::traces::INDENT;
+use crate::otel::traces::LabelSide;
 use crate::otel::traces::Pane;
 use crate::otel::traces::Tab;
 use crate::otel::traces::bar;
+use crate::otel::traces::bar_label;
 use crate::otel::traces::duration_text;
 use crate::otel::traces::fold_key;
 use crate::otel::traces::go_to_line;
+use crate::otel::traces::lane_width;
 use crate::otel::traces::log_dots;
-use crate::otel::traces::node_hint;
+use crate::otel::traces::row_says;
 use crate::otel::traces::scale_steps;
 use crate::otel::traces::service_color;
+use crate::otel::traces::shows_service;
 use log_core::telemetry::StatusCode;
 use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::assemble::TraceTree;
@@ -21,6 +26,9 @@ use nsh_base::theme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
+
+/// The longest service written by a bar; a longer one is cut in the middle.
+const SERVICE_CHARS: usize = 24;
 
 pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
     let list = nsh_core::element::list(move || tab.rows.with(Vec::len), move |at| {
@@ -45,8 +53,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         let Some(t) = tab.tree.get() else { return view() };
         let total = t.end_ns.saturating_sub(t.start_ns);
         // As many labels as the lane holds; each from its tick, the last ending at the lane's end.
-        let f = tab.fitted.get();
-        let n = scale_steps(f.fall - 2.0 * sp::MD - f.name - sp::SM);
+        let n = scale_steps(lane_width(&tab.fitted.get()));
         let mut v = view().flex_1().min_w(px(0.0)).h(px(size::ROW_H - 2.0 * sp::SM)).relative().overflow_hidden().test_id("otel-scale");
         for q in 0..=n {
             let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(theme().faint()));
@@ -54,6 +61,24 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         }
         view().flex_row().items_center().w_full().child(view().w(move || Length::from(px(tab.fitted.get().name))).flex_none().child(mono(format!("{} · {}", plural(t.rows.len(), "span"), &t.trace_id.to_string()[..8])).text_xs().text_color(theme().muted_foreground))).child(v)
     });
+    // Said once, over the rows, while the folds a big trace opened with are there.
+    let folded = when(
+        move || tab.folds.with(|f| f.says_folded()),
+        move || {
+            view()
+                .h(px(size::ROW_H))
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .px_2()
+                .border_b(px(1.0))
+                .border_color(theme().line_soft())
+                .test_id("otel-folded")
+                .child(note_line(format!("Folded from depth {FOLD_DEPTH}"), NoteTone::Hint).min_w(px(0.0)))
+                .child(link_btn("Open all", "otel-open-all").on_press(move || tab.folds.update(|f| f.open_all())))
+        },
+    );
     view()
         .flex_1()
         .min_w(px(0.0))
@@ -66,6 +91,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         .on_blur(move || tab.pane.update(|p| if *p == Some(Pane::Waterfall) { *p = None }))
         .test_id("otel-waterfall")
         .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(theme().line_soft()).child(scale))
+        .child(folded)
         .child(list)
 }
 
@@ -87,7 +113,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     let color = bar_color(r);
     let chosen = move || tab.span.get() == Some(key);
     let name = r.span.name.to_string();
-    let hint = node_hint(r.kind);
+    let said = row_says(r);
     let has_children = r.has_children;
     let row_ref = r.clone();
     let tree = t.clone();
@@ -121,13 +147,35 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         .w(relative(b.width))
         .rounded_xs()
         .test_id(&format!("otel-bar-{n}"));
-    bar_v = if r.open || r.kind != NodeKind::Span {
+    let dashed = r.open || r.kind != NodeKind::Span;
+    bar_v = if dashed {
         // Open (no end yet), or a made-up row: a dashed outline.
         bar_v.border_1().border_dashed().border_color(color).bg(colors::tint(color, 0.15))
     } else {
         bar_v.bg(color)
     };
-    let mut lane = view().flex_1().min_w(px(0.0)).h_full().relative().child(bar_v);
+    // The service and the duration, by the bar: placed again as the lane's width changes.
+    let service = shows_service(t, n).then(|| cut_middle(&r.span.service, SERVICE_CHARS));
+    let duration = duration_text(r.end_ns.saturating_sub(r.start_ns));
+    let placed = computed(move || bar_label(b, lane_width(&tab.fitted.get()), service.as_deref(), &duration));
+    let label = dynamic(move || match placed.get() {
+        Some((text, at)) => {
+            // On a filled bar the text takes the ground's color.
+            let fg = if at.side == LabelSide::Inside && !dashed { theme().background } else { theme().muted_foreground };
+            view()
+                .absolute()
+                .top(px(0.0))
+                .bottom(px(0.0))
+                .left(px(at.left))
+                .flex_row()
+                .items_center()
+                .test_id(&format!("otel-duration-{n}"))
+                .child(mono(text).text_xs().text_color(fg))
+        }
+        None => view(),
+    });
+    // Under the log dots.
+    let mut lane = view().flex_1().min_w(px(0.0)).h_full().relative().child(bar_v).child(label);
     for (j, (x, l)) in log_dots(t, r).into_iter().zip(r.logs.iter()).enumerate() {
         let src = l.src;
         let sev = l.severity;
@@ -149,7 +197,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
     let trace_id = t.trace_id;
     let span_id = (r.kind == NodeKind::Span).then_some(r.span.span_id);
     let src = row_ref.span.src;
-    let mut row = list_row(format!("otel-span-{n}"))
+    let row = list_row(format!("otel-span-{n}"))
         .selected(chosen)
         .face()
         .px_2().gap_1p5() // style-ok: the lane is drawn to these insets, under the scale
@@ -163,10 +211,7 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
         })
         .child(name_cell)
         .child(lane);
-    if let Some(h) = hint {
-        row = row.label(h);
-    }
-    row
+    row.label(said)
 }
 
 // ----- the span's details ---------------------------------------------------------------
