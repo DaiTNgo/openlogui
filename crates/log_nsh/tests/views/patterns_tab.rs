@@ -2,8 +2,8 @@
 //! `line-patterns`): the list of the kinds of message in a Log Space, with
 //! counts, level and the sort and Find; choosing a row takes the Main View to
 //! its first line; N and ⇧N step through the lines of the chosen pattern;
-//! the `∅` values read on request. Its own test binary: the config folder and
-//! the open path are per process.
+//! the `∅` values in the details, and Focus on one. Its own test binary: the
+//! config folder and the open path are per process.
 
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -33,6 +33,7 @@ fn log_text() -> String {
     line("INFO", "request id=19 took 95 ms");
     line("ERROR", "connection to db2 lost");
     line("INFO", "heartbeat ok");
+    line("ERROR", "connection to db1 lost");
     s
 }
 
@@ -52,7 +53,7 @@ fn settle(app: &mut Headless, ms: u64) {
     app.wait(Duration::from_millis(ms)).unwrap();
 }
 
-/// The Patterns header: "3 patterns in 8 lines" and what follows it.
+/// The Patterns header: "3 patterns in 9 lines" and what follows it.
 fn summary(app: &Headless) -> String {
     texts(app).into_iter().find(|t| t.contains("patterns in ") || t.contains("pattern in ")).unwrap_or_default()
 }
@@ -78,7 +79,7 @@ fn start(log: &Path) -> Headless {
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     settle(&mut app, 1500);
-    assert!(bar_says(&app, "8 lines"), "{:?}", texts(&app));
+    assert!(bar_says(&app, "9 lines"), "{:?}", texts(&app));
     app
 }
 
@@ -102,8 +103,8 @@ fn the_patterns_group() {
     settle(&mut app, 1200);
     assert!(shows(&app, "id:patterns"), "{:?}", texts(&app));
 
-    // Three kinds of message and a Pattern per connection: heartbeat (3), request (3), connection lost (2).
-    assert!(has(&app, "3 patterns in 8 lines") || has(&app, "3 patterns in 8 lines · counting… 100%"), "{:?}", texts(&app));
+    // Three kinds of message and a Pattern per connection: heartbeat (3), request (3), connection lost (3).
+    assert!(has(&app, "3 patterns in 9 lines") || has(&app, "3 patterns in 9 lines · counting… 100%"), "{:?}", texts(&app));
     assert!(shows(&app, "id:patterns-row-0") && shows(&app, "id:patterns-row-2") && !shows(&app, "id:patterns-row-3"), "{:?}", texts(&app));
     assert!(has(&app, "ERROR"), "the level of the worst line of a pattern: {:?}", texts(&app));
 
@@ -131,7 +132,7 @@ fn the_patterns_group() {
     settle(&mut app, 300);
     app.press_key("n").unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "1 of 2") || has(&app, "2 of 2"), "where the current line is among the pattern's: {:?}", texts(&app));
+    assert!(has(&app, "1 of 3") || has(&app, "2 of 3"), "where the current line is among the pattern's: {:?}", texts(&app));
 
     // Focus on pattern: the Filter keeps one pattern condition and the Focus Tab lists only its lines.
     app.type_text("id:patterns-find", "heartbeat").unwrap();
@@ -188,7 +189,11 @@ fn the_patterns_group() {
     settle(&mut app, 150);
     app.choose_menu_item("Focus on this value").unwrap();
     settle(&mut app, 800);
-    assert!(has(&app, "1 line") || has(&app, "1 lines"), "{:?}", texts(&app));
+    // From the details, the Focus Tab does not come in front of them.
+    assert!(shows(&app, "id:patterns-details") && !shows(&app, "id:focus"), "{:?}", texts(&app));
+    app.press("id:focus-tab-1").unwrap();
+    settle(&mut app, 600);
+    assert!(has(&app, "2 lines"), "{:?}", texts(&app));
 
     // New since: a pattern first seen at or after the time gets a New badge; Only new narrows the list to them.
     app.press("id:bv-tab-pat").unwrap();
@@ -257,26 +262,26 @@ fn the_patterns_group() {
     app.clear("id:patterns-find").unwrap();
     settle(&mut app, 200);
 
-    // Main View | Focus (task 4.3): Focus counts what the Filter and Search pass (here the one connection
-    // line left by "Focus on this value"), and the switch is kept when the tab is left and opened again.
-    assert!(summary(&app).starts_with("3 patterns in 8 lines"), "Main View counts every line: {:?}", texts(&app));
+    // Main View | Focus (task 4.3): Focus counts what the Filter and Search pass (here the two connection
+    // lines left by "Focus on this value"), and the switch is kept when the tab is left and opened again.
+    assert!(summary(&app).starts_with("3 patterns in 9 lines"), "Main View counts every line: {:?}", texts(&app));
     app.press("id:patterns-over-focus").unwrap();
     settle(&mut app, 800);
-    assert!(summary(&app).starts_with("3 patterns in 1 line"), "Focus counts the lines the Filter passes: {:?}", texts(&app));
+    assert!(summary(&app).starts_with("3 patterns in 2 lines"), "Focus counts the lines the Filter passes: {:?}", texts(&app));
     app.press("id:focus-tab-1").unwrap();
     settle(&mut app, 600);
     assert!(shows(&app, "id:focus") && !shows(&app, "id:patterns"), "the Focus Tab is in front: {:?}", texts(&app));
     app.press("id:bv-tab-pat").unwrap();
     settle(&mut app, 800);
-    assert!(summary(&app).starts_with("3 patterns in 1 line"), "Focus is kept when the tab opens again: {:?}", texts(&app));
+    assert!(summary(&app).starts_with("3 patterns in 2 lines"), "Focus is kept when the tab opens again: {:?}", texts(&app));
     app.press("id:patterns-over-main").unwrap();
     settle(&mut app, 800);
-    assert!(summary(&app).starts_with("3 patterns in 8 lines"), "{:?}", texts(&app));
+    assert!(summary(&app).starts_with("3 patterns in 9 lines"), "{:?}", texts(&app));
     app.press("id:focus-tab-1").unwrap();
     settle(&mut app, 600);
     app.press("id:bv-tab-pat").unwrap();
     settle(&mut app, 800);
-    assert!(summary(&app).starts_with("3 patterns in 8 lines"), "Main View is kept as well: {:?}", texts(&app));
+    assert!(summary(&app).starts_with("3 patterns in 9 lines"), "Main View is kept as well: {:?}", texts(&app));
 
     // The palette's "Patterns: Show" (task 4.6) brings the tab to the front of its column, and shows the Bottom View.
     app.press("id:focus-tab-1").unwrap();

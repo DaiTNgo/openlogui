@@ -51,9 +51,15 @@ Với mỗi Parent Line, MESSAGE SHALL được **che** trước: UUID, hex từ
 - **THEN** danh sách chỉ đếm 1 lần cho mẫu của dòng ERROR, không có mẫu nào cho các dòng `at …`
 
 ### Requirement: Xem giá trị sau chỗ thay đổi
-Bấm một chip `∅` trong hàng, hoặc **Show values** trong menu của hàng, SHALL mở danh sách giá trị dưới hàng: với mỗi chỗ thay đổi của mẫu, tối đa 10 giá trị gặp nhiều nhất kèm số lần và tỉ lệ, rồi "+n more values". Giá trị SHALL là văn bản thật ở vị trí đó của dòng (giá trị gốc cho chỗ đã che, từ gốc cho chỗ Drain gộp). Giá trị SHALL được đọc khi người dùng yêu cầu, chạy nền, từ các dòng của mẫu trong các dòng được đếm, tối đa 100 000 dòng; vượt quá thì danh sách SHALL ghi số dòng đã đọc trên tổng. Menu chuột phải của một giá trị SHALL có **Focus on this value** (thêm vào Filter điều kiện mẫu Show của chính mẫu đó với chỗ thay đổi ấy cố định bằng giá trị) và **Copy value**. Focus on this value SHALL có cả khi chỗ thay đổi nằm trong một từ còn chữ khác (`user=∅`, `∅/∅`): chỉ chỗ đó được cố định, các `∅` khác của từ vẫn khớp mọi giá trị; giá trị cố định SHALL bằng đúng giá trị gốc của chỗ đã che, phần còn lại của từ SHALL so bằng từ đã che. Văn bản của điều kiện SHALL ghi giá trị vào chỗ của `∅` (`request user=u41 path=∅`).
+Bấm một hàng hoặc một chip `∅` của nó, hoặc **Show values** trong menu của hàng, SHALL mở **phần chi tiết** của mẫu bên cạnh danh sách (rộng 44%, nhiều nhất 520 pt); danh sách SHALL giữ thứ tự và vị trí cuộn. Chip SHALL đánh dấu chỗ thay đổi của nó và cuộn tới đó. Khi phần chi tiết đang mở, ↑ ↓ (khi danh sách giữ bàn phím) SHALL đổi mẫu được hiện; khi đang đóng, ↑ ↓ và chuột phải SHALL NOT mở nó. Từ trên xuống: toàn bộ văn bản mẫu (xuống dòng, không bao giờ cắt, mỗi `∅` là một chip) và ×; **Focus on pattern** / Stop focusing, **Hide pattern** (tắt với đúng các mẫu menu của hàng tắt, tooltip nói lý do), dòng trước, dòng sau, "k of n"; biểu đồ 32 cột lớn hơn với thời gian đầu và cuối (số dòng khi không có timestamp); các chỗ thay đổi theo ba nhóm. × và Esc (chỉ khi bàn phím ở trong phần chi tiết) SHALL đóng nó và trả bàn phím về danh sách. Sau Hide pattern phần chi tiết SHALL đóng. "Other messages" và "(empty message)" SHALL mở được mà không có chỗ thay đổi; "Other messages" không có Focus hay Hide. Khi mẫu không còn dòng nào được đếm (đếm trên Focus), phần chi tiết SHALL vẫn hiện mẫu và nói không có dòng nào được đếm.
+
+Với mỗi chỗ **Varied**, phần chi tiết SHALL liệt kê 5 giá trị gặp nhiều nhất, mỗi giá trị một thanh theo tỉ lệ trên số dòng đã đọc, số lần và tỉ lệ (không bao giờ ghi `0%`), rồi "+n more values". Chỗ **Same** là một dòng "always …"; chỗ **Different** là một dòng "different on every line, first …". Giá trị SHALL là văn bản thật ở vị trí đó của dòng (giá trị gốc cho chỗ đã che, từ gốc cho chỗ Drain gộp). Giá trị SHALL được đọc chạy nền 150 ms sau lần đổi mẫu cuối, từ các dòng của mẫu trong các dòng được đếm, tối đa 100 000 dòng (vượt quá thì SHALL ghi số dòng đã đọc trên tổng); việc đọc cho một mẫu không còn được hiện SHALL bị dừng. Giá trị đã hiện SHALL NOT tự đổi; khi mẫu có thêm dòng SHALL hiện **Read again**. Bấm một giá trị SHALL bật hoặc tắt **Focus on this value** (thêm vào Filter điều kiện mẫu Show của chính mẫu đó với chỗ thay đổi ấy cố định bằng giá trị), hàng của giá trị SHALL cho biết đang Focus; menu chuột phải của giá trị SHALL có Focus on this value / Stop focusing on this value và **Copy value**. Focus on this value SHALL có cả khi chỗ thay đổi nằm trong một từ còn chữ khác (`user=∅`, `∅/∅`): chỉ chỗ đó được cố định, các `∅` khác của từ vẫn khớp mọi giá trị; giá trị cố định SHALL bằng đúng giá trị gốc của chỗ đã che, phần còn lại của từ SHALL so bằng từ đã che. Văn bản của điều kiện SHALL ghi giá trị vào chỗ của `∅` (`request user=u41 path=∅`).
 
 Mỗi chỗ thay đổi SHALL còn có: số giá trị khác nhau (kể cả các giá trị không được liệt kê), giá trị của dòng đầu tiên được đọc, một **loại** và một **tên**. Loại SHALL là **Same** khi chỉ có một giá trị (mẫu có một dòng thì mọi chỗ đều là Same), **Different** khi có từ hai dòng trở lên và mỗi dòng một giá trị, còn lại là **Varied**. Khi chỉ đọc 100 000 dòng đầu, loại và các con số SHALL tính trên các dòng đó. Tên SHALL chỉ lấy từ văn bản mẫu, không đọc dòng nào: phần `tên` trong `tên=∅` hoặc `tên=#∅`; nếu không thì `after <từ>` với từ cố định gần nhất đứng trước (bỏ dấu câu bao quanh); nếu không có từ nào thì `start`; tên đã dùng được đánh thứ tự (`after POST, 2nd`). Các nhóm SHALL được xếp theo thứ tự Varied, Same, Different, trong một nhóm theo thứ tự của văn bản, và số `∅ n` SHALL giữ nguyên theo văn bản. `patterns.values` SHALL trả thêm `name`, `kind`, `distinct` và `first` cho mỗi chỗ thay đổi.
+
+#### Scenario: Đổi mẫu khi đang đọc
+- **WHEN** người dùng chọn một mẫu rồi chọn mẫu khác trước khi giá trị của mẫu đầu được đọc xong
+- **THEN** việc đọc mẫu đầu dừng và phần chi tiết chỉ hiện giá trị của mẫu sau
 
 #### Scenario: Tên của các chỗ thay đổi
 - **WHEN** mẫu là `∅ ERROR ∅ POST ∅ ∅ in ∅`
@@ -61,14 +67,14 @@ Mỗi chỗ thay đổi SHALL còn có: số giá trị khác nhau (kể cả c�
 
 #### Scenario: Thấy hai lỗi bị gộp
 - **WHEN** mẫu `connection ∅ by peer` gộp 12 dòng `closed` và 3 dòng `reset`, người dùng bấm chip `∅`
-- **THEN** danh sách ghi `closed · 12 · 80%` và `reset · 3 · 20%`
+- **THEN** phần chi tiết bên cạnh danh sách ghi `closed`, 12, `80%` và `reset`, 3, `20%`, mỗi giá trị một thanh
 
 #### Scenario: Chỉ xem một giá trị
-- **WHEN** người dùng chọn Focus on this value trên `reset`
-- **THEN** Focus Tab chỉ liệt kê 3 dòng `connection reset by peer`
+- **WHEN** người dùng bấm giá trị `reset`
+- **THEN** Focus chỉ còn 3 dòng `connection reset by peer`, hàng `reset` cho biết đang Focus; bấm lần nữa thì bỏ Focus
 
 #### Scenario: Giá trị nằm trong một từ
-- **WHEN** mẫu `request user=∅ path=∅` và người dùng chọn Focus on this value trên `u41`
+- **WHEN** mẫu `request user=∅ path=∅` và người dùng bấm giá trị `u41`
 - **THEN** điều kiện ghi `request user=u41 path=∅`, Focus Tab liệt kê các dòng có `user=u41`, không có dòng `user=u4` hay `user=u410`
 
 ### Requirement: Danh sách mẫu
@@ -132,11 +138,15 @@ Menu chuột phải của một hàng SHALL có **Hide pattern**: thêm vào Sco
 - **THEN** điều kiện mẫu bị gỡ khỏi Scope và các dòng đọc lại được trở lại Main View
 
 ### Requirement: Focus on pattern ghi vào Filter
-Menu chuột phải của một hàng SHALL có **Focus on pattern**: thêm vào Filter một điều kiện mẫu ở trạng thái Show, nên Focus chỉ liệt kê các dòng của mẫu đó (cùng các mẫu khác đang Show). Nếu không Focus Tab nào đang hiện, Bottom View SHALL mở một Focus Tab như với điều kiện Filter đầu tiên. Khi điều kiện đã có, mục đó SHALL thành **Stop focusing**. Việc này SHALL là một bước Undo.
+Menu chuột phải của một hàng SHALL có **Focus on pattern**: thêm vào Filter một điều kiện mẫu ở trạng thái Show, nên Focus chỉ liệt kê các dòng của mẫu đó (cùng các mẫu khác đang Show). Nếu không Focus Tab nào đang hiện, Bottom View SHALL mở một Focus Tab như với điều kiện Filter đầu tiên. Khi điều kiện đã có, mục đó SHALL thành **Stop focusing**. Việc này SHALL là một bước Undo, có toast nêu điều được Focus kèm Undo. Focus **từ phần chi tiết** (nút Focus on pattern hoặc một giá trị) SHALL NOT đưa Focus Tab ra trước khi nó ở cùng cột với Patterns; khi Focus Tab sẽ mở ở cột khác thì như trên. Mục Focus on pattern trong menu của hàng giữ nguyên như trên.
 
 #### Scenario: Chỉ xem một mẫu
 - **WHEN** người dùng chọn Focus on pattern trên `payment declined code=∅`
 - **THEN** Focus Tab chỉ liệt kê các dòng của mẫu đó, Main View không đổi
+
+#### Scenario: Focus từ phần chi tiết
+- **WHEN** Focus Tab cùng cột với Patterns và người dùng bấm một giá trị trong phần chi tiết
+- **THEN** Patterns vẫn ở trước, toast nêu `tên = giá trị` kèm Undo
 
 ### Requirement: Điều kiện mẫu trong Scope và Filter
 Một **điều kiện mẫu** SHALL gồm một mẫu (các từ, có từ là chỗ thay đổi) và trạng thái Show hoặc Hide. Một dòng SHALL **khớp** điều kiện mẫu khi MESSAGE đã che của nó có cùng số từ và mọi từ cố định của điều kiện bằng từ ở cùng vị trí (chỗ thay đổi khớp mọi từ; một từ có chỗ thay đổi đã cố định khớp khi từ đã che bằng nhau và mỗi chỗ cố định có đúng giá trị gốc đó), bất kể dòng đang thuộc mẫu nào trong danh sách. Trong một Scope hoặc Filter, một dòng SHALL qua khi nó khớp một điều kiện đang Show (hoặc không có điều kiện nào Show) và không khớp điều kiện nào đang Hide; các điều kiện mẫu SHALL kết hợp với điều kiện của các cột khác bằng AND. Một Continuation Line SHALL theo Parent Line của nó. Phần Scope và phần Filter SHALL có thẻ **Patterns** liệt kê các điều kiện mẫu, mỗi điều kiện gỡ được; điều kiện mẫu SHALL NOT gõ tay được. Mẫu SHALL NOT là Filterable Column và SHALL NOT bị giới hạn 1000 giá trị. Điều kiện mẫu của Scope SHALL được thử khi dòng được đọc, như mọi điều kiện của Scope; điều kiện mẫu của Filter SHALL được thử trên các dòng đã giữ. Điều kiện mẫu của Scope và của Filter SHALL được nhớ qua lần khởi động lại cùng Scope và Filter, dưới dạng mẫu; Saved Scope SHALL mang theo điều kiện mẫu của Scope. Một điều kiện mà mẫu chưa có dòng nào SHALL được giữ và không khớp dòng nào. Một điều kiện đã lưu mà bản đang chạy không đọc được (do bản mới hơn ghi) SHALL bị bỏ riêng nó, các điều kiện khác của Scope, Filter và Saved Scope SHALL được giữ.
