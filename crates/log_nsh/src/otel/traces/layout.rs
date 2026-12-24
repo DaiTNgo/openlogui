@@ -3,7 +3,7 @@
 use crate::kit::*;
 use log_core::telemetry::assemble::{NodeKind, TraceSummary, TraceTree, TreeRow};
 use log_core::telemetry::diag::DiagGroup;
-use log_core::telemetry::{SpanId, TraceId};
+use log_core::telemetry::{SpanId, StatusCode, TraceId};
 use std::collections::HashSet;
 
 /// What the status bar says when the group is asked for on a Log Space with none
@@ -110,6 +110,8 @@ pub fn fold_key(r: &TreeRow) -> FoldKey {
 pub struct Folds {
     pub trace: Option<TraceId>,
     pub folded: HashSet<FoldKey>,
+    /// The trace opened folded, and "Open all" was not pressed since.
+    pub opened_folded: bool,
 }
 
 impl Folds {
@@ -121,7 +123,18 @@ impl Folds {
         } else {
             HashSet::new()
         };
-        Folds { trace: Some(tree.trace_id), folded }
+        let opened_folded = !folded.is_empty();
+        Folds { trace: Some(tree.trace_id), folded, opened_folded }
+    }
+
+    /// Whether the tab says that this trace opened folded.
+    pub fn says_folded(&self) -> bool {
+        self.opened_folded && !self.folded.is_empty()
+    }
+
+    pub fn open_all(&mut self) {
+        self.folded.clear();
+        self.opened_folded = false;
     }
 
     /// Keeps these folds when `tree` is the trace they are for (a Live
@@ -234,6 +247,25 @@ pub fn time_text(ns: u64) -> String {
     chrono::DateTime::from_timestamp_nanos(ns as i64).format("%H:%M:%S%.3f").to_string()
 }
 
+/// Date and time, UTC, to the millisecond: "2026-12-05 10:05:12.481 UTC".
+#[allow(dead_code)] // for the span details (ticket 08, second wave)
+pub fn date_time_text(ns: u64) -> String {
+    chrono::DateTime::from_timestamp_nanos(ns as i64).format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string()
+}
+
+/// Date and time, UTC, as short as a row of the trace list needs: "12-05 10:05:12".
+pub fn day_time_text(ns: u64) -> String {
+    chrono::DateTime::from_timestamp_nanos(ns as i64).format("%m-%d %H:%M:%S").to_string()
+}
+
+/// Whether these times fall on more than one day (UTC). Stops at the first that does.
+pub fn of_many_days(times: impl IntoIterator<Item = u64>) -> bool {
+    const DAY_NS: u64 = 86_400_000_000_000;
+    let mut days = times.into_iter().map(|t| t / DAY_NS);
+    let Some(first) = days.next() else { return false };
+    days.any(|d| d != first)
+}
+
 /// What a dashed row says when the mouse is over it.
 pub fn node_hint(kind: NodeKind) -> Option<&'static str> {
     match kind {
@@ -266,6 +298,83 @@ impl LinkGuard {
             _ => true,
         }
     }
+}
+
+// ----- what a waterfall row says ----------------------------------------------------------
+
+/// Where the text of a row stands against its bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelSide {
+    After,
+    Before,
+    Inside,
+}
+
+/// The text of a row by its bar: its side, and its left edge in the lane, in px.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LabelAt {
+    pub side: LabelSide,
+    pub left: f32,
+}
+
+/// Where a text `text` wide goes in a lane `lane` wide: after the bar, else
+/// before it, else inside it. It never leaves the lane; `None` when no place
+/// holds it.
+pub fn label_at(bar: Bar, lane: f32, text: f32) -> Option<LabelAt> {
+    let gap = sp::XS;
+    let (from, to) = (bar.left * lane, (bar.left + bar.width) * lane);
+    if to + gap + text <= lane {
+        Some(LabelAt { side: LabelSide::After, left: to + gap })
+    } else if from - gap - text >= 0.0 {
+        Some(LabelAt { side: LabelSide::Before, left: from - gap - text })
+    } else if to - from >= text + 2.0 * gap && from + gap + text <= lane {
+        Some(LabelAt { side: LabelSide::Inside, left: from + gap })
+    } else {
+        None
+    }
+}
+
+/// What is written by a row's bar, and where: "service · duration" where the
+/// row names its service and both fit, else the duration alone.
+pub fn bar_label(bar: Bar, lane: f32, service: Option<&str>, duration: &str) -> Option<(String, LabelAt)> {
+    let place = |text: String| label_at(bar, lane, text.chars().count() as f32 * font::MONO_CHAR_W).map(|at| (text, at));
+    service.and_then(|s| place(format!("{s} · {duration}"))).or_else(|| place(duration.to_string()))
+}
+
+/// Whether row `i` writes its service: where it differs from its parent row's,
+/// and where no span stands above it. The made-up rows have none.
+pub fn shows_service(tree: &TraceTree, i: usize) -> bool {
+    let Some(r) = tree.rows.get(i) else { return false };
+    if r.kind != NodeKind::Span || r.span.service.is_empty() {
+        return false;
+    }
+    parent_row(tree, i).is_none_or(|p| tree.rows[p].kind != NodeKind::Span || tree.rows[p].span.service != r.span.service)
+}
+
+/// The label of a row, for screen readers and the pointer: all of it, the
+/// service of every span included.
+pub fn row_says(r: &TreeRow) -> String {
+    let mut out = r.span.name.to_string();
+    if r.kind == NodeKind::Span && !r.span.service.is_empty() {
+        out.push_str(&format!(" · {}", r.span.service));
+    }
+    out.push_str(&format!(" · {}", duration_text(r.end_ns.saturating_sub(r.start_ns))));
+    if r.open {
+        out.push_str(" so far");
+    }
+    if r.span.status == StatusCode::Error {
+        out.push_str(" · error");
+    }
+    if let Some(h) = node_hint(r.kind) {
+        out.push_str(&format!(". {h}"));
+    }
+    out
+}
+
+/// The width of the waterfall's lane of bars: the waterfall less the rows'
+/// side padding, the name column and the gap after it.
+pub fn lane_width(f: &Fitted) -> f32 {
+    (f.fall - 2.0 * sp::MD - f.name - sp::SM).max(0.0)
 }
 
 // ----- the widths of the tab's parts ---------------------------------------------------
