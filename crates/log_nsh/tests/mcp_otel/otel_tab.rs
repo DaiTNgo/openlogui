@@ -107,7 +107,7 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
 
     // "Lọc theo trace id".
     app.type_text("id:otel-filter", "5b8e").unwrap();
-    wait_until(&mut app, "filtered", |a| has(a, "1 trace shown"));
+    wait_until(&mut app, "filtered", |a| has(a, "1 of 2 traces"));
     app.press("id:otel-filter-clear").unwrap();
     wait_until(&mut app, "cleared", |a| has(a, "2 traces"));
     app.type_text("id:otel-filter", "nothing-like-it").unwrap();
@@ -185,7 +185,7 @@ fn the_details_show_events_links_and_long_keys(root: &std::path::Path) {
     settle(&mut app, 300);
     // Only the trace of the consumer stays in the list: the one linked to still opens.
     app.type_text("id:otel-filter", "5b8e").unwrap();
-    wait_until(&mut app, "filtered", |a| has(a, "1 trace shown"));
+    wait_until(&mut app, "filtered", |a| has(a, "1 of 2 traces"));
     app.press("id:otel-trace-0").unwrap();
     wait_until(&mut app, "its span", |a| shows(a, "otel-span-0"));
     app.press("id:otel-span-0").unwrap();

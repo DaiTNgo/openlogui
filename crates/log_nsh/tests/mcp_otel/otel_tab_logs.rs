@@ -78,7 +78,7 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
 
-    // Lines 2, 3 and 4: a log of the first trace on no span, a trace of only
+    // Lines 3, 4 and 5: a log of the first trace on no span, a trace of only
     // logs, a log of no trace.
     let text = format!(
         "{SPANS}{}\n{}\n{}\n",
@@ -101,10 +101,11 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     wait_until(&mut app, "cleared", |a| has(a, "2 traces"));
 
     // The log's line in the Main View chooses the trace and its group of logs.
-    app.press("id:msg-2").unwrap();
-    wait_until(&mut app, "the group of logs", |a| shows(a, "otel-detail") && has_part(a, "retry queued"));
+    app.press("id:msg-3").unwrap();
+    wait_until(&mut app, "the group of logs", |a| has(a, "These log records name no span of this trace that was read.") && has(a, "retry queued"));
     assert!(has(&app, "Logs with no span (1)") && shows(&app, "otel-log-2-0"), "{:?}", texts(&app));
     assert!(has(&app, "These log records name no span of this trace that was read."), "{:?}", texts(&app));
+    assert!(!has(&app, "UNSET") && !has_part(&app, "% of the trace"), "it has no status or duration: {:?}", texts(&app));
     assert!(has_part(&app, "2 spans · 5b8efff7"), "the made-up row is no span: {:?}", texts(&app));
 
     // Pressed, the row is chosen and nothing is opened from it.

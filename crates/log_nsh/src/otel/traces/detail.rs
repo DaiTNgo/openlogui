@@ -164,18 +164,24 @@ fn detail_lines(tab: Tab, t: &TraceTree, r: &TreeRow, full: Option<&SpanRec>, op
     if let Some(h) = node_hint(r.kind) {
         out.push(Line::Note(h.to_string()));
     }
-    out.push(Line::Kv("kind".into(), r.span.kind.name().to_string()));
-    let status = match r.span.status {
-        StatusCode::Unset => "UNSET",
-        StatusCode::Ok => "OK",
-        StatusCode::Error => "ERROR",
-    };
-    let msg = full.map(|f| f.status_message.clone()).filter(|m| !m.is_empty());
-    out.push(Line::Kv("status".into(), msg.map_or_else(|| status.to_string(), |m| format!("{status} · {m}"))));
+    // The group of logs is no span: it has no kind, status, duration or service.
+    let of_logs = r.kind == NodeKind::LogGroup;
+    if !of_logs {
+        out.push(Line::Kv("kind".into(), r.span.kind.name().to_string()));
+        let status = match r.span.status {
+            StatusCode::Unset => "UNSET",
+            StatusCode::Ok => "OK",
+            StatusCode::Error => "ERROR",
+        };
+        let msg = full.map(|f| f.status_message.clone()).filter(|m| !m.is_empty());
+        out.push(Line::Kv("status".into(), msg.map_or_else(|| status.to_string(), |m| format!("{status} · {m}"))));
+    }
     out.push(Line::Kv("start".into(), date_time_text(r.start_ns)));
-    let dur = duration_text(r.end_ns.saturating_sub(r.start_ns));
-    out.push(Line::Kv("duration".into(), if r.open { format!("{dur} so far (no end yet)") } else { format!("{dur} · {}% of the trace", share_of_trace(t, r)) }));
-    out.push(Line::Kv("service".into(), r.span.service.to_string()));
+    if !of_logs {
+        let dur = duration_text(r.end_ns.saturating_sub(r.start_ns));
+        out.push(Line::Kv("duration".into(), if r.open { format!("{dur} so far (no end yet)") } else { format!("{dur} · {}% of the trace", share_of_trace(t, r)) }));
+        out.push(Line::Kv("service".into(), r.span.service.to_string()));
+    }
     out.push(Line::Kv("trace id".into(), t.trace_id.to_string()));
     if r.kind == NodeKind::Span {
         out.push(Line::Kv("span id".into(), r.span.span_id.to_string()));
