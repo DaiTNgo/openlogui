@@ -22,4 +22,6 @@ Left as they are: the TIMESTAMP cell shows the nanoseconds as the line has them 
 
 2026-12-25, asked for by the user: MESSAGE, and so the Pattern, is the record's body (else its event name), not the whole JSON; a span's or a metric's name for those lines. Of several records, the first of the highest level: the others are not in the MESSAGE cell, only in the line (Search, Inspector, OpenTelemetry tab). The body is shown as written, so a line break in it reads `\n`.
 
-Seen in the app with a made-up file of 4,000 lines (light theme): six patterns, each a short sentence with its level. Seen on the way, not fixed: in the chosen row of the list "1 of 758" runs over the When chart.
+Seen in the app with a made-up file of 4,000 lines (light theme): six patterns, each a short sentence with its level. Seen on the way: in the chosen row of the list "1 of 758" ran over the When chart.
+
+Both overlaps fixed on this branch: "1 of n" is in the row only while the details are closed, with its own room before the chart; a long word with no spaces wraps in the details in place of running under ×. Tests in `tests/views/patterns_columns.rs`; seen in the app (light theme).
