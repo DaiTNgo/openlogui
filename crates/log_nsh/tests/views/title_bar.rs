@@ -5,9 +5,12 @@
 
 use log_core::device::{self, FakeRemote, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
+use log_nsh::mcp::view_testing as vt;
+use nsh_core::desktop::DesktopCommand;
 use nsh_core::element::Root;
-use nsh_core::geometry::{Points, Size};
+use nsh_core::geometry::{Bounds, Point, Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
+use nsh_core::Command;
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::path::{Path, PathBuf};
@@ -53,6 +56,67 @@ fn named(app: &Headless) -> String {
 
 fn menu(app: &Headless) -> Vec<String> {
     app.menu().unwrap_or_default().into_iter().map(|e| e.label.to_string()).filter(|l| !l.is_empty() && !l.starts_with('-')).collect()
+}
+
+fn bounds_of(app: &Headless, sel: &str) -> Bounds<Points> {
+    app.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("{sel} not on screen")).bounds
+}
+
+/// The place the app last asked a menu to be shown at (None: at the pointer).
+fn menu_at(app: &Headless) -> Option<Point<Points>> {
+    app.screen()
+        .commands()
+        .iter()
+        .rev()
+        .find_map(|(_, c)| match c {
+            Command::Desktop(d) => match &**d {
+                DesktopCommand::PopupMenu { at, .. } => Some(*at),
+                _ => None,
+            },
+            _ => None,
+        })
+        .flatten()
+}
+
+fn assert_menu_under_the_name(app: &Headless, how: &str) {
+    let name = bounds_of(app, "id:title-space");
+    let at = menu_at(app).unwrap_or_else(|| panic!("{how}: the menu has no place of its own"));
+    assert!((at.x.0 - name.origin.x.0).abs() < 1.0 && (at.y.0 - name.origin.y.0 - name.size.height.0).abs() < 1.0, "{how}: menu at {at:?}, name {name:?}");
+}
+
+/// Rests the pointer on the title's name, until its tooltip holds `part`.
+fn name_tip(app: &mut Headless, part: &str) {
+    app.hover("id:settings").unwrap();
+    settle(app, 300);
+    app.hover("id:title-space").unwrap();
+    until(app, part, |a| texts(a).iter().any(|t| t.contains('\n') && t.contains(part)));
+}
+
+/// Runs `f` on a tokio runtime in its own thread while the test thread keeps
+/// the headless app going (as the MCP Server's handlers run).
+fn off_ui<R: Send + 'static>(app: &mut Headless, f: impl Future<Output = R> + Send + 'static) -> R {
+    let t = std::thread::spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(f));
+    while !t.is_finished() {
+        settle(app, 20);
+    }
+    t.join().unwrap()
+}
+
+/// The folder the process is in, put back when dropped (also by a failed test).
+struct StartedIn(PathBuf);
+
+impl StartedIn {
+    fn new(dir: &Path) -> Self {
+        let back = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir).unwrap();
+        StartedIn(back)
+    }
+}
+
+impl Drop for StartedIn {
+    fn drop(&mut self) {
+        let _ = std::env::set_current_dir(&self.0);
+    }
 }
 
 fn title_menu(app: &mut Headless) -> Vec<String> {
@@ -164,10 +228,13 @@ fn the_title_follows_the_tab_shown() {
     rename_from_title(&mut app, &"long-name-".repeat(20));
     app.set_viewport(Size { width: Points(720.0), height: Points(860.0) }).unwrap();
     settle(&mut app, 400);
-    let bounds = |id: &str| app.screen().layout(id).unwrap().unwrap_or_else(|| panic!("{id} not on screen")).bounds;
-    let (name, palette, gear) = (bounds("id:title-space"), bounds("id:palette-button"), bounds("id:settings"));
+    let (name, palette, gear) = (bounds_of(&app, "id:title-space"), bounds_of(&app, "id:palette-button"), bounds_of(&app, "id:settings"));
     assert!(name.origin.x.0 + name.size.width.0 <= palette.origin.x.0, "name {name:?}, palette {palette:?}");
     assert!(gear.origin.x.0 + gear.size.width.0 <= 720.0, "gear {gear:?}");
+    // The ▾ (12 pt, after the label) is whole inside the button.
+    let label = bounds_of(&app, "id:title-space-label");
+    assert!(label.origin.x.0 + label.size.width.0 + 12.0 <= name.origin.x.0 + name.size.width.0, "label {label:?}, button {name:?}");
+    assert!(!app.screen().layout("id:title-space").unwrap().unwrap().clipped);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -179,8 +246,15 @@ fn the_titles_menu_is_the_rows_and_in_a_file_view_the_files() {
     let mut app = start(Os::MacOs, Some(&api));
     until(&mut app, "the log", |a| shows(a, "id:title-space"));
 
-    // A Static Log Space: the same items as its row.
+    // A Static Log Space: the same items as its row, under the name by a press and by a right click.
     let from_title = title_menu(&mut app);
+    assert_menu_under_the_name(&app, "press");
+    app.close_menu().unwrap();
+    settle(&mut app, 100);
+    app.right_click("id:title-space").unwrap();
+    until(&mut app, "the menu of a right click", |a| a.menu().is_some());
+    assert_eq!(menu(&app), from_title);
+    assert_menu_under_the_name(&app, "right click");
     app.close_menu().unwrap();
     settle(&mut app, 100);
     assert_eq!(from_title, row_menu(&mut app, "id:space-1"));
@@ -222,7 +296,7 @@ fn the_titles_menu_is_the_rows_and_in_a_file_view_the_files() {
 
 /// On Linux: the headless keyboard gives key presses to a focused view there.
 #[test]
-fn the_titles_name_opens_with_enter_and_keeps_the_focus() {
+fn the_titles_name_opens_with_enter_or_space_and_keeps_the_focus() {
     let _serial = crate::serial();
     let (root, api, _) = files("keys");
     let mut app = start(Os::Linux, Some(&api));
@@ -237,12 +311,132 @@ fn the_titles_name_opens_with_enter_and_keeps_the_focus() {
         tabs += 1;
     }
     assert!(tip(&app), "never focused: {:?}", texts(&app));
-    for turn in ["opens", "opens again: Esc gave the focus back"] {
-        app.press_key("enter").unwrap();
+    for (key, turn) in [("enter", "Enter opens"), ("space", "Space opens: Esc gave the focus back"), ("enter", "opens again")] {
+        app.press_key(key).unwrap();
         until(&mut app, turn, |a| a.menu().is_some());
         assert!(menu(&app).iter().any(|i| i == "Rename…"), "{:?}", menu(&app));
+        assert_menu_under_the_name(&app, key);
         app.close_menu().unwrap();
         settle(&mut app, 200);
     }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_names_tooltip_gives_where_the_lines_come_from() {
+    let _serial = crate::serial();
+    let (root, _, _) = files("tip");
+    let _fake = device_prod_2(&root);
+    let dir = root.join("payments");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["api", "db", "worker"] {
+        std::fs::write(dir.join(format!("{name}.log")), format!("2026-12-08 10:00:01.000 INFO {name} one\n")).unwrap();
+    }
+    let mut app = start(Os::MacOs, None);
+
+    // Several files: how many, and the folder they are in.
+    app.press_key("mod+o").unwrap();
+    settle(&mut app, 150);
+    app.clear("id:pk-input").unwrap();
+    app.type_text("id:pk-input", &dir.join("*.log").display().to_string()).unwrap();
+    settle(&mut app, 300);
+    app.press("id:pk-open").unwrap();
+    until(&mut app, "three files", |a| shows(a, "id:title-space"));
+    settle(&mut app, 500);
+    name_tip(&mut app, "3 files in ");
+    assert!(texts(&app).iter().any(|t| t.contains("\n3 files in ") && t.ends_with("payments")), "{:?}", texts(&app));
+
+    // A Remote File: its Device and its path there.
+    app.press_key("mod+o").unwrap();
+    settle(&mut app, 150);
+    app.clear("id:pk-input").unwrap();
+    app.type_text("id:pk-input", "prod-2").unwrap();
+    until(&mut app, "default logs ticked", |a| texts(a).iter().any(|t| t == "the newest lines"));
+    app.press("id:pk-follow").unwrap();
+    until(&mut app, "following", |a| texts(a).iter().any(|t| t == "Live · prod-2"));
+    settle(&mut app, 500);
+    name_tip(&mut app, "prod-2:/var/log/api/app.log");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+const RUNS: &str = "2026-12-08 10:00:00.000 INFO START checkout\n\
+2026-12-08 10:00:02.000 INFO payment ok\n\
+2026-12-08 10:01:00.000 INFO START checkout\n\
+2026-12-08 10:01:02.000 INFO payment ok\n\
+2026-12-08 10:02:00.000 INFO START checkout\n\
+2026-12-08 10:02:03.000 ERROR vnpay timeout\n";
+
+#[test]
+fn a_project_an_agent_tab_and_a_compare_are_named() {
+    let _serial = crate::serial();
+    let (root, _, _) = files("project");
+    std::fs::create_dir_all(root.join("proj/.logviewer")).unwrap();
+    std::fs::create_dir_all(root.join("proj/logs")).unwrap();
+    let api = root.join("proj/logs/api.log");
+    std::fs::write(&api, RUNS).unwrap();
+    vt::enable();
+    let mut app = start(Os::MacOs, Some(&api));
+    until(&mut app, "the log", |a| shows(a, "id:title-space"));
+    let name = named(&app);
+    let crumbs = format!("proj/{name}");
+    assert_eq!(said(&app, "id:project"), "proj");
+    assert!(bar(&app).contains(&crumbs), "{:?}", bar(&app));
+
+    // An Agent Tab on a Log Space not read: the Project of its first source, known before reading.
+    let space = off_ui(&mut app, vt::shown_space()).expect("a log tab shows");
+    off_ui(&mut app, vt::close_user_tab(space));
+    until(&mut app, "no tab", |a| !shows(a, "id:title-space"));
+    let agent = off_ui(&mut app, vt::open_agent_tab(1, space)).expect("an Agent Tab");
+    off_ui(&mut app, vt::show_view(agent));
+    until(&mut app, "the Agent Tab, not read", |a| shows(a, "id:title-space"));
+    assert!(!off_ui(&mut app, vt::is_loaded(space)));
+    assert_eq!(named(&app), name);
+    assert!(bar(&app).contains(&crumbs), "{:?}", bar(&app));
+
+    // And on one that is read.
+    app.press(&format!("id:space-{space}")).unwrap();
+    settle(&mut app, 1500);
+    off_ui(&mut app, vt::show_view(agent));
+    settle(&mut app, 300);
+    assert!(off_ui(&mut app, vt::is_loaded(space)));
+    assert!(bar(&app).contains(&crumbs), "{:?}", bar(&app));
+
+    // A Compare: the name its tab has, alone.
+    app.right_click(&format!("id:space-{space}")).unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Compare…").unwrap();
+    until(&mut app, "the picker", |a| shows(a, "id:compare-card"));
+    app.type_text("id:compare-left-keyword", "START checkout").unwrap();
+    until(&mut app, "three Runs", |a| shows(a, "id:compare-left-run-3") && shows(a, "id:compare-right-run-3"));
+    app.press("id:compare-open").unwrap();
+    until(&mut app, "the Compare tab", |a| shows(a, "id:title-page"));
+    assert_eq!(said(&app, "id:title-page"), "#2 \u{2194} #3");
+    assert!(!shows(&app, "id:project") && !shows(&app, "id:title-space"), "{:?}", bar(&app));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_log_outside_the_project_the_app_started_in_is_not_named_after_it() {
+    let _serial = crate::serial();
+    let (root, api, _) = files("wrong_project");
+    std::fs::create_dir_all(root.join("started/.logviewer")).unwrap();
+    let _cwd = StartedIn::new(&root.join("started"));
+    vt::enable();
+    let mut app = start(Os::MacOs, Some(&api));
+    until(&mut app, "the log", |a| shows(a, "id:title-space"));
+    assert!(!shows(&app, "id:project"), "{:?}", bar(&app));
+    let space = off_ui(&mut app, vt::shown_space()).expect("a log tab shows");
+
+    // No tab: the Project the app was started in.
+    off_ui(&mut app, vt::close_user_tab(space));
+    until(&mut app, "no tab", |a| said(a, "id:project") == "started");
+
+    // An Agent Tab on the Log Space, not read: it is not in that Project.
+    let agent = off_ui(&mut app, vt::open_agent_tab(1, space)).expect("an Agent Tab");
+    off_ui(&mut app, vt::show_view(agent));
+    until(&mut app, "the Agent Tab", |a| shows(a, "id:title-space"));
+    settle(&mut app, 300);
+    assert!(!off_ui(&mut app, vt::is_loaded(space)));
+    assert!(!shows(&app, "id:project"), "{:?}", bar(&app));
     let _ = std::fs::remove_dir_all(&root);
 }

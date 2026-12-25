@@ -5,7 +5,7 @@
 //! the menu of its row in the Log Spaces dock.
 
 use crate::spaces::actions::Target;
-use crate::spaces::entry::{SpaceEntry, SpaceKind};
+use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use nsh_base::{theme, title_bar, TitleBarElement};
 use nsh_icon_lucide::Lucide;
 use crate::kit::*;
@@ -15,8 +15,9 @@ use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
 /// The Project's name: the folder that holds `.logviewer/` at or above the
-/// shown Log Space's first file, or, with no file, at or above `cwd` (the app
-/// was started from a terminal inside a Project). Anything else has none: a
+/// shown Log Space's first file, or, with no file, at or above `cwd` (given
+/// only when no tab is shown: the app was started from a terminal inside a
+/// Project). Anything else has none: a
 /// file's own folder or a launcher's working folder
 /// (`C:\Windows\System32`, the install folder, `$HOME`, `/`) names no
 /// Project (ticket nsh-platform-hardcodes 07).
@@ -78,16 +79,23 @@ fn source_path(e: &SpaceEntry, live: Option<Vec<String>>, part: Option<usize>) -
     }
 }
 
+/// The box of one name in the breadcrumb: it gives way when room is short, and is never wider than [`CRUMB_MAX_W`].
+fn name_box() -> View {
+    view().flex_shrink(1.0).min_w(px(0.0)).max_w(px(CRUMB_MAX_W))
+}
+
 /// A part of the breadcrumb that is plain text: cut when room is short, the whole of it in the tooltip.
-fn crumb(text: impl Fn() -> String + Clone + 'static, tip: impl Fn() -> String + 'static, id: &str) -> View {
-    view()
-        .flex_shrink(1.0)
-        .min_w(px(0.0))
-        .max_w(px(CRUMB_MAX_W))
+fn crumb(text: Text, tip: impl Fn() -> String + 'static, id: &str) -> View {
+    name_box()
         .px_1p5()
         .test_id(id)
         .tooltip(tip_wrapped(move || SharedString::from(tip())))
-        .child(ui(move || SharedString::from(text())).min_w(px(0.0)).truncate().text_sm().text_color(theme().fg_2()))
+        .child(text.min_w(px(0.0)).truncate().text_sm())
+}
+
+/// The text of a page's name, or of the Log Space's before a file's.
+fn quiet(name: impl Fn() -> String + 'static) -> Text {
+    ui(move || SharedString::from(name())).text_color(theme().fg_2())
 }
 
 fn slash() -> View {
@@ -97,15 +105,7 @@ fn slash() -> View {
 /// The Project, as plain text: a press does nothing.
 fn project_crumb(project: Memo<Option<String>>) -> View {
     let name = move || project.get().unwrap_or_default();
-    view()
-        .flex_shrink(1.0)
-        .min_w(px(0.0))
-        .max_w(px(CRUMB_MAX_W))
-        .px_1p5()
-        .label("Project")
-        .test_id("project")
-        .tooltip(tip_wrapped(move || SharedString::from(name())))
-        .child(ui(move || SharedString::from(name())).min_w(px(0.0)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD))
+    crumb(ui(move || SharedString::from(name())).font_weight(FontWeight::SEMIBOLD), name, "project").label("Project")
 }
 
 /// Opens the menu of `t` under the name (not at the pointer: the keyboard has none).
@@ -154,20 +154,20 @@ fn crumbs(w: Ws, shown: Shown, c: Crumbs) -> View {
         // A page is named alone.
         Shown::Page(p) => {
             let name = move || super::tab_bar::page_name(w, &p);
-            row.child(crumb(name.clone(), name, "title-page"))
+            row.child(crumb(quiet(name.clone()), name, "title-page"))
         }
         Shown::Nothing => row.child(when(has_project, move || project_crumb(project))),
         Shown::Log(id, part) => {
             let row = row.child(when(has_project, move || view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1().child(project_crumb(project)).child(slash())));
             let name = move || space.get();
             // Wraps the name's part, which a test finds as `space`.
-            let slot = || view().flex_shrink(1.0).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).flex_row().test_id("space");
+            let slot = || name_box().flex_row().test_id("space");
             match part {
                 None => row.child(slot().child(name_button(w, Target::Space(id), space, c))),
                 Some(i) => row
-                    .child(crumb(name, name, "space"))
+                    .child(crumb(quiet(name), name, "space"))
                     .child(slash())
-                    .child(view().flex_shrink(1.0).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).flex_row().test_id("title-file").child(name_button(w, Target::File(id, i), file, c))),
+                    .child(name_box().flex_row().test_id("title-file").child(name_button(w, Target::File(id, i), file, c))),
             }
         }
     }
@@ -186,8 +186,15 @@ pub fn title(w: Ws) -> TitleBarElement {
         // The build, not the file: the first file is the same while a Live batch adds rows
         // (`project_name` asks the disk).
         w.build.get();
-        let first = w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.files.first().map(|x| x.path.clone())));
-        let cwd = if first.is_none() { std::env::current_dir().ok() } else { None };
+        // The tab too: between two Log Spaces not read, the build stays empty.
+        let at = shown.get();
+        let read = w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.files.first().map(|x| x.path.clone())));
+        // Not read yet: its first source, when that is a file on this computer.
+        let first = read.or_else(|| match at {
+            Shown::Log(id, part) => w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).and_then(|e| e.sources.get(part.unwrap_or(0)).and_then(SourceSpec::local_path))),
+            _ => None,
+        });
+        let cwd = if at == Shown::Nothing { std::env::current_dir().ok() } else { None };
         project_name(first.as_deref(), cwd.as_deref())
     });
     // Names from the Log Spaces, so a rename shows at once.
