@@ -17,7 +17,7 @@ use std::path::Path;
 const CEILINGS: &[(&str, usize)] = &[];
 
 /// Text and paint helpers: what they make is styled where it is used.
-const HELPERS: &[&str] = &["ui", "mono", "colored", "icon", "more_dots", "spacer", "dot", "tip", "tip_live", "tip_wrapped", "tip_bubble", "sans", "mono_family", "mono_stack", "no_ground", "soft_ground"];
+const HELPERS: &[&str] = &["ui", "mono", "log_mono", "colored", "icon", "more_dots", "spacer", "dot", "tip", "tip_live", "tip_wrapped", "tip_bubble", "sans", "mono_family", "mono_stack", "no_ground", "soft_ground"];
 
 /// Parts a look is built from, not components.
 const RAW_PARTS: &[&str] = &["row_btn", "pressable", "btn_face", "bare_field", "text_input"];
