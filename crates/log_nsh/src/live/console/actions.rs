@@ -23,12 +23,28 @@ pub(super) fn say(w: Ws, kind: Kind, text: impl Into<String>) {
     say_all(w, kind, vec![text.into()]);
 }
 
+/// Says a line as it was typed; a `!` line gives its number ([`super::Typed::id`]).
+fn say_typed(w: Ws, line: &str) -> Option<u64> {
+    if !line.starts_with('!') {
+        say(w, Kind::You, line);
+        return None;
+    }
+    let id = w.term.add_typed(line.to_string());
+    to_end(w);
+    Some(id)
+}
+
 /// The lines of one piece of output: the console changes once for all of them.
 fn say_all(w: Ws, kind: Kind, lines: Vec<String>) {
     if lines.is_empty() {
         return;
     }
     w.term.add(kind, lines);
+    to_end(w);
+}
+
+/// The console shows its newest line.
+fn to_end(w: Ws) {
     let s = w.term.scroller;
     set_timeout(Duration::from_millis(20), move || s.scroll_to_end(false));
 }
@@ -163,7 +179,7 @@ pub(crate) fn stop(w: Ws) {
 
 /// Runs `line` now.
 fn run_now(w: Ws, line: String) {
-    say(w, Kind::You, line.clone());
+    let typed = say_typed(w, &line);
     let steps = match steps_of(w, &line, 0) {
         Ok(s) => s,
         Err(e) => return say(w, Kind::Err, e),
@@ -184,7 +200,8 @@ fn run_now(w: Ws, line: String) {
     let live = move || t.run_gen.get_untracked() == run_id;
     w.root.run(|| {
         spawn(async move {
-            let (ok, on) = run_steps(steps, dev, Rc::new(TermSink { w, run_id, space })).await;
+            let device = dev.as_ref().map(|d| d.name.clone());
+            let (ok, on) = run_steps(steps, dev, Rc::new(TermSink { w, run_id, space, device, typed })).await;
             log::info!("terminal command {} {}", command_label(&line), if !live() { "stopped" } else if ok { "done" } else { "failed" });
             // Stopped: the prompt is back already, and a run started since owns `busy`.
             if !live() {
@@ -222,6 +239,10 @@ struct TermSink {
     run_id: u64,
     /// The Log Space shown when it ran: its own shell runs `!` lines.
     pub(super) space: Option<u64>,
+    /// The Device it runs on.
+    device: Option<String>,
+    /// The `!` line it runs ([`super::Typed::id`]).
+    typed: Option<u64>,
 }
 
 impl Sink for TermSink {
@@ -250,6 +271,11 @@ impl Sink for TermSink {
     fn feeding(&self, what: Option<&str>) {
         if self.live() {
             self.w.term.feeding.set(what.map(str::to_string));
+            // Sent to the shell now: it runs in the folder that shell is in.
+            if let (Some(_), Some(id), Some(space), Some(d)) = (what, self.typed, self.space, &self.device) {
+                let folder = self.w.term.cwd.with_untracked(|m| m.get(&(space, d.clone())).cloned());
+                self.w.term.update_typed(id, |t| t.folder = folder);
+            }
         }
     }
     // The shell's folder is its state, not output: kept after a Stop too.
@@ -289,7 +315,7 @@ pub(super) fn caused(w: Ws, i: usize, head: &str, c: Option<Caused>) {
     let i = i.checked_sub(w.term.moved.get_untracked()).unwrap_or(usize::MAX);
     w.term.lines.update(|v| {
         if let Some(l) = v.get_mut(i).filter(|l| l.kind == Kind::Caused && l.text == head) {
-            *l = Line { kind: Kind::Caused, text, link };
+            *l = Line { kind: Kind::Caused, text, link, typed: None };
             there = true;
         }
     });

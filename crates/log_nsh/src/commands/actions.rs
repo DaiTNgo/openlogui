@@ -693,14 +693,14 @@ pub fn name_for(line: &str) -> String {
     if base.is_empty() { "cmd".to_string() } else { base }
 }
 
-/// Save: the `!` line becomes a command of My commands.
-pub fn save_line(w: Ws, line: &str, name: &str) {
+/// Save: the `!` line becomes a command of My commands whose one step is `run`.
+pub fn save_line(w: Ws, run: &str, name: &str) {
     let name = match check_name(w, name) {
         Ok(n) => n,
         Err(e) => return w.say(e),
     };
     let f = mine(w);
-    let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![line.trim_start_matches('!').trim().to_string()], ..CmdText::default() };
+    let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![run.to_string()], ..CmdText::default() };
     let f2 = f.clone();
     if change(w, &[&f], format!("Saved /{name}: type it here, or double-click it in the Commands dock"), || store::put(&f2, None, &text)) {
         w.cmds.saving.set(None);

@@ -48,7 +48,8 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
     );
     let Some(name) = saving else { return row };
     let typed = signal(name);
-    let (line, line2) = (l.text.clone(), l.text.clone());
+    let run = crate::terminal::step_in(l.typed.as_ref().and_then(|t| t.folder.as_ref()), l.text.trim_start_matches('!').trim());
+    let (run, run2) = (run.clone(), run);
     let form = view()
         .flex_row()
         .items_center()
@@ -71,11 +72,11 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
                 .value(typed)
                 .on_change(move |s: &str| typed.set(s.to_string()))
                 .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |s: &str| crate::commands::save_line(w, &line, s))
+                .on_submit(move |s: &str| crate::commands::save_line(w, &run, s))
                 .test_id("term-save-name"),
         )
         .child(note_line("My commands, every Project", NoteTone::Muted).flex_1().min_w(px(0.0)))
-        .child(btn("Save", "term-save-do").primary(true).on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked())))
+        .child(btn("Save", "term-save-do").primary(true).on_press(move || crate::commands::save_line(w, &run2, &typed.get_untracked())))
         .child(ibtn(Lucide::X, "Cancel", "term-save-x").icon_color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
     view().child(row).child(form)
 }
