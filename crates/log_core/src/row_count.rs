@@ -2,12 +2,19 @@
 //! table. Pure: the caller reads the rows and gives them one by one to
 //! [`Counter::add`].
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 /// How many distinct groups are kept. Rows of any group past it are only
 /// counted, on the "not grouped" line.
 pub const MAX_GROUPS: usize = 100_000;
+
+/// The groups listed when the caller names no limit.
+const LISTED: usize = 20;
+/// The same by a stretch of time alone: a quiet stretch must not drop out.
+const LISTED_STRETCHES: usize = 200;
+/// The most groups listed, whatever the caller asks.
+const LISTED_MAX: usize = 500;
 
 /// The year the parser gives a time written without one.
 const NO_YEAR: i32 = 1972;
@@ -117,6 +124,34 @@ struct Group {
     span: Span,
 }
 
+/// What is not listed between two groups of a list by time.
+#[derive(Default)]
+struct LeftOut {
+    /// Groups past the limit, and their rows.
+    groups: usize,
+    rows: usize,
+    /// Stretches of time that no group is in.
+    empty: i64,
+}
+
+impl LeftOut {
+    /// At most one line for the groups cut and one for the empty stretches, so
+    /// the limit bounds the table. `keys`: the columns before "rows".
+    fn write(&mut self, text: &mut String, keys: usize, timed: bool, capped: bool) {
+        let left = std::mem::take(self);
+        if left.groups > 0 {
+            let groups = if left.groups == 1 { "group" } else { "groups" };
+            let when = if timed { "" } else { " with no time" };
+            let _ = writeln!(text, "(cut: {} {groups}{when}){}{}", left.groups, "\t".repeat(keys), left.rows);
+        }
+        if left.empty > 0 {
+            // Past the cap, rows that are not grouped may lie in them.
+            let what = if capped { "with no grouped rows" } else { "empty" };
+            let _ = writeln!(text, "(gap: {} {what})", left.empty);
+        }
+    }
+}
+
 /// Counts rows into groups.
 pub struct Counter {
     by: Vec<By>,
@@ -158,6 +193,13 @@ impl Counter {
             not_grouped: 0,
             max_groups: MAX_GROUPS,
         })
+    }
+
+    /// How many groups to list: `asked`, else 200 by a stretch of time alone and
+    /// 20 by anything else.
+    pub fn limit(&self, asked: Option<usize>) -> usize {
+        let unasked = if matches!(self.by[..], [By::Every(_)]) { LISTED_STRETCHES } else { LISTED };
+        asked.unwrap_or(unasked).clamp(1, LISTED_MAX)
     }
 
     /// The columns to give to `add`, in order (the `Column`s of `by`).
@@ -213,9 +255,11 @@ impl Counter {
     /// The table, with at most `limit` groups (at least one).
     ///
     /// The groups kept are the ones with most rows; among equal ones the earlier
-    /// stretch, then the key. The others are one "other" line. With a stretch of
-    /// time the kept groups are listed by time, then most rows first; without,
-    /// most rows first, each with its first and last time.
+    /// stretch, then the key. Without a stretch of time they are listed most
+    /// rows first, each with its first and last time, and the others are one
+    /// "other" line. With one they are listed by time, then most rows first, and
+    /// the others are "cut" lines, each where its groups would be. The rows of
+    /// all lines add up to the total.
     pub fn finish(self, limit: usize) -> Table {
         let total = self.all.rows;
         let mut text = String::new();
@@ -236,13 +280,6 @@ impl Counter {
         let timed = self.by.iter().any(|b| matches!(b, By::Every(_)));
         text.push_str(if timed { "rows\n" } else { "rows\tfirst\tlast\n" });
 
-        let step = self.by.iter().find_map(|b| match b {
-            By::Every(step) => Some(*step),
-            By::Column(_) => None,
-        });
-        // Every stretch that has a group, to count the empty ones between two.
-        let present: BTreeSet<i64> = self.groups.values().filter_map(|g| g.stretch).collect();
-
         // A row with no time comes after every stretch.
         let when = |g: &Group| (g.stretch.is_none(), g.stretch);
         let mut groups: Vec<Group> = self.groups.into_values().collect();
@@ -250,61 +287,47 @@ impl Counter {
             b.span.rows.cmp(&a.span.rows).then_with(|| when(a).cmp(&when(b))).then_with(|| a.values.cmp(&b.values))
         });
         let limit = limit.max(1);
-        let cut = if groups.len() > limit { groups.split_off(limit) } else { Vec::new() };
-        if step.is_some() {
-            groups.sort_by(|a, b| {
+        let keys = self.by.len();
+        if timed {
+            let capped = self.not_grouped > 0;
+            let mut groups: Vec<(bool, Group)> = groups.into_iter().enumerate().map(|(i, g)| (i < limit, g)).collect();
+            groups.sort_by(|(_, a), (_, b)| {
                 when(a).cmp(&when(b)).then_with(|| b.span.rows.cmp(&a.span.rows)).then_with(|| a.values.cmp(&b.values))
             });
-        }
-
-        let mut before: Option<i64> = None;
-        for group in &groups {
-            if let (Some(a), Some(b)) = (before, group.stretch)
-                && a < b
-            {
-                // Stretches whose groups were cut are not empty.
-                let between = b.saturating_sub(a).saturating_sub(1);
-                let cut_between = present.range(a.saturating_add(1)..b).count() as i64;
-                let empty = between.saturating_sub(cut_between);
-                if empty > 0 {
-                    // Past the cap, rows that are not grouped may lie in them.
-                    let what = if self.not_grouped > 0 { "with no grouped rows" } else { "empty" };
-                    let _ = writeln!(text, "(gap: {empty} {what})");
+            let mut left = LeftOut::default();
+            // The stretch of the group before, listed or cut.
+            let mut before: Option<i64> = None;
+            for (listed, group) in &groups {
+                match (before, group.stretch) {
+                    (Some(a), Some(b)) if a < b => {
+                        left.empty = left.empty.saturating_add(b.saturating_sub(a).saturating_sub(1));
+                    }
+                    // From here on the groups have no time.
+                    (Some(_), None) => left.write(&mut text, keys, true, capped),
+                    _ => {}
+                }
+                before = group.stretch;
+                if *listed {
+                    left.write(&mut text, keys, group.stretch.is_some(), capped);
+                    write_group(&mut text, &self.by, group);
+                } else {
+                    left.groups += 1;
+                    left.rows += group.span.rows;
                 }
             }
-            before = group.stretch;
-
-            let mut values = group.values.iter();
-            for by in &self.by {
-                match by {
-                    By::Every(step) => match group.stretch {
-                        Some(n) => text.push_str(&label(n.saturating_mul(*step), *step)),
-                        None => text.push_str("(no time)"),
-                    },
-                    By::Column(name) => match values.next().and_then(Option::as_deref) {
-                        Some("") => text.push_str("(empty)"),
-                        Some(v) => text.push_str(&cell(v)),
-                        None => {
-                            let _ = write!(text, "(no {})", escape(name));
-                        }
-                    },
-                }
-                text.push('\t');
+            left.write(&mut text, keys, before.is_some(), capped);
+        } else {
+            let cut = if groups.len() > limit { groups.split_off(limit) } else { Vec::new() };
+            for group in &groups {
+                write_group(&mut text, &self.by, group);
             }
-            let span = &group.span;
-            let _ = match timed {
-                true => writeln!(text, "{}", span.rows),
-                false => writeln!(text, "{}\t{}\t{}", span.rows, escape(&span.first), escape(&span.last)),
-            };
+            if !cut.is_empty() {
+                // The label is in the first column; the count stays under "rows".
+                let rows: usize = cut.iter().map(|g| g.span.rows).sum();
+                let _ = writeln!(text, "(other: {} groups){}{rows}\t\t", cut.len(), "\t".repeat(keys));
+            }
         }
-
-        // The label is in the first column; the count stays under "rows".
-        let keys = self.by.len();
         let end = if timed { "" } else { "\t\t" };
-        if !cut.is_empty() {
-            let rows: usize = cut.iter().map(|g| g.span.rows).sum();
-            let _ = writeln!(text, "(other: {} groups){}{rows}{end}", cut.len(), "\t".repeat(keys));
-        }
         if self.not_grouped > 0 {
             let _ = writeln!(
                 text,
@@ -316,6 +339,37 @@ impl Counter {
         }
         Table { total, text }
     }
+}
+
+/// The line of one group: its keys, its rows and, without a stretch of time,
+/// its first and last time.
+fn write_group(text: &mut String, by: &[By], group: &Group) {
+    let mut values = group.values.iter();
+    let mut timed = false;
+    for by in by {
+        match by {
+            By::Every(step) => {
+                timed = true;
+                match group.stretch {
+                    Some(n) => text.push_str(&label(n.saturating_mul(*step), *step)),
+                    None => text.push_str("(no time)"),
+                }
+            }
+            By::Column(name) => match values.next().and_then(Option::as_deref) {
+                Some("") => text.push_str("(empty)"),
+                Some(v) => text.push_str(&cell(v)),
+                None => {
+                    let _ = write!(text, "(no {})", escape(name));
+                }
+            },
+        }
+        text.push('\t');
+    }
+    let span = &group.span;
+    let _ = match timed {
+        true => writeln!(text, "{}", span.rows),
+        false => writeln!(text, "{}\t{}\t{}", span.rows, escape(&span.first), escape(&span.last)),
+    };
 }
 
 /// The start of a stretch on the log's own clock: `us` is already local, so no
@@ -472,12 +526,130 @@ mod tests {
             [
                 "time\trows",
                 "2026-12-22 10:00:00\t2",
+                "(cut: 1 group)\t1",
                 "(gap: 1 empty)",
                 "2026-12-22 10:00:03\t2",
-                "(other: 1 groups)\t1",
             ]
         );
         assert_eq!(summed(&t, 1), 5);
+    }
+
+    /// Rows by the second: `(second, rows)`.
+    fn by_second(seconds: &[(i64, usize)]) -> Counter {
+        let mut c = counter(vec![By::Every(S)]);
+        for &(at, rows) in seconds {
+            for _ in 0..rows {
+                c.add(&[], Some(T + at * S), "t");
+            }
+        }
+        c
+    }
+
+    #[test]
+    fn a_cut_is_said_at_the_start_in_the_middle_and_at_the_end() {
+        let t = by_second(&[(0, 1), (1, 2), (2, 9), (3, 3), (4, 8), (5, 1)]).finish(2);
+        assert_eq!(
+            lines(&t),
+            [
+                "time\trows",
+                "(cut: 2 groups)\t3",
+                "2026-12-22 10:00:02\t9",
+                "(cut: 1 group)\t3",
+                "2026-12-22 10:00:04\t8",
+                "(cut: 1 group)\t1",
+            ]
+        );
+        assert_eq!((t.total, summed(&t, 1)), (24, 24));
+    }
+
+    #[test]
+    fn a_cut_beside_gaps_is_one_line_and_so_are_they() {
+        let t = by_second(&[(0, 1), (3, 9), (5, 1), (7, 1), (8, 9), (10, 1)]).finish(2);
+        assert_eq!(
+            lines(&t),
+            [
+                "time\trows",
+                "(cut: 1 group)\t1",
+                "(gap: 2 empty)",
+                "2026-12-22 10:00:03\t9",
+                "(cut: 2 groups)\t2",
+                "(gap: 2 empty)",
+                "2026-12-22 10:00:08\t9",
+                "(cut: 1 group)\t1",
+                "(gap: 1 empty)",
+            ]
+        );
+        assert_eq!((t.total, summed(&t, 1)), (22, 22));
+    }
+
+    #[test]
+    fn a_cut_by_time_and_a_column() {
+        let mut c = counter(vec![By::Every(S), column("module")]);
+        for (at, module, rows) in [(Some(0), "net", 5), (Some(0), "ui", 1), (Some(1), "db", 1), (Some(2), "net", 4), (None, "net", 3), (None, "ui", 1)] {
+            for _ in 0..rows {
+                c.add(&[Some(module)], at.map(|at| T + at * S), "t");
+            }
+        }
+        let t = c.finish(3);
+        assert_eq!(
+            lines(&t),
+            [
+                "time\tmodule\trows",
+                "2026-12-22 10:00:00\tnet\t5",
+                "(cut: 2 groups)\t\t2",
+                "2026-12-22 10:00:02\tnet\t4",
+                "(no time)\tnet\t3",
+                "(cut: 1 group with no time)\t\t1",
+            ]
+        );
+        assert_eq!((t.total, summed(&t, 2)), (15, 15));
+    }
+
+    #[test]
+    fn a_cut_stretch_and_a_cut_group_with_no_time_are_two_lines() {
+        let mut c = by_second(&[(0, 3), (1, 1)]);
+        c.add(&[], None, "?");
+        let t = c.finish(1);
+        assert_eq!(
+            lines(&t),
+            ["time\trows", "2026-12-22 10:00:00\t3", "(cut: 1 group)\t1", "(cut: 1 group with no time)\t1"]
+        );
+        assert_eq!((t.total, summed(&t, 1)), (5, 5));
+    }
+
+    #[test]
+    fn rows_past_the_cap_add_up_with_a_cut() {
+        let mut c = by_second(&[]);
+        c.max_groups = 2;
+        for at in [0, 0, 2, 4] {
+            c.add(&[], Some(T + at * S), "t");
+        }
+        let t = c.finish(1);
+        assert_eq!(
+            lines(&t),
+            [
+                "time\trows",
+                "2026-12-22 10:00:00\t2",
+                "(cut: 1 group)\t1",
+                "(gap: 1 with no grouped rows)",
+                "(not grouped: past 2 groups)\t1",
+            ]
+        );
+        assert_eq!((t.total, summed(&t, 1)), (4, 4));
+    }
+
+    #[test]
+    fn every_stretch_is_listed_unless_a_limit_is_given() {
+        let day: Vec<(i64, usize)> = (0..200).map(|at| (at, 1)).collect();
+        let c = by_second(&day);
+        let limit = c.limit(None);
+        assert_eq!(c.finish(limit).text.lines().count(), 201);
+        assert_eq!(by_second(&[]).limit(Some(7)), 7);
+        assert_eq!(by_second(&[]).limit(Some(0)), 1);
+        assert_eq!(by_second(&[]).limit(Some(9_999)), 500);
+        assert_eq!(counter(vec![By::Every(S), column("module")]).limit(None), 20);
+        assert_eq!(counter(vec![column("module")]).limit(None), 20);
+        assert_eq!(counter(Vec::new()).limit(None), 20);
     }
 
     #[test]

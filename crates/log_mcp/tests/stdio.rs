@@ -185,6 +185,10 @@ fn count_by_one_and_two_adds_up() {
     assert_eq!(summed(&one, 1), 6, "{one}");
     let two = s.ok("count", json!({ "log": log, "by": ["1m", "module"] }));
     assert_eq!(summed(&two, 2), 6, "{two}");
+    // A stretch past the limit is said where it is.
+    let cut = s.ok("count", json!({ "log": log, "by": ["1m"], "limit": 1 }));
+    assert!(cut.ends_with("time\trows\n2026-12-08 10:00\t4\n(cut: 1 group)\t2\n"), "{cut}");
+    assert_eq!(summed(&cut, 1), 6, "{cut}");
     let errors = s.ok("count", json!({ "log": log, "by": ["module"], "where": { "level": { "show": ["ERROR"] } } }));
     assert!(errors.starts_with("2 rows counted"), "{errors}");
     // A match in a stack trace counts its Parent Line.

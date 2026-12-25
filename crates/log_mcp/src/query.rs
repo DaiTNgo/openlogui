@@ -15,7 +15,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;
-const DEFAULT_GROUPS: usize = 20;
 pub(crate) const DEFAULT_COLUMNS: [&str; 5] = ["row", "time", "level", "module", "message"];
 /// The most rows `count` parses at a time.
 const RUN: usize = 1024;
@@ -309,7 +308,8 @@ pub fn count(log: &Log, pick: &Pick, by: &[String], limit: Option<usize>, stop: 
             counter.add(&values, log.space.own_time(from + i), row.time());
         }
     }
-    let table = counter.finish(limit.unwrap_or(DEFAULT_GROUPS).clamp(1, MAX_LIMIT));
+    let limit = counter.limit(limit);
+    let table = counter.finish(limit);
     notes.insert(0, format!("{} rows counted", table.total));
     notes.push(table.text);
     Ok(notes.join("\n"))
