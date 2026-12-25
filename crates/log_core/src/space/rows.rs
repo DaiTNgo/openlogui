@@ -111,6 +111,12 @@ impl Space {
         self.files.get(f)?.parsed.indexed.as_ref()?.record_number(pos)
     }
 
+    /// Which resource and scope row `n` is under ([`crate::index::file::IndexedFile::record_under`]).
+    pub fn record_under(&self, n: usize) -> Option<[Option<std::ops::Range<u64>>; 2]> {
+        let (f, pos) = self.at(n)?;
+        self.files.get(f)?.parsed.indexed.as_ref()?.record_under(pos)
+    }
+
     /// The whole line row `n` is a record of ([`crate::index::file::IndexedFile::record_line`]; blocking).
     pub fn record_line(&self, n: usize) -> std::io::Result<Option<crate::index::records::RecordLine>> {
         let Some(indexed) = self.at(n).and_then(|(f, pos)| Some((self.files.get(f)?.parsed.indexed.as_ref()?, pos))) else { return Ok(None) };

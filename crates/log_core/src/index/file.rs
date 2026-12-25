@@ -220,6 +220,12 @@ impl IndexedFile {
         Ok(super::records::RecordLine::of(text, place))
     }
 
+    /// Where in the file the JSON of the resource and of the scope of record row `row` is: the same for
+    /// two rows that share them. None for a row that is a whole line or is under neither.
+    pub fn record_under(&self, row: usize) -> Option<[Option<std::ops::Range<u64>>; 2]> {
+        self.indexed.data.read().file.records.under(row, row + 1).pop().map(|u| u.texts)
+    }
+
     /// Whether row `row` is a record `search` finds by its resource or scope only: its own text holds
     /// nothing of it (blocking).
     pub fn found_by_resource(&self, row: usize, search: &crate::search::Compiled) -> bool {

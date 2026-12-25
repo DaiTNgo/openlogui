@@ -21,12 +21,12 @@ pub(crate) fn record_said(line: usize, record: u32, of: u32) -> String {
     format!("Line {line}, record {record} of {of}")
 }
 
-/// Which line of which file of a build: the same for every record of a line.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct OfLine {
+/// Which resource and scope of which file of a build: the same for every record under them.
+#[derive(Clone, PartialEq, Eq)]
+struct Under {
     build: Build,
     file: usize,
-    line: usize,
+    texts: [Option<std::ops::Range<u64>>; 2],
 }
 
 /// The JSON of the resource and scope a record is under.
@@ -37,21 +37,19 @@ struct Around {
 }
 
 /// The resource and scope of the block's head when it is a record; nothing for
-/// any other line. What was read stays up while another record of the same
-/// line is read, and goes when it is the same, so nothing moves or is drawn
-/// again. A read for a row no longer current is dropped.
+/// any other line. Another record under the same two needs no reading, so
+/// nothing moves or is drawn again; one under others never shows these. A read for a row no longer current is dropped.
 pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
-    let head: Memo<Option<(usize, OfLine)>> = computed(move || {
+    let head: Memo<Option<(usize, Under)>> = computed(move || {
         let (build, rows) = block.get()?;
         let row = *rows.first()?;
         let sp = w.file.get_untracked()?;
-        sp.space.record_number(row)?;
-        let (file, _) = sp.space.at(row)?;
-        let (line, _) = sp.space.numbering(row)?;
-        Some((row, OfLine { build, file, line }))
+        let texts = sp.space.record_under(row)?;
+        let (file, _) = sp.space.place(row)?;
+        Some((row, Under { build, file, texts }))
     });
-    // What was read last, and for which line and row.
-    let looked: Signal<Option<(OfLine, usize, Around)>> = signal(None);
+    // What was read last, and of which.
+    let looked: Signal<Option<(Under, Around)>> = signal(None);
     let seq = signal(0u64);
     effect(move || {
         let head = head.get();
@@ -60,7 +58,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
             let g = seq.get() + 1;
             seq.set(g);
             let (Some((row, of)), true, Some(sp)) = (head, seen, w.file.get_untracked()) else { return };
-            if looked.with(|l| l.as_ref().is_some_and(|(o, r, _)| *o == of && *r == row)) {
+            if looked.with(|l| l.as_ref().is_some_and(|(o, _)| *o == of)) {
                 return;
             }
             // A key held down moves on before this: a line of thousands of records is not read for each step.
@@ -80,7 +78,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
                         return;
                     };
                     if seq.try_get() == Some(g) {
-                        looked.try_set(read.map(|a| (of, row, a)));
+                        looked.try_set(read.map(|a| (of, a)));
                     }
                 });
             });
@@ -88,7 +86,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
     });
     let shown: Memo<Option<Around>> = computed(move || {
         let (_, of) = head.get()?;
-        looked.with(|l| l.as_ref().filter(|(o, ..)| *o == of).map(|(_, _, a)| a.clone()))
+        looked.with(|l| l.as_ref().filter(|(o, _)| *o == of).map(|(_, a)| a.clone()))
     });
     view().flex_none().child(dynamic(move || {
         let Some(a) = shown.get() else { return view() };
@@ -106,7 +104,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
 
 /// One of them: its heading, and its JSON painted as the record's text is, but
 /// for Markers. Pretty lays it out the same way.
-fn part(w: Ws, head: Memo<Option<(usize, OfLine)>>, name: &'static str, title: &'static str, json: Arc<str>, hits: &mut usize) -> View {
+fn part(w: Ws, head: Memo<Option<(usize, Under)>>, name: &'static str, title: &'static str, json: Arc<str>, hits: &mut usize) -> View {
     let pretty = pretty_on(w);
     let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
     let pal = crate::kit::tokens::Palette::now();
