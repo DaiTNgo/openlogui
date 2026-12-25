@@ -21,3 +21,5 @@
 Left as they are: the TIMESTAMP cell shows the nanoseconds as the line has them (what a cell shows is always a stretch of the line); a Pattern is still of the whole JSON, not of the record's body; the preview of the Log Format editor shows the shipped format with MESSAGE only. Seen on the way, not fixed: in the Patterns details a long template with no spaces runs under the ×.
 
 2026-12-25, asked for by the user: MESSAGE, and so the Pattern, is the record's body (else its event name), not the whole JSON; a span's or a metric's name for those lines. Of several records, the first of the highest level: the others are not in the MESSAGE cell, only in the line (Search, Inspector, OpenTelemetry tab). The body is shown as written, so a line break in it reads `\n`.
+
+Seen in the app with a made-up file of 4,000 lines (light theme): six patterns, each a short sentence with its level. Seen on the way, not fixed: in the chosen row of the list "1 of 758" runs over the When chart.
