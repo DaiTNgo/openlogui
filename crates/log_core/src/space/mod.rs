@@ -31,5 +31,6 @@ mod tests;
 pub use crate::files::names::{file_names, numbered, space_name};
 
 
+pub use rows::Trimmed;
 pub use space::{SpaceFile, Reading, Space};
 use space::{CLOCK_TRIES, LINEAGE, STEP_EVERY, Skew, mark_mismatches, own_time_of};

@@ -297,6 +297,37 @@ impl Fp {
     pub fn select(self, rows: Vec<usize>) {
         self.sel.set(rows);
     }
+    /// A trim of the Live Window took `trimmed`: the lines listed, shown, found and selected here are
+    /// numbered as the new build (`lineage`) has them, at once. The runs over it, which start again,
+    /// put theirs in place later; until then the pane neither goes empty nor shows other lines.
+    pub(crate) fn rows_trimmed(self, trimmed: &log_core::space::Trimmed, lineage: u64) {
+        let now = |rows: &Arc<Vec<usize>>| Arc::new(trimmed.now_of(rows));
+        let (l, shown, h) = (self.listed.get_untracked(), self.shown.get_untracked(), self.hits.get_untracked());
+        // The place of the range's start in the list: as many places up as shown lines left above it.
+        if let Some(at) = self.anchor.get_untracked() {
+            let to = shown.get(at).and_then(|&n| trimmed.now_at(n)).map(|_| trimmed.now_of(&shown[..at]).len());
+            self.anchor.set(to.or(Some(0)));
+        }
+        if !l.rows.is_empty() {
+            let seq = crate::filter::compute::next_work();
+            self.listed.set(Listed { seq, lineage, chain: seq, cut: None, rows: now(&l.rows), cont: now(&l.cont), ..l });
+        }
+        if !h.rows.is_empty() {
+            let seq = self.find_seq.get_untracked() + 1;
+            self.find_seq.set(seq);
+            self.hits.set(Hits { seq, compiled: h.compiled, rows: now(&h.rows) });
+        }
+        // With the build, not an effect later: the list keys its rows by both.
+        if !shown.is_empty() {
+            self.shown.set(now(&shown));
+        }
+        if let Some(n) = self.find_at.get_untracked() {
+            self.find_at.set(trimmed.now_at(n));
+        }
+        if self.sel.with_untracked(|s| !s.is_empty()) {
+            self.sel.update(|s| *s = trimmed.now_of(s));
+        }
+    }
     /// The handles the View mirror binds a View to.
     pub fn mirror(self) -> Mirror {
         Mirror { tabs: self.tabs, active: self.active, listed: self.listed, seq: self.seq }
@@ -740,6 +771,13 @@ async fn work_out(v: FocusView, memo: Rc<RefCell<Memo>>, cancel: Arc<AtomicBool>
     let stale = pass.as_ref().is_some_and(|p| p.space == key && p.stale(lineage));
     let rebuilt = memo.borrow().last.as_ref().is_some_and(|p| p.space == key && p.of != lineage);
     if stale || (rebuilt && !pass.as_ref().is_some_and(|p| p.space == key && p.seq() == v.pass_seq.get_untracked())) {
+        memo.borrow_mut().running = None;
+        return;
+    }
+    // Built again with no row in common (a trim) while Search looks: its Matches are still the rows
+    // of the build before. They land with a run of their own.
+    let anew = memo.borrow().last.as_ref().is_some_and(|p| p.space == key && p.of != lineage && sp.space.rows_shared_with(p.of).is_none());
+    if anew && v.pending.get_untracked() && v.found.with_untracked(|m| m.compiled.is_some()) {
         memo.borrow_mut().running = None;
         return;
     }
