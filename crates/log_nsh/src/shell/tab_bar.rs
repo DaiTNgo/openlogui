@@ -24,7 +24,7 @@ use crate::kit::colors;
 use crate::spaces::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
-use crate::spaces::entry::TabRef;
+use crate::spaces::entry::{SpaceEntry, TabRef};
 use crate::kit::overlay::tip;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
@@ -98,6 +98,19 @@ struct AgentTab {
     next: Option<ViewId>,
 }
 
+/// The name of a File View of `e`'s file `p`, on its tab and in the title bar.
+pub(super) fn file_name(e: &SpaceEntry, p: usize) -> String {
+    e.loaded.as_ref().and_then(|sp| sp.files.get(p).map(|f| f.name.clone())).or_else(|| e.names.get(p).cloned()).unwrap_or_default()
+}
+
+/// The name of a page, on its tab and in the title bar: a Compare's is its two Runs. Tracked.
+pub(super) fn page_name(w: Ws, p: &Page) -> String {
+    match p {
+        Page::Compare(id) => crate::compare::label(w, *id),
+        other => other.label(),
+    }
+}
+
 pub fn tab_bar(w: Ws) -> View {
     let Ws { spaces, tabs, .. } = w;
     // Each tab's name, in `Ws::tabs` order, as a memo: a Live batch writes
@@ -112,7 +125,7 @@ pub fn tab_bar(w: Ws) -> View {
                             .find(|e| e.id == t.space)
                             .map(|e| match t.part {
                                 None => e.name.clone(),
-                                Some(p) => e.loaded.as_ref().and_then(|sp| sp.files.get(p).map(|f| f.name.clone())).or_else(|| e.names.get(p).cloned()).unwrap_or_default(),
+                                Some(p) => file_name(e, p),
                             })
                             .unwrap_or_default()
                     })
@@ -203,11 +216,8 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> Vie
     for p in w.pages.get() {
         let on = current.as_ref() == Some(&p);
         let (show, close) = (p.clone(), p.clone());
-        // A Compare tab is named by its two Runs, and carries the Compare sign.
-        let name = match &p {
-            Page::Compare(id) => crate::compare::label(w, *id),
-            other => other.label(),
-        };
+        // A Compare tab carries the Compare sign.
+        let name = page_name(w, &p);
         let mut tab = view()
             .flex_row()
             .items_center()
