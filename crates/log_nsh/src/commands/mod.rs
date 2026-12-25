@@ -23,6 +23,10 @@ pub(crate) mod model;
 pub(crate) mod run;
 mod loaded;
 mod store;
+pub(crate) mod cmd_menu;
+pub(crate) mod new_dialog;
+pub(crate) mod set_dialog;
+pub(crate) mod set_menu;
 pub(crate) mod tab;
 
 pub use loaded::{all, project_name, reload_now, watch};
