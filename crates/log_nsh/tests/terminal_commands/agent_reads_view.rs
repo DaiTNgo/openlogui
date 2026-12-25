@@ -76,6 +76,8 @@ fn an_agent_reads_what_it_did_on_a_view() {
     config.viewport = Size { width: Points(1300.0), height: Points(860.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
+    // The window is up before the first call: it starts the bridges.
+    app.wait(Duration::from_millis(1500)).unwrap();
     let app = &mut app;
     let first = until(app, "the log is read", |a| state(a, json!({})), |s| s["view"]["rows"] == 6);
     assert_eq!((&first["view"]["levels"]["errors"], &first["view"]["levels"]["warnings"]), (&json!(2), &json!(1)), "{first}");
