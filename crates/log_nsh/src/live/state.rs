@@ -199,6 +199,8 @@ pub struct FileInfo {
 pub struct Info {
     pub paused: Option<String>,
     pub waiting: usize,
+    /// Lines that came while Paused and left the Live Window already.
+    pub left: usize,
     pub files: Vec<FileInfo>,
     /// The Clock Offset of each Device (this computer's files under
     /// [`LOCAL_DEVICE`]) the Log Space follows files on, as set (also while

@@ -31,7 +31,7 @@ use crate::terminal::TerminalLink;
 pub struct LiveSpace {
     pub name: String,
     pub files: Vec<LiveFile>,
-    /// Paused since this time: what arrives waits.
+    /// Paused since this time: what arrives waits, the newest Live Window of each file.
     pub paused: Option<String>,
     pub limits: Limits,
     pub(super) built: Option<Arc<Space>>,
@@ -689,6 +689,7 @@ impl LiveSpace {
             // What waited while Paused first, in the order it came (Resume
             // leaves it to the pump, off the UI thread).
             if self.paused.is_none() {
+                let counted = f.pending.left() > 0;
                 while let Some((ev, partly)) = f.pending.pop_front() {
                     reformat |= matches!(ev, SourceEvent::CommandChanged { .. });
                     f.pre_kept = true;
@@ -697,6 +698,13 @@ impl LiveSpace {
                     f.pre_kept = false;
                     self.rebuild |= structural;
                     changed = true;
+                }
+                // Lines left while they waited: those held before Pause go now, before
+                // more lines come, so that the Break with the count does not go with them.
+                if counted && f.keep_window(&limits) {
+                    self.rebuild = true;
+                    changed = true;
+                    trimmed.push(i);
                 }
             }
             while taken < LINES_PER_PUMP {
@@ -723,7 +731,7 @@ impl LiveSpace {
                         _ => {}
                     }
                     let partly = std::mem::take(&mut f.partly);
-                    f.pending.push_back((ev, partly));
+                    f.pending.push(ev, partly);
                     changed = true;
                     continue;
                 }
@@ -731,6 +739,10 @@ impl LiveSpace {
                 let structural = f.apply_noted(ev, &limits, i, &mut note);
                 self.rebuild |= structural;
                 changed = true;
+            }
+            // What waits is held to the Live Window too.
+            if self.paused.is_some() {
+                f.waiting = f.waiting.saturating_sub(f.pending.trim(limits.window));
             }
             if f.keep_window(&limits) {
                 self.rebuild = true;
@@ -849,6 +861,12 @@ impl LiveSpace {
         self.files.iter().map(|f| f.waiting).sum()
     }
 
+    /// Lines that came while Paused and left the Live Window before Resume,
+    /// all files together.
+    pub fn left_waiting(&self) -> usize {
+        self.files.iter().map(|f| f.pending.left()).sum()
+    }
+
     /// What [`Self::clear`] is about to take from the Log Terminals of this
     /// space, for [`Self::put_back`]: their lines, Breaks and Generations.
     pub fn text_to_keep(&self) -> Vec<ClearedText> {
@@ -906,6 +924,8 @@ impl LiveSpace {
             f.cleared = Some((at.clone(), n));
             f.loading = None;
             f.older_left = false;
+            // The older lines Load more read are gone: what comes now fills a Live Window again.
+            f.window = self.limits.window;
             f.send(SourceCommand::Clear);
         }
         // Nothing held: the order the lines came in starts again.

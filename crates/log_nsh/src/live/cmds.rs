@@ -289,7 +289,7 @@ pub(super) fn pause_cmd(cx: &Ctx) -> Result<Value, String> {
         crate::diagnostics::activity::record("live-pause", "paused".to_string());
         control(w, id, true, |ls| ls.pause());
     }
-    let mut out = cx.shared_note(if paused { format!("Resumed {name}") } else { format!("Paused {name} — new lines wait, nothing is lost") });
+    let mut out = cx.shared_note(if paused { format!("Resumed {name}") } else { format!("Paused {name} — new lines wait, up to the Live Window") });
     out["paused"] = Value::Bool(!paused);
     Ok(out)
 }

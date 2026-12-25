@@ -47,8 +47,8 @@ pub enum BreakKind {
     Resumed(u32),
     /// The Server's clock went back while resuming: lines may repeat.
     ClockWentBack,
-    /// This many lines of a Remote Command, output while Paused, did not fit
-    /// the Live Window and were dropped; their numbers are not reused.
+    /// This many lines that came while Paused (or while no tab read a Remote
+    /// Command) did not fit the Live Window and were dropped.
     Skipped(u32),
     /// The user cleared the file.
     Cleared,
