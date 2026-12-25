@@ -13,6 +13,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod app_menu;
 mod bookmark_lists;
 mod bookmarks;
 mod bottom_many_tabs;
