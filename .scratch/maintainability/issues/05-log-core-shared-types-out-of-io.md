@@ -2,7 +2,7 @@
 
 **Type:** task (moves, no behaviour change)
 
-**Status:** needs-triage
+**Status:** code done in `solid-review-2026-12-25/02` step 2, tests not run
 
 **Blocked by:** None
 
@@ -28,6 +28,6 @@ Move each type or function to the layer that owns its meaning, with a re-export 
 
 Then a test or script (like `scripts/check_core_deps.sh`) that fails if a module outside `adb cdp live remote terminal` names `crate::{adb,cdp,live,remote,terminal}`.
 
-- [ ] No pure module imports from `adb`, `cdp`, `live`, `remote`, `terminal`
-- [ ] A check keeps it that way
+- [x] No pure module imports from `adb`, `cdp`, `live`, `remote`, `terminal`
+- [x] A check keeps it that way
 - [ ] `log_core` tests of the touched modules pass
