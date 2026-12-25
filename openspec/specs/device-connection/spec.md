@@ -177,7 +177,7 @@ Chuột phải lên một Device trong dock Devices SHALL mở menu gồm đúng
 
 "Copy address" SHALL chép địa chỉ đầy đủ của Device vào clipboard và báo đã chép.
 
-"Delete Device…" SHALL hỏi lại ngay trên dòng Device, bằng cùng câu hỏi với mục Remove của Device Settings, với nút Delete và Cancel. Delete SHALL xoá Device với cùng kết quả như xoá từ Device Settings: tab của Device đóng nếu đang mở, và Log Space đang đọc Device giữ các dòng đã có. Cancel hoặc Esc SHALL để Device nguyên như cũ.
+"Delete Device…" SHALL hỏi lại trong một popover cạnh dòng Device, cùng popover với mục Remove của Device Settings, với nút Delete và Cancel; danh sách Device SHALL NOT xê dịch khi đang hỏi. Delete SHALL xoá Device với cùng kết quả như xoá từ Device Settings: tab của Device đóng nếu đang mở, và Log Space đang đọc Device giữ các dòng đã có. Cancel, Esc hoặc bấm ra ngoài popover SHALL để Device nguyên như cũ.
 
 #### Scenario: Mở menu
 - **WHEN** người dùng chuột phải "prod-2" trong dock Devices

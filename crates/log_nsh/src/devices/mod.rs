@@ -54,6 +54,7 @@ mod reload;
 mod replay;
 mod paste;
 mod ending;
+mod delete_ask;
 mod fileops;
 mod list;
 mod shell;
@@ -79,5 +80,6 @@ pub(crate) use list::{answer_big, ask_delete, clear_selection, dir_context, empt
 pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_tail, start_shell, sync_cwd, term_input};
 use shell::{focus_term, say, say_after_program, term_api, write_term};
 pub(crate) use paste::{paste_ask, paste_clipboard, send_text};
+pub(crate) use delete_ask::delete_popover;
 pub(crate) use ending::{End, checking as checking_shell, end_shell, ending_ask, shell_asked};
 pub(crate) use actions::{add_device, copy_address, import_ssh_config, quick_connect, quick_save, remove, row_menu};
