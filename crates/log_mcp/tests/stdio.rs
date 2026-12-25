@@ -21,11 +21,21 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
+        Server::start_with(true, false)
+    }
+
+    /// With its folder as `--root` or not, and with `--devices` or not.
+    fn start_with(rooted: bool, devices: bool) -> Server {
         let root = tempfile::tempdir().unwrap();
         let config = tempfile::tempdir().unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_log_mcp"))
-            .arg("--root")
-            .arg(root.path())
+        let mut command = Command::new(env!("CARGO_BIN_EXE_log_mcp"));
+        if rooted {
+            command.arg("--root").arg(root.path());
+        }
+        if devices {
+            command.arg("--devices");
+        }
+        let mut child = command
             .env("LOG_NSH_CONFIG_DIR", config.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -300,6 +310,89 @@ fn only_files_under_a_root_are_read() {
     std::fs::write(&zipped, [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0]).unwrap();
     let refused = s.err("open", json!({ "paths": [zipped.display().to_string()] }));
     assert!(refused.contains("compressed"), "{refused}");
+}
+
+/// The files of `dir`, the first the newest: `(name, text)`.
+fn aged(dir: &Path, files: &[(&str, &str)]) {
+    for (i, (name, text)) in files.iter().enumerate() {
+        let path = write(dir, name, text);
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 - 86_400 * i as u64);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    }
+}
+
+#[test]
+fn list_gives_the_roots_and_what_is_in_them() {
+    let mut s = Server::start();
+    let root = s.root.canonicalize().unwrap().display().to_string();
+    let roots = s.ok("list", json!({}));
+    assert!(roots.lines().any(|l| l == root), "{roots}");
+    assert!(s.err("list", json!({ "device": "lab" })).contains("--devices"));
+
+    let sub = s.root.join("api");
+    std::fs::create_dir(&sub).unwrap();
+    aged(&sub, &[("new.log", "12345"), ("mid.log", "123"), ("old.log", "1")]);
+    let top = s.ok("list", json!({ "dir": root }));
+    assert!(top.starts_with("1 entries") && top.contains("\napi/\t"), "{top}");
+
+    let dir = sub.display().to_string();
+    let all = s.ok("list", json!({ "dir": dir }));
+    let names: Vec<&str> = all.lines().skip(2).map(|l| l.split('\t').next().unwrap()).collect();
+    assert_eq!(names, ["new.log", "mid.log", "old.log"], "{all}");
+    assert!(all.contains("name\tsize\tmodified") && all.contains("new.log\t5\t2023-11-1"), "{all}");
+    let some = s.ok("list", json!({ "dir": dir, "limit": 2 }));
+    assert!(some.starts_with("3 entries") && some.contains("mid.log") && !some.contains("old.log") && some.contains("1 more left out"), "{some}");
+
+    let file = sub.join("new.log").display().to_string();
+    assert!(s.err("list", json!({ "dir": file })).contains("not a folder"));
+    let missing = s.root.join("nope").display().to_string();
+    assert!(s.err("list", json!({ "dir": missing })).contains("no such folder"));
+}
+
+#[test]
+fn list_tells_nothing_of_what_is_outside_the_roots() {
+    let mut s = Server::start();
+    let other = tempfile::tempdir().unwrap();
+    let secret = write(other.path(), "secret.log", "0123456789");
+    let outside = other.path().display().to_string();
+    let words = "outside the folders this server may read (--root)";
+    let parent = s.root.join("..").display().to_string();
+    for dir in [outside.clone(), parent, secret.clone(), other.path().join("missing").display().to_string()] {
+        let refused = s.err("list", json!({ "dir": dir }));
+        assert_eq!(refused, format!("{dir}: {words}"));
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        s.file("in.log", "12345");
+        symlink(s.root.join("in.log"), s.root.join("inner.log")).unwrap();
+        symlink(&secret, s.root.join("file-link")).unwrap();
+        symlink(&outside, s.root.join("dir-link")).unwrap();
+        symlink(s.root.join("nowhere"), s.root.join("broken-link")).unwrap();
+        let root = s.root.display().to_string();
+        let listed = s.ok("list", json!({ "dir": root }));
+        assert!(listed.starts_with("2 entries") && listed.contains("inner.log\t5\t"), "{listed}");
+        assert!(listed.contains("3 not described"), "{listed}");
+        for told in ["file-link", "dir-link", "broken-link", "secret", outside.as_str()] {
+            assert!(!listed.contains(told), "{told}: {listed}");
+        }
+        let link = s.root.join("dir-link").display().to_string();
+        assert_eq!(s.err("list", json!({ "dir": link })), format!("{link}: {words}"));
+    }
+}
+
+#[test]
+fn list_with_devices() {
+    // Allow control is off in an empty config: the folders are given all the same.
+    let mut s = Server::start_with(true, true);
+    let both = s.ok("list", json!({}));
+    assert!(both.contains("--root") && both.contains("Allow control"), "{both}");
+    // No --root: nothing on this computer is listed.
+    let mut s = Server::start_with(false, true);
+    let dir = s.root.display().to_string();
+    assert!(s.err("list", json!({ "dir": dir })).contains("outside the folders"));
+    assert!(s.err("list", json!({})).contains("Allow control"));
 }
 
 #[test]
