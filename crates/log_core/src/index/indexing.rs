@@ -227,7 +227,7 @@ fn read_line(
         Some(records) => otlp_event(0, records, text),
         None => parse_line_with(0, text, options.format.as_deref()),
     };
-    let mut entry = LogEntry::from_event(event);
+    let mut entry = event.into_entry();
     entry.extra = options.config.extra_spans(&entry);
     let facts = LineFacts::of_entry(&entry);
     each(RawMeta::of_entry(&entry), &facts, Some(entry.payload()));
@@ -473,7 +473,7 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
             let entries: Vec<(RawMeta, LogEntry)> = found
                 .iter()
                 .map(|record| {
-                    let mut entry = LogEntry::from_event(record_event(0, record));
+                    let mut entry = record_event(0, record).into_entry();
                     entry.extra = options.config.extra_spans(&entry);
                     if let Some(us) = at {
                         entry.set_arrival(us);

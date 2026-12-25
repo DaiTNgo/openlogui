@@ -321,7 +321,7 @@ impl LineParser {
         } else if let Some(p) = self.parent {
             event = event.into_continuation(p);
         }
-        let mut entry = LogEntry::from_event(event);
+        let mut entry = event.into_entry();
         entry.extra = self.config.extra_spans(&entry);
         entry
     }
@@ -1089,7 +1089,7 @@ mod tests {
             format.read(line).unwrap().into_iter().filter(|(_, r)| r.start < r.end).collect();
         want.push(("message".to_string(), 0..line.len()));
         want.sort_by(|a, b| a.0.cmp(&b.0));
-        let entry = LogEntry::from_event(event);
+        let entry = event.into_entry();
         let got: Vec<(String, Range<usize>)> = want.iter().map(|(n, _)| (n.clone(), entry.spans.get(n).unwrap())).collect();
         assert_eq!(got, want);
         assert_eq!(entry.time_str(), "20/Oct/2026:10:00:01 +0000");

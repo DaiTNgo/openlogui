@@ -1,7 +1,6 @@
 use crate::marker::TextMarker;
 use crate::text::Text;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -312,10 +311,10 @@ impl Stream {
 /// The texts of an entry that does not have them in its line.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OwnTexts {
-    time_str: Text,
-    tag: Text,
-    level_text: Text,
-    payload: Text,
+    pub(crate) time_str: Text,
+    pub(crate) tag: Text,
+    pub(crate) level_text: Text,
+    pub(crate) payload: Text,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -508,52 +507,5 @@ impl LogEntry {
     pub fn fields(&self) -> impl Iterator<Item = (FieldKey, &str)> {
         let rules = self.extra.fields().filter(|(key, _)| self.spans.get(key.as_str()).is_none());
         self.spans.fields().chain(rules).filter_map(|(key, r)| Some((key, self.raw_line.get(r.clone())?)))
-    }
-
-    /// The entry of a parsed line. Every text it shows is read from the
-    /// line itself through its spans; only the line's text is copied.
-    pub(crate) fn from_event(event: crate::parser::event::LogEvent<'_>) -> Self {
-        let level_span = event.span_text("level");
-        let module_span = event.span_text("module");
-        let level_text = level_span.or(event.level.as_deref()).unwrap_or("");
-        let tag = module_span.or(event.module.as_deref()).unwrap_or("");
-        let level = LogLevel::of_text(level_text);
-        // An event can have texts its spans do not give (a JSON level its
-        // key could not be placed for): keep them. A parsed line rarely does.
-        let date = event.counted_time.then(|| crate::parser::time::date_text(event.timestamp));
-        let time_str = date.as_deref().unwrap_or(event.time_str);
-        let own = (event.span_text("timestamp").unwrap_or("") != time_str
-            || event.span_text("message").unwrap_or("") != event.message
-            || module_span.unwrap_or("") != tag
-            || level_span.unwrap_or("") != level_text)
-            .then(|| {
-                std::sync::Arc::new(OwnTexts {
-                    time_str: time_str.into(),
-                    tag: tag.into(),
-                    level_text: level_text.into(),
-                    payload: event.message.into(),
-                })
-            });
-        Self {
-            index: event.index,
-            timestamp: event.timestamp,
-            has_time: event.has_time,
-            stream: None,
-            level,
-            spans: event.spans.into_spans(),
-            extra: Spans::default(),
-            parent: event.parent,
-            arrival: None,
-            raw_line: event.raw_line.into(),
-            own,
-            markers: Vec::new(),
-            request_id: event.request_id.map(Cow::into_owned),
-            trace_id: None,
-            generation: 0,
-            break_before: None,
-            break_after: None,
-            file_id: None,
-            source: None,
-        }
     }
 }

@@ -465,7 +465,7 @@ impl LineKeeper {
                 let left = left(i);
                 let mut kept = Vec::new();
                 for (n, record) in (0..).zip(records) {
-                    let keeps = self.test.keeps_entry(&LogEntry::from_event(record_event(self.seen, record)));
+                    let keeps = self.test.keeps_entry(&record_event(self.seen, record).into_entry());
                     self.parent = Some(keeps);
                     if keeps && left.as_ref().is_none_or(|l| l.contains(&n)) {
                         kept.push(n);
