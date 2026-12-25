@@ -1,7 +1,9 @@
-//! Work done in the Preview Tab of a log keeps the tab (ADR-0056): one Effect looks at what the user can
+//! Work done in the Preview Tab keeps the tab (ADR-0056). A Device's: a field changed, or a connection; a
+//! Command's: anything typed, chosen or run. A log's: one Effect looks at what the user can
 //! change in it (Filter, Search, Focus Tabs, columns, Bookmarks, the Log Space itself), so a new feature
 //! need not say so. Scrolling, selecting, copying and opening a dock change none of it.
 
+use crate::commands::TabWork;
 use crate::spaces::entry::SpaceEntry;
 use crate::ws::*;
 use log_core::filter::FilterState;
@@ -76,6 +78,40 @@ struct Seen {
 
 /// Called once, at the window's start.
 pub fn install(w: Ws) {
+    logs(w);
+    pages(w);
+}
+
+/// The Preview Tab of a Device or a Command.
+fn pages(w: Ws) {
+    let was: RefCell<Option<(Page, TabWork)>> = RefCell::new(None);
+    effect(move || {
+        let page = match w.preview.tab().get() {
+            Some(StripTab::Page(p)) => p,
+            _ => {
+                was.replace(None);
+                return untracked(|| hold_preview(w, false));
+            }
+        };
+        let (worked, held) = match &page {
+            Page::Device(n) => crate::devices::tab_work(w, n),
+            Page::Command(n) => {
+                let now = TabWork::now(w, n);
+                let before = was.replace(now.clone().map(|x| (page.clone(), x))).filter(|(p, _)| *p == page).map(|(_, x)| x);
+                (now.is_some_and(|x| x.worked(before.as_ref())), false)
+            }
+            _ => (false, false),
+        };
+        untracked(|| {
+            hold_preview(w, held);
+            if worked {
+                keep_tab(w, &StripTab::Page(page));
+            }
+        });
+    });
+}
+
+fn logs(w: Ws) {
     let seen: RefCell<Option<Seen>> = RefCell::new(None);
     let round = signal(0u64);
     effect(move || {

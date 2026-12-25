@@ -10,7 +10,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::commands::cmd_menu;
-use crate::commands::edit;
+use super::actions::look_at;
 use crate::commands::engine;
 use crate::commands::import;
 use crate::commands::import_dialog;
@@ -354,7 +354,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
                 run_in_tab(w, &run_c, pressed.get_untracked())
             } else {
                 pressed.set(shown_device(w));
-                edit(w, &whole(w, &edit_c))
+                look_at(w, &whole(w, &edit_c))
             }
         })
         .on_context_menu(move |_: &ContextMenuEvent| cmd_popup(w, &whole(w, &menu_c)))

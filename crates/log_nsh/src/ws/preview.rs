@@ -2,7 +2,7 @@
 //! place of (ADR-0056). Every other tab is kept. What puts a tab there and what keeps it is told here;
 //! who shows and replaces it is the owner of what it shows (a Log Space's: `spaces::show::activate`).
 
-use super::{StripTab, Ws};
+use super::{Page, StripTab, Ws, set_tab_order, show_page, user_strip};
 use nsh_core::prelude::*;
 use nsh_core::time::Instant;
 use std::time::Duration;
@@ -32,17 +32,29 @@ struct Wish {
 #[derive(Clone, Copy)]
 pub struct Preview {
     tab: Signal<Option<StripTab>>,
+    /// Something runs in it that a replace would cut, and that is no work of the user's (a Device's Test).
+    held: Signal<bool>,
+    /// The Log Space's tab a page took the place of, until `spaces::show` closed it.
+    left: Signal<Option<(u64, Option<usize>)>>,
     wish: Stored<Wish>,
     pressed: Stored<Option<(StripTab, PressedOn, Instant)>>,
 }
 
 impl Preview {
     pub fn new() -> Self {
-        Preview { tab: signal(None), wish: stored(Wish::default()), pressed: stored(None) }
+        Preview { tab: signal(None), held: signal(false), left: signal(None), wish: stored(Wish::default()), pressed: stored(None) }
     }
     /// The Preview Tab. It may name a tab closed since: nothing draws it then.
     pub fn tab(self) -> ReadSignal<Option<StripTab>> {
         self.tab.read_only()
+    }
+    /// The tab the next one may take the place of. Not tracked.
+    pub fn free(self) -> Option<StripTab> {
+        if self.held.get_untracked() { None } else { self.tab.get_untracked() }
+    }
+    /// The Log Space's tab a page took the place of: `spaces::show` closes it and takes this away.
+    pub fn left(self) -> Signal<Option<(u64, Option<usize>)>> {
+        self.left
     }
 }
 
@@ -50,6 +62,64 @@ impl Preview {
 pub fn set_preview(w: Ws, t: Option<StripTab>) {
     if w.preview.tab.with_untracked(|p| *p != t) {
         w.preview.tab.set(t);
+    }
+}
+
+/// Whether the Preview Tab must not be replaced now. It is still a preview.
+pub fn hold_preview(w: Ws, on: bool) {
+    if w.preview.held.with_untracked(|h| *h != on) {
+        w.preview.held.set(on);
+    }
+}
+
+/// The user looks at `p` from the left dock: it shows in the Preview Tab, in the place of what was there,
+/// unless it has a tab. Nothing is asked: what would ask has kept its tab (`shell::keep_worked`).
+pub fn preview_page(w: Ws, p: Page) {
+    let key = StripTab::Page(p.clone());
+    // A log still being read for an earlier press does not show over it.
+    wish_preview(w, &key);
+    take_wish(w, &key);
+    if w.pages.with_untracked(|v| v.contains(&p)) {
+        return show_page(w, p);
+    }
+    // Together: the order lets go of a tab that is not open.
+    batch(|| {
+        let strip = untracked(|| user_strip(w));
+        let mut pages = w.pages.get_untracked();
+        match w.preview.free().filter(|t| strip.contains(t)) {
+            Some(StripTab::Page(old)) => {
+                replace_in_order(w, &StripTab::Page(old.clone()), &key);
+                for x in pages.iter_mut().filter(|x| **x == old) {
+                    *x = p.clone();
+                }
+            }
+            Some(old @ StripTab::Log(id, part)) => {
+                // Logs come before pages until a tab is dragged: the order is written down, so the place stays.
+                set_tab_order(w, strip);
+                replace_in_order(w, &old, &key);
+                pages.push(p.clone());
+                w.preview.left.set(Some((id, part)));
+            }
+            None => pages.push(p.clone()),
+        }
+        w.pages.set(pages);
+        set_preview(w, Some(key));
+        w.page.set(Some(p));
+    });
+}
+
+/// The log `new` takes the place of the page `old`, which closes. In one `batch` with the change of `Ws::tabs`.
+pub fn replace_page(w: Ws, old: &Page, new: &StripTab) {
+    set_tab_order(w, untracked(|| user_strip(w)));
+    replace_in_order(w, &StripTab::Page(old.clone()), new);
+    w.pages.update(|v| v.retain(|p| p != old));
+}
+
+/// `new` where `old` is in the dragged order, if there is one.
+pub fn replace_in_order(w: Ws, old: &StripTab, new: &StripTab) {
+    let order = w.tab_order.get_untracked();
+    if order.contains(old) {
+        set_tab_order(w, order.into_iter().filter(|t| t != new).map(|t| if t == *old { new.clone() } else { t }).collect());
     }
 }
 

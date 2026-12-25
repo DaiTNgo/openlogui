@@ -189,7 +189,7 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
         .iter()
         .enumerate()
         .filter(|(_, t)| t.is_user())
-        .map(|(i, t)| json!({ "space": t.space, "file": file_name(t.space, t.part), "pinned": t.pinned, "preview": preview == Some(StripTab::Log(t.space, t.part)), "shown": shown_i == Some(i), "watch": t.watch }))
+        .map(|(i, t)| json!({ "space": t.space, "file": file_name(t.space, t.part), "pinned": t.pinned, "preview": preview.as_ref() == Some(&StripTab::Log(t.space, t.part)), "shown": shown_i == Some(i), "watch": t.watch }))
         .collect();
     let groups: Vec<Value> = w.groups.list().with_untracked(|v| {
         v.iter()
@@ -216,7 +216,15 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             })
             .collect()
     });
-    let pages: Vec<Value> = w.pages.with_untracked(|v| v.iter().map(page_json).collect());
+    let pages: Vec<Value> = w.pages.with_untracked(|v| {
+        v.iter()
+            .map(|p| {
+                let mut j = page_json(p);
+                j["preview"] = json!(preview.as_ref() == Some(&StripTab::Page(p.clone())));
+                j
+            })
+            .collect()
+    });
     let shown = match &page {
         Some(p) => json!({ "kind": "page", "page": page_json(p) }),
         None => match shown_i.and_then(|i| all_tabs.get(i).map(|t| (i, *t))) {

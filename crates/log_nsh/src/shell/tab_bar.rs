@@ -51,7 +51,7 @@ const TAB_FILE_ICON: f32 = 11.0;
 /// The × of a tab: smaller than `size::ICON_XS`, light next to the name. One of a kind.
 const TAB_CLOSE_ICON: f32 = 8.0;
 /// What the Preview Tab says of itself.
-const PREVIEW_TIP: &str = "Preview: the next Log Space you look at takes this tab. Double-click to keep it.";
+const PREVIEW_TIP: &str = "Preview: the next thing you open from the sidebar takes this tab. Double-click to keep it.";
 /// The band of an Agent Group's colour along the top of its chip and
 /// Agent Tabs, drawing them together. One of a kind.
 const GROUP_BAND_H: f32 = 2.0;
@@ -90,7 +90,8 @@ pub(super) fn page_name(w: Ws, p: &Page) -> String {
 enum UserTab {
     /// At this place in `Ws::tabs`, its name, and whether it is the Preview Tab.
     Log(usize, TabRef, String, bool),
-    Page(Page, String),
+    /// Its name, and whether it is the Preview Tab.
+    Page(Page, String, bool),
 }
 
 pub fn tab_bar(w: Ws) -> View {
@@ -134,13 +135,16 @@ pub fn tab_bar(w: Ws) -> View {
         let names = names.get();
         let preview = w.preview.tab().get();
         tabs.with(|ts| {
-            tab_order::user_strip(w)
+            user_strip(w)
                 .into_iter()
                 .filter_map(|s| match s {
                     StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default(), preview.as_ref() == Some(&s))),
                     StripTab::Page(p) => {
                         let name = page_name(w, &p);
-                        Some(UserTab::Page(p, name))
+                        {
+                            let on = preview.as_ref() == Some(&StripTab::Page(p.clone()));
+                            Some(UserTab::Page(p, name, on))
+                        }
                     }
                 })
                 .collect::<Vec<_>>()
@@ -177,7 +181,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_color(theme().border)
         .test_id("tabbar");
     // Past the last of the user's tabs (the empty bar, an Agent Group): a drop goes after it.
-    drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
+    drop_place(w, hand, bar, move |_| untracked(|| user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
             let Some(pct) = w.load_pct.get() else {
@@ -204,9 +208,9 @@ fn user_tabs(w: Ws, users: Memo<Vec<UserTab>>, shown: Memo<Option<usize>>, sight
                 let on = at == Some(i);
                 log_tab(w, i, t, name, on, Kind::User(hand, preview), on.then(|| sight.target()))
             }
-            UserTab::Page(p, name) => {
+            UserTab::Page(p, name, preview) => {
                 let on = page.as_ref() == Some(&p);
-                page_tab(w, p, name, on, hand, on.then(|| sight.target()))
+                page_tab(w, p, name, on, (hand, preview), on.then(|| sight.target()))
             }
         });
     }
@@ -321,7 +325,7 @@ fn tab_name(name: &str, on: bool) -> Text {
 }
 
 /// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
-fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<ElementRef>) -> TabElement {
+fn page_tab(w: Ws, p: Page, name: String, on: bool, (hand, preview): (Hand, bool), reveal: Option<ElementRef>) -> TabElement {
     let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
     let menu = p.clone();
     let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| page_menu(w, &menu));
@@ -329,9 +333,12 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
     if matches!(p, Page::Compare(_)) {
         tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(tab_ink(on)));
     }
+    if preview {
+        tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
+    }
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
-        .child(tab_name(&name, on))
+        .child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) })
         .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
@@ -341,6 +348,10 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
         .items_stretch()
         .flex_none()
         .on_press(move |_: &()| {
+            let me = StripTab::Page(show.clone());
+            if pressed_twice(w, &me, PressedOn::Tab) {
+                keep_tab(w, &me);
+            }
             crate::spaces::agent_groups::follow_off(w);
             crate::ws::show_page(w, show.clone())
         })
@@ -608,12 +619,14 @@ fn tab_menu(w: Ws, i: usize) {
 
 /// The menu of the tab of page `p`: what its row in the dock offers (a Device, a Terminal Command), then the closing ones.
 fn page_menu(w: Ws, p: &Page) {
-    let mut items = match p {
+    let mut items = keep_items(w, &StripTab::Page(p.clone()));
+    let own = match p {
         Page::Device(n) => crate::devices::menu_items(w, n, w.dev.deleting_tab),
         Page::Command(n) => crate::commands::tab::menu_items(w, n),
         _ => Vec::new(),
     };
-    if !items.is_empty() {
+    if !own.is_empty() {
+        items.extend(own);
         items.push(MenuItem::separator());
     }
     items.extend(closing_items(w, StripTab::Page(p.clone())));

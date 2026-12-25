@@ -162,12 +162,17 @@ fn is_running(w: Ws, name: &str) -> bool {
 
 /// Opens the Commands tab of `c` (a built-in opens to read).
 pub fn edit(w: Ws, c: &TermCmd) {
-    open_tab(w, c);
+    open_tab(w, c, false);
 }
 
-/// [`edit`]; `false` when the tab shows a running command of the same name
+/// A click on `c` in the dock: [`edit`], in the Preview Tab if it has no tab (ADR-0056).
+pub(super) fn look_at(w: Ws, c: &TermCmd) {
+    open_tab(w, c, true);
+}
+
+/// [`edit`], or [`look_at`] (`look`); `false` when the tab shows a running command of the same name
 /// and another Set, which keeps it.
-pub(super) fn open_tab(w: Ws, c: &TermCmd) -> bool {
+pub(super) fn open_tab(w: Ws, c: &TermCmd, look: bool) -> bool {
     // The file may have changed since it was last looked at.
     crate::commands::reload_now(w);
     let c = whole(w, c);
@@ -203,7 +208,13 @@ pub(super) fn open_tab(w: Ws, c: &TermCmd) -> bool {
             m.insert(c.name.clone(), d);
         });
     }
-    crate::ws::show_page(w, Page::Command(c.name.clone()));
+    let page = Page::Command(c.name.clone());
+    if look {
+        crate::ws::preview_page(w, page);
+    } else {
+        crate::ws::show_page(w, page.clone());
+        crate::ws::keep_tab(w, &StripTab::Page(page));
+    }
     true
 }
 

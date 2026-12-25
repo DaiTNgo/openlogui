@@ -142,6 +142,10 @@ Thanh tab của người dùng SHALL có nhiều nhất một Preview Tab, tên 
 - **WHEN** người dùng bấm lần lượt "Payment", "Auth" và "Jobs" trên sidebar, cả ba chưa có tab
 - **THEN** chỉ có một tab "Jobs", tên in nghiêng
 
+#### Scenario: Log và Device dùng chung
+- **WHEN** "Payment" ở Preview Tab giữa hai tab khác, và người dùng bấm Device "nas" trong dock Devices
+- **THEN** "nas" thay "Payment" ở đúng chỗ đó, tên in nghiêng, và "nas" không kết nối
+
 #### Scenario: Làm việc thì giữ
 - **WHEN** "Payment" ở Preview Tab, người dùng gõ Search rồi bấm "Auth"
 - **THEN** tab "Payment" còn nguyên Search, và "Auth" mở ở một Preview Tab bên cạnh

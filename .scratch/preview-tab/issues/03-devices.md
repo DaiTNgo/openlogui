@@ -1,6 +1,6 @@
 # 03: Devices in the Preview Tab
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: 01, 05
 
@@ -16,11 +16,18 @@ Blocked by: 01, 05
 - The first press of a double click opens the preview, the second connects: it must be the same tab, and the row must stay the same view in between.
 - What `ask_before_close_page` would ask about must never come up from a replace.
 
-- [ ] Three Devices clicked: one tab, on the third's Settings; nothing connected
-- [ ] A Device, then a log: the log takes the same tab, and the other way round
-- [ ] A double click connects in one kept tab
-- [ ] A field changed, then another Device clicked: both tabs there, the change still in the first
-- [ ] Connected, connecting, and lost: never replaced
-- [ ] Connected by a running Terminal Command: looked at, then left; the command runs on
-- [ ] No question appears from a replace
-- [ ] Spec `device-connection` and `CONTEXT.md` updated; the `devices_files` tests of the dock and tabs pass
+- [x] Three Devices clicked: one tab, on the third's Settings; nothing connected
+- [x] A Device, then a log: the log takes the same tab, and the other way round
+- [x] A double click connects in one kept tab
+- [x] A field changed, then another Device clicked: both tabs there, the change still in the first
+- [x] Connected, connecting, and lost: never replaced
+- [x] Connected by a running Terminal Command: looked at, then left; the command runs on
+- [x] No question appears from a replace
+- [x] Spec `device-connection` and `CONTEXT.md` updated; the `devices_files` tests of the dock and tabs pass
+
+## Comments
+
+- `ws::preview_page` (page takes the place) and `spaces/show.rs` (log takes the place); `shell/keep_worked.rs` decides what is work; `devices::tab_work` says it for a Device.
+- A Test holds the tab without keeping it: the next thing opens beside.
+- A Device connected without its tab, for a Terminal Command, is kept as soon as it is looked at: its `Conn` is not Off. Tested in `terminal_commands/commands.rs`.
+- An edited file not uploaded needs a connection, which has kept the tab by then.

@@ -188,7 +188,7 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
         .on_focus(rf.on_focus(&name))
         .on_blur(rf.on_blur(&name))
         .on_press(move |e: &PressEvent| {
-            if e.clicks >= 2 { open(w, &name) } else { open_settings(w, &name) }
+            if e.clicks >= 2 { open(w, &name) } else { super::conn::look_at(w, &name) }
         })
         .on_context_menu(move |e: &ContextMenuEvent| super::row_menu(w, &m, e.page_position))
         .child(look);

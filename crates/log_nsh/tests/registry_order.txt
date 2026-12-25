@@ -5,7 +5,7 @@ workspace.open_keymap|Workspace|Keymap||Some(OpenKeymap)|false|false|true|View|0
 workspace.next_tab|Workspace|Next Tab||Some(NextTab)|false|false|true|View|0
 workspace.prev_tab|Workspace|Previous Tab||Some(PrevTab)|false|false|true|View|0
 workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|false|false|true|View|0
-workspace.keep_tab|Workspace|Keep Tab||None|true|false|true|Window|0
+workspace.keep_tab|Workspace|Keep Tab||None|false|false|true|Window|0
 workspace.close_other_tabs|Workspace|Close Other Tabs||Some(CloseOtherTabs)|false|false|true|Window|0
 workspace.close_all_tabs|Workspace|Close All Tabs||None|false|false|true|Window|0
 compare.new|Compare|New…||None|false|true|true|View|6

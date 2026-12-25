@@ -1,6 +1,6 @@
 # 04: Commands in the Preview Tab
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: 01, 05
 
@@ -16,9 +16,14 @@ Blocked by: 01, 05
 - Tabs of Commands go by name, and two Sets may have the same name. `open_tab` then changes the draft of the tab that is there: a preview stays a preview, a kept tab stays kept, and a running one refuses as today.
 - `open_tab` fills the draft before it shows the page; `commands/cmds.rs` writes what waits and stops the run by an Effect on `w.pages`. Check that a replace leaves the new draft as it is.
 
-- [ ] Three Commands clicked: one tab, on the third
-- [ ] One letter typed, then another Command clicked: both tabs there, the text written to its file
-- [ ] A double click runs in one kept tab; clicking elsewhere does not stop it or lose its output
-- [ ] Two Commands of one name in two Sets, clicked in turn: one tab, showing the second
-- [ ] A Command renamed while its tab is the preview: the tab follows the new name and is kept
-- [ ] Spec `terminal-command` and `CONTEXT.md` updated; the `terminal_commands` tests of the dock pass
+- [x] Three Commands clicked: one tab, on the third
+- [x] One letter typed, then another Command clicked: both tabs there, the text written to its file
+- [x] A double click runs in one kept tab; clicking elsewhere does not stop it or lose its output
+- [x] Two Commands of one name in two Sets, clicked in turn: one tab, showing the second
+- [x] A Command renamed while its tab is the preview: the tab follows the new name and is kept
+- [x] Spec `terminal-command` and `CONTEXT.md` updated; the `terminal_commands` tests of the dock pass
+
+## Comments
+
+- `commands/tab_work.rs` compares the draft and the run; another Set's command of the same name is not a change.
+- What a command printed stays by its name when its tab closes, so only a new run counts as work.

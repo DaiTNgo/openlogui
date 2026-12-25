@@ -39,7 +39,9 @@ mod agent;
 pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
+mod tab_work;
 
 pub(crate) use actions::{copy, delete, edit, import, import_file, load_pins, move_into, name_line, saved_last, edit_at, unsave, new_command, pinned, pins, save_line, sets, show_dock, toggle_pin, why_not, write_waiting};
 pub(crate) use cmds::{import_dialog, install};
 pub(crate) use state::{CmdView, Cmds, Draft};
+pub(crate) use tab_work::TabWork;

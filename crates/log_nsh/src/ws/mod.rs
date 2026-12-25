@@ -15,8 +15,8 @@ mod undo;
 
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
-pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripTab, ViewId, close_page, rename_page, set_tab_order, show_page, tab_order_without_file};
-pub(crate) use preview::{Asked, Preview, PressedOn, keep_tab, open_kept, overtaken, pressed_twice, set_preview, take_wish, wish_preview, wished};
+pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripTab, ViewId, arrange, close_page, rename_page, set_tab_order, show_page, tab_order_without_file, user_strip};
+pub(crate) use preview::{Asked, Preview, PressedOn, hold_preview, keep_tab, open_kept, overtaken, pressed_twice, preview_page, replace_in_order, replace_page, set_preview, take_wish, wish_preview, wished};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
 

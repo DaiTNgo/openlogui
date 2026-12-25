@@ -61,7 +61,7 @@ pub fn workspace() -> Vec<Command> {
         // A page's tab too (Settings, a Device).
         Command { keymap: Some(K::CloseTab), ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         // The Preview Tab stays from now on (ADR-0056).
-        Command { log_only: true, refuses: Some(kept_already), scope: Scope::Window, ..Command::view("workspace.keep_tab", "Workspace", "Keep Tab", keep_shown) },
+        Command { refuses: Some(kept_already), scope: Scope::Window, ..Command::view("workspace.keep_tab", "Workspace", "Keep Tab", keep_shown) },
         // With a page in front too: it is the tab kept.
         Command { keymap: Some(K::CloseOtherTabs), scope: Scope::Window, ..Command::view("workspace.close_other_tabs", "Workspace", "Close Other Tabs", close_other_tabs) },
         Command { scope: Scope::Window, ..Command::view("workspace.close_all_tabs", "Workspace", "Close All Tabs", close_all_tabs) },

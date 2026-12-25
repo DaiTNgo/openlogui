@@ -62,15 +62,12 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
             let key = StripTab::Log(id, part);
             let asked = take_wish(w, &key);
             let old = if asked.is_some() { replaceable(w, &tabs) } else { None };
+            let old_page = if asked.is_some() { w.preview.free() } else { None }.and_then(|t| if let StripTab::Page(p) = t { Some(p) } else { None });
             if !tabs.iter().any(|t| t.is_user() && t.space == id && t.part == part) {
                 if let Some(at) = old {
                     let gone = std::mem::replace(&mut tabs[at], TabRef::user(id, part));
-                    let was = StripTab::Log(gone.space, gone.part);
                     // In its place in the dragged order too.
-                    let order = w.tab_order.get_untracked();
-                    if order.contains(&was) {
-                        set_tab_order(w, order.into_iter().map(|t| if t == was { key.clone() } else { t }).collect());
-                    }
+                    replace_in_order(w, &StripTab::Log(gone.space, gone.part), &key);
                     replaced = Some((gone.space, gone.part));
                 } else {
                     let at = match tabs.iter().rposition(|t| t.is_user() && t.space == id) {
@@ -78,11 +75,14 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
                         None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
                     };
                     tabs.insert(at, TabRef::user(id, part));
+                    if let Some(p) = old_page.as_ref().filter(|p| w.pages.with_untracked(|v| v.contains(p))) {
+                        replace_page(w, p, &key);
+                    }
                 }
                 crate::spaces::set_tabs(w, tabs);
                 if asked == Some(Asked::Preview) {
                     set_preview(w, Some(key));
-                } else if replaced.is_some() || w.preview.tab().with_untracked(|p| p.as_ref() == Some(&key)) {
+                } else if replaced.is_some() || old_page.is_some() || w.preview.tab().with_untracked(|p| p.as_ref() == Some(&key)) {
                     // Closed as the preview, opened again to stay.
                     set_preview(w, None);
                 }
@@ -108,7 +108,7 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
 /// The place in `tabs` of the Preview Tab, if the next one may take it. One that would lose a Search or a
 /// Focus Tab stays, kept (the Effect of `shell::keep_worked` has kept it by then; this is the last look).
 fn replaceable(w: Ws, tabs: &[TabRef]) -> Option<usize> {
-    let StripTab::Log(id, part) = w.preview.tab().get_untracked()? else { return None };
+    let StripTab::Log(id, part) = w.preview.free()? else { return None };
     let at = tabs.iter().position(|t| t.is_user() && !t.pinned && t.space == id && t.part == part)?;
     let free = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).is_some_and(|e| e.kind == SpaceKind::Static && !e.holds_session(part)));
     free.then_some(at)
@@ -124,6 +124,34 @@ fn let_go_replaced(w: Ws, id: u64, part: Option<usize>) {
     if !w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id)) {
         let_go_lines(w, id);
     }
+}
+
+/// Closes the tab of a Log Space that a page took the place of (`ws::preview_page`): it has the Preview Tab's
+/// place already, and nothing is read for it. Called once, at the window's start.
+pub fn watch_left(w: Ws) {
+    effect(move || {
+        let Some((id, part)) = w.preview.left().get() else { return };
+        untracked(|| {
+            w.preview.left().set(None);
+            let mine = |t: &TabRef| t.is_user() && t.space == id && t.part == part;
+            let Some(at) = w.tabs.with_untracked(|v| v.iter().position(mine)) else { return };
+            crate::spaces::update_tabs(w, |v| {
+                v.remove(at);
+            });
+            if w.shown.get_untracked().is_user() && view_key(w) == Some((id, part)) {
+                // Under the page now: the nearest log whose lines are held, else none (`shell::page::close_page` shows one then).
+                let read = |t: &TabRef| w.spaces.with_untracked(|v| v.iter().find(|e| e.id == t.space).and_then(|e| Some(SharedSpace { id: e.id, space: e.loaded.clone()?, part: t.part })));
+                let tabs = w.tabs.get_untracked();
+                let next = tabs[..at].iter().rev().chain(&tabs[at..]).filter(|t| t.is_user() && t.part.is_none()).find_map(read);
+                let page = w.page.get_untracked();
+                batch(|| {
+                    activate(w, next);
+                    w.page.set(page);
+                });
+            }
+            let_go_replaced(w, id, part);
+        });
+    });
 }
 
 /// The Log Spaces read now, merged, in sidebar order.

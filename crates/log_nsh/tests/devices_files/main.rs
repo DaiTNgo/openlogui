@@ -46,6 +46,7 @@ mod device_shell_again;
 mod device_shell_end;
 mod device_shell_ending;
 mod device_shell_folder;
+mod preview_devices;
 mod device_shell_input;
 mod device_shell_menu;
 mod device_shell_scroll;

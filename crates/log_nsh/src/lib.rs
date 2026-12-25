@@ -174,6 +174,7 @@ pub fn App() -> impl IntoElement {
     shell::tab_order::install(w);
     shell::close_many::install(w);
     shell::keep_worked::install(w);
+    spaces::show::watch_left(w);
     focus::tabs::install(w, view::actions::user_view(w).into());
     search::history::install(w);
     // The Terminal Commands are read before the console binds their shortcuts.

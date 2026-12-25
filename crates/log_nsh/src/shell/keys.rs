@@ -48,7 +48,7 @@ fn next_place(at: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 
 fn stops_now(w: Ws) -> Vec<Stop> {
     let groups: Vec<(GroupId, bool)> = w.groups.list().with_untracked(|v| v.iter().map(|g| (g.id, g.open)).collect());
-    let user = untracked(|| super::tab_order::user_strip(w));
+    let user = untracked(|| user_strip(w));
     w.tabs.with_untracked(|t| stops(user, t, &groups))
 }
 

@@ -46,13 +46,36 @@ pub fn shown(w: Ws) -> Option<String> {
     w.shown_dev.get()
 }
 
-/// A click on a Device in the dock: its tab, on Device Settings. Nothing connects.
+/// Its tab, on Device Settings, to stay. Nothing connects.
 pub fn open_settings(w: Ws, name: &str) {
     if w.dev.get(name).is_none() {
         return;
     }
     w.dev.update(name, |rt| rt.view = View::Settings);
-    crate::ws::show_page(w, Page::Device(name.to_string()));
+    show_kept(w, name);
+}
+
+/// A click on a Device in the dock: its Settings, in the Preview Tab if it has no tab (ADR-0056). Nothing connects.
+pub(super) fn look_at(w: Ws, name: &str) {
+    if w.dev.get(name).is_none() {
+        return;
+    }
+    w.dev.update(name, |rt| rt.view = View::Settings);
+    crate::ws::preview_page(w, Page::Device(name.to_string()));
+}
+
+fn show_kept(w: Ws, name: &str) {
+    let p = Page::Device(name.to_string());
+    crate::ws::show_page(w, p.clone());
+    crate::ws::keep_tab(w, &crate::ws::StripTab::Page(p));
+}
+
+/// What the tab of `name` holds: (work of the user's, or a connection that closing it would end; a Test that runs). Tracked.
+pub(crate) fn tab_work(w: Ws, name: &str) -> (bool, bool) {
+    let changed = w.dev.drafts.with(|m| m.contains_key(name));
+    let used = w.dev.rt.with(|m| m.get(name).is_some_and(|rt| rt.conn != Conn::Off || !rt.edit_asks.is_empty() || rt.bug.is_some()));
+    let tests = w.dev.test.with(|t| t.as_ref().is_some_and(|t| t.key == name && matches!(t.status, browser::Note::Working(_))));
+    (changed || used, tests)
 }
 
 /// A double click on a Device in the dock (and Quick Connect): its tab, on
@@ -60,7 +83,7 @@ pub fn open_settings(w: Ws, name: &str) {
 pub fn open(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     w.dev.update(name, |rt| rt.view = View::Shell);
-    crate::ws::show_page(w, Page::Device(name.to_string()));
+    show_kept(w, name);
     match w.dev.rt_of(name).conn {
         Conn::Off | Conn::Lost if d.supported() => connect(w, name),
         // Connected for a Terminal Command (no Shell then): its Files and Shell now.

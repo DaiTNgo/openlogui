@@ -68,7 +68,7 @@ mod actions;
 pub use state::View;
 pub(crate) use state::{Adding, Naming, TestAsk, Tested, Ask, Conn, DPanel, Devs, Edit, EditKind, FormError, Retry, Rt, Transfer, edit_text, list_focus, lost_words, path_focus, set_dialog, set_edit_text, set_list_focus, set_list_height, set_path_focus};
 use state::{SHELL_LINES, TRANSCRIPT_MAX, side};
-pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, reconnect, release, release_quiet, set_live_use, shown, trust, watch_tabs};
+pub(crate) use conn::{tab_work, answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, reconnect, release, release_quiet, set_live_use, shown, trust, watch_tabs};
 use conn::lost;
 pub use conn::set_retry_wait;
 pub(crate) use dir_listing::{entries_json, list_dir};

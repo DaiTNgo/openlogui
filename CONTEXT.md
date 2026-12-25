@@ -30,7 +30,7 @@ A single file of a Log Space opened on its own, showing only that file's rows.
 _Avoid_: File tab, single view.
 
 **Preview Tab**:
-The one tab of the user's that the next thing looked at takes the place of; its name is in italics. A press on a Static Log Space or a file of one in the sidebar shows it there. A double click (on the row or the tab), Keep Tab, a drag, or work in it (a Filter, a Search, a Bookmark, ...) makes it a kept tab, and the next press opens a new Preview Tab beside it. A Live Log Space, and all that Open Files, a drop or the Command Palette opens, is kept from the start (ADR-0056).
+The one tab of the user's that the next thing looked at takes the place of; its name is in italics. A press in the left dock on a Static Log Space, a file of one, a Device or a Terminal Command shows it there: one tab for all of them. A double click (on the row or the tab), Keep Tab, a drag, or work in it (a Filter, a Search, a Bookmark; a field of a Device changed, or its connection; a Command typed in or run; ...) makes it a kept tab, and the next press opens a new Preview Tab beside it. A Live Log Space, and all that Open Files, a drop or the Command Palette opens, is kept from the start (ADR-0056).
 _Avoid_: temporary tab, transient tab.
 
 **Pinned Tab**:

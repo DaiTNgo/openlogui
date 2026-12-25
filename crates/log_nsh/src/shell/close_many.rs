@@ -1,7 +1,6 @@
 //! Close Other Tabs and Close All Tabs: the user's tabs, of Log Spaces and pages alike. A page whose ×
 //! would ask (a Log Format not saved, a command in a Device's Shell) asks here too, one page at a time.
 
-use super::tab_order::user_strip;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::collections::VecDeque;

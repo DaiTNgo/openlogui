@@ -21,5 +21,12 @@ pub fn close_page(w: Ws, p: &Page) {
     if crate::devices::edit::ask_before_close_page(w, p) {
         return;
     }
+    let showed = w.page.with_untracked(|s| s.as_ref() == Some(p));
     crate::ws::close_page(w, p);
+    // No log was under it (a page took its place in the Preview Tab): the last one shows, read if it is not.
+    if showed && w.shown.get_untracked().is_user() && w.file.with_untracked(Option::is_none) {
+        if let Some(i) = w.tabs.with_untracked(|v| v.iter().rposition(|t| t.is_user())) {
+            crate::view::tabs::activate_tab(w, i);
+        }
+    }
 }
