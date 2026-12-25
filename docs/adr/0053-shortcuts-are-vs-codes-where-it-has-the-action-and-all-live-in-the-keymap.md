@@ -24,19 +24,18 @@ The app's users work in VS Code. Several shortcuts did something else here than 
 
 ## Amendment 2026-12-25: which keys skip the shell
 
-Off macOS the app's keys and a shell's are both Ctrl. An nsh `Terminal` binds Ctrl with every letter while it has the keyboard, so all of them went to the shell. **We follow VS Code here too**: a Shortcut is kept from the shell when its Command's action is in VS Code's default `terminal.integrated.commandsToSkipShell` **and** VS Code's key for it on Windows and Linux is Ctrl with one letter. Every other Ctrl+letter goes to the shell.
+Off macOS the app's keys and a shell's are both Ctrl. An nsh `Terminal` binds Ctrl with every letter while it has the keyboard, so all of them went to the shell. **We follow VS Code here too**: a Shortcut is kept from the shell when its Command's action is in VS Code's default `terminal.integrated.commandsToSkipShell` **and** VS Code's key for it on Windows and Linux is Ctrl with one letter. Every other Ctrl+letter goes to the shell, and so does Ctrl+W (below).
 
 | Key | Command | VS Code's command | Where |
 |---|---|---|---|
 | Ctrl+P | Open Files… | `workbench.action.quickOpen` | Device Shell, Log Terminal |
-| Ctrl+W | Close Tab | `workbench.action.terminal.killEditor` | Device Shell |
 | Ctrl+J | Bottom View: Show / Hide | `workbench.action.togglePanel` | Log Terminal |
 | Ctrl+F | Find in Log | `workbench.action.terminal.focusFind` | Log Terminal |
 
-- **Ctrl+W depends on where the terminal is.** `killEditor` has its key only for a terminal in the editor area; `workbench.action.closeActiveEditor` is not on the list, so in VS Code's terminal panel Ctrl+W deletes a word. The Device Shell is what its tab shows, so it is the first; the Log Terminal floats over the log, so it is the second. (On Windows VS Code shows Ctrl+F4 first and has Ctrl+W as well.)
+- **Ctrl+W is the shell's, unlike VS Code.** `workbench.action.terminal.killEditor` is on its list and closes a terminal in the editor area with Ctrl+W, which is where the Device Shell is. Here that would end the Shell and the Device's connection, with no question and no undo, on the key that deletes a word in bash and zsh. The user chose the shell (2026-12-25). Outside the Shell, Ctrl+W still closes the tab.
 - **Ctrl+J and Ctrl+F stay with the Device Shell**: those Commands do nothing on a Device's tab, and a key that does nothing is better sent.
 - **Not on VS Code's list, so the shell's**: Ctrl+B (`toggleSidebarVisibility`), Ctrl+G (`gotoLine`) and Ctrl+O (`files.openFile`), though the app has these actions. Nor Ctrl+K (here the Command Palette, whose key there is Ctrl+Shift+P) and Ctrl+I (the Inspector, which VS Code does not have). Ctrl+C, D, R, L, Z, A, E and U are no Command's default Shortcut.
-- **The user's key counts, not the letter**: a Shortcut given to one of these four Commands skips the shell, and a default taken away goes to the shell again. A key that types a character is always typed.
+- **The user's key counts, not the letter**: a Shortcut given to one of these three Commands skips the shell, and a default taken away goes to the shell again. A key that types a character is always typed.
 - **macOS does not change**: the app's keys are ⌘ there and the shell's ⌃.
 - The Bottom View Terminal is the app's own field, not an nsh `Terminal`: nothing changes there.
 

@@ -19,3 +19,5 @@ Found by reading the source on 2026-12-25; not reproduced on Windows.
 **Written 2026-12-25:** `log_core::keymap::over_terminal` chooses (unit tests take the platform as a parameter); `palette/keys.rs` binds them over the terminal that has the keyboard (`Palette::watch_terminal`). Headless tests with Windows keys: `device_shell_keys`, `terminal_log_space_keys`. Not run on Windows: the second box needs that.
 
 **Seen on the way, not changed:** nsh 0.11.0's `Terminal` also binds F1–F12 (not F11 off macOS), Ctrl+PageUp / PageDown and Alt+letter, so contrary to what is said above F1, F3, F5, F8 and Ctrl+PageUp / PageDown go to the shell too (read in the source). VS Code's list has the commands of some of them.
+
+**Changed 2026-12-25 by the user:** Ctrl+W goes to the Device Shell again (it deletes a word; closing the tab would end the session). Ctrl+P, J and F stay as decided. ADR-0053 says why it differs from VS Code.
