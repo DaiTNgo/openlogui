@@ -94,7 +94,9 @@ impl Edges {
     }
 
     fn weigh(&self) {
-        let (view, all, at) = (self.view.get(), self.all.get(), self.offset.get());
+        // Tabs closed at the end leave the last offset past it until the row says its own.
+        let (view, all) = (self.view.get(), self.all.get());
+        let at = self.offset.get().min((all - view).max(0.0));
         let cut = (at > 0.5, at + view < all - 0.5);
         if self.cut.get_untracked() != cut {
             self.cut.set(cut);
@@ -126,8 +128,7 @@ pub(super) struct TabStrip {
     /// The width of each other box of the row, with its gap, and of all of them.
     parts: Rc<RefCell<BTreeMap<usize, f32>>>,
     rest: Signal<f32>,
-    /// The least width of the tabs' content, while the pointer closes them one by one ([`Self::hold`]).
-    pub(super) held: Signal<f32>,
+    closing: Rc<RefCell<Option<Closing>>>,
     drawn: Rc<RefCell<Option<Drawn>>>,
 }
 
@@ -143,39 +144,30 @@ impl TabStrip {
             tail_w: signal(0.0),
             parts: Rc::default(),
             rest: signal(0.0),
-            held: signal(0.0),
+            closing: Rc::default(),
             drawn: Rc::default(),
         }
     }
 
-    /// The row is being drawn anew, showing `now`. Another open tab, or tabs made or closed: the open one comes
-    /// into sight. Else (a group came or went) the strip stays as scrolled by hand.
+    /// The row is being drawn anew, showing `now`. Another open tab, or a tab made: the open one comes
+    /// into sight. Else (another tab closed, a group came or went) the strip stays as scrolled by hand.
     pub(super) fn drawn_anew(&self, now: Drawn) {
         self.sight.clear();
         self.parts.borrow_mut().clear();
         let before = self.drawn.replace(Some(now.clone()));
         if before.as_ref().map(|b| b.0) != Some(now.0) {
             self.edges.offset.set(0.0);
-            self.release();
         }
-        if before.as_ref() != Some(&now) {
+        let stays = before.is_some_and(|b| (b.0, b.1) == (now.0, now.1) && now.2.iter().all(|t| b.2.contains(t)));
+        if !stays {
             self.sight.reveal_soon();
         }
     }
 
-    /// A tab is being closed by the pointer: scrolled, the strip keeps its place though its tabs get narrower, so
-    /// the next tab's × comes under the pointer, until it leaves ([`Self::release`]).
-    pub(super) fn hold(&self) {
-        let at = self.edges.offset.get();
-        if at > 0.0 {
-            self.held.set(at + self.edges.view.get());
-        }
-    }
-
-    pub(super) fn release(&self) {
-        if self.held.get_untracked() > 0.0 {
-            self.held.set(0.0);
-        }
+    /// The tab with `before` and `after` beside it is being closed by the pointer. Once the tabs are laid out
+    /// without it, `under` is the one that slid under a pointer at rest, if any.
+    pub(super) fn closing(&self, before: Option<String>, after: Option<String>, under: Signal<Option<String>>) {
+        *self.closing.borrow_mut() = Some(Closing { was: self.edges.all.get(), at: self.edges.offset.get(), before, after, under });
     }
 
     /// The ref of the strip of tabs being drawn now: put back where the last one was scrolled.
@@ -194,6 +186,16 @@ impl TabStrip {
     }
 
     pub(super) fn all_tabs(&self, width: f32) {
+        // The tabs may say their old width once more first.
+        let narrower = self.closing.borrow().as_ref().is_some_and(|c| width < c.was - 0.5);
+        if narrower && let Some(c) = self.closing.take() {
+            let under = match slid_under(c.was, width, self.edges.view.get(), c.at) {
+                Slid::After => c.after,
+                Slid::Before => c.before,
+                Slid::Between => None,
+            };
+            c.under.set(under);
+        }
         self.edges.all_of(width);
         self.weigh();
     }
@@ -229,6 +231,40 @@ impl TabStrip {
         }
     }
 }
+
+/// A tab being closed: the tabs' width and scroll with it, its neighbours, and where to say which came under the
+/// pointer.
+struct Closing {
+    was: f32,
+    at: f32,
+    before: Option<String>,
+    after: Option<String>,
+    under: Signal<Option<String>>,
+}
+
+/// Which neighbour of a closed tab came to its place.
+#[derive(Debug, PartialEq)]
+enum Slid {
+    Before,
+    After,
+    Between,
+}
+
+/// Tabs `was` wide got `now` wide, a tab closed, in a strip `view` wide scrolled by `at`. The tabs after it close up;
+/// but at the end of the strip there is nothing more to come, and those before it slide right instead.
+fn slid_under(was: f32, now: f32, view: f32, at: f32) -> Slid {
+    let back = at - at.min((now - view).max(0.0));
+    if back < SLID_NEAR {
+        Slid::After
+    } else if (was - now - back).abs() < SLID_NEAR {
+        Slid::Before
+    } else {
+        Slid::Between
+    }
+}
+
+/// How far a tab may be from the closed one's place and have its × under the pointer still.
+const SLID_NEAR: f32 = 6.0;
 
 /// How long and how near a second click counts as a double click.
 const DOUBLE_MS: u64 = 500;
@@ -275,7 +311,17 @@ fn cuts_off(all: f32, view: f32, button: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::cuts_off;
+    use super::{Slid, cuts_off, slid_under};
+
+    #[test]
+    fn the_tab_that_comes_under_the_pointer() {
+        // Five tabs of 100 in a room of 250: not at the end, then at it, then a last one that lets all fit.
+        assert_eq!(slid_under(500.0, 400.0, 250.0, 0.0), Slid::After);
+        assert_eq!(slid_under(500.0, 400.0, 250.0, 100.0), Slid::After);
+        assert_eq!(slid_under(500.0, 400.0, 250.0, 250.0), Slid::Before);
+        assert_eq!(slid_under(300.0, 200.0, 250.0, 50.0), Slid::Between);
+        assert_eq!(slid_under(200.0, 100.0, 250.0, 0.0), Slid::After);
+    }
 
     #[test]
     fn the_button_does_not_flicker_at_the_limit() {

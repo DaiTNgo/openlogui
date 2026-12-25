@@ -664,7 +664,7 @@ fn close_lists(w: Ws, gone: &[u32], to: u32) -> usize {
         return 0;
     }
     let closed = lists.len() - rest.len();
-    let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
+    let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists: lists.clone(), list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {
@@ -676,8 +676,15 @@ fn close_lists(w: Ws, gone: &[u32], to: u32) -> usize {
         k.bookmarks = others;
         k.bookmarks.extend(theirs);
     });
-    if gone.contains(&w.marks.list().get_untracked()) {
-        w.marks.list.set(to);
+    // The open list closed: where its Bookmarks went; with none to follow, the list after it, or before.
+    let open = w.marks.list().get_untracked();
+    if gone.contains(&open) {
+        let beside = || {
+            let at = lists.iter().position(|&n| n == open).unwrap_or(0);
+            let left = |n: &&u32| !gone.contains(n);
+            lists[at..].iter().find(left).or_else(|| lists[..at].iter().rev().find(left)).copied()
+        };
+        w.marks.list.set(if moved > 0 { to } else { beside().unwrap_or(to) });
     }
     w.marks.lists.set(rest);
     w.marks.names.update(|v| v.retain(|(m, _)| !gone.contains(m)));
