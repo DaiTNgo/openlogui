@@ -358,7 +358,7 @@ fn texts() -> Group {
             item(&["note_line"], "A note on one line, cut with …", "", || wide().child(note_line("A line that is too long for the room it has is cut at the end of that room", NoteTone::Hint))),
             item(&["empty_state"], "Nothing here, and what can be done.", "", || wide().h(px(DEMO_H + DEMO_H)).child(empty_state("No Bookmarks yet", NoteTone::Hint, "x1", vec![btn("Add", "x2").on_press(|| {})]))),
             item(&["colored"], "A line with Syntax Color.", "", || view().child(colored("10:07:10 ERROR [main] code=42 \"card declined\"", font::TEXT_XS))),
-            item(&["key_cap"], "A key in a box, named in a sentence or a legend.", "", || line().child(key_cap("⌘K")).child(key_cap("N"))),
+            item(&["key_caps"], "A Shortcut, one cap per key: beside a row's label, in a sentence or a legend.", "", || line().child(key_caps("mod+shift+p")).child(key_caps("escape"))),
             item(&["key_hint"], "A row's key beside its label, plain and faint.", "", || line().child(ui("Open Files…")).child(key_hint("⌘O"))),
         ],
     }

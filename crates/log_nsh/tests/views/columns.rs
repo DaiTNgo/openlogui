@@ -232,6 +232,16 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     let header = (16.0 + 6.0 * (12.0 * 7.2 / 11.0) + 4.0 + 8.0 * 0.55 * 12.0_f32).ceil();
     assert!((width("columns-head-region") - header).abs() < 1.0 && (width("fp-columns-head-region") - header).abs() < 1.0, "region {} / {}", width("columns-head-region"), width("fp-columns-head-region"));
 
+    // Plain text reads no field: no `region` column in either view, no switch for it; back to Auto-detect, it shows again.
+    app.press("id:cols-format-change").unwrap();
+    app.choose_menu_item("Plain text").unwrap();
+    wait_until(&mut app, "Plain text shows MESSAGE alone", |a| in_both(a, "region") == (false, false) && in_both(a, "time") == (false, false));
+    wait_until(&mut app, "no switch either", |a| !shows(a, "col-det-region"));
+    assert_eq!(in_both(&app, "message"), (true, true));
+    app.press("id:cols-format-change").unwrap();
+    app.choose_menu_item("Auto-detect").unwrap();
+    wait_until(&mut app, "region back", |a| in_both(a, "region") == (true, true) && shows(a, "col-det-region"));
+
     // Back to the first Log Space: LEVEL still hidden there.
     app.press("id:tab-1").unwrap();
     wait_until(&mut app, "first Log Space", |a| bar_says(a, "4 lines"));

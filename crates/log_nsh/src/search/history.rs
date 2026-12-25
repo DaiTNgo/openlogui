@@ -144,7 +144,7 @@ pub fn file() -> PathBuf {
 }
 
 fn load() -> (History, History) {
-    std::fs::read_to_string(file()).map_or_else(|_| (History::default(), History::default()), |t| from_text(&t))
+    log_core::fail::read_config(&file(), "search history").map_or_else(|| (History::default(), History::default()), |t| from_text(&t))
 }
 
 /// The two histories and the list (one field of `Ws`).

@@ -90,6 +90,36 @@ pub fn shortcut_label(stroke: &str, platform: Platform) -> String {
     }
 }
 
+/// The keys of `stroke` one by one, as a [`crate::kit::key_caps`] writes them: `⇧`, `⌘`, `P`, or `Ctrl`,
+/// `Shift`, `P`. They are [`shortcut_label`]'s, but a cap has room for `Esc`, `Tab` and `Enter` in place of
+/// their glyphs. A text nsh cannot parse is one key.
+pub(crate) fn stroke_keys(stroke: &str, platform: Platform) -> Vec<String> {
+    use nsh_core::keymap::{Keystroke, Modifiers};
+    use nsh_core::platform::Os;
+    let (os, apple) = match platform {
+        Platform::MacOs => (Os::MacOs, true),
+        Platform::Windows => (Os::Windows, false),
+        Platform::Linux => (Os::Linux, false),
+    };
+    let Ok(k) = Keystroke::parse_with(stroke, apple) else { return vec![stroke.to_string()] };
+    let k = k.pressed(!apple);
+    let m = k.modifiers;
+    let held: [(bool, &str); 4] = if apple {
+        [(m.ctrl, "⌃"), (m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘")]
+    } else {
+        [(m.ctrl, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (m.cmd, if os == Os::Windows { "Win" } else { "Super" })]
+    };
+    let mut keys: Vec<String> = held.into_iter().filter(|(on, _)| *on).map(|(_, name)| name.to_string()).collect();
+    let key = Keystroke { modifiers: Modifiers::default(), ..k }.label(os, apple);
+    keys.push(match key.as_str() {
+        "⎋" => "Esc".to_string(),
+        "⇥" => "Tab".to_string(),
+        "↩" => "Enter".to_string(),
+        _ => key,
+    });
+    keys
+}
+
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {

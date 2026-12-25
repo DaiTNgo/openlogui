@@ -2,7 +2,7 @@
 
 **Type:** task
 
-**Status:** needs-triage
+**Status:** partly done 2026-12-25 (`claude/config-not-lost`): damaged files are kept. Open: newer versions, one layer
 
 **Blocked by:** None. Related: `.scratch/lib-over-handwritten/issues/03,04` (atomic save) and 13 (config folder).
 
@@ -20,6 +20,19 @@
 - A note in the UI (status note) when a file was set aside as `.bad`.
 
 - [ ] Every config file is read through one layer
-- [ ] A file that does not parse is kept as `.bad` and not overwritten
+- [x] A file that does not parse is kept as `.bad` and not overwritten
 - [ ] A newer file is never downgraded
 - [ ] Tests: corrupt file, newer version, missing file
+
+## Done 2026-12-25
+
+`log_core/src/damaged.rs` remembers the config files whose last read failed. `fs_util::write_atomic` moves such a file to `<name>.bad` (`.bad2`…, an older one is never replaced) before the first write over it; when it cannot be moved, the write fails. Reading alone moves nothing, so a file from a newer version, or one being mended, stays in place.
+
+- Covers `servers.json`, `devices.json`, known hosts, Log Formats and their choices, Highlight Templates, Saved Scopes, the Keymap, settings, search history, Bookmarks lists, pinned commands, the archive ledger and what goes through `config_file::read`. `spaces.json` is still set aside at once, now without replacing an older `.bad`.
+- `shell/damaged_files.rs` says so in a note that stays, with Show in Finder.
+
+Still open:
+
+- [ ] A newer file is never downgraded (`spaces.json` has no check of its version when read)
+- [ ] One `ConfigFile<T>` layer. A line of a `.tsv` file that is not understood is still dropped at the next save
+- [ ] `devices/edit.rs` (`pending.tsv`) and `files_view.tsv` read on their own

@@ -22,7 +22,7 @@ fn pins_file() -> PathBuf {
 }
 
 pub(crate) fn load_pins() -> Vec<String> {
-    std::fs::read_to_string(pins_file()).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    log_core::fail::read_config(&pins_file(), "pinned commands").map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
 }
 
 pub fn pinned(w: Ws, name: &str) -> bool {

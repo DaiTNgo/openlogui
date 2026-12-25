@@ -16,6 +16,7 @@ pub mod column_key;
 pub mod columns;
 pub mod compare;
 pub mod count;
+pub mod damaged;
 pub mod density;
 pub mod device;
 pub mod duration_fmt;
