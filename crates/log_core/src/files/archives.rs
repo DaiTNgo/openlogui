@@ -562,7 +562,7 @@ impl Line {
 }
 
 fn read_ledger(config: &Path) -> Vec<Line> {
-    std::fs::read_to_string(config.join(LEDGER)).unwrap_or_default().lines().filter_map(Line::parse).collect()
+    crate::fail::read_config(&config.join(LEDGER), "archive ledger").unwrap_or_default().lines().filter_map(Line::parse).collect()
 }
 
 fn write_ledger(config: &Path, lines: &[Line]) -> std::io::Result<()> {

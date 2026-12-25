@@ -194,6 +194,7 @@ pub fn App() -> impl IntoElement {
     spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);
+    shell::damaged_files::install(w);
     devices::watch_tabs(w);
     // The MCP Server follows its settings (off by default).
     mcp::install(w);
