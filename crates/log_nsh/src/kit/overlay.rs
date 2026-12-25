@@ -51,6 +51,12 @@ pub(crate) fn tip_wrapped(t: impl IntoReactive<SharedString>) -> nsh_base::Toolt
 }
 const TIP_WRAP_W: f32 = 420.0; // token-ok: a reading width for a tooltip
 
+/// A dark tooltip that is a small card of values: one width, so it does not jump as they come.
+pub(crate) fn peek_bubble() -> nsh_base::TooltipElement {
+    tip_bubble().w(px(PEEK_W))
+}
+const PEEK_W: f32 = 260.0; // token-ok: the width of a card of values
+
 // ----- menus on nsh_base::Menu / ContextMenu (ADR-0047, review ticket reuse-review/02) -----------------------------
 //
 // nsh-base's `Menu` (a trigger opens it) and `ContextMenu` (a right click on its trigger) give the arrow keys,
