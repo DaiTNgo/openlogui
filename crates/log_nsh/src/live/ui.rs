@@ -1,4 +1,4 @@
-//! What a Live Log Space draws: Pause, Clear, Copy as file and ⋯ in the log tab's top bar,
+//! What a Live Log Space draws: Pause, Clear and Copy as file in the log tab's top bar,
 //! the Breaks above and below the rows (with their buttons), a Break above a
 //! row where a file was rotated or the connection came back, the Live state
 //! in the status bar, and the ⋯ menu's Live items.
@@ -14,16 +14,17 @@ use nsh_base::theme;
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
+use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
 
-/// Pause (Resume), Clear, Copy as file and ⋯, at the right of the log tab's top bar: only while
+/// Pause (Resume), Clear and Copy as file, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
-pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
+pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
     let paused = paused_of(w);
-    // Pause and Clear, Copy as file, Terminal, then ⋯ (`super::sources`): the room for all of them is kept.
+    // Pause and Clear, Copy as file, then Terminal: the room for all of them is kept.
     view()
         .flex_none()
         .flex_row()
@@ -31,13 +32,8 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
         .gap_1()
         .ml(move || Length::from(px(if tight.get() { sp::XS } else { sp::LG })))
         .w(move || {
-            // A Terminal Log Space has its own button, in ⋯'s room; ⋯ gets room again when it follows files.
-            let terminal = super::terminal_panel::is_here(w);
-            let (term_w, more_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
-            let more_w = super::sources::more_room(w, more_w);
-            // As icons, ⋯ takes a square, with or without a count.
-            let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
-            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + size::BTN + term_w + room(more_w)))
+            let term_w = if super::terminal_panel::is_here(w) { sp::XS + size::BTN } else { 0.0 };
+            Length::from(px(2.0 * size::BTN + sp::XXS + sp::XS + size::BTN + term_w))
         })
         .h(px(size::BTN))
         .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
@@ -72,7 +68,6 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
         })))
         .child(copy_button(w, paused))
         .child(super::terminal_panel::button(w))
-        .child(super::sources::more_button(w, icons))
 }
 
 /// Copy as file: the lines held, as a new Static Log Space.
@@ -413,21 +408,64 @@ pub fn time_extra_chars(w: Ws) -> usize {
 pub(crate) fn status_chips(w: Ws, compact: Memo<bool>) -> View {
     // The text and color it draws, as a memo: the rest of the Info does not make it again.
     let state = computed(move || super::shown(w).map(|(_, _, info)| state_text(&info)));
+    let presses = computed(move || super::sources::has_list(w));
+    // The panel hangs from this box, which stays as the state in it ticks.
+    let opener = view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).child(dynamic(move || {
+        if presses.get() {
+            return state_button(w, compact, state);
+        }
+        // A Terminal Log Space that follows no file has no Sources to open.
+        let Some((text_, color)) = state.get() else { return view() };
+        let text_ = SharedString::from(text_);
+        view().ml_1p5().child(bar_state(compact, move || text_.clone(), color, "live-state"))
+    }));
+    let (opener, panel) = super::sources::hang(w, super::sources::From::State, opener, Placement::Top, Align::Start);
     view()
         .flex_row()
         .items_center()
         .gap_2()
-        .ml_1p5()
         .min_w(px(0.0))
         .flex_shrink(1.0)
-        .child(dynamic(move || {
-            let Some((text_, color)) = state.get() else {
-                return view();
-            };
-            let text_ = SharedString::from(text_);
-            bar_state(compact, move || text_.clone(), color, "live-state")
-        }))
+        .child(opener)
+        .child(panel)
         .child(watch_button(w))
+}
+
+/// The Live state as the button that opens Sources: its dot and text, and "1 source off" while one is
+/// unticked. While `compact`, the dot, with "1 off". It is not made again as the state ticks (the seconds
+/// to the next try), so it keeps the pointer and the keyboard focus.
+fn state_button(w: Ws, compact: Memo<bool>, state: Memo<Option<(String, AdaptiveColor)>>) -> View {
+    let off = computed(move || super::sources::off_count(w));
+    let text_ = move || state.get().map(|(t, _)| t).unwrap_or_default();
+    let off_text = move || match off.get() {
+        0 => String::new(),
+        n => format!("{} off", plural(n, "source")),
+    };
+    let name = move || {
+        let off = off_text();
+        let sep = if off.is_empty() { "" } else { " · " };
+        SharedString::from(format!("{}{sep}{off} — Sources: the files this Log Space follows", text_()))
+    };
+    let any_off = computed(move || off.get() > 0);
+    let button = dynamic(move || {
+        let b = match (compact.get(), any_off.get()) {
+            (false, false) => btn(move || SharedString::from(text_()), "live-state").cut(),
+            (false, true) => btn(move || SharedString::from(text_()), "live-state").cut().badge(move || SharedString::from(off_text())),
+            (true, true) => btn(move || SharedString::from(format!("{} off", off.get())), "live-state").tone(BtnTone::Accent),
+            (true, false) => ibtn(Lucide::Circle, "Sources", "live-state"),
+        };
+        b.appearance(Appearance::Subtle)
+            .size(BtnSize::Small)
+            .media(move || {
+                let color = move || state.get().map_or(theme().ghost(), |(_, c)| c);
+                dot(theme().ghost(), size::DOT).bg(color)
+            })
+            .name(name)
+            .no_tip()
+            .popup(move || w.live.sources.open.get() == Some(super::sources::From::State))
+            .on_press(move || super::sources::toggle_list(w, super::sources::From::State))
+    });
+    view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).tooltip(crate::kit::overlay::tip_live(name)).child(button)
 }
 
 /// Watch for the tab shown (live-tab-watch): on, the tab reads on while
@@ -469,7 +507,6 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
         if paused.get() != Some(false) {
             return view();
         }
-        let unseen = w.live.unseen.get();
         let mark = if w.live.at_end.get() {
             if compact.get() {
                 bar_mark(Lucide::ArrowDownToLine, "Following", theme().ok_text(), theme().ok_soft(), "live-following")
@@ -477,11 +514,16 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
                 chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
             }
         } else {
-            let label = if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() };
+            // Bound, not read here: each batch changes the count, and a button made again under
+            // the pointer loses the press.
+            let label = move || {
+                let unseen = w.live.unseen.get();
+                if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() }
+            };
             let back = if compact.get() {
-                ibtn(Lucide::ArrowDown, format!("{label} — back to the newest line"), "live-follow").tone(BtnTone::Accent)
+                ibtn(Lucide::ArrowDown, "Follow: back to the newest line", "live-follow").name(move || SharedString::from(format!("{} — back to the newest line", label()))).tone(BtnTone::Accent)
             } else {
-                link_btn(label, "live-follow").name("Follow: back to the newest line")
+                link_btn(move || SharedString::from(label()), "live-follow").name("Follow: back to the newest line")
             };
             back.command(w.palette.keymap(), log_core::keymap::Command::ToggleFollow).on_press(move || super::follow_end(w))
         };

@@ -39,3 +39,17 @@ Suggested; the user sets the final numbers before measuring:
 
 - [ ] Results in `.scratch/log-mcp/measurements.md`.
 - [ ] The user decides: go on (ADR-0051 becomes accepted, 05 and 06 start), change the design, or stop (ADR-0051 is closed as rejected; 01, 02 and 07 still stand).
+
+## Comments
+
+**2026-12-25, a first look, not the measurement.** Characters of answers, not tokens, on the synthetic `logs/big-1m.log` (1,000,000 lines, 82 MB) with a template given. No agent took part, no real log, a debug build. It does not close this ticket.
+
+| Question | `log_mcp` | `grep`/`awk` |
+|---|---|---|
+| Kinds of ERROR | 274 | 1,113 |
+| 50 newest errors of one module | 4,026 (2,212 with `fold: similar`) | 5,093 (3,343 with `cut`, no date) |
+| ERROR rows by module | 497 | 127 |
+| Rows by module and level | 2,070 | 683 |
+| Fixed text, once a session | about 5,860 | 0 |
+
+`count` is longer because each group has its first and last time. On this one file, `log_mcp` did not come near 30% fewer. Not tried: stack traces, several files, following a log.

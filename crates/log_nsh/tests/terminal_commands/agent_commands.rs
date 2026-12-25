@@ -26,7 +26,7 @@ const LOG: &str = "2026-12-08 10:00:01.000 INFO api starting payment service\n\
 
 /// Runs `f` on a tokio runtime in its own thread while the test thread keeps
 /// the headless app going (as the MCP Server's handlers run).
-fn off_ui<R: Send + 'static>(app: &mut Headless, f: impl Future<Output = R> + Send + 'static) -> R {
+pub fn off_ui<R: Send + 'static>(app: &mut Headless, f: impl Future<Output = R> + Send + 'static) -> R {
     let t = std::thread::spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(f));
     while !t.is_finished() {
         app.wait(Duration::from_millis(20)).unwrap();
@@ -34,7 +34,7 @@ fn off_ui<R: Send + 'static>(app: &mut Headless, f: impl Future<Output = R> + Se
     t.join().unwrap()
 }
 
-fn run(app: &mut Headless, view: Option<u32>, id: &str, args: Value) -> Result<Value, String> {
+pub fn run(app: &mut Headless, view: Option<u32>, id: &str, args: Value) -> Result<Value, String> {
     let id = id.to_string();
     off_ui(app, async move { vt::run_command(view, &id, args).await })
 }

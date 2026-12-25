@@ -24,12 +24,12 @@ Research, with sources: `docs/research/title-bar-content.md`.
 | Place | Answers | Holds |
 |---|---|---|
 | Title bar | Which log is open, what can be done to the whole of it | Name, Rename…, Log Format |
-| Top bar of the log tab | Which lines are looked at | Search, Go to time, Sources (under ⋯) |
-| Status bar | How things stand now | Errors, Static / Live, Follow |
+| Top bar of the log tab | Which lines are looked at | Search, Go to time |
+| Status bar | How things stand now | Errors, Static / Live (a press on the Live state opens Sources), Follow |
 
 ## Not in this work
 
-- **Sources stays under ⋯ on the top bar** (settled 2026-12-23): it decides which lines are kept, and only a Live Log Space has it.
+- Sources: it stayed under ⋯ on the top bar (2026-12-23) until 2026-12-25, when it moved to the Live state in the status bar. The state is its summary, people open it mostly when a connection is lost, and ⋯ held nothing else.
 - **No wide search field in the middle.** Microsoft asks for a 48 px title bar with one (ours is 34 pt), Apple puts search at the trailing edge, and it would sit right above the log's own Search. Look again only if people still do not find the palette after 03.
 - No error counts, Follow, dock buttons or agent state: each has its place already.
 - No Back / Forward: the app keeps no history of places.

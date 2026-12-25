@@ -75,7 +75,7 @@ mod files;
 mod install;
 pub(crate) mod cmds;
 
-pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
+pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, device_waits, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
 pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
 use state::{lock, SPACES, BUSY, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
@@ -88,7 +88,7 @@ pub(crate) use cache::{all_terminal_links, cached};
 #[cfg(test)]
 use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
-pub(crate) use sources::open_list as open_sources;
+pub(crate) use sources::{From as SourcesFrom, hang as hang_sources, toggle_list as toggle_sources};
 use lifecycle::{closed_live, is_source_of, options_for};
 #[cfg(test)]
 use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};
@@ -102,7 +102,7 @@ pub use format_clock::{rename, set_format, source_format, source_formats, set_so
 #[cfg(test)]
 use format_clock::adopt_upgraded_formats;
 pub(crate) use order::{kept_row_order, kept_file_order, switch_row_order, rebuild_now};
-pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, back_to_window_space, retry, retry_space, download, save_output, save_output_to};
+pub use files::{reading_format_id, file_format_changed, remove_file, clear, put_cleared_back, load_more, cancel_load, back_to_window, back_to_window_space, retry, retry_device, retry_space, download, save_output, save_output_to};
 pub use install::{viewed, follow_end, install, install_sign_in_owner, mark, lines_since, rows_held};
 #[cfg(test)]
 use install::reading;

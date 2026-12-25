@@ -73,7 +73,7 @@ fn set_bar(app: &mut Headless, window: &mut f32, (want, tier): (f32, &str)) {
 }
 
 /// The bar's items, left to right: each whole, inside the bar and clear of the next.
-const ITEMS: [&str; 6] = ["search-field", "go-to-time-slot", "live-pause", "live-clear", "live-copy", "live-more"];
+const ITEMS: [&str; 5] = ["search-field", "go-to-time-slot", "live-pause", "live-clear", "live-copy"];
 
 fn check(app: &Headless, at: f32) {
     let (left, right, _, _) = whole(app, "viewbar");
@@ -145,7 +145,7 @@ fn bar_at(tier: (f32, &str)) {
     let (mut app, mut window, root) = logcat(&format!("{}_{}", tier.1, tier.0));
     set_bar(&mut app, &mut window, FULL);
     let height = whole(&app, "viewbar").3;
-    let names = [name(&app, "live-copy"), name(&app, "live-more")];
+    let copy_name = name(&app, "live-copy");
     let full_copy = whole(&app, "live-copy").2;
 
     set_bar(&mut app, &mut window, tier);
@@ -153,7 +153,7 @@ fn bar_at(tier: (f32, &str)) {
     check(&app, at);
     assert_eq!(whole(&app, "viewbar").3, height, "{at}: the bar's height");
     // A compact item says what its full form says.
-    assert_eq!([name(&app, "live-copy"), name(&app, "live-more")], names, "{at}");
+    assert_eq!(name(&app, "live-copy"), copy_name, "{at}");
 
     // Copy as file is an icon at every width.
     let copy = whole(&app, "live-copy").2;

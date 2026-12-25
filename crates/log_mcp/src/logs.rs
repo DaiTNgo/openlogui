@@ -20,7 +20,29 @@ pub const MAX_OPEN: usize = 8;
 /// How much of each end of a file is kept to tell that it was replaced.
 const EDGE: u64 = 4096;
 pub(crate) const TEMPLATE_ID: &str = "log_mcp-template";
-pub(crate) const EXAMPLE: &str = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
+const EXAMPLE: &str = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
+
+/// Common layouts, tried on the sampled lines when no Log Format fits. Of two
+/// that read as many lines the first is taken, so the ones that ask for more
+/// come first, and a bare word taken for the module last.
+const LAYOUTS: [&str; 14] = [
+    // Spring Boot, then logback and log4j: a thread before the logger.
+    "%{TIMESTAMP:timestamp} %{LEVEL:level} %{INT:pid} --- [%{DATA:thread}] %{NOTSPACE:module} : %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} [%{DATA:thread}] %{LEVEL:level} %{NOTSPACE:module} - %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:thread}] %{NOTSPACE:module} - %{GREEDY:message}",
+    // Python logging, then Monolog.
+    "%{TIMESTAMP:timestamp} - %{DATA:module} - %{LEVEL:level} - %{GREEDY:message}",
+    "[%{TIMESTAMP:timestamp}] %{WORD:module}.%{LEVEL:level}: %{GREEDY:message}",
+    EXAMPLE,
+    "%{TIMESTAMP:timestamp} [%{LEVEL:level}] [%{DATA:module}] %{GREEDY:message}",
+    "[%{TIMESTAMP:timestamp}] [%{LEVEL:level}] [%{DATA:module}] %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} [%{DATA:module}] %{LEVEL:level} %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} %{LEVEL:level} %{NOTSPACE:module}: %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} [%{LEVEL:level}] %{NOTSPACE:module}: %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} %{LEVEL:level} %{NOTSPACE:module} - %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} %{LEVEL:level} %{NOTSPACE:module} %{GREEDY:message}",
+    "%{TIMESTAMP:timestamp} [%{LEVEL:level}] %{NOTSPACE:module} %{GREEDY:message}",
+];
 
 /// The columns every log has; the others of a log are its Detected Fields.
 const FIXED: [&str; 7] = ["timestamp", "level", "module", "message", "source", "log_name", "stream"];
@@ -212,7 +234,7 @@ pub(crate) fn clean(s: &str, max: usize) -> String {
 }
 
 /// The first lines of each file that are neither empty nor indented.
-pub(crate) fn sample(paths: &[PathBuf]) -> Vec<String> {
+fn sample(paths: &[PathBuf]) -> Vec<String> {
     let mut out = Vec::new();
     for path in paths {
         let mut head = Vec::new();
@@ -264,6 +286,68 @@ pub(crate) fn check_template(template: &str, paths: &[PathBuf]) -> Result<String
     Ok(out)
 }
 
+/// Whether `s` can be the name of a module, not a piece of the message or of
+/// another layout (`[db]`, `db:`, `user=7`, `{"a":`, `1234`).
+fn is_module(s: &str) -> bool {
+    s.chars().any(char::is_alphabetic) && !s.starts_with(['[', '{', '(', '"', '\'']) && !s.ends_with([':', ',']) && !s.contains('=')
+}
+
+/// The one of [`LAYOUTS`] that finds a module in the most `lines`, how many it
+/// reads, and the most frequent modules. `None` when each finds one in less
+/// than half of them, or a different one on nearly every line: those are words
+/// of the messages.
+fn suggest(lines: &[String]) -> Option<(&'static str, usize, Vec<&str>)> {
+    let mut best = None;
+    let mut most = 0;
+    for template in LAYOUTS {
+        let Ok(compiled) = compile_template(template) else { continue };
+        let (mut read, mut named) = (0, 0);
+        let mut modules: BTreeMap<&str, usize> = BTreeMap::new();
+        for line in lines {
+            let Some(spans) = compiled.read(line) else { continue };
+            read += 1;
+            let module = spans.get("module").map_or("", |r| line[r.clone()].trim());
+            if is_module(module) {
+                named += 1;
+                *modules.entry(module).or_default() += 1;
+            }
+        }
+        if named > most && named * 2 >= lines.len() && modules.len() * 10 <= named * 8 {
+            most = named;
+            let mut top: Vec<(&str, usize)> = modules.into_iter().collect();
+            top.sort_by(|a, b| b.1.cmp(&a.1));
+            best = Some((template, read, top.into_iter().take(3).map(|(m, _)| m).collect()));
+        }
+    }
+    best
+}
+
+/// What `open` says when no Log Format fits: a template to open the files with
+/// again, and their first lines. Only said, never applied: the first word of a
+/// message can look like a module.
+pub(crate) fn no_format(paths: &[PathBuf]) -> Vec<String> {
+    let lines = sample(paths);
+    let mut out = Vec::new();
+    match suggest(&lines) {
+        Some((template, read, modules)) => {
+            let modules: Vec<String> = modules.iter().map(|m| clean(m, 40)).collect();
+            out.push(format!(
+                "No Log Format fits: read by Auto-detect. This template reads {read} of {} sampled lines; if {} are modules, open again with it:",
+                lines.len(),
+                modules.join(", ")
+            ));
+            out.push(format!("  {template}"));
+        }
+        None => {
+            out.push("No Log Format fits: read by Auto-detect. To name columns, open again with template, such as".into());
+            out.push(format!("  {EXAMPLE}"));
+        }
+    }
+    out.push("first lines:".into());
+    out.extend(lines.iter().take(3).map(|l| format!("  {}", clean(l, 300))));
+    out
+}
+
 /// The Detected Fields of `space`: the Log Format's and those found in the lines.
 pub(crate) fn detected_fields(space: &Space) -> Vec<String> {
     let mut out = space.reading.fields.clone();
@@ -285,23 +369,24 @@ fn span_of(space: &Space) -> Option<(String, String)> {
     Some((text(first.1), text(last.1)))
 }
 
-/// Each column with its most frequent values.
+/// Each column with its most frequent values, and whether module is missing.
 pub(crate) fn columns_text(space: &Space, fields: &[String]) -> Vec<String> {
     let mut keys = vec!["level".to_string(), "module".to_string()];
     if space.is_merged() {
         keys.push("source".to_string());
     }
     keys.extend(fields.iter().cloned());
+    let empty = space.is_empty();
     space.with_rows(|_, index| {
         keys.iter()
             .filter_map(|key| {
-                let column = index.column(key)?;
-                if column.overflow {
+                let column = index.column(key);
+                if column.is_some_and(|c| c.overflow) {
                     return Some(format!("  {key}: over 1000 values"));
                 }
-                let mut values: Vec<_> = column.values.iter().filter(|v| v.count > 0).collect();
+                let mut values: Vec<_> = column.into_iter().flat_map(|c| &c.values).filter(|v| v.count > 0).collect();
                 if values.is_empty() {
-                    return None;
+                    return (key == "module" && !empty).then(|| "  module is missing: no row has one, so where and count cannot use it".to_string());
                 }
                 values.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.display.cmp(&b.display)));
                 let top: Vec<String> = values.iter().take(3).map(|v| format!("{} {}", clean(&v.display, 40), v.count)).collect();
@@ -379,12 +464,7 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
     lines.push(format!("files: {}", space.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")));
     match &space.reading.format {
         Some(f) => lines.push(format!("Log Format: {}", f.name)),
-        None => {
-            lines.push("No Log Format fits: read by Auto-detect. To name columns, open again with template, such as".into());
-            lines.push(format!("  {EXAMPLE}"));
-            lines.push("first lines:".into());
-            lines.extend(sample(&paths).iter().take(3).map(|l| format!("  {}", clean(l, 300))));
-        }
+        None => lines.extend(no_format(&paths)),
     }
     lines.extend(said);
     lines.push("columns (most frequent values):".into());
