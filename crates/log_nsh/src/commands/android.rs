@@ -36,7 +36,7 @@ pub fn write_once(user: &Path, mark: &Path) -> Result<bool, String> {
     if mark.exists() {
         return Ok(false);
     }
-    let have = std::fs::read_to_string(user).unwrap_or_default();
+    let have = store::read_text(user)?.unwrap_or_default();
     for c in commands() {
         let taken = have.lines().any(|l| {
             let l = l.trim();
@@ -270,6 +270,19 @@ mod tests {
         for bad in ["-x", "", ":push", "x;reboot"] {
             assert_eq!(package_of(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_left_and_tried_again_later() {
+        let d = std::env::temp_dir().join(format!("log_nsh_android_unreadable_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (user, mark) = (d.join("commands.toml"), d.join(MADE_MARK));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(&user, b"# caf\xe9\n").unwrap();
+        assert!(write_once(&user, &mark).is_err());
+        assert_eq!(std::fs::read(&user).unwrap(), b"# caf\xe9\n");
+        assert!(!mark.exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
