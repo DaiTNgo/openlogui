@@ -177,15 +177,25 @@ fn device_prod_2(root: &Path) -> Arc<FakeRemote> {
     fake
 }
 
-fn rename_from_title(app: &mut Headless, to: &str) {
+/// Rename… in the title's menu: the name becomes the field, no dialog asks and the bar keeps its height.
+fn edit_name_in_title(app: &mut Headless, to: &str) {
+    let bar = bounds_of(app, "id:titlebar");
     title_menu(app);
     app.choose_menu_item("Rename…").unwrap();
-    // A dialog, not the field in the sidebar's row: that may be out of sight.
-    until(app, "the Rename card", |a| shows(a, "id:space-ask") && shows(a, "id:space-ask-input"));
+    until(app, "the field", |a| shows(a, "id:space-ask-input"));
+    assert_eq!(app.screen().count("id:space-ask-input"), Ok(1), "not in the sidebar's row too");
+    assert!(!shows(app, "id:space-ask") && !shows(app, "id:title-space"), "{:?}", texts(app));
+    let field = bounds_of(app, "id:space-ask-input");
+    assert!(field.origin.y.0 >= bar.origin.y.0 && field.origin.y.0 + field.size.height.0 <= bar.origin.y.0 + bar.size.height.0, "field {field:?}, bar {bar:?}");
+    assert_eq!(bounds_of(app, "id:titlebar"), bar);
     app.clear("id:space-ask-input").unwrap();
     app.type_text("id:space-ask-input", to).unwrap();
+}
+
+fn rename_from_title(app: &mut Headless, to: &str) {
+    edit_name_in_title(app, to);
     app.submit("id:space-ask-input").unwrap();
-    settle(app, 300);
+    until(app, "the name again", |a| shows(a, "id:title-space") && !shows(a, "id:space-ask-input"));
 }
 
 #[test]
@@ -224,6 +234,21 @@ fn the_title_follows_the_tab_shown() {
     assert_eq!(named(&app), "payments");
     assert!(shows(&app, "label:payments, Log Space actions"));
     assert!(app.screen().accessibility_state("id:title-space").unwrap().has_popup, "it says that it opens a menu");
+
+    // Esc puts the old name back.
+    edit_name_in_title(&mut app, "no");
+    app.press_key("escape").unwrap();
+    until(&mut app, "the old name", |a| named(a) == "payments");
+
+    // The Command Palette has no place of its own: a dialog asks.
+    app.press_key("mod+shift+p").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:pal-input", "rename log space").unwrap();
+    settle(&mut app, 200);
+    app.press("id:pal-log_space-rename").unwrap();
+    until(&mut app, "the dialog", |a| shows(a, "id:space-ask") && shows(a, "id:space-ask-input"));
+    app.press_key("escape").unwrap();
+    until(&mut app, "no dialog", |a| !shows(a, "id:space-ask"));
 
     // A long name is cut at the least width, and pushes nothing off.
     rename_from_title(&mut app, &"long-name-".repeat(20));
@@ -277,6 +302,17 @@ fn the_titles_menu_is_the_rows_and_in_a_file_view_the_files() {
     settle(&mut app, 100);
     assert_eq!(from_title, row_menu(&mut app, "id:space-1-file-1"));
     assert!(from_title.iter().any(|i| i == "Remove from Log Space"), "{from_title:?}");
+    // Its Rename… is the file's name here; the Log Space's before it stays, and so does the file on disk.
+    let space = said(&app, "id:space");
+    edit_name_in_title(&mut app, "worker-eu.log");
+    assert!(shows(&app, "id:space-ask-hint"), "{:?}", texts(&app));
+    assert_eq!(said(&app, "id:space"), space);
+    app.submit("id:space-ask-input").unwrap();
+    until(&mut app, "the file's new name", |a| named(a) == "worker-eu.log");
+    settle(&mut app, 500);
+    assert!(shows(&app, "id:title-file") && named(&app) == "worker-eu.log", "the File View stays: {:?}", bar(&app));
+    assert_eq!(said(&app, "id:space"), space);
+    assert!(worker.exists());
 
     // A Live Log Space: the same items as its row.
     app.press_key("mod+o").unwrap();
@@ -320,6 +356,18 @@ fn the_titles_name_opens_with_enter_or_space_and_keeps_the_focus() {
         app.close_menu().unwrap();
         settle(&mut app, 200);
     }
+    // After a rename the name has the focus again: Enter opens its menu.
+    rename_from_title(&mut app, "payments");
+    settle(&mut app, 200);
+    app.press_key("enter").unwrap();
+    until(&mut app, "the menu after a rename", |a| a.menu().is_some());
+    app.close_menu().unwrap();
+    settle(&mut app, 200);
+    // The focus goes elsewhere (a press does the same): the new name is kept.
+    edit_name_in_title(&mut app, "payments-eu");
+    app.press_key("tab").unwrap();
+    until(&mut app, "the name kept", |a| shows(a, "id:title-space") && named(a) == "payments-eu");
+    assert!(!shows(&app, "id:space-ask-input"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

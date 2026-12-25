@@ -140,7 +140,7 @@ Title bar SHALL gọi tên thứ tab đang xem. Tab log: `Project / Log Space`, 
 
 #### Scenario: Đổi tên từ title bar khi dock trái đang ẩn
 - **WHEN** người dùng bấm tên trên title bar và chọn Rename…
-- **THEN** đổi tên được, và title bar hiện tên mới ngay
+- **THEN** tên trên title bar thành ô nhập ngay tại chỗ, không có hộp thoại; Enter hay bấm ra ngoài giữ tên mới, Esc trả lại tên cũ, và title bar hiện tên mới ngay
 
 ### Requirement: Đổi tên Log Space
 Hệ thống SHALL cho đổi tên Log Space qua menu của nó (chuột phải trên sidebar, hoặc bấm tên trên title bar). Tên mới, sau khi bỏ khoảng trắng hai đầu, SHALL NOT rỗng và SHALL NOT trùng tên Log Space khác trong cùng Project.
