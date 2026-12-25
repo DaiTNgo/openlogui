@@ -59,6 +59,6 @@ file: terminal/shell.rs  # ticket 22: disk access to move into the feature's sto
 # check_core_layers.py: pure modules of log_core that use one that does I/O (solid-review-2026-12-25/02 step 2, maintainability/05): `core-io: <file under crates/log_core/src>-><module>  # what for`
 
 # check_core_layers.py: the one cycle of log_core (solid-review-2026-12-25/02 step 3). A module that joins it is not allowed; take one out when it leaves.
-core-cycle: filter, filter_index, index, line_test, pattern, scope  # solid-review-2026-12-25/02
+core-cycle: filter, filter_index, index, line_test, scope  # solid-review-2026-12-25/02
 core-cycle: hl_template, hl_template_store  # solid-review-2026-12-25/02
 core-cycle: live, remote  # solid-review-2026-12-25/02

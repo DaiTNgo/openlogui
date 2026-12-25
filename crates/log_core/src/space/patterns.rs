@@ -2,9 +2,40 @@
 //! Scan's sources, the time of a row, and what a typed "new since" time reads as.
 
 use super::Space;
+use crate::index::file::IndexedFile;
 use crate::pattern::scan::{LineSource, PatternLine};
+use smol_str::SmolStr;
 use std::ops::Range;
 use std::sync::Arc;
+
+/// A file's lines, parsed again with no Row Cache.
+impl LineSource for IndexedFile {
+    fn lines(&self) -> usize {
+        self.len()
+    }
+
+    fn read(&self, block: Range<usize>) -> Result<Vec<Option<PatternLine>>, String> {
+        let entries = self.parse_uncached(block.clone());
+        if entries.len() < block.len() {
+            return Err("the file no longer has these lines".into());
+        }
+        Ok(entries
+            .into_iter()
+            .map(|e| {
+                if e.is_continuation() {
+                    return None;
+                }
+                let tag = e.tag();
+                Some(PatternLine {
+                    message: e.payload().to_string(),
+                    level: e.level,
+                    module: (!tag.is_empty()).then(|| SmolStr::new(tag)),
+                    timed: e.has_time,
+                })
+            })
+            .collect())
+    }
+}
 
 /// A file with no lines read (not found, or not read yet).
 struct NoLines;
