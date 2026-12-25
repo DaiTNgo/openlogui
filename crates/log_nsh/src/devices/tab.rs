@@ -9,14 +9,14 @@
 //! Closing the tab disconnects (`devices::tab_closed`), and so does the menu of the status bar's state.
 
 use nsh_icon_lucide::Lucide;
-use super::{Conn, DPanel, Retry, View as DView};
+use super::{Conn, DPanel, Retry, SHELL_LINES, View as DView};
 use log_core::device::{Kind, ShellIn};
 use crate::kit::key_label;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_base::{ContextMenuEvents, Terminal, TerminalEvent, TerminalProps, context_menu};
-use crate::kit::ansi::PasteMode;
+use crate::kit::ansi::ProgramModes;
 use crate::kit::overlay::{menu_list, menu_popup_style, menu_row, menu_sep};
 use log_core::files::picker::Platform;
 use nsh_core::keymap::When;
@@ -272,9 +272,10 @@ fn shell(w: Ws, name: String) -> View {
             message_bar(MessageIntent::Warning, what, "dev-lost", vec![retry]).mx_3p5().my_2()
         }
     });
-    // The emulator of the Terminal below keeps it; Paste asks it.
-    let mode = PasteMode::default();
+    // The emulator of the Terminal below keeps it; Paste and the wheel ask it.
+    let mode = ProgramModes::default();
     provide_context(mode.clone());
+    let modes_for_wheel = mode.clone();
     let tref = component_ref::<Terminal>();
     super::attach_term(&name, tref);
     let (n1, n2) = (name.clone(), name.clone());
@@ -284,6 +285,7 @@ fn shell(w: Ws, name: String) -> View {
         font_family: Some(mono_stack()).into(),
         font_size: Points(font::TEXT_XS).into(),
         cursor_style: cursor.into(),
+        scrollback: SHELL_LINES.into(),
         ..Default::default()
     })
         .component_ref(&tref)
@@ -295,7 +297,7 @@ fn shell(w: Ws, name: String) -> View {
     // The selected text as a copy gives it, and what it was as the menu opened: a press may let go of the first.
     let (selected, to_copy) = (signal(String::new()), signal(String::new()));
     let can_paste = signal(false);
-    let (n3, n4, n5, n6, n7, n8) = (name.clone(), name.clone(), name.clone(), name.clone(), name.clone(), name.clone());
+    let (n3, n4, n5, n6, n7, n9) = (name.clone(), name.clone(), name.clone(), name.clone(), name.clone(), name.clone());
     let opened = move || {
         to_copy.set(selected.get_untracked());
         can_paste.set(false);
@@ -329,6 +331,7 @@ fn shell(w: Ws, name: String) -> View {
             .child(menu_row("Clear", "", false, false, "dev-shell-clear", move || super::clear_shell(w, &d)))
             .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell, super::EndFrom::Shell)))
     };
+    let (wheel, wheel_modes, n8) = (super::wheel::WheelKeys::default(), modes_for_wheel, name.clone());
     let area = view()
         .flex_1()
         .min_h(px(0.0))
@@ -338,7 +341,13 @@ fn shell(w: Ws, name: String) -> View {
         .label("Shell — right-click: Copy, Paste, Copy all, Clear, New Shell")
         .test_id("dev-shell")
         // Where New Shell asks, when a command runs.
-        .on_context_menu(move |e: &ContextMenuEvent| devs.update(&n8, |rt| rt.shell_menu_at = (e.page_position.x.0, e.page_position.y.0)))
+        .on_context_menu(move |e: &ContextMenuEvent| devs.update(&n9, |rt| rt.shell_menu_at = (e.page_position.x.0, e.page_position.y.0)))
+        // Around the Terminal's list it only listens: where that can scroll, it does.
+        .on_wheel(move |e: &nsh_core::WheelEvent| {
+            if let Some(keys) = wheel.keys(&wheel_modes, e) {
+                super::send_text(w, &n8, &keys);
+            }
+        })
         .child(term.flex_1());
     let menu = context_menu()
         .open(move || Some(devs.rt_with(&n4, |rt| rt.shell_menu)))

@@ -8,7 +8,7 @@ From the research of 2026-12-24, sliced again the same day. The libraries (`russ
 
 **Decided 2026-12-24 by the user:** Files following the Shell's folder stays. The Terminal gets a shell of its own on ADB too, as `CONTEXT.md` says (11). `alacritty_terminal` is tried for 12 and 13; libghostty is not taken now (`docs/research/terminal-engine-libghostty-vs-alacritty.md`).
 
-**Later, one decision:** Find, links, the mouse and the font size all need changes in the view (nsh-base's `Terminal`, or one of our own). No tickets yet.
+**Later, one decision:** Find, links, the mouse and the font size all need changes in the view (nsh-base's `Terminal`, or one of our own). No tickets yet. 20 and 21, in the same view, are not done either.
 
 **Not here:** the Log Terminal's own code, Files inside a container and the mouse (known limits, listed in 07), fish/csh support for the Terminal's `!` shell (each line runs on its own there, on purpose).
 
@@ -45,6 +45,15 @@ Then what the screen shows (nsh-base's emulator, so every terminal of the app):
 |---|------|------------|
 | 12 | Accents sent as separate characters are kept (trial of `alacritty_terminal`) | — |
 | 13 | Boxes of the old line drawing set show as boxes | 12 |
+
+Then copy and scroll in the Device Shell (added 2026-12-25; 18 and 19 are built, on `claude/shell-scroll`):
+
+| # | What | Blocked by |
+|---|------|------------|
+| 18 | Keep 10,000 lines instead of 1,000 | — |
+| 19 | The wheel scrolls in `less` and `vim` | — |
+| 20 | A long line is copied as one line | `wontfix` (user, 2026-12-25) |
+| 21 | The selection and the reading place do not slide | `wontfix` (user, 2026-12-25) |
 
 ## Rules for every ticket
 

@@ -116,9 +116,11 @@ fn names_of_120_characters_keep_the_controls_in_the_window() {
     settle(&mut app, 200);
     for width in WIDTHS {
         resize(&mut app, width);
-        inside(&app, &["set-route", "set-agents-line", "set-delete-go", "set-delete-cancel", "set-save", "set-test-result"], width);
+        inside(&app, &["set-route", "set-agents-line", "dev-delete-go", "dev-delete-cancel", "set-save", "set-test-result"], width);
         assert!(span(&app, "set-test-result").1 <= span(&app, "set-save").0 + 0.5, "the Test's words end before Save at {width}");
     }
+    app.press("id:dev-delete-cancel").unwrap();
+    settle(&mut app, 200);
 
     // ---- ADB: a found device's row, its model 120 characters.
     app.press("id:set-kind-adb").unwrap();

@@ -79,6 +79,11 @@ fn menu(app: &Headless) -> Vec<String> {
     app.menu().unwrap_or_default().into_iter().map(|e| e.label).collect()
 }
 
+/// The tab of the Bookmarks: its list, or the group's name while it is folded.
+fn bm(app: &Headless) -> &'static str {
+    if shows(app, "id:fp-bookmarks") { "id:fp-bookmarks" } else { "id:bv-tab-bm" }
+}
+
 /// The middle of the view `sel` in the window.
 fn middle(app: &Headless, sel: &str) -> (f32, f32) {
     let b = app.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("{sel} not on screen")).bounds;
@@ -138,7 +143,7 @@ fn the_bottom_view() {
     assert!(shows(&app, "id:focus"), "{:?}", texts(&app));
 
     // The groups: Focus Tabs, Bookmarks, Inspector; a static file has no Terminal.
-    assert!(shows(&app, "id:focus-tab-1") && shows(&app, "id:fp-bookmarks") && shows(&app, "id:bv-tab-insp"));
+    assert!(shows(&app, "id:focus-tab-1") && shows(&app, "id:bv-tab-bm") && shows(&app, "id:bv-tab-insp"));
     assert!(!shows(&app, "id:bv-tab-term"), "no Terminal on a static file");
     assert!(!shows(&app, "id:bv-tab-otel"), "no OpenTelemetry group on a file with no telemetry");
     app.press_key("ctrl+`").unwrap();
@@ -203,11 +208,11 @@ fn the_bottom_view() {
     // Each group is a box of its own; only the open group's has its
     // buttons, and the pointer on another box shows none (no shift).
     assert!(shows(&app, "id:bv-group-fp >> id:fp-copy") && shows(&app, "id:bv-group-bm"), "{:?}", texts(&app));
-    let row = middle(&app, "id:fp-bookmarks");
+    let row = middle(&app, "id:bv-tab-bm");
     app.hover("id:bv-group-bm").unwrap();
     settle(&mut app, 100);
     assert!(!shows(&app, "id:new-bookmarks") && !shows(&app, "id:bm-place"), "another group's buttons only while it is open");
-    assert_eq!(middle(&app, "id:fp-bookmarks"), row, "the row does not shift on hover");
+    assert_eq!(middle(&app, "id:bv-tab-bm"), row, "the row does not shift on hover");
     // No hide button in the tab row: the status bar's button hides it.
     assert!(!shows(&app, "id:bv-tabs-0 >> id:bottom-view") && !shows(&app, "id:bv-hide"));
     app.hover("id:focus-tab-1").unwrap();
@@ -222,9 +227,18 @@ fn the_bottom_view() {
     settle(&mut app, 100);
 
     // New Bookmarks: a second, empty list at the end of its group, opened; × on it now.
-    app.press("id:fp-bookmarks").unwrap();
-    settle(&mut app, 150);
+    // (List 1 has a name first: + on an unused list makes no other.)
+    app.press("id:bv-tab-bm").unwrap();
+    settle(&mut app, 600);
     assert!(shows(&app, "id:new-bookmarks") && !shows(&app, "id:bm-list-1-close"));
+    app.right_click("id:fp-bookmarks").unwrap();
+    settle(&mut app, 100);
+    assert_eq!(menu(&app), vec!["Rename…", "Split Left", "Split Right", "Open in new window", "Close list", "Close other lists", "Close unused lists"]);
+    app.choose_menu_item("Rename…").unwrap();
+    settle(&mut app, 150);
+    app.type_text("id:fp-bookmarks-rename", "mine").unwrap();
+    app.submit("id:fp-bookmarks-rename").unwrap();
+    settle(&mut app, 150);
     app.press("id:new-bookmarks").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:fp-bookmarks-2") && has(&app, "Bookmarks 2") && shows(&app, "id:bm-empty"), "{:?}", texts(&app));
@@ -251,7 +265,7 @@ fn the_bottom_view() {
     settle(&mut app, 200);
     assert!(!shows(&app, "id:fp-bookmarks-2") && !shows(&app, "id:bm-list-1-close"));
     // Two Focus Tabs: × on the one hovered (open or not), none on the other.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     app.press("id:new-focus-tab").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:focus-tab-2") && !shows(&app, "id:focus-tab-2-close"), "× only on hover");
@@ -313,9 +327,9 @@ fn the_bottom_view() {
     app.close_menu().unwrap();
     settle(&mut app, 100);
     // Bookmarks Split Left (a right click on its tab): [Bookmarks] [Focus Tab] [Inspector].
-    app.right_click("id:fp-bookmarks").unwrap();
+    app.right_click("id:bv-tab-bm").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Rename…", "Split Left", "Split Right", "Move to > Inspector", "Open in new window", "Close list"]);
+    assert_eq!(menu(&app), vec!["Split Left", "Split Right", "Move to > Inspector", "Open in new window"]);
     app.choose_menu_item("Split Left").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:bv-col-0 >> id:bookmarks") && shows(&app, "id:bv-col-1 >> id:fp-find") && shows(&app, "id:bv-col-2 >> id:inspector"), "{:?}", texts(&app));
@@ -406,7 +420,7 @@ fn the_bottom_view() {
     settle(&mut app, 150);
     app.press("id:new-focus-tab").unwrap();
     settle(&mut app, 200);
-    app.press("id:fp-bookmarks").unwrap();
+    app.press("id:bv-tab-bm").unwrap();
     settle(&mut app, 150);
     app.press("id:new-bookmarks").unwrap();
     settle(&mut app, 200);
@@ -443,13 +457,13 @@ fn the_bottom_view() {
 
     // Reset Panel Layout: every group in one column again, first sizes.
     palette(&mut app, "reset panel layout", "bottom_view.reset");
-    assert!(!shows(&app, "id:bv-col-1") && shows(&app, "id:fp-bookmarks"), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:bv-col-1") && shows(&app, "id:bv-group-bm"), "{:?}", texts(&app));
     assert!(kept(&cfg).contains("col.bookmarks\t0") && kept(&cfg).contains("bottom_h\t300"), "{}", kept(&cfg));
 
     // Every tab of a group is a grip of the whole group; a quick click on
     // one still opens it, and nothing moves.
     assert!(middle(&app, "id:bv-group-fp").0 < middle(&app, "id:bv-group-bm").0);
-    app.press("id:fp-bookmarks").unwrap();
+    app.press(bm(&app)).unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:bookmarks") && shows(&app, "id:bm-place") && shows(&app, "id:new-bookmarks"), "{:?}", texts(&app));
     assert!(middle(&app, "id:bv-group-fp").0 < middle(&app, "id:bv-group-bm").0, "no reorder on quick click");
@@ -468,9 +482,10 @@ fn the_bottom_view() {
     // A long press on a tab holds its group up at once, before the pointer
     // moves: its name at the pointer, the edge bands faint, nothing moved.
     // Let go there: it all goes, the tab does not open, nothing changes.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 100);
-    app.drag_and_hold("id:fp-bookmarks", Point { x: Points(1.0), y: Points(0.0) }, lift_hold()).unwrap();
+    let sel = bm(&app);
+    app.drag_and_hold(sel, Point { x: Points(1.0), y: Points(0.0) }, lift_hold()).unwrap();
     settle(&mut app, 100);
     assert!(shows(&app, "id:bv-lift-proxy") && has(&app, "Bookmarks"), "the held group's name at the pointer: {:?}", texts(&app));
     assert!(shows(&app, "id:bv-edge-0-left") && shows(&app, "id:bv-edge-0-right"), "the edge bands while held");
@@ -483,9 +498,10 @@ fn the_bottom_view() {
 
     // Bookmarks' tab held left of Focus slides the boxes to the new order
     // (no overlay) and changes nothing yet; the drop commits it.
-    let (bx, by) = middle(&app, "id:fp-bookmarks");
+    let (bx, by) = middle(&app, bm(&app));
     let (fx, fy) = middle(&app, "id:bv-group-fp");
-    app.drag_and_hold("id:fp-bookmarks", Point { x: Points(fx - 20.0 - bx), y: Points(fy - by) }, hold_drag()).unwrap();
+    let sel = bm(&app);
+    app.drag_and_hold(sel, Point { x: Points(fx - 20.0 - bx), y: Points(fy - by) }, hold_drag()).unwrap();
     settle(&mut app, 150);
     assert!(middle(&app, "id:bv-group-bm").0 < middle(&app, "id:bv-group-fp").0, "the boxes slid while held");
     assert!(!shows(&app, "id:bv-drop-zone"), "no overlay along the tab row");
@@ -536,18 +552,19 @@ fn the_bottom_view() {
     // the frame over that column with an insertion line, and no word and no
     // edge band on top of it; the drop puts
     // Bookmarks there, the first column keeps the Focus Tab.
-    let (bx, by) = middle(&app, "id:fp-bookmarks");
+    let (bx, by) = middle(&app, bm(&app));
     let ib = app.screen().layout("id:bv-group-insp").unwrap().unwrap().bounds;
     let (tx, ty) = (ib.origin.x.0 + ib.size.width.0 + 30.0, ib.origin.y.0 + ib.size.height.0 / 2.0);
-    app.drag_and_hold("id:fp-bookmarks", Point { x: Points(tx - bx), y: Points(ty - by) }, hold_drag()).unwrap();
+    let sel = bm(&app);
+    app.drag_and_hold(sel, Point { x: Points(tx - bx), y: Points(ty - by) }, hold_drag()).unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:bv-drop-zone") && shows(&app, "id:bv-drop-line"), "join preview: {:?}", texts(&app));
     assert!(!has(&app, "Join tabs") && !shows(&app, "id:bv-drop-label"), "a join has no label: {:?}", texts(&app));
     assert!(!shows(&app, "id:bv-edge-0-left") && !shows(&app, "id:bv-edge-1-right"), "no edge band over a join");
-    assert!(!shows(&app, "id:bv-col-1 >> id:fp-bookmarks"), "nothing moved before the drop");
+    assert!(!shows(&app, "id:bv-col-1 >> id:bv-group-bm"), "nothing moved before the drop");
     app.drop_held().unwrap();
     settle(&mut app, 200);
-    assert!(shows(&app, "id:bv-col-1 >> id:fp-bookmarks") && shows(&app, "id:bv-col-0 >> id:focus-tab-1") && !shows(&app, "id:bv-col-0 >> id:fp-bookmarks"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:bv-col-1 >> id:bv-group-bm") && shows(&app, "id:bv-col-0 >> id:focus-tab-1") && !shows(&app, "id:bv-col-0 >> id:bv-group-bm"), "{:?}", texts(&app));
     assert!(middle(&app, "id:bv-group-insp").0 < middle(&app, "id:bv-group-bm").0, "after the Inspector");
     assert!(kept(&cfg).contains("col.bookmarks\t1"), "{}", kept(&cfg));
 
@@ -556,10 +573,11 @@ fn the_bottom_view() {
     // the Focus box keeps its width, so the insertion line sits right after it.
     app.press("id:focus-tab-1").unwrap();
     settle(&mut app, 150);
-    let (bx, by) = middle(&app, "id:fp-bookmarks");
+    let (bx, by) = middle(&app, bm(&app));
     let fb = app.screen().layout("id:bv-group-fp").unwrap().unwrap().bounds;
     let (tx, ty) = (fb.origin.x.0 + fb.size.width.0 + 30.0, fb.origin.y.0 + fb.size.height.0 / 2.0);
-    app.drag_and_hold("id:fp-bookmarks", Point { x: Points(tx - bx), y: Points(ty - by) }, hold_drag()).unwrap();
+    let sel = bm(&app);
+    app.drag_and_hold(sel, Point { x: Points(tx - bx), y: Points(ty - by) }, hold_drag()).unwrap();
     settle(&mut app, 150);
     let line = app.screen().layout("id:bv-drop-line").unwrap().unwrap().bounds;
     let gap = line.origin.x.0 - (fb.origin.x.0 + fb.size.width.0);
@@ -568,13 +586,14 @@ fn the_bottom_view() {
     settle(&mut app, 200);
     assert!(middle(&app, "id:bv-group-fp").0 < middle(&app, "id:bv-group-bm").0, "after the Focus box");
     // Back where it was for what follows: Bookmarks in the second column.
-    let (bx, by) = middle(&app, "id:fp-bookmarks");
+    let (bx, by) = middle(&app, bm(&app));
     let ib = app.screen().layout("id:bv-group-insp").unwrap().unwrap().bounds;
-    app.drag_and_hold("id:fp-bookmarks", Point { x: Points(ib.origin.x.0 + ib.size.width.0 + 30.0 - bx), y: Points(ib.origin.y.0 + ib.size.height.0 / 2.0 - by) }, hold_drag()).unwrap();
+    let sel = bm(&app);
+    app.drag_and_hold(sel, Point { x: Points(ib.origin.x.0 + ib.size.width.0 + 30.0 - bx), y: Points(ib.origin.y.0 + ib.size.height.0 / 2.0 - by) }, hold_drag()).unwrap();
     settle(&mut app, 150);
     app.drop_held().unwrap();
     settle(&mut app, 200);
-    assert!(shows(&app, "id:bv-col-1 >> id:fp-bookmarks"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:bv-col-1 >> id:bv-group-bm"), "{:?}", texts(&app));
 
     // Patterns goes to the second column, so the Focus Tab is alone in its own.
     app.right_click("id:bv-tab-pat").unwrap();

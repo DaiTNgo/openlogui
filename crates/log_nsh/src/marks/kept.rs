@@ -140,6 +140,11 @@ fn files_of(e: &SpaceEntry) -> Vec<PathBuf> {
     }
 }
 
+/// The lists of the Bookmarks of `bookmarks.tsv` whose Log Space has not opened yet.
+pub(super) fn waiting_lists() -> Vec<u32> {
+    ST.with(|st| st.borrow().waiting.iter().map(|b| b.list).collect())
+}
+
 /// Moves each waiting Bookmark of `bookmarks.tsv` into the first Static Log
 /// Space of exactly its files. Returns the Log Spaces read now that got one.
 fn place_waiting(spaces: &mut [SpaceEntry]) -> HashSet<u64> {

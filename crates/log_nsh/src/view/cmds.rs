@@ -600,6 +600,23 @@ pub fn close_list(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "closed": n, "moved": moved, "to": to }))
 }
 
+/// What Bookmark: Close Other Lists takes.
+pub const KEEP_LIST: &[Arg] = &[Arg::optional("list", ArgKind::Int, "The Bookmarks list that stays (left out: the open one).")];
+
+/// Bookmark: Close Other Lists: their Bookmarks move to the list that stays, with one Undo.
+pub fn close_other_lists(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let n = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { w.marks.list().get_untracked() };
+    let closed = crate::marks::bookmarks::others_of(w, n);
+    let moved = crate::marks::bookmarks::close_other_lists(w, n);
+    Ok(json!({ "closed": closed, "moved": moved, "to": n }))
+}
+
+/// Bookmark: Close Unused Lists: those without a name of their own and without a Bookmark in any Log Space, with one Undo.
+pub fn close_unused_lists(cx: &Ctx) -> Result<Value, String> {
+    Ok(json!({ "closed": crate::marks::bookmarks::close_unused_lists(cx.w) }))
+}
+
 /// Bookmark: Switch List: the Bookmarks list that is open (and that a new
 /// Bookmark goes in). On screen the Bottom View shows it, as a press on its tab.
 pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
@@ -1097,6 +1114,8 @@ pub fn bookmark_marker_commands() -> Vec<Command> {
         vc::agent("bookmark.add_rows", "Bookmark", "Add Rows", vc::ADD_ROWS, vc::add_rows),
         vc::agent("bookmark.rename_list", "Bookmark", "Rename List", vc::RENAME_LIST, vc::rename_list),
         vc::agent("bookmark.close_list", "Bookmark", "Close List", vc::LIST_ARGS, vc::close_list),
+        vc::both("bookmark.close_other_lists", "Bookmark", "Close Other Lists", vc::KEEP_LIST, vc::close_other_lists),
+        vc::both("bookmark.close_unused_lists", "Bookmark", "Close Unused Lists", &[], vc::close_unused_lists),
         vc::agent("bookmark.switch_list", "Bookmark", "Switch List", vc::LIST_ARGS, vc::switch_list),
         vc::agent("bookmark.remove", "Bookmark", "Remove", vc::BOOKMARK_ARG, vc::remove_bookmark),
         vc::agent("bookmark.remove_line", "Bookmark", "Remove Line", vc::REMOVE_LINE, vc::remove_line),

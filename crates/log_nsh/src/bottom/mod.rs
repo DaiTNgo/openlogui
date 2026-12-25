@@ -16,6 +16,8 @@
 //! each is an island. By default one column holds every group. A group sits
 //! in one column, or in a window of its own that leaves a chip in the first
 //! column's tab row to bring it back. Nothing floats. A group moves whole.
+//! In a tab row only the open group shows its tabs, scrolling in its box when they do not fit;
+//! a group left folds to one tab with its name.
 //! The open group of each column has one set of buttons after its last tab:
 //! + (Focus Tabs and Bookmarks), the place icon, Copy, and ⋯ for Bookmarks.
 //! The place icon (a maximize sign, which resizes nothing) and a right click
@@ -51,7 +53,7 @@
 mod dnd;
 mod layout;
 
-pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, docks_hidden, docks_shown, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, no_split_cols};
+pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, docks_hidden, docks_shown, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, measure_soon, no_split_cols};
 pub(crate) use layout::{FpTab, KINDS, LEFT_DOCK_W, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;

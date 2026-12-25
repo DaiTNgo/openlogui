@@ -29,6 +29,7 @@ mod live_save_output;
 mod live_sign_in;
 mod live_sources_ui_logic;
 mod live_starting_time;
+mod live_tab_scroll;
 mod live_two_devices_drop;
 mod live_watch;
 mod logcat;

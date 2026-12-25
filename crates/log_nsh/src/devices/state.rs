@@ -416,8 +416,11 @@ pub(super) fn side<R>(name: &str, f: impl FnOnce(&mut Side) -> R) -> R {
     SIDE.with(|s| f(s.borrow_mut().entry(name.to_string()).or_default()))
 }
 
-/// The most of a Shell's output kept for a Terminal made again.
-pub(super) const TRANSCRIPT_MAX: usize = 256 * 1024;
+/// The lines a Shell's Terminal keeps above its screen.
+pub(super) const SHELL_LINES: u32 = 10_000;
+
+/// The most of a Shell's output kept for a Terminal made again: [`SHELL_LINES`] lines of about 100 bytes.
+pub(super) const TRANSCRIPT_MAX: usize = 1024 * 1024;
 
 /// The Add Device dialog while it shows: the Device its form started as (the empty SSH one, or
 /// the copy Duplicate offers), so "changed" is a draft that differs from it.
