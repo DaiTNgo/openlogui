@@ -13,4 +13,4 @@
 
 2026-12-25, review of `main` at dd1f6b5c. Read through, not run.
 
-2026-12-25: Fixed on `claude/save-typed-lines-fixes`. The row's Undo takes the command out of the files kept by later changes too. The new focus test found one more: the name was never selected, as `select_all` is for text that is no field's; `set_selection` is used. `devices/files/path.rs` calls `select_all` on its path field the same way and is not looked at here.
+2026-12-25: Fixed on `claude/save-typed-lines-fixes`. The row's Undo takes the command out of the files kept by later changes too. The new focus test found one more: the name was never selected, as `select_all` is for text that is no field's; `set_selection` is used. The path field of Device Files (`devices/files/path.rs`) had the same call: a path too long for the field was not selected; fixed too.

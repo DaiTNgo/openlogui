@@ -246,7 +246,12 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 let anchor = anchor.clone();
                 set_timeout(std::time::Duration::from_millis(PATH_FOCUS_WAIT_MS), move || {
                     anchor.focus();
-                    anchor.select_all();
+                    // The focus selected the end that was shown of a long path; the whole of it came after.
+                    // Not what was typed in the meantime.
+                    let path = path_sig.get_untracked();
+                    if path == before.get_untracked() {
+                        anchor.set_selection(0, path.encode_utf16().count() as u32);
+                    }
                 });
             }
         }
