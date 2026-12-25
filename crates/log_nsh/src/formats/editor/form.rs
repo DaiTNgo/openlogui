@@ -181,6 +181,11 @@ pub fn ask_before_close(w: Ws, p: &Page) -> bool {
     false
 }
 
+/// Whether the tab of the format `page` asks what to do with changes not saved. Tracked.
+pub fn asks(w: Ws, page: &str) -> bool {
+    w.fmt.ask.with(|a| a.as_deref() == Some(page))
+}
+
 /// The open Log Spaces with files that use the format `id`: (space, how many of its files).
 pub fn users(w: Ws, id: &str) -> Vec<(String, usize)> {
     w.spaces.with(|v| {

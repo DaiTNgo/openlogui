@@ -80,6 +80,8 @@ impl Page {
 pub fn show_page(w: Ws, p: Page) {
     let mut v = w.pages.get();
     if !v.contains(&p) {
+        // Closed as the Preview Tab, opened again to stay.
+        super::keep_tab(w, &StripTab::Page(p.clone()));
         v.push(p.clone());
         w.pages.set(v);
     }
@@ -102,6 +104,8 @@ pub fn close_page(w: Ws, p: &Page) {
 pub fn rename_page(w: Ws, old: &Page, new: Page) {
     // Together: the order lets go of a tab that is not open (`shell::tab_order::install`).
     batch(|| {
+        // Naming it is work: it stays.
+        super::keep_tab(w, &StripTab::Page(old.clone()));
         w.tab_order.update(|v| {
             for t in v.iter_mut().filter(|t| matches!(t, StripTab::Page(p) if p == old)) {
                 *t = StripTab::Page(new.clone());
@@ -118,6 +122,25 @@ pub fn rename_page(w: Ws, old: &Page, new: Page) {
     });
 }
 
+/// The user's tabs, left to right. Tracked.
+pub fn user_strip(w: Ws) -> Vec<StripTab> {
+    let logs: Vec<StripTab> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| StripTab::Log(t.space, t.part)).collect());
+    let pages: Vec<StripTab> = w.pages.with(|v| v.iter().cloned().map(StripTab::Page).collect());
+    w.tab_order.with(|order| arrange(order, &logs, &pages))
+}
+
+/// `logs` and `pages` in the order kept (`order`). One it does not have yet: a Log Space's goes after the one
+/// before it in `logs`, a page's to the end.
+pub fn arrange(order: &[StripTab], logs: &[StripTab], pages: &[StripTab]) -> Vec<StripTab> {
+    let mut out: Vec<StripTab> = order.iter().filter(|t| logs.contains(t) || pages.contains(t)).cloned().collect();
+    for (i, t) in logs.iter().enumerate().filter(|(_, t)| !order.contains(t)) {
+        let before = i.checked_sub(1).and_then(|p| out.iter().position(|o| *o == logs[p]));
+        out.insert(before.map_or(0, |p| p + 1), t.clone());
+    }
+    out.extend(pages.iter().filter(|t| !order.contains(t)).cloned());
+    out
+}
+
 /// Keeps `order` as the order of the user's tabs.
 pub fn set_tab_order(w: Ws, order: Vec<StripTab>) {
     w.tab_order.set(order);
@@ -127,6 +150,7 @@ pub fn set_tab_order(w: Ws, order: Vec<StripTab>) {
 /// order. In one `batch` with the change of `Ws::tabs`.
 pub fn tab_order_without_file(w: Ws, space: u64, gone: usize) {
     w.tab_order.update(|v| *v = std::mem::take(v).into_iter().filter_map(|t| t.without_file(space, gone)).collect());
+    super::set_preview(w, w.preview.tab().get_untracked().and_then(|t| t.without_file(space, gone)));
 }
 
 /// A panel of the right dock: one shows at a time, picked by the buttons of the dock's footer.

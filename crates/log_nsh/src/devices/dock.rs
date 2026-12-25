@@ -10,7 +10,7 @@
 //! (which asks in a popover under the row).
 
 use nsh_icon_lucide::Lucide;
-use super::{Conn, Retry, open, open_settings};
+use super::{Conn, Retry, open};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
 use crate::kit::overlay::{MENU_CARD_W, menu_list, menu_popup_style, menu_row_with};
@@ -187,7 +187,7 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
         .on_focus(rf.on_focus(&name))
         .on_blur(rf.on_blur(&name))
         .on_press(move |e: &PressEvent| {
-            if e.clicks >= 2 { open(w, &name) } else { open_settings(w, &name) }
+            if e.clicks >= 2 { open(w, &name) } else { super::conn::look_at(w, &name) }
         })
         .on_context_menu(move |e: &ContextMenuEvent| super::row_menu(w, &m, e.page_position))
         .child(look);

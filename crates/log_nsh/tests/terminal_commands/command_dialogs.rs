@@ -147,6 +147,18 @@ fn new_command_writes_nothing_until_create_and_undo_takes_it_back() {
     key(&mut app, "mod+enter");
     assert!(!shows(&app, "id:cmds-new-dialog") && shows(&app, "id:close-tab-page-command-ship"), "{:?}", texts(&app));
     assert_eq!(read(&mine).matches("name = \"ship\"").count(), 1, "{}", read(&mine));
+    // Its tab has the menu of its row, and the closing ones.
+    let labels = |app: &mut Headless, id: &str| {
+        app.right_click(id).unwrap();
+        settle(app, 100);
+        let v: Vec<String> = app.menu().unwrap_or_default().into_iter().map(|e| e.label).filter(|l| !l.is_empty()).collect();
+        app.press_key("escape").unwrap();
+        settle(app, 100);
+        v
+    };
+    let (row, tab) = (labels(&mut app, "id:cmds-row-ship"), labels(&mut app, "id:tab-page-command-ship"));
+    assert!(row.len() > 3 && tab.starts_with(&row), "{row:?} {tab:?}");
+    assert_eq!(tab[row.len()..], ["Close Tab", "Close Other Tabs", "Close All Tabs"], "{tab:?}");
     assert!(texts(&app).iter().any(|t| t.starts_with("Added /ship")), "{:?}", texts(&app));
 
     // Undo from the note removes it and closes its tab.

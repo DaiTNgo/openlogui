@@ -17,20 +17,19 @@ fn press(app: &mut Headless, played: &Played, key: &str) -> String {
 }
 
 #[test]
-fn on_windows_ctrl_p_and_ctrl_w_are_the_apps_and_the_rest_the_shells() {
+fn on_windows_ctrl_p_is_the_apps_and_the_rest_the_shells() {
     let _serial = crate::serial();
     let root = tempfile::tempdir().unwrap();
     let (mut app, played) = start_shell_on(root.path(), Os::Windows);
-    // Ctrl+J and Ctrl+F would do nothing on a Device's tab, so they are the Shell's here.
-    for (key, sent) in [("ctrl+c", "\x03"), ("ctrl+d", "\x04"), ("ctrl+r", "\x12"), ("ctrl+l", "\x0c"), ("ctrl+z", "\x1a"), ("ctrl+b", "\x02"), ("ctrl+k", "\x0b"), ("ctrl+g", "\x07"), ("ctrl+o", "\x0f"), ("ctrl+j", "\x0a"), ("ctrl+f", "\x06")] {
+    // Ctrl+J and Ctrl+F would do nothing on a Device's tab, so they are the Shell's here. Ctrl+W deletes a word.
+    for (key, sent) in [("ctrl+c", "\x03"), ("ctrl+d", "\x04"), ("ctrl+r", "\x12"), ("ctrl+l", "\x0c"), ("ctrl+z", "\x1a"), ("ctrl+b", "\x02"), ("ctrl+k", "\x0b"), ("ctrl+g", "\x07"), ("ctrl+o", "\x0f"), ("ctrl+j", "\x0a"), ("ctrl+f", "\x06"), ("ctrl+w", "\x17")] {
         assert_eq!(press(&mut app, &played, key), sent, "{key}");
     }
+    assert!(shows(&app, "id:dev-shell"), "Ctrl+W leaves the tab open");
     assert_eq!(press(&mut app, &played, "ctrl+p"), "", "Ctrl+P is not sent");
     assert!(shows(&app, "id:pk-input"), "Ctrl+P opens the picker");
     app.press_key("escape").unwrap();
     until(&mut app, "the picker gone", |a| !shows(a, "id:pk-input"));
-    assert_eq!(press(&mut app, &played, "ctrl+w"), "", "Ctrl+W is not sent");
-    until(&mut app, "Ctrl+W closes the tab", |a| !shows(a, "id:dev-shell"));
 }
 
 #[test]

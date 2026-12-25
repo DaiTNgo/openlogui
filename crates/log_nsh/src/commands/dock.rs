@@ -10,7 +10,7 @@
 
 use nsh_icon_lucide::Lucide;
 use crate::commands::cmd_menu;
-use crate::commands::edit;
+use super::actions::look_at;
 use crate::commands::engine;
 use crate::commands::import;
 use crate::commands::import_dialog;
@@ -354,7 +354,7 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
                 run_in_tab(w, &run_c, pressed.get_untracked())
             } else {
                 pressed.set(shown_device(w));
-                edit(w, &whole(w, &edit_c))
+                look_at(w, &whole(w, &edit_c))
             }
         })
         .on_context_menu(move |_: &ContextMenuEvent| cmd_popup(w, &whole(w, &menu_c)))
@@ -373,8 +373,13 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
 
 /// A command's menu (its ⋯ and a right click on its row): Run…, then the list of its tab's ⋯.
 fn cmd_popup(w: Ws, c: &TermCmd) {
+    let _ = crate::kit::overlay::native_menu(w.root, menu_items(w, c), None);
+}
+
+/// The items of that menu, which the Command's tab has too.
+pub(super) fn menu_items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
     let run = c.clone();
     let mut items = vec![MenuItem::new("Run…").on_select(move || run_in_tab(w, &run, shown_device(w))), MenuItem::separator()];
     items.extend(cmd_menu::items(w, c));
-    let _ = crate::kit::overlay::native_menu(w.root, items, None);
+    items
 }

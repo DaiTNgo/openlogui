@@ -53,6 +53,8 @@ const CHIP_NAME_MAX_W: f32 = 140.0;
 const TAB_FILE_ICON: f32 = 11.0;
 /// The × of a tab: smaller than `size::ICON_XS`, light next to the name. One of a kind.
 const TAB_CLOSE_ICON: f32 = 8.0;
+/// What the Preview Tab says of itself.
+const PREVIEW_TIP: &str = "Preview: the next thing you open from the sidebar takes this tab. Double-click to keep it.";
 /// The band of an Agent Group's colour along the top of its chip and
 /// Agent Tabs, drawing them together. One of a kind.
 const GROUP_BAND_H: f32 = 2.0;
@@ -89,9 +91,10 @@ pub(super) fn page_name(w: Ws, p: &Page) -> String {
 /// One of the user's tabs as it is drawn.
 #[derive(Clone, PartialEq)]
 enum UserTab {
-    /// At this place in `Ws::tabs`, and its name.
-    Log(usize, TabRef, String),
-    Page(Page, String),
+    /// At this place in `Ws::tabs`, its name, and whether it is the Preview Tab.
+    Log(usize, TabRef, String, bool),
+    /// Its name, and whether it is the Preview Tab.
+    Page(Page, String, bool),
 }
 
 pub fn tab_bar(w: Ws) -> View {
@@ -133,14 +136,18 @@ pub fn tab_bar(w: Ws) -> View {
     let shown = computed(move || if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) });
     let users = computed(move || {
         let names = names.get();
+        let preview = w.preview.tab().get();
         tabs.with(|ts| {
-            tab_order::user_strip(w)
+            user_strip(w)
                 .into_iter()
                 .filter_map(|s| match s {
-                    StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default())),
+                    StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default(), preview.as_ref() == Some(&s))),
                     StripTab::Page(p) => {
                         let name = page_name(w, &p);
-                        Some(UserTab::Page(p, name))
+                        {
+                            let on = preview.as_ref() == Some(&StripTab::Page(p.clone()));
+                            Some(UserTab::Page(p, name, on))
+                        }
                     }
                 })
                 .collect::<Vec<_>>()
@@ -177,7 +184,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_color(theme().border)
         .test_id("tabbar");
     // Past the last of the user's tabs (the empty bar, an Agent Group): a drop goes after it.
-    drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
+    drop_place(w, hand, bar, move |_| untracked(|| user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
             // The tabs being read each have a bar of their own (`reading_bar`).
@@ -201,13 +208,13 @@ fn user_tabs(w: Ws, users: Memo<Vec<UserTab>>, shown: Memo<Option<usize>>, sight
     let mut row = view().flex_row().items_stretch().h_full().flex_none();
     for t in users.get() {
         row = row.child(match t {
-            UserTab::Log(i, t, name) => {
+            UserTab::Log(i, t, name, preview) => {
                 let on = at == Some(i);
-                log_tab(w, i, t, name, on, Kind::User(hand), on.then(|| sight.target()))
+                log_tab(w, i, t, name, on, Kind::User(hand, preview), on.then(|| sight.target()))
             }
-            UserTab::Page(p, name) => {
+            UserTab::Page(p, name, preview) => {
                 let on = page.as_ref() == Some(&p);
-                page_tab(w, p, name, on, hand, on.then(|| sight.target()))
+                page_tab(w, p, name, on, (hand, preview), on.then(|| sight.target()))
             }
         });
     }
@@ -316,21 +323,25 @@ fn tab_ink(on: bool) -> AdaptiveColor {
 }
 
 /// A tab's name, cut when it is long.
-fn tab_name(name: &str, on: bool) -> impl IntoElement {
+fn tab_name(name: &str, on: bool) -> Text {
     ui(name.to_string()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(tab_ink(on))
 }
 
 /// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
-fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<ElementRef>) -> TabElement {
+fn page_tab(w: Ws, p: Page, name: String, on: bool, (hand, preview): (Hand, bool), reveal: Option<ElementRef>) -> TabElement {
     let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
-    let mut tab = tab_box(on, &key, reveal);
+    let menu = p.clone();
+    let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| page_menu(w, &menu));
     // A Compare tab carries the Compare sign.
     if matches!(p, Page::Compare(_)) {
         tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(tab_ink(on)));
     }
+    if preview {
+        tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
+    }
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
-        .child(tab_name(&name, on))
+        .child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) })
         .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), Some(w.palette.keymap()), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
@@ -340,17 +351,26 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
         .items_stretch()
         .flex_none()
         .on_press(move |_: &()| {
+            let me = StripTab::Page(show.clone());
+            if pressed_twice(w, &me, PressedOn::Tab) {
+                keep_tab(w, &me);
+            }
             crate::spaces::agent_groups::follow_off(w);
             crate::ws::show_page(w, show.clone())
         })
         .child(draggable(w, hand, tab, StripTab::Page(p), name, &key))
 }
 
-/// The × of the tab of `p`, and what closing it asks: whether to cut the command a Device's Shell runs.
+/// The × of the tab of `p`, and what is asked there: whether to cut the command a Device's Shell runs, or to delete the Device.
 fn close_and_ask(w: Ws, p: &Page, close: View) -> View {
     let Page::Device(name) = p else { return close };
     let me = element_ref();
-    view().flex_none().element_ref(&me).child(close).child(crate::devices::ending_at(w, name, crate::devices::EndFrom::Tab, me))
+    let (asked, n) = (name.clone(), name.clone());
+    // Delete Device… of the tab's menu asks here: its row in the dock may be out of sight.
+    let delete = when(move || w.dev.deleting_tab.with(|x| x.as_deref() == Some(asked.as_str())), move || {
+        crate::devices::delete_popover(w, &n, &me, move || w.dev.deleting_tab.set(None))
+    });
+    view().flex_none().element_ref(&me).child(close).child(crate::devices::ending_at(w, name, crate::devices::EndFrom::Tab, me)).child(delete)
 }
 
 /// A tab's × box (`label` for screen readers), always there.
@@ -375,8 +395,8 @@ pub(super) fn middle_closes(tab: View, close: impl Fn() + 'static) -> View {
 
 /// Whose tab [`log_tab`] draws.
 enum Kind {
-    /// The user's: it can be dragged.
-    User(Hand),
+    /// The user's: it can be dragged; whether it is the Preview Tab.
+    User(Hand, bool),
     /// An Agent Tab: × only while the pointer is on it, its room kept.
     Agent(AgentTab),
 }
@@ -391,13 +411,18 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     };
     let mark = match &kind {
         Kind::Agent(a) => a.color,
-        Kind::User(_) if on => theme().primary,
-        Kind::User(_) => theme().ghost(),
+        Kind::User(..) if on => theme().primary,
+        Kind::User(..) => theme().ghost(),
     };
+    let preview = matches!(kind, Kind::User(_, true));
+    let user = matches!(kind, Kind::User(..));
     let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
     // One sign at most, in a slot of one size whatever it shows.
     let sign = computed(move || sign_of(w, &t, on));
-    tab = tab.child(sign_slot(sign, part, mark, &key)).child(tab_name(&name, on)).child(reading_bar(w, t, &name, &key));
+    tab = tab.child(sign_slot(sign, part, mark, &key)).child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) }).child(reading_bar(w, t, &name, &key));
+    if preview {
+        tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
+    }
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Live)) {
@@ -406,7 +431,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     }
     let close_id = format!("close-tab-{key}");
     let close: Rc<dyn Fn()> = match &kind {
-        Kind::User(_) => Rc::new(move || crate::view::tabs::close_tab(w, i)),
+        Kind::User(..) => Rc::new(move || crate::view::tabs::close_tab(w, i)),
         // The next tab shows its × at once, so tabs close one after another with the pointer at rest.
         Kind::Agent(a) => {
             let (over, next) = (a.over, a.next);
@@ -418,7 +443,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     };
     let middle = close.clone();
     let inner = match kind {
-        Kind::User(hand) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, Some(w.palette.keymap()), move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
+        Kind::User(hand, _) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, Some(w.palette.keymap()), move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
         Kind::Agent(AgentTab { color, over, .. }) => {
             let me = Some(t.view);
             tab = tab
@@ -450,6 +475,10 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
         .items_stretch()
         .flex_none()
         .on_press(move |_: &()| {
+            let me = tab_order::key_of(&t);
+            if user && pressed_twice(w, &me, PressedOn::Tab) {
+                keep_tab(w, &me);
+            }
             // Back from a page to the tab it covered: keep its line and scroll.
             if crate::spaces::show::shown_tab(w) == Some(i) {
                 w.page.set(None);
@@ -585,7 +614,7 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
 }
 
 /// The menu of tab `i`: Watch (a tab of a Live Log Space that follows no
-/// Remote Command), then Close Tab and Close Other Tabs.
+/// Remote Command), then the closing ones and Compare…; an Agent Tab closes alone.
 fn tab_menu(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
     // Where the tab is when an item is picked: another one may have closed or moved meanwhile.
@@ -595,7 +624,7 @@ fn tab_menu(w: Ws, i: usize) {
             act(w, i);
         }
     };
-    let mut items = Vec::new();
+    let mut items = if t.is_user() { keep_items(w, &tab_order::key_of(&t)) } else { Vec::new() };
     if crate::live::can_watch(w, &t) {
         items.push(MenuItem::new("Watch").checked(t.watch).on_select(move || on_it(crate::live::toggle_watch)));
         items.push(MenuItem::separator());
@@ -606,12 +635,56 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || on_it(crate::view::tabs::close_tab)));
     if t.is_user() {
+        items.extend(closing_items(w, tab_order::key_of(&t)));
+        items.push(MenuItem::separator());
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
-        items.push(MenuItem::new(w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)).on_select(move || on_it(crate::view::tabs::close_other_tabs)));
+    } else {
+        items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || on_it(crate::view::tabs::close_tab)));
     }
     let _ = crate::kit::overlay::native_menu(w.root, items, None);
+}
+
+/// The menu of the tab of page `p`: what its row in the dock offers (a Device, a Terminal Command), then the closing ones.
+fn page_menu(w: Ws, p: &Page) {
+    let mut items = keep_items(w, &StripTab::Page(p.clone()));
+    let own = match p {
+        Page::Device(n) => crate::devices::menu_items(w, n, w.dev.deleting_tab),
+        Page::Command(n) => crate::commands::tab::menu_items(w, n),
+        _ => Vec::new(),
+    };
+    if !own.is_empty() {
+        items.extend(own);
+        items.push(MenuItem::separator());
+    }
+    items.extend(closing_items(w, StripTab::Page(p.clone())));
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
+}
+
+/// Keep Tab on the Preview Tab, then a line; else none.
+fn keep_items(w: Ws, t: &StripTab) -> Vec<MenuItem> {
+    if w.preview.tab().with_untracked(|p| p.as_ref() != Some(t)) {
+        return Vec::new();
+    }
+    let t = t.clone();
+    vec![MenuItem::new("Keep Tab").on_select(move || keep_tab(w, &t)), MenuItem::separator()]
+}
+
+/// Close Tab, Close Other Tabs, Close All Tabs, on the user's tab `t`.
+fn closing_items(w: Ws, t: StripTab) -> Vec<MenuItem> {
+    let keep = t.clone();
+    vec![
+        MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || match &t {
+            StripTab::Page(p) => crate::shell::page::close_page(w, p),
+            log => {
+                if let Some(i) = w.tabs.with_untracked(|v| tab_order::place_of(v, log)) {
+                    crate::view::tabs::close_tab(w, i);
+                }
+            }
+        }),
+        MenuItem::new(w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)).on_select(move || super::close_many::close_others(w, &keep)),
+        MenuItem::new("Close All Tabs").on_select(move || super::close_many::close_all(w)),
+    ]
 }
 
 /// The band of an Agent Group's colour along the top of its chip or tab.

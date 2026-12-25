@@ -280,3 +280,37 @@ fn what_cannot_be_known_closes_at_once() {
     until(&mut app, "closed", |a| !shows(a, TAB));
     assert!(!shows(&app, "id:dev-ending"));
 }
+
+/// Close All Tabs asks for the busy Shell, and goes on or not as answered; the tab's menu is its row's.
+#[test]
+fn closing_all_tabs_asks_for_a_busy_shell() {
+    let _serial = crate::serial();
+    let root = tempfile::tempdir().unwrap();
+    let (mut app, fake) = start(root.path(), "prod-2");
+    app.press("id:dev-pixel-7").unwrap();
+    until(&mut app, "two tabs", |a| shows(a, "id:tab-page-device-pixel-7"));
+    fake.run_in_shells(busy("make"), 0);
+
+    app.right_click(TAB).unwrap();
+    settle(&mut app, 100);
+    let labels: Vec<String> = app.menu().unwrap_or_default().into_iter().map(|e| e.label).collect();
+    for l in ["Duplicate", "Copy address", "Delete Device…", "Close Tab", "Close Other Tabs", "Close All Tabs"] {
+        assert!(labels.iter().any(|x| x == l), "{l}: {labels:?}");
+    }
+    app.choose_menu_item("Close All Tabs").unwrap();
+    until(&mut app, "asked", |a| shows(a, "id:dev-ending"));
+    app.press("id:dev-ending-cancel").unwrap();
+    until(&mut app, "the other one closed", |a| !shows(a, "id:tab-page-device-pixel-7"));
+    settle(&mut app, 300);
+    assert!(shows(&app, TAB) && !shows(&app, "id:dev-ending"), "Cancel keeps it: {:?}", texts(&app));
+
+    // Delete Device… asks at the tab, also with the dock closed.
+    app.right_click(TAB).unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Delete Device…").unwrap();
+    settle(&mut app, 200);
+    assert!(shows(&app, "id:dev-ask-delete-prod-2"), "{:?}", texts(&app));
+    app.press("id:dev-delete-cancel").unwrap();
+    settle(&mut app, 200);
+    assert!(shows(&app, TAB) && !shows(&app, "id:dev-ask-delete-prod-2"));
+}

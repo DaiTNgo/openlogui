@@ -1388,6 +1388,15 @@ pub fn kept_tabs(w: Ws) -> (Vec<FTab>, usize) {
     (v, at)
 }
 
+/// Each Focus Tab's Find, the open one's as typed. Tracked.
+pub fn finds(w: Ws) -> Vec<String> {
+    let mut v: Vec<String> = w.fp.tabs.with(|t| t.iter().map(|t| t.find.clone()).collect());
+    if let Some(f) = v.get_mut(w.fp.active.get()) {
+        *f = w.fp.find.get();
+    }
+    v
+}
+
 /// Puts back the Focus Tabs a Log Space kept: the open one's Find goes into
 /// the pane (none kept: one tab, empty).
 pub fn put_tabs(w: Ws, mut tabs: Vec<FTab>, at: usize) {

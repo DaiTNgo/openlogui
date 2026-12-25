@@ -117,7 +117,7 @@ Sidebar SHALL liệt kê Log Space thành một danh sách phẳng, không có t
 - **THEN** các file của "api-prod" hiện ngay một cấp bên dưới, và File View của `prod-2:/var/log/api/app.log` mở trong tab riêng
 
 ### Requirement: Tab theo view
-Hệ thống SHALL mở mỗi Log Space và mỗi File View trong một tab riêng. Mở một Log Space hoặc File View đã có tab SHALL kích hoạt tab đó thay vì mở tab mới. Đóng tab bằng ✕, ⌘W hoặc "Close Tab" SHALL chỉ đóng tab, và Log Space SHALL vẫn còn.
+Hệ thống SHALL mở mỗi Log Space và mỗi File View trong một tab riêng; bấm một Static Log Space hoặc file của nó trên sidebar mở tab đó làm Preview Tab (Requirement "Preview Tab"). Mở một Log Space hoặc File View đã có tab SHALL kích hoạt tab đó thay vì mở tab mới. Đóng tab bằng ✕, ⌘W hoặc "Close Tab" SHALL chỉ đóng tab, và Log Space SHALL vẫn còn.
 
 #### Scenario: Mở lại
 - **WHEN** tab "Payment" đang mở và người dùng bấm "Payment" trên sidebar
@@ -127,9 +127,32 @@ Hệ thống SHALL mở mỗi Log Space và mỗi File View trong một tab riê
 - **WHEN** tab "Payment" đang mở và người dùng bấm `api.log` của "Payment"
 - **THEN** một tab mới cho File View `api.log` được mở
 
+#### Scenario: Đóng nhiều tab
+- **WHEN** các tab "Payment", "Auth" và Settings đang mở, và người dùng chọn "Close Other Tabs" trong menu chuột phải của tab "Payment"
+- **THEN** chỉ còn tab "Payment"; tab nào phải hỏi trước khi đóng thì hỏi lần lượt, và Cancel chỉ giữ lại tab đó
+
 #### Scenario: Đóng File View
 - **WHEN** tab "Payment" và File View `api.log` đang mở, và người dùng đóng File View `api.log`
 - **THEN** tab "Payment" vẫn mở và `api.log` vẫn thuộc "Payment"
+
+### Requirement: Preview Tab
+Thanh tab của người dùng SHALL có nhiều nhất một Preview Tab, tên in nghiêng. Bấm một Static Log Space hoặc file của nó chưa có tab trên sidebar SHALL hiện nó ở Preview Tab, đúng chỗ của Preview Tab trước, và tab trước đóng lại. Double-click dòng hoặc tab, "Keep Tab", kéo tab, hoặc đổi Filter, Time Range, Search, Focus Tab, Bookmark, Marker, Highlight Rule, cột, Log Format, tên hay file của Log Space SHALL giữ tab lại. Cuộn, chọn, copy và mở dock SHALL NOT giữ tab. Live Log Space, Open Files, kéo thả file và Command Palette SHALL mở tab giữ lại. Preview Tab SHALL còn là Preview Tab sau khi mở lại app.
+
+#### Scenario: Xem lướt
+- **WHEN** người dùng bấm lần lượt "Payment", "Auth" và "Jobs" trên sidebar, cả ba chưa có tab
+- **THEN** chỉ có một tab "Jobs", tên in nghiêng
+
+#### Scenario: Log và Device dùng chung
+- **WHEN** "Payment" ở Preview Tab giữa hai tab khác, và người dùng bấm Device "nas" trong dock Devices
+- **THEN** "nas" thay "Payment" ở đúng chỗ đó, tên in nghiêng, và "nas" không kết nối
+
+#### Scenario: Làm việc thì giữ
+- **WHEN** "Payment" ở Preview Tab, người dùng gõ Search rồi bấm "Auth"
+- **THEN** tab "Payment" còn nguyên Search, và "Auth" mở ở một Preview Tab bên cạnh
+
+#### Scenario: Bộ lọc cũ không phải việc mới
+- **WHEN** "Payment" có Filter từ trước, không có tab, và người dùng bấm "Payment" rồi "Auth"
+- **THEN** "Auth" thay "Payment", và Filter của "Payment" còn khi mở lại
 
 ### Requirement: Title bar nói tab đang xem
 Title bar SHALL gọi tên thứ tab đang xem. Tab log: `Project / Log Space`, không ở Project nào thì chỉ tên Log Space; File View: thêm tên file sau tên Log Space. Với tab Agent, đó là Log Space của tab ấy; Log Space chưa đọc thì Project lấy từ nguồn đầu tiên khi nguồn đó là file trên máy này, không thì không ghi Project. Settings, Log Format, Device, Command, Compare: chỉ tên mà tab của nó mang. Không có tab nào: tên Project khi app chạy trong một Project, không thì để trống. Title bar SHALL NOT hiện tên app, `static` hay `live`. Tooltip của tên SHALL cho tên đầy đủ và đường dẫn (nhiều file: "3 files in ~/logs/payments"; Remote File: `prod-2:/var/log/api/app.log`). Tên Log Space (File View: tên file) SHALL là nút có ▾ mở cùng menu với dòng của nó trong dock Log Spaces, menu nằm dưới tên; bấm, chuột phải, Enter và Space đều mở được. Tên Project và tên trang là chữ thường, không bấm được.

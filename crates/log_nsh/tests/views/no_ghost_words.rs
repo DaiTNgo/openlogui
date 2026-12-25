@@ -19,10 +19,10 @@ const MARKS: &[(&str, &str, &str)] = &[
     ("settings/keymap_page.rs", "ui(\"—\")", "in place of a shortcut"),
     ("shell/status_bar.rs", "dot(theme().ghost(), size::DOT)", "the dot; its words have their own color"),
     ("shell/title.rs", "ui(\"/\")", "between the parts of a path"),
-    ("view/grid/row.rs", "mono(\"_\")", "a continued row"),
+    ("view/grid/row.rs", "log_mono(\"_\")", "a continued row"),
 ];
 
-const WRITERS: &[&str] = &["ui(", "mono(", "text(", "Op::Text"];
+const WRITERS: &[&str] = &["ui(", "mono(", "log_mono(", "text(", "Op::Text"];
 
 /// Whether `line` has `call` as a whole word that is not a method.
 fn has_call(line: &str, call: &str) -> bool {

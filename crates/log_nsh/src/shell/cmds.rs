@@ -3,7 +3,7 @@
 
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
-use crate::command::Command;
+use crate::command::{Command, Refusal, Scope};
 use crate::live::space_group::{files_of, int_arg, names_arg};
 use crate::spaces::entry::SpaceKind;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
@@ -46,7 +46,6 @@ fn note_button(cx: &Ctx) -> Result<Value, String> {
 /// Open Files, Settings, Keymap, Close Tab, Close Other Tabs, Close All Tabs.
 pub fn workspace() -> Vec<Command> {
     use log_core::keymap::Command as K;
-    let win = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(Ws)| Command { keymap, log_only: true, ..Command::window(id, "Workspace", title, run) };
     let all = |id: &'static str, group: &'static str, title: &'static str, keymap: Option<K>, on: Option<fn(Ws) -> bool>, run: fn(Ws)| Command { keymap, on, ..Command::shared(id, group, title, run) };
     vec![
         // Opens files as a new Log Space (`paths`); without, the Open picker.
@@ -61,12 +60,11 @@ pub fn workspace() -> Vec<Command> {
         Command { keymap: Some(K::PrevTab), ..Command::view("workspace.prev_tab", "Workspace", "Previous Tab", |cx: &Ctx| super::keys::step_tab(cx, false)) },
         // A page's tab too (Settings, a Device).
         Command { keymap: Some(K::CloseTab), ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
-        win("workspace.close_other_tabs", "Close Other Tabs", Some(K::CloseOtherTabs), |w| {
-            if let Some(i) = crate::spaces::show::shown_tab(w) {
-                crate::view::tabs::close_other_tabs(w, i)
-            }
-        }),
-        win("workspace.close_all_tabs", "Close All Tabs", None, |w| crate::view::tabs::close_all_tabs(w)),
+        // The Preview Tab stays from now on (ADR-0056).
+        Command { refuses: Some(kept_already), scope: Scope::Window, ..Command::view("workspace.keep_tab", "Workspace", "Keep Tab", keep_shown) },
+        // With a page in front too: it is the tab kept.
+        Command { keymap: Some(K::CloseOtherTabs), scope: Scope::Window, ..Command::view("workspace.close_other_tabs", "Workspace", "Close Other Tabs", close_other_tabs) },
+        Command { scope: Scope::Window, ..Command::view("workspace.close_all_tabs", "Workspace", "Close All Tabs", close_all_tabs) },
     ]
 }
 
@@ -143,6 +141,54 @@ fn close_tab(cx: &Ctx) -> Result<Value, String> {
         crate::view::tabs::close_tab(cx.w, i)
     }
     Ok(Value::Null)
+}
+
+/// Why Keep Tab has nothing to do: the tab in front is no preview.
+fn kept_already(w: Ws) -> Option<Refusal> {
+    let preview = super::close_many::front(w).filter(|t| w.preview.tab().with_untracked(|p| p.as_ref() == Some(t)));
+    preview.is_none().then(|| Refusal { why: "This tab is kept already".into(), next: None })
+}
+
+/// Keep Tab: the tab in front.
+fn keep_shown(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    if let Some(t) = super::close_many::front(w) {
+        crate::ws::keep_tab(w, &t);
+    }
+    Ok(Value::Null)
+}
+
+/// Close Other Tabs: but the one in front. An agent closes tabs of Log Spaces only, from one of them.
+fn close_other_tabs(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    if cx.actor.is_some() {
+        agent_on_log(w)?;
+        if let Some(i) = crate::spaces::show::shown_tab(w) {
+            crate::view::tabs::close_other_tabs(w, i);
+        }
+    } else if let Some(keep) = super::close_many::front(w) {
+        super::close_many::close_others(w, &keep);
+    } else {
+        // An Agent Tab in front is the one kept.
+        super::close_many::close_all(w);
+    }
+    Ok(Value::Null)
+}
+
+/// Close All Tabs. An agent closes tabs of Log Spaces only.
+fn close_all_tabs(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    if cx.actor.is_some() {
+        agent_on_log(w)?;
+        crate::view::tabs::close_all_tabs(w);
+    } else {
+        super::close_many::close_all(w);
+    }
+    Ok(Value::Null)
+}
+
+fn agent_on_log(w: Ws) -> Result<(), String> {
+    if w.page.with_untracked(|p| p.is_some()) { Err("only in a log tab".into()) } else { Ok(()) }
 }
 
 /// Remove Log Space: the one the View of `cx` shows (or whose file it

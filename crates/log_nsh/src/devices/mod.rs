@@ -68,7 +68,7 @@ mod actions;
 pub use state::View;
 pub(crate) use state::{Adding, Naming, TestAsk, Tested, Ask, Conn, DPanel, Devs, Edit, EditKind, FormError, Retry, Rt, Transfer, edit_text, list_focus, lost_words, path_focus, set_dialog, set_edit_text, set_list_focus, set_list_height, set_path_focus};
 use state::{SHELL_LINES, TRANSCRIPT_MAX, side};
-pub(crate) use conn::{answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, reconnect, release, release_quiet, set_live_use, shown, trust, watch_tabs};
+pub(crate) use conn::{tab_work, answer, connect, connect_quiet, disconnect, hold_for_commands, live_spaces, open, open_settings, reconnect, release, release_quiet, set_live_use, shown, trust, watch_tabs};
 use conn::lost;
 pub use conn::set_retry_wait;
 pub(crate) use dir_listing::{entries_json, list_dir};
@@ -86,5 +86,5 @@ pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_
 use shell::{focus_term, say, say_after_program, term_api, write_term};
 pub(crate) use paste::{paste_ask, paste_clipboard, send_text};
 pub(crate) use delete_ask::delete_popover;
-pub(crate) use ending::{End, From as EndFrom, checking as checking_shell, end_shell, ending_ask, ending_at, shell_asked};
-pub(crate) use actions::{add_device, copy_address, import_ssh_config, quick_connect, quick_save, remove, row_menu};
+pub(crate) use ending::{End, From as EndFrom, asks_to_close, checking as checking_shell, end_shell, ending_ask, ending_at, shell_asked};
+pub(crate) use actions::{add_device, copy_address, import_ssh_config, menu_items, quick_connect, quick_save, remove, row_menu};

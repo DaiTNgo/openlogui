@@ -4,11 +4,15 @@
 Cách chạy Command từ Commands tab: click để sửa, double-click để chạy, hai view, chọn Device, kết nối rồi chạy, và nơi hiện kết quả.
 ## Requirements
 ### Requirement: Click sửa, double click chạy
-Trong mục Commands của dock trái, bấm một lần lên một Terminal Command SHALL mở Commands tab của nó ở view sửa và SHALL NOT chạy gì. Double click SHALL mở Commands tab của nó ở view kết quả và chạy nó. Dòng lệnh SHALL NOT có nút sửa riêng, và tooltip của dòng SHALL ghi hai thao tác này. Menu chuột phải của một lệnh SHALL có "Run…", rồi các mục như menu ⋯ của Commands tab: "Rename…", "Move to Set" (các Set dùng ở đây và "New Set…"), "Shortcut…", "Pin to the Terminal", "Ask before running", "Connection Types", Duplicate và Delete; nó SHALL NOT có "Edit". Lệnh có sẵn SHALL chỉ có "Run…", "Shortcut…", "Pin to the Terminal" và Duplicate. Rename, Ask before running, Connection Types, Move to Set, Duplicate và Delete SHALL hoàn tác được bằng một lần ⌘Z. Double click lên một lệnh không chạy được ở đây SHALL NOT chạy và SHALL báo lý do.
+Trong mục Commands của dock trái, bấm một lần lên một Terminal Command SHALL mở Commands tab của nó ở view sửa và SHALL NOT chạy gì; lệnh chưa có tab SHALL mở ở Preview Tab (spec `log-space`). Gõ, chọn gì trong tab hoặc chạy lệnh SHALL giữ tab lại. Double click SHALL mở Commands tab của nó ở view kết quả và chạy nó. Dòng lệnh SHALL NOT có nút sửa riêng, và tooltip của dòng SHALL ghi hai thao tác này. Menu chuột phải của một lệnh SHALL có "Run…", rồi các mục như menu ⋯ của Commands tab: "Rename…", "Move to Set" (các Set dùng ở đây và "New Set…"), "Shortcut…", "Pin to the Terminal", "Ask before running", "Connection Types", Duplicate và Delete; nó SHALL NOT có "Edit". Lệnh có sẵn SHALL chỉ có "Run…", "Shortcut…", "Pin to the Terminal" và Duplicate. Rename, Ask before running, Connection Types, Move to Set, Duplicate và Delete SHALL hoàn tác được bằng một lần ⌘Z. Double click lên một lệnh không chạy được ở đây SHALL NOT chạy và SHALL báo lý do.
 
 #### Scenario: Click
 - **WHEN** người dùng bấm một lần lên `/restart-api` trong mục Commands
 - **THEN** Commands tab của `/restart-api` mở ở view sửa, và không lệnh nào được gửi tới Device nào
+
+#### Scenario: Xem lướt vài lệnh
+- **WHEN** người dùng bấm `/disk` rồi `/logs`, cả hai chưa có tab
+- **THEN** chỉ có một tab `/logs`, tên in nghiêng, và không lệnh nào chạy
 
 #### Scenario: Double click
 - **WHEN** chỉ có một Device "prod-2" và người dùng double click `/disk`

@@ -30,6 +30,7 @@ mod commands_dock;
 mod commands_tab;
 mod menu_parity;
 mod patterns_compare_commands;
+mod preview_commands;
 mod script_key_cost;
 mod script_writes;
 mod shell_remote;

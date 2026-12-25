@@ -50,8 +50,19 @@ fn next_place(at: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 
 fn stops_now(w: Ws) -> Vec<Stop> {
     let groups: Vec<(GroupId, bool)> = w.groups.list().with_untracked(|v| v.iter().map(|g| (g.id, g.open)).collect());
-    let user = untracked(|| super::tab_order::user_strip(w));
+    let user = untracked(|| user_strip(w));
     w.tabs.with_untracked(|t| stops(user, t, &groups))
+}
+
+/// Shows the user's tab `t`, as a press on it does.
+pub(super) fn show_tab(w: Ws, t: &StripTab) {
+    let s = match t {
+        StripTab::Page(p) => Some(Stop::Page(p.clone())),
+        log => w.tabs.with_untracked(|v| super::tab_order::place_of(v, log)).map(Stop::Log),
+    };
+    if let Some(s) = s {
+        show(w, s);
+    }
 }
 
 /// Shows `s`, as a press on its tab does.

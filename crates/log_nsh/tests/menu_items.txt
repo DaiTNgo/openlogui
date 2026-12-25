@@ -249,7 +249,10 @@ listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
 
 live.watch <- shell/tab_bar.rs: "Watch"
 live.reconnect <- shell/tab_bar.rs: "Reconnect"
+workspace.keep_tab <- shell/tab_bar.rs: "Keep Tab"
 workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
+workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
+workspace.close_all_tabs <- shell/tab_bar.rs: "Close All Tabs"
 compare.new <- shell/tab_bar.rs: "Compare…"
 workspace.close_other_tabs <- shell/tab_bar.rs: w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)
 user: how the user watches an agent <- shell/tab_bar.rs: "Follow agent"

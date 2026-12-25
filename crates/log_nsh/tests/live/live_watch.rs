@@ -228,6 +228,10 @@ fn watch_and_the_warm_tab_budget() {
     app.press(&format!("id:space-{c}")).unwrap();
     until(&mut app, "c again", |a| shows(a, &format!("id:tab-{c}")) && has(a, "api line 200"));
     assert_eq!(watch_item(&mut app, c), Some(false));
+    // A Live one opens kept from the sidebar: replacing it would stop it.
+    settle(&mut app, 700);
+    let kept = saved(&root.join("cfg"));
+    assert!(kept.get("preview").is_none(), "{kept}");
     choose(&mut app, d);
     until(&mut app, "c Dormant", |_| !fake.reading(C));
 

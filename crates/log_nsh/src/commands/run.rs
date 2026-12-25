@@ -184,7 +184,7 @@ pub fn run_in_tab(w: Ws, c: &TermCmd, shown: Option<String>) {
     if let Some(y) = why_not_run(w, c) {
         return w.say(y);
     }
-    if !open_tab(w, c) {
+    if !open_tab(w, c, false) {
         return;
     }
     set_draft(w, &c.name, |d| d.view = CmdView::Result);

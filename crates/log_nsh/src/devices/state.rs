@@ -457,6 +457,8 @@ pub struct Devs {
     pub(in crate::devices) fview: Signal<files_view::FilesView>,
     /// The Device whose row in the dock asks "Delete …?" (its menu's Delete Device…).
     pub(in crate::devices) deleting: Signal<Option<String>>,
+    /// The same, asked from the menu of its tab.
+    pub(crate) deleting_tab: Signal<Option<String>>,
     /// The form whose Jump Server menu is open (a saved Device's name, or `settings::ADDING`).
     pub(in crate::devices) route_menu: Signal<Option<String>>,
     /// Whether the `~/.ssh/config` suggestions are open under Host (the Add Device dialog).
@@ -529,6 +531,7 @@ impl Devs {
             next_transfer: signal(1),
             fview: signal(files_view::FilesView::load()),
             deleting: signal(None),
+            deleting_tab: signal(None),
             route_menu: signal(None),
             host_menu: signal(false),
             jump_new: signal(None),

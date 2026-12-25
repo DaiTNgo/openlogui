@@ -22,6 +22,12 @@ pub fn add_device(w: Ws) {
 /// address, Delete Device…. Nothing that connects, disconnects or opens
 /// Settings: a double click, a click and the tab's status bar do those.
 pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
+    let _ = crate::kit::overlay::native_menu(w.root, menu_items(w, name, w.dev.deleting), Some(at));
+}
+
+/// The items of that menu, which the Device's tab has too. `ask`: where Delete Device… asks (`Devs::deleting`:
+/// under the row, `Devs::deleting_tab`: under the tab).
+pub fn menu_items(w: Ws, name: &str, ask: Signal<Option<String>>) -> Vec<MenuItem> {
     let (a, b, c, e) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
     let mut items = vec![
         MenuItem::new("Duplicate").on_select(move || duplicate(w, &a)),
@@ -33,8 +39,8 @@ pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
         items.push(MenuItem::new(if running { bugreport::BUSY } else { "Take bug report" }).disabled(running).on_select(move || bugreport::take(w, &e)));
     }
     items.push(MenuItem::separator());
-    items.push(MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))));
-    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
+    items.push(MenuItem::new("Delete Device…").on_select(move || ask.set(Some(c.clone()))));
+    items
 }
 
 /// Duplicate: the Add Device dialog filled from `name` (see [`Store::copy_of`]); the copy is saved
@@ -59,6 +65,7 @@ pub fn copy_address(w: Ws, name: &str) {
 /// keeps the lines it has.
 pub fn remove(w: Ws, name: &str) {
     w.dev.deleting.set(None);
+    w.dev.deleting_tab.set(None);
     disconnect(w, name);
     let mut store = Store::load();
     match store.remove(name) {

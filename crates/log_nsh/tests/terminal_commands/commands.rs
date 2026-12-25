@@ -430,6 +430,17 @@ fn commands_run_from_where_they_are_managed() {
     // Run again, then close its tab while it runs: ended the same.
     click(&mut app, "cmd-try");
     until(&mut app, "following again", |a| status(a) == "Running on stg-1" && ran(&fake).iter().filter(|c| *c == FOLLOW).count() == 2);
+    // Looked at in the Devices dock, then another Device: the run it is connected for goes on (preview-tab/03).
+    click(&mut app, "dock-devices");
+    for d in ["stg-1", "prod-1"] {
+        settle(&mut app, 700);
+        click(&mut app, &format!("dev-{d}"));
+    }
+    settle(&mut app, 500);
+    assert!(shows(&app, "id:tab-page-device-stg-1") && shows(&app, "id:tab-page-device-prod-1"), "{:?}", texts(&app));
+    assert_eq!(cancelled(), 1, "still running on the Device");
+    click(&mut app, "close-tab-page-device-prod-1");
+    click(&mut app, "dock-commands");
     click(&mut app, "close-tab-page-command-follow");
     until(&mut app, "the fake saw the exec cancelled again", |_| cancelled() == 2);
 

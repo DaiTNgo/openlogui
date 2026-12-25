@@ -46,6 +46,7 @@ Read it before you change anything the user sees. The general rules are NSH's De
 - IBM Plex Sans for the interface. IBM Plex Mono for log lines, paths, commands, keys and numbers that tick. The user can change the data font and both sizes, so a width worked out from text takes the text scale into account.
 - `text_xs()` for almost everything, `text_sm()` for titles and Search, `text_lg()` for the heading of a page.
 - Weight, then the muted color, makes hierarchy; a bigger size comes last. One weight in every state, so choosing something does not move its neighbours.
+- *Italics* mean one thing: the name of the Preview Tab, which the next thing looked at replaces (ADR-0056). Its tooltip and its accessible name say it in words.
 - A grey hint has to earn its place: "Hints" in `docs/agents/add-a-feature.md`.
 
 ## Space, corners, layers

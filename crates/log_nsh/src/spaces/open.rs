@@ -352,6 +352,8 @@ pub fn load_with_formats(w: Ws, id: Option<u64>, space_label: String, recent_pat
 #[allow(clippy::too_many_arguments)]
 fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>, part: Option<usize>, again: Option<ToastAction>, guard: Option<Guard>, format: Option<log_core::log_format::FormatChoice>, file_formats: std::collections::BTreeMap<usize, log_core::log_format::FormatChoice>, quiet: Option<Then>, files: impl FnOnce() -> (Vec<PathBuf>, Vec<String>) + Send + 'static) {
     let Ws { root, .. } = w;
+    // Read again for a change to it: not what a press in the left dock waits for.
+    let changes = guard.is_some();
     // The Static Log Spaces to look for the same files in, in sidebar order.
     let existing: Vec<(u64, String, Vec<SourceSpec>)> = match (&again, id) {
         (Some(_), None) => w.spaces.with_untracked(|v| v.iter().filter(|e| e.kind == SpaceKind::Static && !e.sources.is_empty()).map(|e| (e.id, e.name.clone(), e.sources.clone())).collect()),
@@ -440,6 +442,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 if let Some(then) = quiet {
                     return then(w, Ok(found));
                 }
+                crate::ws::open_kept(w, &crate::ws::StripTab::Log(found, None));
                 open_static_entry(w, found, None);
                 if let Some(again) = again {
                     w.say_with(format!("Opened the existing Log Space {name}"), again);
@@ -471,6 +474,11 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                         crate::spaces::set_status(w, String::new());
                         schedule_save(w);
                         then(w, Ok(id));
+                    }
+                    None if !changes && crate::ws::overtaken(w, &crate::ws::StripTab::Log(id, part)) => {
+                        // Another row was pressed in the left dock while it was read: that one shows.
+                        crate::spaces::set_status(w, String::new());
+                        crate::spaces::set_load_pct(w, None);
                     }
                     None => {
                         show_read(w, id, sp, part, space_label, all, say_opened);

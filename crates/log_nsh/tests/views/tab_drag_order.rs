@@ -161,6 +161,8 @@ fn file_views_keep_their_places_when_a_file_before_them_is_taken_out() {
         app.wait(Duration::from_millis(1000)).unwrap();
     }
     for id in ["id:space-1-file-1", "id:space-1-file-2"] {
+        // Twice: kept, not the Preview Tab.
+        app.press(id).unwrap();
         app.press(id).unwrap();
         app.wait(Duration::from_millis(400)).unwrap();
     }

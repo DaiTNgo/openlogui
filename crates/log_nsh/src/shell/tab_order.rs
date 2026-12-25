@@ -49,25 +49,6 @@ pub(super) fn place_of(tabs: &[TabRef], s: &StripTab) -> Option<usize> {
     tabs.iter().position(|t| t.is_user() && key_of(t) == *s)
 }
 
-/// The user's tabs, left to right. Tracked.
-pub(super) fn user_strip(w: Ws) -> Vec<StripTab> {
-    let logs: Vec<StripTab> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(key_of).collect());
-    let pages: Vec<StripTab> = w.pages.with(|v| v.iter().cloned().map(StripTab::Page).collect());
-    w.tab_order.with(|order| arrange(order, &logs, &pages))
-}
-
-/// `logs` and `pages` in the order kept (`order`). One it does not have yet: a Log Space's goes after the one
-/// before it in `logs`, a page's to the end.
-fn arrange(order: &[StripTab], logs: &[StripTab], pages: &[StripTab]) -> Vec<StripTab> {
-    let mut out: Vec<StripTab> = order.iter().filter(|t| logs.contains(t) || pages.contains(t)).cloned().collect();
-    for (i, t) in logs.iter().enumerate().filter(|(_, t)| !order.contains(t)) {
-        let before = i.checked_sub(1).and_then(|p| out.iter().position(|o| *o == logs[p]));
-        out.insert(before.map_or(0, |p| p + 1), t.clone());
-    }
-    out.extend(pages.iter().filter(|t| !order.contains(t)).cloned());
-    out
-}
-
 /// Where a drop puts a tab: before, or after (`after`), the user's tab `to`.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct DropAt {
@@ -102,6 +83,8 @@ pub(super) fn move_tab(w: Ws, from: &StripTab, at: &DropAt) {
     let mut mine = mine.into_iter();
     let sorted: Vec<TabRef> = tabs.iter().map(|t| if t.is_user() { mine.next().unwrap_or(*t) } else { *t }).collect();
     batch(|| {
+        // Put somewhere by hand: it stays.
+        keep_tab(w, from);
         if sorted != tabs {
             crate::spaces::set_tabs(w, sorted);
         }
