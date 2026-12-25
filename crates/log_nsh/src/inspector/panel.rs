@@ -20,7 +20,10 @@ pub const PRETTY: &str = log_core::prefs::INSPECTOR_PRETTY;
 /// The most lines of a block the Inspector shows.
 const MAX_BLOCK: usize = 2000;
 /// One level of Pretty's indent: two characters of the Inspector's text.
-pub(super) const INDENT: f32 = font::TREE_INDENT;
+pub(super) fn indent() -> f32 {
+    font::tree_indent()
+}
+
 pub fn pretty_on(w: Ws) -> bool {
     w.set.prefs().with(|p| p.switch(PRETTY))
 }
@@ -122,7 +125,7 @@ pub fn body(w: Ws) -> View {
                 pieces.push(crate::inspector::pretty::Piece { line: i, range: p.range.clone() });
                 // A Pretty line's rows are one line to a copy: nothing between them.
                 let t = piece(line, p.range.clone(), &look, "inspector-hit", &mut hits_k).continues_text(k > 0).whitespace_normal().test_id(&format!("inspector-piece-{}-{k}", row + 1));
-                texts = texts.child(view().pl(px(p.depth as f32 * INDENT)).child(t));
+                texts = texts.child(view().pl(px(p.depth as f32 * indent())).child(t));
             }
             text_col = text_col.child(
                 view()

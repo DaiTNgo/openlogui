@@ -39,10 +39,10 @@ fn many_files_keep_open_on_screen_and_a_closed_space_stays_closed() {
     for i in 0..40 {
         std::fs::write(many.join(format!("svc{i:02}.log")), format!("2026-12-08 10:00:{:02}.000 INFO svc{i} up\n", i % 60)).unwrap();
     }
-    // Big enough that adding it takes a while: the tab is closed meanwhile.
+    // Big enough that adding it takes a while, also longer than a press on a busy machine: the tab is closed meanwhile.
     let big = root.join("big.log");
     let mut f = std::io::BufWriter::new(std::fs::File::create(&big).unwrap());
-    for i in 0..400_000u32 {
+    for i in 0..3_000_000u32 {
         writeln!(f, "2026-12-08 11:{:02}:{:02}.{:03} INFO big line {i}", (i / 60_000) % 60, (i / 1000) % 60, i % 1000).unwrap();
     }
     drop(f);

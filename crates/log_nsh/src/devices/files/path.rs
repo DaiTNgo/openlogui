@@ -140,19 +140,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     let anchor = element_ref();
     // What the field shows: the path; while it is not edited and too long for the field, its end.
     let box_w = signal(0.0f32);
-    let display = signal(String::new());
-    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake the
-    // effect only when a character more or less fits.
+    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake
+    // `display` only when a character more or less fits.
     let cap = computed(move || {
         let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
-        if room > 0.0 { (room / font::MONO_CHAR_W).floor() as usize } else { 0 }
+        if room > 0.0 { (room / font::mono_char_w()).floor() as usize } else { 0 }
     });
-    effect(move || {
+    let display = computed(move || {
         let full = path_sig.get();
-        let shown = if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) };
-        if display.get_untracked() != shown {
-            display.set(shown);
-        }
+        if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) }
     });
     // What the path was when the edit began: Esc puts it back.
     let before = signal(String::new());
@@ -244,6 +240,8 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 picking.set(false);
                 recent.set(device::Store::load().path_history(&n));
                 let anchor = anchor.clone();
+                // The field is there: this waits for the press that began the edit to be over, which moves the caret,
+                // and for the whole path to be in the field.
                 set_timeout(std::time::Duration::from_millis(PATH_FOCUS_WAIT_MS), move || {
                     anchor.focus();
                     // The focus selected the end that was shown of a long path; the whole of it came after.
@@ -323,7 +321,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     let path_box = view()
         .flex_1()
         .min_w(px(0.0))
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .relative()
         .on_layout(move |b: &Bounds<Points>| box_w.set(b.size.width.0))
         // Tab puts the picked suggestion (else the first) in the field, while the path is edited.
@@ -360,7 +358,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                                 None => len - 1,
                             };
                             at.set(Some(i));
-                            let above = (i + 1).saturating_sub(SUGGEST_ROWS) as f32 * size::ROW_H;
+                            let above = (i + 1).saturating_sub(SUGGEST_ROWS) as f32 * size::text_h(size::ROW_H);
                             scroller.scroll_to(nsh_core::geometry::point(Points(0.0), Points(above)), false);
                         });
                     }
@@ -392,7 +390,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let np = np.clone();
             let width = box_w.get_untracked().max(SUGGEST_W);
             // The letters of a history path that fit beside its icon, × and Tab hint: its end tells paths apart.
-            let letters = ((width - size::ICON_SM - size::BTN_XS - size::ROW_H - 5.0 * sp::MD) / font::MONO_CHAR_W).max(1.0) as usize;
+            let letters = ((width - size::ICON_SM - size::BTN_XS - size::ROW_H - 5.0 * sp::MD) / font::mono_char_w()).max(1.0) as usize;
             // A press on a suggestion takes the focus: the field stays until the press is done.
             let hold = move || {
                 picking.set(true);
@@ -459,7 +457,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 }
             });
             let list = if long {
-                view().child(scroll().h(px(SUGGEST_ROWS as f32 * size::ROW_H)).element_ref(&scroller).child(view().children(rows)))
+                view().child(scroll().h(px(SUGGEST_ROWS as f32 * size::text_h(size::ROW_H))).element_ref(&scroller).child(view().children(rows)))
             } else {
                 view().children(rows)
             };
@@ -509,7 +507,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let nd = n.clone();
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
-            view().flex_none().h(px(size::NOTE_LINE_H)).flex_row().items_center().child(dynamic(move || {
+            view().flex_none().h(px(size::text_h(size::NOTE_LINE_H))).flex_row().items_center().child(dynamic(move || {
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();

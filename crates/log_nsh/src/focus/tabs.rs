@@ -40,6 +40,7 @@ use crate::spaces::{SharedSpace};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::kit::*;
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::marks::Bookmark;
 use crate::bottom::FpTab;
 use super::scan::{ScanStep, Scanner, position_text, wrap_step};
@@ -1329,7 +1330,7 @@ pub fn focus_find(w: Ws) {
     if let Some((text, regex)) = picked_text(w, fp.find_regex.get_untracked()) {
         fp.recall_find(text, regex);
     }
-    set_timeout(std::time::Duration::from_millis(30), move || {
+    once_shown(move || {
         f.focus();
         select_text(f, &fp.find.get_untracked());
     });
@@ -1355,7 +1356,7 @@ pub fn find_here(w: Ws) {
         w.search.regex_binding().set(regex);
         w.search.query_binding().set(text);
     }
-    set_timeout(std::time::Duration::from_millis(30), move || {
+    once_shown(move || {
         f.focus();
         select_text(f, &q.get_untracked());
     });
@@ -1441,8 +1442,7 @@ pub fn switch_tab(w: Ws, i: usize) {
 /// keyboard goes to its Find field.
 pub fn new_tab(w: Ws) {
     add_tab(w, FTab::new);
-    let f = w.fp.find_field;
-    set_timeout(std::time::Duration::from_millis(30), move || f.focus());
+    focus_shown(w.fp.find_field);
 }
 
 /// Duplicate tab: a new tab with the open one's Find, its Regex and Find Filter.

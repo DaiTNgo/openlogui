@@ -4,8 +4,6 @@
 //! drag (`move_bookmark`), the ⋮⋮ keeps focus, the new place is announced.
 
 use crate::ws::*;
-use nsh_core::prelude::*;
-use std::time::Duration;
 
 /// Which way a key press moves a card: -1 up, +1 down; None for any other key.
 pub(crate) fn step_of(key: &str, alt: bool, ctrl: bool, shift: bool, cmd: bool) -> Option<isize> {
@@ -45,7 +43,7 @@ pub fn move_bookmark_by(w: Ws, id: u64, step: isize) {
     w.marks.moved.set(Some(id));
     crate::marks::actions::move_bookmark(w, id, ids[to]);
     let r = w.marks.moved_ref;
-    set_timeout(Duration::from_millis(30), move || {
+    crate::kit::row_focus::once_shown(move || {
         if let Some(r) = r.get_untracked() {
             r.focus();
         }

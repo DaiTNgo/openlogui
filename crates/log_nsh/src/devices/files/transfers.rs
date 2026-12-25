@@ -27,7 +27,7 @@ pub(super) fn transfers_panel(w: Ws, name: String) -> View {
         })
     };
     let head = view()
-        .h(px(size::TAB_BAR_H))
+        .h(px(size::text_h(size::TAB_BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()

@@ -50,7 +50,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .empty(empty_state("Choose a trace on the left to see its spans.", NoteTone::Hint, "otel-no-trace", vec![]))
     .flex_1()
     .min_h(px(0.0));
@@ -59,7 +59,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         let total = t.end_ns.saturating_sub(t.start_ns);
         // As many labels as the lane holds; each from its tick, the last ending at the lane's end.
         let n = scale_steps(lane_width(&tab.fitted.get()));
-        let mut v = view().flex_1().min_w(px(0.0)).h(px(size::ROW_H - 2.0 * sp::SM)).relative().overflow_hidden().test_id("otel-scale");
+        let mut v = view().flex_1().min_w(px(0.0)).h(px(size::text_h(size::ROW_H - 2.0 * sp::SM))).relative().overflow_hidden().test_id("otel-scale");
         for q in 0..=n {
             let label = view().absolute().top(px(0.0)).child(mono(duration_text(total * q / n)).text_xs().text_color(theme().faint()));
             v = v.child(if q == n { label.right(px(0.0)) } else { label.left(relative(q as f32 / n as f32)) });
@@ -73,7 +73,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         move || tab.folds.with(|f| f.says_folded()),
         move || {
             view()
-                .h(px(size::ROW_H))
+                .h(px(size::text_h(size::ROW_H)))
                 .flex_none()
                 .flex_row()
                 .items_center()
@@ -97,7 +97,7 @@ pub(super) fn waterfall(w: Ws, tab: Tab) -> View {
         .on_focus(move || tab.pane.set(Some(Pane::Waterfall)))
         .on_blur(move || tab.pane.update(|p| if *p == Some(Pane::Waterfall) { *p = None }))
         .test_id("otel-waterfall")
-        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(theme().line_soft()).child(scale))
+        .child(view().h(px(size::text_h(size::ROW_H))).flex_none().flex_row().items_center().px_2().border_b(px(1.0)).border_color(theme().line_soft()).child(scale))
         .child(folded)
         .child(list)
 }
@@ -199,9 +199,8 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
                 .left(relative(x))
                 .ml(px(-MARK_W * x))
                 .w(px(MARK_W))
-                .h(px(size::ROW_H - 8.0))
+                .h(px(size::text_h(size::ROW_H) - 2.0 * sp::XS))
                 .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
-                .cursor_pointer()
                 .label(move || SharedString::from(model.get().and_then(|m| m.full_log_of(&log)).map_or_else(|| "A log record".to_string(), |l| log_says(&l))))
                 .test_id(&format!("otel-log-{n}-{j}"))
                 .on_press(move || go_to_line(w, src)),

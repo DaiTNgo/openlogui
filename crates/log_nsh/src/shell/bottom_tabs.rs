@@ -28,8 +28,6 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         }
         let always = KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| cancel_rename(w));
-        let field = element_ref();
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
         let t = w.marks.rename_field();
         // Not a kit field: it lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
@@ -39,7 +37,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .left(px(-sp::XS))
                 .right(px(-sp::XS))
                 .top(px(-sp::XXS))
-                .h(px(size::BTN_XS))
+                .h(px(size::text_h(size::BTN_XS)))
                 .px_1()
                 .rounded_sm()
                 .border_1()
@@ -50,7 +48,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .value(t)
                 .on_change(move |s: &str| t.set(s.chars().take(LIST_NAME_MAX).collect()))
                 .on_submit(move |_: &str| commit_rename(w))
-                .element_ref(&field)
+                .auto_focus(true)
                 .test_id(&format!("{id}-rename")),
         )
     }))
@@ -196,7 +194,7 @@ const ROW_GAP: f32 = sp::SM;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn ground() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
+    view().h(px(size::text_h(ROW_H))).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
 }
 
 /// The room the "All tabs" button takes in a box.
@@ -208,7 +206,7 @@ fn box_frame(w: Ws, k: FpTab) -> View {
         .flex_row()
         .items_stretch()
         .relative()
-        .h(px(TAB_H))
+        .h(px(size::text_h(TAB_H)))
         .border_t(px(1.0))
         .border_l(px(1.0))
         .border_r(px(1.0))
@@ -434,7 +432,6 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
         .when(close.is_none(), |v| v.pr_3())
         .max_w(px(TAB_MAX_W))
         .flex_shrink_0()
-        .cursor_pointer()
         .relative()
         .test_id(&id)
         .on_mouse_enter(move |_: &MouseEvent| over.set(Some(enter_id.clone())))

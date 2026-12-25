@@ -20,11 +20,11 @@ pub(crate) enum RowSize {
 
 impl RowSize {
     pub(crate) fn height(self) -> f32 {
-        match self {
+        size::text_h(match self {
             RowSize::Small => size::BTN_SM,
             RowSize::Medium => size::ROW_H,
             RowSize::Large => size::FIELD_H,
-        }
+        })
     }
 }
 
@@ -152,7 +152,7 @@ impl ListRow {
         self
     }
 
-    /// Shown in a list of rows, and not pressed: no pointer, no hover.
+    /// Shown in a list of rows, and not pressed: no hover.
     pub(crate) fn inert(mut self) -> Self {
         self.inert = true;
         self
@@ -226,7 +226,6 @@ impl ListRow {
             let (selected, disabled) = (self.selected.clone(), self.disabled.clone());
             let (held_ground, held, held_off) = (ground.clone(), selected.clone(), disabled.clone());
             row = row
-                .cursor_pointer()
                 .hover(move |s| s.bg(move || if is(&disabled) { ground() } else { hover_ground(is(&selected)) }))
                 .active(move |s| s.bg(move || if is(&held_off) { held_ground() } else { press_ground(is(&held)) }))
                 .focus_visible(focus_ring_inside);
@@ -234,11 +233,7 @@ impl ListRow {
         let (dimmed, faint) = (self.dimmed, if self.passive { alpha::INACTIVE } else { alpha::DIM });
         row = row.opacity(move || if dimmed.get() { faint } else { 1.0_f32 });
         if let Some(disabled) = self.disabled {
-            let cursor = disabled.clone();
-            row = row
-                .disabled(disabled)
-                .cursor(move || if cursor.get() { Cursor::Default } else { Cursor::Pointer })
-                .disabled_style(|s| s.opacity(alpha::DISABLED));
+            row = row.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));
         }
         if self.selected.is_some() || self.popup.is_some() {
             let (selected, popup) = (self.selected, self.popup);
@@ -271,7 +266,7 @@ pub(crate) fn row_end(hot: impl Fn() -> bool + Clone + 'static, rest: View, acti
         .flex_row()
         .items_center()
         .justify_end()
-        .h(px(size::BTN_XS))
+        .h(px(size::text_h(size::BTN_XS)))
         .min_w(px(size::BTN_XS * 2.0))
         .child(rest.opacity(move || if resting() { 0.0_f32 } else { 1.0_f32 }))
         .child(actions.absolute().top(px(0.0)).right(px(0.0)).opacity(move || if hot() { 1.0_f32 } else { 0.0_f32 }))
@@ -296,7 +291,7 @@ pub(crate) fn share_row(id: impl AsRef<str>, share: f32, on: impl Fn() -> bool +
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::BTN_SM))
+        .min_h(px(size::text_h(size::BTN_SM)))
         .px_1p5()
         .rounded_sm()
         .border_1()

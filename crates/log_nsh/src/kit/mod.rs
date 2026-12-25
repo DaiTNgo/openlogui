@@ -63,7 +63,7 @@ pub(crate) use notes::{MessageIntent, message_bar};
 pub(crate) use shapes::{brand_mark, color_mark, drag_card, drop_edge, drop_line, edge_fade};
 pub(crate) use search_overlay::{OVERLAY_HEAD_H, RowLead, overlay_card, overlay_detail, overlay_field, overlay_foot, overlay_head, overlay_row, overlay_strip, overlay_tag};
 pub(crate) use chips::{chip, count_badge, removable_chip};
-pub(crate) use fields::{FieldLook, FieldSize, bare_field, dock_filter, field, head_picker, select_trigger, text_input};
+pub(crate) use fields::{FieldLook, FieldSize, KeepsPresses, bare_field, dock_filter, field, head_picker, select_trigger, text_input};
 pub(crate) use fields::{field_box, spin_button, text_area};
 pub(crate) use buttons::{IconPosition, dock_btn, remove_btn};
 pub(crate) use headings::{dialog_head, dialog_title, heading, labelled, labelled_row, section_head};
@@ -152,9 +152,9 @@ mod tests {
 
     #[test]
     fn derived_text_metrics_match_design_values() {
-        assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
-        assert!((font::CAP_CHAR_W - 7.2 * 12.0 / 11.0).abs() < 1e-4);
-        assert!((font::TREE_INDENT - 14.6).abs() < 1e-5);
+        assert!((font::mono_char_w() - 7.3).abs() < 1e-5);
+        assert!((font::cap_char_w() - 7.2 * 12.0 / 11.0).abs() < 1e-4);
+        assert!((font::tree_indent() - 14.6).abs() < 1e-5);
         assert_eq!(size::FIELD_INSET, 3.0);
     }
 

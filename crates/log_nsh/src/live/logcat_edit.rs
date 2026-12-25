@@ -198,7 +198,10 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             _ => Vec::new(),
         });
         // The App field is greyed, never hidden, while the layout has no pid on its lines.
-        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_app::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
+        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || {
+            let listed = listed.clone();
+            crate::devices::adb_app::app_field(e.app, computed(move || listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None))
+        });
         // The Advanced… part: folded unless the Logcat has options; "Runs:" is the command of the first Run.
         let window = super::limits(w).window.min(u32::MAX as usize) as u32;
         let advanced = adv_ui::part(

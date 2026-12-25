@@ -1,24 +1,30 @@
 //! Device Files: the sorted header and the listing.
 
+use crate::devices::EditKind;
+use crate::devices::Lines;
+use crate::devices::files::RowsState;
 use crate::devices::files::cols_menu;
 use crate::devices::files::edit_row;
 use crate::devices::files::file_row;
 use crate::devices::files::is_adb;
 use crate::devices::files::logcat_row;
 use crate::devices::files::progress;
+use crate::devices::lines;
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use log_core::device::FileEntry;
 use log_core::device;
 use nsh_base::theme;
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
 use super::META_COL_W;
 use super::NAME_INSET;
-use super::REVEAL_WAIT_MS;
 use super::super::Rt;
+use super::super::files_view::FilesView;
 use super::super::files_view::SortKey;
-use super::super::files_view;
 use super::super::picked;
 
 /// The name-taken dialog: the width of a line's label (There, New).
@@ -42,7 +48,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
     let on = v.key == key;
     let arrow = if !on { "" } else if v.desc { " ↓" } else { " ↑" };
     let mut h = pressable()
-        .h(px(size::BTN))
+        .h(px(size::text_h(size::BTN)))
         .flex_row()
         .items_center()
         .rounded_sm()
@@ -65,31 +71,127 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
     h
 }
 
+/// The columns' titles, over the rows: Name, Size and Modified sort.
+fn column_head(w: Ws, cols_open: Signal<bool>) -> View {
+    let fv = w.dev.fview.get();
+    let mut head = view()
+        .h(px(size::text_h(size::BTN)))
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .pl(px(NAME_INSET))
+        .pr_1p5()
+        .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
+    if fv.perm {
+        head = head.child(view().w(px(PERM_COL_W)).flex_none().child(cap("Permissions")));
+    }
+    if fv.owner {
+        head = head.child(view().w(px(OWNER_COL_W)).flex_none().child(cap("Owner")));
+    }
+    // The Columns button stands where a row's ⋯ does: the columns line up.
+    head.child(sort_head(w, "Size", SortKey::Size, Some(META_COL_W), "dev-sort-size"))
+        .child(sort_head(w, "Modified", SortKey::Modified, Some(META_COL_W), "dev-sort-modified"))
+        .child(cols_menu(w, cols_open))
+}
+
+/// What the list says in place of rows.
+#[derive(Clone, PartialEq)]
+enum Instead {
+    Nothing,
+    Listing,
+    Failed(String),
+    Empty,
+    /// Everything here is hidden: said, so the folder does not look empty.
+    OnlyHidden,
+    /// No name contains the Filter.
+    NoMatch(String),
+}
+
+fn says(rt: &Rt, no_rows: bool, hidden: bool) -> Instead {
+    match &rt.entries {
+        None if rt.edit.is_some() => Instead::Nothing,
+        None => Instead::Listing,
+        Some(Err(e)) => Instead::Failed(format!("Could not list {}: {e}", rt.dir)),
+        Some(Ok(entries)) if entries.is_empty() => Instead::Empty,
+        Some(Ok(_)) if !no_rows => Instead::Nothing,
+        Some(Ok(_)) => match rt.filter.as_deref().unwrap_or_default().trim() {
+            "" if !hidden => Instead::OnlyHidden,
+            filter => Instead::NoMatch(filter.to_string()),
+        },
+    }
+}
+
+/// How much of a row counts as the whole of it: rounding does not hide the row at the edge.
+const ROW_IN_SIGHT: f32 = 0.99;
+
+/// Scrolls `list` no further than row `at` needs to show. `sight`: the first and last row wholly in sight.
+/// False while the list is not there yet.
+fn reveal(list: &ElementRef, sight: &Cell<Option<(usize, usize)>>, at: usize) -> bool {
+    if list.node().is_none() {
+        return false;
+    }
+    let now = sight.get();
+    let rows = now.map_or(0, |(first, last)| last - first);
+    // `sight` takes where it will be: a key held down asks again before the list says so.
+    match now {
+        Some((first, last)) if (first..=last).contains(&at) => {}
+        Some((first, _)) if at < first => {
+            // The first row comes with what stands over it.
+            if at == 0 {
+                list.scroll_to_offset(px(0.0), false);
+            } else {
+                list.scroll_to_index(at as u32, percentage(0.0), px(0.0), false);
+            }
+            sight.set(Some((at, at + rows)));
+        }
+        _ => {
+            list.scroll_to_index(at as u32, percentage(1.0), px(0.0), false);
+            sight.set(Some((at.saturating_sub(rows), at)));
+        }
+    }
+    true
+}
+
 /// The list: a header that sorts, then a row per file the Filter keeps (or why there is none).
-pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
-    let n = name.to_string();
-    let cols_open = signal(false);
-    // The row the keys move: the list scrolls to it when it changes.
-    let cur = element_ref();
-    let last_cursor: std::rc::Rc<std::cell::RefCell<Option<String>>> = Default::default();
+/// Only the rows near those in sight are made, and a row reads its own state: what moves the cursor,
+/// ticks a row or opens a menu draws the rows it touches, no other.
+pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> List {
     let devs = w.dev;
+    let cols_open = signal(false);
+    let nm = name.to_string();
+    let rows: Memo<Lines> = computed(move || {
+        let fv = devs.fview.get();
+        files.with(|rt| lines(&nm, rt, fv))
+    });
+    // The columns turned on, without the sort: a sort moves the rows, it makes none again.
+    let cols = computed(move || {
+        let v = devs.fview.get();
+        FilesView { perm: v.perm, owner: v.owner, ..FilesView::default() }
+    });
     // What is being copied into or out of the folder shown. Apart from `files`, so a transfer's
     // progress changes the text and the bar of its rows only, and the list is not made again.
     let nm = name.to_string();
     let marks = computed(move || devs.rt_with(&nm, progress::marks_of));
     let temps = computed(move || marks.with(|m| m.temps.iter().map(|t| t.head.clone()).collect::<Vec<_>>()));
-    // An ADB Device: the Logcat row's App field. Its text and the apps found for it are made
-    // here, not in the region: the list is made again on a tick, the typing stays.
-    let adb = is_adb(devs, name);
-    let logcat_app = signal(devs.rt_with(name, |rt| rt.adb.app.clone()));
-    let logcat_apps: Signal<Vec<String>> = signal(Vec::new());
-    if adb {
+    let state = RowsState {
+        files,
+        picks: computed(move || files.with(|rt| picked(rt).into_iter().collect::<HashSet<String>>())),
+        glob: computed(move || files.with(|rt| device::is_glob(&rt.path))),
+        marks,
+    };
+
+    // ---- Over the rows, scrolling with them: never recycled, so a new name being typed keeps its field.
+    let mut top = view().flex_none().child(dynamic(move || column_head(w, cols_open)));
+    // The Logcat: the first row of every folder of an ADB Device, before what the folder holds.
+    if is_adb(devs, name) {
         let na = name.to_string();
         let listed = computed(move || devs.rt_with(&na, |rt| match &rt.adb.apps {
             Some(Ok(v)) => v.clone(),
             _ => Vec::new(),
         }));
-        // The Device's default app lands in the field when connecting has set it.
+        // Its App field's text is made here, not in the row: the row is made again when the Device changes, the
+        // typing stays. The Device's default app lands in the field when connecting has set it.
+        let logcat_app = signal(devs.rt_with(name, |rt| rt.adb.app.clone()));
         let nd = name.to_string();
         effect(move || {
             let v = devs.rt_with(&nd, |rt| rt.adb.app.clone());
@@ -98,80 +200,129 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             }
         });
         // The apps are offered once something is typed: not under the row of every folder.
-        effect(move || {
-            let typed = logcat_app.get();
-            let all = listed.get();
-            logcat_apps.set(if typed.trim().is_empty() { Vec::new() } else { all });
-        });
+        let logcat_apps = computed(move || if logcat_app.with(|t| t.trim().is_empty()) { Vec::new() } else { listed.get() });
+        let nl = name.to_string();
+        top = top.child(dynamic(move || logcat_row(w, &nl, files, logcat_app, logcat_apps)));
     }
-    dynamic(move || {
-        let rt = files.get();
-        if *last_cursor.borrow() != rt.cursor {
-            *last_cursor.borrow_mut() = rt.cursor.clone();
-            if rt.cursor.is_some() {
-                let cur = cur.clone();
-                set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || {
-                    cur.reveal(nsh_core::RevealOptions::default().vertical(nsh_core::ScrollAlignment::Nearest).animated(false));
-                });
+    let said = computed(move || {
+        let (none, hidden) = (rows.with(|l| l.is_empty()), devs.fview.get().hidden);
+        files.with(|rt| says(rt, none, hidden))
+    });
+    let quiet = |t: String, id: &'static str| view().child(empty_state(t, NoteTone::Hint, id, Vec::new()));
+    top = top.child(dynamic(move || match said.get() {
+        Instead::Nothing => view(),
+        Instead::Listing => view().child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
+        Instead::Failed(why) => view().child(note(why, NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
+        Instead::Empty => view().child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()))),
+        Instead::OnlyHidden => quiet("Only hidden files here. Press the eye in the toolbar to show them.".to_string(), "dev-files-only-hidden"),
+        Instead::NoMatch(filter) => quiet(format!("No names contain “{filter}”"), "dev-files-filter-none"),
+    }));
+    let is_listed = |rt: &Rt| matches!(rt.entries, Some(Ok(_)));
+    let new_name = computed(move || files.with(|rt| rt.edit.clone().filter(|e| is_listed(rt) && !matches!(e.kind, EditKind::Rename(_)))));
+    let nn = name.to_string();
+    top = top.child(dynamic(move || match new_name.get() {
+        Some(ed) => untracked(|| edit_row(w, &nn, &ed, matches!(ed.kind, EditKind::NewFolder))),
+        None => view(),
+    }));
+    // Uploads not listed yet: a row each at once, above what the folder holds.
+    let has_list = computed(move || files.with(is_listed));
+    let nt = name.to_string();
+    top = top.child(dynamic(move || {
+        let fv = cols.get();
+        if has_list.get() { untracked(|| progress::temp_rows(w, &nt, marks, temps, fv)) } else { view() }
+    }));
+
+    // ---- The rows.
+    let renaming = computed(move || files.with(|rt| rt.edit.clone().filter(|e| matches!(e.kind, EditKind::Rename(_)))));
+    let nr = name.to_string();
+    let list_ref = element_ref();
+    let sight: Rc<Cell<Option<(usize, usize)>>> = Rc::default();
+    let seen = sight.clone();
+    let list = nsh_core::element::list(move || rows.with(|l| l.len()), move |at| {
+        let line = computed(move || {
+            let i = at.index();
+            rows.with(|l| l.get(i).cloned())
+        });
+        // The name typed on this row. Not the row's size or time: a new listing or a transfer's progress
+        // leaves the field as it is.
+        let naming = computed(move || {
+            let ed = renaming.get()?;
+            line.with(|l| {
+                let l = l.as_ref()?;
+                matches!(&ed.kind, EditKind::Rename(p) if *p == l.full).then(|| (ed.clone(), l.entry.is_dir))
+            })
+        });
+        let n = nr.clone();
+        view().child(dynamic(move || {
+            if let Some((ed, folder)) = naming.get() {
+                return untracked(|| edit_row(w, &n, &ed, folder));
             }
-        }
-        let fv = devs.fview.get();
-        let mut v = view().pb_1p5().test_id("dev-files");
-        let mut head = view()
-            .h(px(size::BTN))
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .pl(px(NAME_INSET))
-            .pr_1p5()
-            .child(sort_head(w, "Name", SortKey::Name, None, "dev-sort-name"));
-        if fv.perm {
-            head = head.child(view().w(px(PERM_COL_W)).flex_none().child(cap("Permissions")));
-        }
-        if fv.owner {
-            head = head.child(view().w(px(OWNER_COL_W)).flex_none().child(cap("Owner")));
-        }
-        // The Columns button stands where a row's ⋯ does: the columns line up.
-        head = head
-            .child(sort_head(w, "Size", SortKey::Size, Some(META_COL_W), "dev-sort-size"))
-            .child(sort_head(w, "Modified", SortKey::Modified, Some(META_COL_W), "dev-sort-modified"))
-            .child(cols_menu(w, cols_open));
-        v = v.child(head);
-        // The Logcat: the first row of every folder of an ADB Device, before what the folder holds.
-        if adb {
-            v = v.child(logcat_row(w, &n, &rt, logcat_app, logcat_apps));
-        }
-        match &rt.entries {
-            None if rt.edit.is_some() => {}
-            None => v = v.child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
-            Some(Err(e)) => v = v.child(note(format!("Could not list {}: {e}", rt.dir), NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
-            Some(Ok(entries)) => {
-                let filter = rt.filter.clone().unwrap_or_default();
-                let rows: Vec<&FileEntry> = files_view::sorted(entries, fv).into_iter().filter(|e| files_view::kept(&e.name, &filter)).collect();
-                if entries.is_empty() {
-                    v = v.child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new())));
-                } else if rows.is_empty() && filter.trim().is_empty() && !fv.hidden {
-                    // Everything here is hidden: say so, so the folder does not look empty.
-                    v = v.child(empty_state("Only hidden files here. Press the eye in the toolbar to show them.", NoteTone::Hint, "dev-files-only-hidden", Vec::new()));
-                } else if rows.is_empty() {
-                    v = v.child(empty_state(format!("No names contain “{}”", filter.trim()), NoteTone::Hint, "dev-files-filter-none", Vec::new()));
+            let n = n.clone();
+            view().child(dynamic(move || {
+                let fv = cols.get();
+                match line.get() {
+                    Some(l) => untracked(|| file_row(w, &n, &l, fv, state)),
+                    None => view(),
                 }
-                let picks = picked(&rt);
-                let glob = device::is_glob(&rt.path);
-                if let Some(ed) = rt.edit.as_ref().filter(|e| !matches!(e.kind, crate::devices::EditKind::Rename(_))) {
-                    v = v.child(edit_row(w, &n, ed, matches!(ed.kind, crate::devices::EditKind::NewFolder)));
-                }
-                // Uploads not listed yet: a row each at once, above what the folder holds.
-                v = v.child(progress::temp_rows(w, &n, marks, temps, fv));
-                for e in rows {
-                    let full = format!("{}{}", rt.dir, e.name);
-                    match rt.edit.as_ref() {
-                        Some(ed) if matches!(&ed.kind, crate::devices::EditKind::Rename(p) if *p == full) => v = v.child(edit_row(w, &n, ed, e.is_dir)),
-                        _ => v = v.child(file_row(w, &n, &rt, e, &picks, glob, fv, &cur, marks)),
-                    }
-                }
-            }
-        }
-        v
+            }))
+        }))
     })
+    .key_at(move |i| rows.with(|l| l.get(i).map(|l| l.key.clone())))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
+    .header(top)
+    .content_padding_bottom(px(sp::SM))
+    .viewability(Viewability { item_visible_threshold: Some(percentage(ROW_IN_SIGHT)), ..Viewability::default() })
+    .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| seen.set(e.viewable));
+
+    // ---- The row the keys move: the list scrolls to it when it changes, or once it is listed (the folder left,
+    // a file just renamed).
+    let cursor = computed(move || files.with(|rt| rt.cursor.clone()));
+    let last: RefCell<Option<String>> = RefCell::default();
+    let follow = {
+        let (list_ref, sight) = (list_ref.clone(), sight.clone());
+        Rc::new(move || {
+            let now = cursor.get();
+            if *last.borrow() == now {
+                return;
+            }
+            let shows = match &now {
+                None => true,
+                Some(c) => rows.with(|l| l.iter().position(|l| l.key == *c)).is_some_and(|at| reveal(&list_ref, &sight, at)),
+            };
+            if shows {
+                *last.borrow_mut() = now;
+            }
+        })
+    };
+    let again = follow.clone();
+    effect(move || follow());
+    // A name starts to be typed: on its row, or over the rows for a new one.
+    let field = computed(move || files.with(|rt| rt.edit.as_ref().map(|e| e.kind.clone())));
+    let (at_ref, at_sight) = (list_ref.clone(), sight);
+    effect(move || match field.get() {
+        Some(EditKind::Rename(p)) => untracked(|| {
+            if let Some(at) = rows.with(|l| l.iter().position(|l| l.full == p)) {
+                reveal(&at_ref, &at_sight, at);
+            }
+        }),
+        Some(_) => at_ref.scroll_to_offset(px(0.0), false),
+        None => {}
+    });
+
+    let nh = name.to_string();
+    // Only a page's worth of rows is read from the height (`page_rows`): a window drag's frames
+    // that keep it write nothing.
+    let page = Cell::new(-1.0_f32);
+    list.flex_1()
+        .min_h(px(0.0))
+        .element_ref(&list_ref)
+        .on_layout(move |b: &Bounds<Points>| {
+            let rows = (b.size.height.0 / size::text_h(size::ROW_H)).floor();
+            if page.replace(rows) != rows {
+                crate::devices::set_list_height(&nh, b.size.height.0);
+            }
+            // Laid out for the first time: the cursor may be waiting for it.
+            again();
+        })
+        .test_id("dev-files")
 }

@@ -53,7 +53,7 @@ pub fn with_app(typed: &str, app: &str) -> String {
 /// commas or spaces; none: every app), and the apps the one being typed finds
 /// under it; a press on one takes it. One widget for the picker's row, this tab
 /// and Edit… of a Logcat.
-pub fn app_field(value: Signal<String>, apps: Signal<Vec<String>>, id: &'static str, changed: impl Fn(String) + Clone + 'static) -> View {
+pub fn app_field(value: Signal<String>, apps: Memo<Vec<String>>, id: &'static str, changed: impl Fn(String) + Clone + 'static) -> View {
     let c = changed.clone();
     let field = field()
         .flex_1()

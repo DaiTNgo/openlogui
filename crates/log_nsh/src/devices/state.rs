@@ -245,7 +245,7 @@ pub struct Rt {
     pub path: String,
     /// The folder listed, and what it holds (or why not).
     pub dir: String,
-    pub entries: Option<Result<Vec<FileEntry>, String>>,
+    pub entries: Option<Result<Arc<Vec<FileEntry>>, String>>,
     /// Full paths ticked.
     pub ticks: Vec<String>,
     /// The Logcat row of an ADB Device's Files is ticked (it has no path: it is not in `ticks`).
@@ -363,6 +363,8 @@ pub(super) struct Side {
     pub(super) row_press_ms: u64,
     /// The height of the Files list's viewport, as last laid out: a page of PageUp and PageDown.
     pub(super) list_h: f32,
+    /// The rows of Files as last made, and what from ([`super::list::lines`]).
+    pub(super) lines: Option<(super::list::LinesOf, super::list::Lines)>,
 }
 
 /// The Files list of `name` was laid out `h` high.
@@ -398,6 +400,13 @@ pub(crate) fn set_list_focus(devs: Devs, name: &str, on: bool) {
     } else if !on && now {
         devs.list_on.set(None);
     }
+}
+
+/// The user pressed the Files list of `name`: its keys act from now on. The keyboard leaves what had it, the Shell or
+/// a field: on macOS a press moves no focus, so what is typed next would go there, to the Device's shell.
+pub(super) fn list_pressed(devs: Devs, name: &str) {
+    set_list_focus(devs, name, true);
+    dismiss_keyboard();
 }
 
 pub(crate) fn list_focus(devs: Devs, name: &str) -> bool {

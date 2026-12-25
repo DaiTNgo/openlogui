@@ -474,7 +474,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     let at_max = g.offset >= log_core::live::sources::MAX_MS;
     let value = log_core::live::sources::offset_text(g.offset);
     let mut head = view()
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .px_2p5()
         .flex_row()
         .items_center()

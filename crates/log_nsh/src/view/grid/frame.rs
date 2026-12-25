@@ -120,7 +120,7 @@ const MOVED_CHECK: std::time::Duration = std::time::Duration::from_millis(100);
 pub(crate) fn vbar_over(target: ElementRef, id: &str, label: &'static str) -> View {
     view()
         .absolute()
-        .top(px(size::COL_HEADER_H))
+        .top(px(size::text_h(size::COL_HEADER_H)))
         .bottom(px(0.0))
         .right(px(0.0))
         .w(px(size::RULER_W))

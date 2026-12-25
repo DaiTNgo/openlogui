@@ -9,17 +9,13 @@ use nsh_base::{PopoverElement, theme};
 use nsh_core::element::ElementRef;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
-use std::time::Duration;
-
-/// Until the popover is laid out: a button not on screen takes no focus.
-const FOCUS_WAIT: Duration = Duration::from_millis(30);
 
 /// "Delete prod-2?" under `anchor`. It floats, so no row or form moves. Cancel has the focus, so
 /// Enter keeps the Device; so do Esc and a press outside. `close` takes the question away.
 /// Put it in a `when`: it is open while it is mounted.
 pub(crate) fn delete_popover(w: Ws, name: &str, anchor: &ElementRef, close: impl Fn() + Clone + 'static) -> PopoverElement {
     let keep = element_ref();
-    set_timeout(FOCUS_WAIT, move || keep.focus());
+    crate::kit::row_focus::focus_shown(keep);
     let (n, cancel) = (name.to_string(), close.clone());
     // The name is cut in its middle when it does not fit; "Delete " and "?" always show.
     let title = view()

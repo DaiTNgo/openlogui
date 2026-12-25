@@ -5,6 +5,7 @@ use super::shell::{focus_term, shell_input};
 use super::{Conn, side};
 use crate::kit::*;
 use crate::kit::ansi::ProgramModes;
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use log_core::device::ShellIn;
@@ -14,7 +15,6 @@ use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// How a program that asked for bracketed paste gets one: as one piece, which it does not run.
 const BRACKETED: &str = "\x1b[200~";
@@ -23,8 +23,6 @@ const BRACKETED_END: &str = "\x1b[201~";
 const ROWS: usize = 10;
 /// The most characters of a line shown: a longer one is cut in its middle, and sent whole.
 const LINE_MAX: usize = 1000;
-/// Until the dialog is laid out: a button not on screen takes no focus.
-const FOCUS_WAIT: Duration = Duration::from_millis(30);
 
 /// A paste that waits for an answer.
 #[derive(Clone, PartialEq, Debug)]
@@ -123,9 +121,7 @@ fn answer(w: Ws, name: &str, yes: bool) {
     }
     let name = name.to_string();
     // Once the dialog, which holds the focus, is gone (and with it the owner of this press).
-    w.root.run(|| {
-        set_timeout(FOCUS_WAIT, move || focus_term(&name));
-    });
+    once_shown(move || focus_term(&name));
 }
 
 /// "Paste 3 lines into prod-2?", with the text. Paste has the focus, so Enter pastes; Esc and a
@@ -139,7 +135,7 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
         let n4 = n.clone();
         on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| answer(w, &n4, false));
         let go = element_ref();
-        set_timeout(FOCUS_WAIT, move || go.focus());
+        focus_shown(go);
         let card = dialog_card(size::DIALOG_LG)
             .test_id("dev-paste")
             .on_press(|| {})
@@ -158,20 +154,20 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
 /// The text of a paste, read only: a row per line, a long one wrapped, only those in sight made.
 fn preview(data: &str) -> View {
     let text: Rc<Vec<String>> = Rc::new(lines(data).into_iter().map(|l| cut_middle(l, LINE_MAX)).collect());
-    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::MONO_CHAR_W;
+    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::mono_char_w();
     let rows: f32 = text.iter().take(ROWS).map(|l| (text_cells(l) as f32 / cells).ceil().max(1.0)).sum();
     let count = text.len();
     let list = nsh_core::element::list(move || count, move |at| {
         let text = text.clone();
         let line = mono(move || SharedString::from(text.get(at.index()).cloned().unwrap_or_default()));
-        view().min_h(px(size::LINE_MONO)).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
+        view().min_h(px(size::text_h(size::LINE_MONO))).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
     })
-    .estimated_item_size(px(size::LINE_MONO))
+    .estimated_item_size(px(size::text_h(size::LINE_MONO)))
     .content_padding_x(px(sp::MD))
     .content_padding_top(px(sp::SM))
     .content_padding_bottom(px(sp::SM))
     .size_full();
-    let high = rows.min(ROWS as f32) * size::LINE_MONO + 2.0 * sp::SM;
+    let high = rows.min(ROWS as f32) * size::text_h(size::LINE_MONO) + 2.0 * sp::SM;
     view().h(px(high)).child(compact_card().flex_1().label("Text to paste").test_id("dev-paste-text").child(list))
 }
 

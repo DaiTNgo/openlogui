@@ -6,6 +6,7 @@ use super::{Conn, side};
 use crate::kit::Appearance;
 use crate::kit::*;
 use crate::kit::overlay::{Left, question_at, question_card};
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::ws::*;
 use log_core::device::{self, Foreground};
 use nsh_core::keymap::When;
@@ -18,8 +19,6 @@ use std::time::Duration;
 
 /// How long the Device has to say what runs: past it, the Shell ends with no question.
 const CHECK_WITHIN: Duration = Duration::from_secs(1);
-/// Until the dialog is laid out: a button not on screen takes no focus.
-const FOCUS_WAIT: Duration = Duration::from_millis(30);
 
 /// What the user does that ends the Shell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -238,9 +237,7 @@ fn answer(w: Ws, name: &str, yes: bool) {
     }
     let name = name.to_string();
     // Once the dialog, which holds the focus, is gone (and with it the owner of this press).
-    w.root.run(|| {
-        set_timeout(FOCUS_WAIT, move || focus_term(&name));
-    });
+    once_shown(move || focus_term(&name));
 }
 
 /// The questions the Device's page shows itself, over whatever it shows: at the point where the Shell's menu was
@@ -260,7 +257,7 @@ pub(crate) fn ending_ask(w: Ws, name: &str) -> View {
         // The focus is on a button, not in a field: the app's own Esc (`lib.rs`) would hear the key before the dialog.
         on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| answer(w, &n4, false));
         let keep = element_ref();
-        set_timeout(FOCUS_WAIT, move || keep.focus());
+        focus_shown(keep);
         let card = dialog_card(size::DIALOG_MD)
             .test_id("dev-ending")
             .on_press(|| {})
