@@ -1,6 +1,6 @@
 # 20: A long line is copied in pieces
 
-**Status:** needs-info (where to change the view, see below)
+**Status:** wontfix
 
 **Blocked by:** None
 
@@ -33,3 +33,9 @@ Recommended: **a**. It is a small change, and b means keeping about 1,600 lines 
 - [ ] Two lines, the first exactly as wide as the window and ended by a line break, stay two.
 - [ ] A space at the join, a wide character moved to the next row, and an accent of 12 are right.
 - [ ] After the window gets wider or narrower the copy is the same.
+
+## Comments
+
+### 2026-12-25
+
+The user decided not to do this: it needs a change in the view of nsh-base, or one of our own. Never reproduced.

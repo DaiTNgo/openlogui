@@ -1,6 +1,6 @@
 # 21: The selection and the reading place slide while output comes in
 
-**Status:** needs-info (the same choice as 20)
+**Status:** wontfix
 
 **Blocked by:** 20 (its choice of where the view changes). 18 makes it rarer, not gone.
 
@@ -27,3 +27,9 @@ A likely way: the emulator counts the lines it dropped, and a row is known by th
 - [ ] The same test with the selected line dropped: nothing is selected, and Copy is disabled.
 - [ ] Scrolled up with a full scrollback, 50 more lines move no row on screen.
 - [ ] Feeding 50 MB is not slower than before (`feeding_50_mb`).
+
+## Comments
+
+### 2026-12-25
+
+The user decided not to do this: it needs a change in the view of nsh-base, or one of our own. Never reproduced.
