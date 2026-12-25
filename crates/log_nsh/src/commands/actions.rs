@@ -53,14 +53,20 @@ pub fn pins(w: Ws) -> Vec<TermCmd> {
 /// Files as they were, to put back (`None`: the file was not there).
 pub type Files = Vec<(PathBuf, Option<String>)>;
 
-/// The files `fs` as they are now.
-fn snapshot(fs: &[&Path]) -> Files {
-    fs.iter().map(|f| (f.to_path_buf(), std::fs::read_to_string(f).ok())).collect()
+/// The files `fs` as they are now; an error when one is there and cannot be read, as it could not be put back.
+fn snapshot(fs: &[&Path]) -> Result<Files, String> {
+    fs.iter().map(|f| Ok((f.to_path_buf(), store::read_text(f)?))).collect()
 }
 
-/// Puts files back as they were (⌘Z, or the note's Undo).
+/// Puts files back as they were (⌘Z, or the note's Undo). One that cannot be read now
+/// is left as it is, and that is said: what it holds is not known.
 pub fn restore(w: Ws, files: Files) {
     for (f, text) in files {
+        if let Err(e) = store::read_text(&f) {
+            log::warn!("undo commands change refused: {e}");
+            w.say(e);
+            continue;
+        }
         match text {
             Some(t) => log_core::files::config_file::write_to(&f, &t),
             None => {
@@ -83,11 +89,12 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
 }
 
 /// Runs `change` on files `fs` and reads them again: the files as they were.
-/// When it fails they are put back, and why is given. What is typed and waits
+/// When it fails they are put back, and why is given; when one of them cannot
+/// be read, `change` is not run. What is typed and waits
 /// is written first, so that the files as they were hold it.
 fn written(w: Ws, fs: &[&Path], change: impl FnOnce() -> Result<(), String>) -> Result<Files, String> {
     write_waiting(w);
-    let before = snapshot(fs);
+    let before = snapshot(fs).inspect_err(|e| log::warn!("change commands refused: {e}"))?;
     match change() {
         Ok(()) => {
             crate::commands::reload_now(w);
@@ -734,7 +741,11 @@ pub(crate) fn try_export_set(w: Ws, set: &CmdSet, replace: bool) -> Result<PathB
 /// Copy as text: the Set's file on the clipboard.
 pub fn copy_set(w: Ws, set: &CmdSet) {
     write_waiting(w);
-    let _ = set_clipboard_text(std::fs::read_to_string(&set.file).unwrap_or_default());
+    let text = match store::read_text(&set.file) {
+        Ok(text) => text.unwrap_or_default(),
+        Err(e) => return w.say(e),
+    };
+    let _ = set_clipboard_text(text);
     w.say(format!("Copied {}", set.name));
 }
 

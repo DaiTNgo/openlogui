@@ -85,14 +85,6 @@ fn files_not_live_are_counted_after_the_devices() {
 // ---- 4.2: the Sources button and the offset --------------------------------------
 
 #[test]
-fn the_button_counts_only_while_a_source_is_unticked() {
-    let _serial = crate::serial();
-    assert_eq!(sources_count_text(3, 3), None);
-    assert_eq!(sources_count_text(2, 3).as_deref(), Some("2 of 3"));
-    assert_eq!(sources_count_text(0, 3).as_deref(), Some("0 of 3"));
-}
-
-#[test]
 fn a_press_moves_the_offset_one_step_within_an_hour() {
     let _serial = crate::serial();
     assert_eq!(step_offset(0, true), 100);

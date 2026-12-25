@@ -313,6 +313,32 @@ fn ticks_and_a_line_selection_move_nothing() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A source unticked is said beside the state, whole at every tier: "1 source off", then "1 off" by the dot.
+#[test]
+fn a_source_off_is_said_at_every_tier() {
+    let _serial = crate::serial();
+    let (mut app, mut window, root) = live_space("source_off");
+    filtered_and_dock_hidden(&mut app);
+    app.press("id:live-state").unwrap();
+    until(&mut app, "Sources", |a| shows(a, "live-source-here.log"));
+    app.press("id:live-source-here.log").unwrap();
+    app.press_key("escape").unwrap();
+    until(&mut app, "closed", |a| !shows(a, "live-sources-panel"));
+    // The note with Undo goes after six seconds.
+    settle(&mut app, 6000);
+    until(&mut app, "the note went", |a| !shows(a, "undo"));
+    let full_name = name(&app, "live-state");
+    for (tier, said) in [(FULL, "1 source off"), (MEDIUM, "1 source off"), (NARROW, "1 off"), (TIGHT, "1 off")] {
+        set_bar(&mut app, "statusbar", &mut window, tier);
+        let mut shown = LOG_KEPT.to_vec();
+        shown.push("live-state");
+        check(&app, "statusbar", tier.1, &shown, &[]);
+        assert!(texts(&app).iter().any(|t| t == said), "{}: {said}: {:?}", tier.1, texts(&app));
+        assert_eq!(name(&app, "live-state"), full_name, "{}", tier.1);
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
 const DEVICE: &str = "production-api-gateway";
 
 const DEVICE_LOG: &str = "/var/log/api/app.log";
