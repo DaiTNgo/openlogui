@@ -409,63 +409,52 @@ pub(crate) fn status_chips(w: Ws, compact: Memo<bool>) -> View {
     // The text and color it draws, as a memo: the rest of the Info does not make it again.
     let state = computed(move || super::shown(w).map(|(_, _, info)| state_text(&info)));
     let presses = computed(move || super::sources::has_list(w));
-    // The panel hangs from this box, which stays as the state in it ticks.
-    let opener = view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).child(dynamic(move || {
+    let state = dynamic(move || {
         if presses.get() {
-            return state_button(w, compact, state);
+            return super::sources::hang(w, super::sources::From::State, state_button(w, compact, state), Placement::Top, Align::Start);
         }
         // A Terminal Log Space that follows no file has no Sources to open.
         let Some((text_, color)) = state.get() else { return view() };
         let text_ = SharedString::from(text_);
-        view().ml_1p5().child(bar_state(compact, move || text_.clone(), color, "live-state"))
-    }));
-    let (opener, panel) = super::sources::hang(w, super::sources::From::State, opener, Placement::Top, Align::Start);
+        view().ml_1p5().min_w(px(0.0)).flex_shrink(1.0).child(bar_state(compact, move || text_.clone(), color, "live-state"))
+    });
     view()
         .flex_row()
         .items_center()
         .gap_2()
         .min_w(px(0.0))
         .flex_shrink(1.0)
-        .child(opener)
-        .child(panel)
+        .child(state)
         .child(watch_button(w))
 }
 
 /// The Live state as the button that opens Sources: its dot and text, and "1 source off" while one is
-/// unticked. While `compact`, the dot, with "1 off". It is not made again as the state ticks (the seconds
-/// to the next try), so it keeps the pointer and the keyboard focus.
+/// unticked. While `compact`, the dot, with "1 off". One button through all of these and as the state ticks
+/// (the seconds to the next try), so it keeps the pointer and the keyboard focus. Its press is the popover's.
 fn state_button(w: Ws, compact: Memo<bool>, state: Memo<Option<(String, AdaptiveColor)>>) -> View {
     let off = computed(move || super::sources::off_count(w));
     let text_ = move || state.get().map(|(t, _)| t).unwrap_or_default();
-    let off_text = move || match off.get() {
+    let off_text = move |short: bool| match off.get() {
         0 => String::new(),
+        n if short => format!("{n} off"),
         n => format!("{} off", plural(n, "source")),
     };
     let name = move || {
-        let off = off_text();
+        let off = off_text(false);
         let sep = if off.is_empty() { "" } else { " · " };
         SharedString::from(format!("{}{sep}{off} — Sources: the files this Log Space follows", text_()))
     };
-    let any_off = computed(move || off.get() > 0);
-    let button = dynamic(move || {
-        let b = match (compact.get(), any_off.get()) {
-            (false, false) => btn(move || SharedString::from(text_()), "live-state").cut(),
-            (false, true) => btn(move || SharedString::from(text_()), "live-state").cut().badge(move || SharedString::from(off_text())),
-            (true, true) => btn(move || SharedString::from(format!("{} off", off.get())), "live-state").tone(BtnTone::Accent),
-            (true, false) => ibtn(Lucide::Circle, "Sources", "live-state"),
-        };
-        b.appearance(Appearance::Subtle)
-            .size(BtnSize::Small)
-            .media(move || {
-                let color = move || state.get().map_or(theme().ghost(), |(_, c)| c);
-                dot(theme().ghost(), size::DOT).bg(color)
-            })
-            .name(name)
-            .no_tip()
-            .popup(move || w.live.sources.open.get() == Some(super::sources::From::State))
-            .on_press(move || super::sources::toggle_list(w, super::sources::From::State))
-    });
-    view().flex_row().items_center().min_w(px(0.0)).flex_shrink(1.0).tooltip(crate::kit::overlay::tip_live(name)).child(button)
+    btn(move || SharedString::from(if compact.get() { String::new() } else { text_() }), "live-state")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .cut()
+        .media(move || dot(theme().ghost(), size::DOT).bg(move || state.get().map_or(theme().ghost(), |(_, c)| c)))
+        .badge(move || SharedString::from(off_text(compact.get())))
+        .name(name)
+        .no_tip()
+        .popup(move || w.live.sources.open.get() == Some(super::sources::From::State))
+        .face()
+        .tooltip(crate::kit::overlay::tip_live(name))
 }
 
 /// Watch for the tab shown (live-tab-watch): on, the tab reads on while

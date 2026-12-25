@@ -149,7 +149,6 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.press("id:scope-sources").unwrap();
     until(&mut app, "Sources from the panel", |a| shows(a, "live-source-app.log"));
     // The row closes it too.
-    app.hover("id:scope-sources").unwrap();
     app.press("id:scope-sources").unwrap();
     until(&mut app, "closed by its row", |a| !shows(a, "live-sources-panel"));
     app.press("id:scope-sources").unwrap();
