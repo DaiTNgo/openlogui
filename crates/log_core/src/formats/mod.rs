@@ -14,7 +14,7 @@ mod built_ins;
 mod resolve;
 mod store;
 
-pub use built_ins::{BUILT_IN, OTLP_FORMAT_ID, RAW_FORMAT_ID, built_in, globs_of, is_built_in};
+pub use built_ins::{BUILT_IN, OTLP_FORMAT_ID, RAW_FORMAT_ID, built_in, globs_of, is_built_in, is_listed};
 pub use resolve::{fields_of, format_for, mismatches, options_of, other_format_reads, parsed_along, parsed_along_with_progress, parsed_under_scope};
 #[cfg(test)]
 pub use resolve::parsed_as;

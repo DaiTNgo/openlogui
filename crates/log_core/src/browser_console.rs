@@ -28,7 +28,7 @@ use serde_json::Value;
 pub const FORMAT_ID: &str = "builtin-browser-console";
 
 /// Name of that Log Format.
-pub const FORMAT_NAME: &str = "Browser Console";
+pub const FORMAT_NAME: &str = "Browser console";
 
 /// Its template: the four fixed columns, cut by tab. The module is anything
 /// but a tab (a line always has one: `-` when the event has none); the
