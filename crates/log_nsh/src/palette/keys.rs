@@ -17,6 +17,9 @@ fn works_in_fields(k: &Keystroke) -> bool {
 pub fn palette_keys(w: Ws) -> impl IntoElement {
     let p = w.palette;
     dynamic(move || {
+        if p.held.get() {
+            return view();
+        }
         let apple = apple_keys();
         for c in p.commands.get() {
             for stroke in p.strokes(&c) {

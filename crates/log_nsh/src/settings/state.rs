@@ -6,6 +6,27 @@ use nsh_core::prelude::*;
 use nsh_core::element::ElementRef;
 use crate::settings::keymap_file;
 
+/// What the Keymap page does with the next key pressed.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(in crate::settings) enum Listen {
+    /// The Command gets it beside those it has.
+    Add(Command),
+    /// The Command gets it in place of those it has.
+    Replace(Command),
+    /// The list shows the Commands that have it, until Esc.
+    Find,
+}
+
+impl Listen {
+    /// The Command whose row waits.
+    pub(in crate::settings) fn command(self) -> Option<Command> {
+        match self {
+            Listen::Add(c) | Listen::Replace(c) => Some(c),
+            Listen::Find => None,
+        }
+    }
+}
+
 /// The state of the Settings tab, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct SettingsState {
@@ -19,8 +40,10 @@ pub struct SettingsState {
     pub(in crate::settings) keymap: Signal<Keymap>,
     pub(in crate::settings) keys_q: Signal<String>,
     pub(in crate::settings) only_changed: Signal<bool>,
-    /// The Command waiting for a key press, and what the last one did.
-    pub(in crate::settings) recording: Signal<Option<Command>>,
+    /// What waits for a key press (written by `listen` alone), and what the last one did.
+    pub(in crate::settings) listening: Signal<Option<Listen>>,
+    /// The recorder has the keyboard.
+    pub(in crate::settings) recorder_on: Signal<bool>,
     pub(in crate::settings) key_note: Signal<String>,
     pub(in crate::settings) recorder: ElementRef,
     pub(in crate::settings) keys_field: ElementRef,
@@ -63,7 +86,8 @@ impl SettingsState {
             keymap: signal(Keymap::load(&keymap_file()).unwrap_or_default()),
             keys_q: signal(String::new()),
             only_changed: signal(false),
-            recording: signal(None),
+            listening: signal(None),
+            recorder_on: signal(false),
             key_note: signal(String::new()),
             recorder: element_ref(),
             keys_field: element_ref(),

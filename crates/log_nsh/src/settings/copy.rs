@@ -8,7 +8,7 @@ pub fn about(page: SetPage) -> &'static str {
     match page {
         SetPage::Appearance | SetPage::LogView | SetPage::Files | SetPage::Devices => "",
         SetPage::Agents => "Let an AI agent (Claude Code or another MCP client) see and read what this app has open, on this computer only. Off unless you turn it on.",
-        SetPage::Keymap => "Terminal Commands keep their key in commands.toml.",
+        SetPage::Keymap => "Click a command, then press its new shortcut. Terminal Commands keep theirs in commands.toml.",
         SetPage::Formats => "Templates that turn a line into columns, and the Highlight Templates kept under each format.",
         SetPage::Plugins => "Reader Plugins read a Log Format's lines as OpenTelemetry.",
     }
