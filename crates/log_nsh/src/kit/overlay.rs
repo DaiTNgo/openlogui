@@ -6,6 +6,7 @@
 //! user leaves it. The look stays the card's own (`dialog_surface`-like views): the `Popover` has none.
 
 use crate::kit::*;
+use crate::kit::row_focus::focus_shown;
 use crate::kit::tokens::AppTheme;
 use nsh_core::element::StyleRefinement;
 use nsh_base::theme;
@@ -49,7 +50,7 @@ pub(crate) fn question_at(anchor: &ElementRef, placement: Placement, align: Alig
     let escape = leave.clone();
     // The app's own Escape (`lib.rs`) would hear the key before the popover.
     on_key_with("escape", KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() }, move |_| escape(Left::Escape));
-    set_timeout(FOCUS_WAIT, move || keep.focus());
+    focus_shown(keep);
     popover_on(anchor, placement, align, sp::XS, move |e| {
         if let PopoverEvent::OpenChange(false, why) = e {
             leave(if *why == OpenChangeReason::PressOutside { Left::Outside } else { Left::Escape });
@@ -57,8 +58,6 @@ pub(crate) fn question_at(anchor: &ElementRef, placement: Placement, align: Alig
     })
     .child(card)
 }
-/// Until the popover is laid out: a button not on screen takes no focus.
-const FOCUS_WAIT: std::time::Duration = std::time::Duration::from_millis(30);
 
 /// A short note at the control it is about (ADR-0054), with at most one `button`: the next step. It floats, so
 /// nothing moves, takes no keyboard focus, and screen readers hear it in turn. `close` is Escape, a press outside

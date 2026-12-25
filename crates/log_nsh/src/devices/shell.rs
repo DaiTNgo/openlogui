@@ -271,7 +271,7 @@ pub fn shell_input(name: &str, m: ShellIn) {
 pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     side(name, |s| s.term = Some(r));
     let name = name.to_string();
-    // Its API is there once it is mounted.
+    // Its API is there once it is mounted, and what was printed is written at its own size once it is laid out.
     set_timeout(Duration::from_millis(1), move || {
         let bytes = side(&name, |s| replay::without_questions(&s.transcript));
         if let Some(api) = term_api(&name) {

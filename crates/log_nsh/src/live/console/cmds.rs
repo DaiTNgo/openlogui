@@ -10,7 +10,6 @@ use crate::command::Command;
 use crate::ws::Ws;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::time::Duration;
 use super::{SLASH_LIST_BOTTOM, SLASH_LIST_MAX_H, SLASH_LIST_W, device_name, has_terminal, needs, offline, run_line, run_pinned, selected_device, server};
 use crate::commands::all;
 use crate::terminal::{PREFIX, as_input};
@@ -84,8 +83,7 @@ pub fn show(w: Ws) {
 }
 
 pub(crate) fn focus(w: Ws) {
-    let f = w.term.field;
-    set_timeout(Duration::from_millis(30), move || f.focus());
+    crate::kit::row_focus::focus_shown(w.term.field);
 }
 
 // ----- the / list ----------------------------------------------------------------

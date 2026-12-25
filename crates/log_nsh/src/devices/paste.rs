@@ -5,6 +5,7 @@ use super::shell::{focus_term, shell_input};
 use super::{Conn, side};
 use crate::kit::*;
 use crate::kit::ansi::ProgramModes;
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use log_core::device::ShellIn;
@@ -14,7 +15,6 @@ use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// How a program that asked for bracketed paste gets one: as one piece, which it does not run.
 const BRACKETED: &str = "\x1b[200~";
@@ -23,8 +23,6 @@ const BRACKETED_END: &str = "\x1b[201~";
 const ROWS: usize = 10;
 /// The most characters of a line shown: a longer one is cut in its middle, and sent whole.
 const LINE_MAX: usize = 1000;
-/// Until the dialog is laid out: a button not on screen takes no focus.
-const FOCUS_WAIT: Duration = Duration::from_millis(30);
 
 /// A paste that waits for an answer.
 #[derive(Clone, PartialEq, Debug)]
@@ -123,9 +121,7 @@ fn answer(w: Ws, name: &str, yes: bool) {
     }
     let name = name.to_string();
     // Once the dialog, which holds the focus, is gone (and with it the owner of this press).
-    w.root.run(|| {
-        set_timeout(FOCUS_WAIT, move || focus_term(&name));
-    });
+    once_shown(move || focus_term(&name));
 }
 
 /// "Paste 3 lines into prod-2?", with the text. Paste has the focus, so Enter pastes; Esc and a
@@ -139,7 +135,7 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
         let n4 = n.clone();
         on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| answer(w, &n4, false));
         let go = element_ref();
-        set_timeout(FOCUS_WAIT, move || go.focus());
+        focus_shown(go);
         let card = dialog_card(size::DIALOG_LG)
             .test_id("dev-paste")
             .on_press(|| {})

@@ -86,6 +86,8 @@ pub fn install(w: Ws) {
         log_core::files::config_file::write_later(layout_file(), l.to_text());
     });
     effect(move || fix_open(w));
+    // Copied, not a memo in `Ws`: working it out takes the whole `Ws` (the docks, the layout, the window's width) and
+    // `bottom`, which `Ws` sits below (ADR 0048). `devices` and `shell` read it from `Ws`.
     effect(move || w.dock_hidden.set(docks_hidden(w)));
     // A dock asked for is the one a narrow window shows. `side` and `left`
     // notify on every write, so asking again for a hidden one brings it up.

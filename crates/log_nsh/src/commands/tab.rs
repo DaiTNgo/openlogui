@@ -503,9 +503,6 @@ fn ask_values(w: Ws, page: &str) -> View {
     let (p1, p2, p3) = (page.to_string(), page.to_string(), page.to_string());
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| run::cancel(w, &p3));
-    let input_ref = element_ref();
-    let f2 = input_ref.clone();
-    set_timeout(std::time::Duration::from_millis(30), move || f2.focus());
     view()
         .mx_4()
         .mt_2p5()
@@ -531,7 +528,7 @@ fn ask_values(w: Ws, page: &str) -> View {
                     .on_change(move |s: &str| typed.set(s.to_string()))
                     .submit_behavior(nsh_core::SubmitBehavior::Submit)
                     .on_submit(move |_: &str| run::submit_args(w, &p1, &typed.get_untracked()))
-                    .element_ref(&input_ref)
+                    .auto_focus(true)
                     .test_id("cmd-res-args"),
             ),
         )
@@ -553,7 +550,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
     let (p1, p2, p3, p4) = (page.to_string(), page.to_string(), page.to_string(), page.to_string());
     let run_ref = element_ref();
     let focused = signal(false);
-    set_timeout(std::time::Duration::from_millis(30), move || run_ref.focus());
+    crate::kit::row_focus::focus_shown(run_ref);
     // The keys of the question, only while its Run has the focus.
     let keys = when(move || focused.get(), move || {
         let (p3, p4) = (p3.clone(), p4.clone());

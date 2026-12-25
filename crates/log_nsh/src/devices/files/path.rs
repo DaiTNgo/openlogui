@@ -244,6 +244,8 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 picking.set(false);
                 recent.set(device::Store::load().path_history(&n));
                 let anchor = anchor.clone();
+                // The field is there: this waits for the press that began the edit to be over, which moves the caret,
+                // and for the whole path to be in the field.
                 set_timeout(std::time::Duration::from_millis(PATH_FOCUS_WAIT_MS), move || {
                     anchor.focus();
                     // The focus selected the end that was shown of a long path; the whole of it came after.

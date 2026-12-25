@@ -5,10 +5,10 @@ use crate::kit::*;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use nsh_core::{TouchEvent, TouchPhase};
+use crate::focus::tabs::ShownRows;
 use crate::marks::GutterDrag;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use std::sync::Arc;
 use crate::view::grid::list::RowId;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
@@ -32,7 +32,7 @@ pub(crate) struct GutterState {
 #[derive(Clone, Copy)]
 pub(crate) struct Gutter {
     /// The rows of the list, in its order (none: place `i` is row `i`).
-    pub shown: Option<Signal<Arc<Vec<usize>>>>,
+    pub shown: Option<Memo<ShownRows>>,
     /// Where a Shift-click range or a drag starts (place in the list), and the drag (`super::drag` follows it).
     pub anchor: Signal<Option<usize>>,
     pub drag: Signal<Option<GutterDrag>>,
