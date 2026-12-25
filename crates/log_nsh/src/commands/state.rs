@@ -6,7 +6,16 @@ use std::path::PathBuf;
 use crate::commands::load_pins;
 use super::run::Run;
 
-use super::model::Loaded;
+use super::model::{CmdSet, Loaded};
+
+/// The open New Set or Edit Set dialog, as it opened (what is typed and ticked is in [`Cmds`]).
+#[derive(Clone, PartialEq, Debug)]
+pub struct SetForm {
+    /// The Set edited (`None`: a new one).
+    pub edit: Option<CmdSet>,
+    /// The command that moves into the new Set once it is made.
+    pub for_cmd: Option<String>,
+}
 
 /// The banner over the dock's list: what was just added, with Undo and OK.
 #[derive(Clone, PartialEq, Debug)]
@@ -76,6 +85,13 @@ pub struct Cmds {
     pub(in crate::commands) add_name: Signal<String>,
     pub(in crate::commands) add_devs: Signal<Vec<String>>,
     pub(in crate::commands) add_for: Signal<Option<String>>,
+    /// The New Set / Edit Set dialog, and what it holds: the new Set's name, "Only these", the
+    /// Devices ticked, the Projects ticked.
+    pub(in crate::commands) set_form: Signal<Option<SetForm>>,
+    pub(in crate::commands) set_name: Signal<String>,
+    pub(in crate::commands) set_only: Signal<bool>,
+    pub(in crate::commands) set_devs: Signal<Vec<String>>,
+    pub(in crate::commands) set_projects: Signal<Vec<PathBuf>>,
     /// The commands pinned above the Terminal's prompt, by name.
     pub(in crate::commands) pins: Signal<Vec<String>>,
     /// The Commands tabs, by the name in their page.
@@ -119,6 +135,11 @@ impl Cmds {
             add_name: signal(String::new()),
             add_devs: signal(Vec::new()),
             add_for: signal(None),
+            set_form: signal(None),
+            set_name: signal(String::new()),
+            set_only: signal(false),
+            set_devs: signal(Vec::new()),
+            set_projects: signal(Vec::new()),
             pins: signal(load_pins()),
             drafts: signal(BTreeMap::new()),
             saving: signal(None),

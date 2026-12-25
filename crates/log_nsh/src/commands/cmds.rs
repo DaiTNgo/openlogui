@@ -16,20 +16,20 @@ use crate::commands::show_dock;
 use crate::commands::store;
 use crate::commands::try_change;
 
-/// What Add Set… takes instead of its panel.
+/// What Add Set… takes instead of its dialog.
 const ADD_SET_ARGS: &[Arg] = &[
     Arg::required("name", ArgKind::Text, "The new Set's name (letters, digits, spaces, - _ .): its file in the config folder's command-sets."),
     Arg::optional("devices", ArgKind::Texts, "The Devices its commands run on, by name (none: every Device)."),
 ];
 
 /// Add Set…: a new named Set `name`, used in this Project and run on
-/// `devices`. Without, the Commands dock shows its Add Set panel; its
-/// Create Set calls this again with what was typed and ticked.
+/// `devices`. Without a name, the New Set dialog opens; its Create Set
+/// calls this again with what was typed and ticked.
 pub(crate) fn add_set(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let Some(name) = cx.text("name").map(|n| n.trim().to_string()) else {
         show_dock(w);
-        w.cmds.add_open.set(true);
+        super::set_dialog::open_new(w, None);
         return Ok(Value::Null);
     };
     if !set_name_ok(&name) {

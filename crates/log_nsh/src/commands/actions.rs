@@ -283,6 +283,11 @@ pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
     crate::commands::all(w).into_iter().find(|c| c.name == name).or_else(|| sets(w).into_iter().flat_map(|s| s.cmds).find(|c| c.name == name))
 }
 
+/// This Project's folder, or why there is none yet.
+pub(super) fn project_root(w: Ws) -> Result<PathBuf, String> {
+    w.cmds.loaded().with_untracked(|l| l.root.clone()).ok_or_else(|| format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()))
+}
+
 /// Use here: the Set is used in this Project too.
 pub fn use_here(w: Ws, set: &CmdSet) {
     if let Err(e) = try_use_here(w, set) {
@@ -292,7 +297,7 @@ pub fn use_here(w: Ws, set: &CmdSet) {
 
 /// [`use_here`], giving why it could not instead of saying it.
 pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here())) };
+    let root = project_root(w)?;
     let mut p = set.projects.clone();
     if !p.contains(&root) {
         p.push(root);
@@ -306,8 +311,7 @@ pub fn remove_here(w: Ws, set: &CmdSet) {
     let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return };
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
-    w.cmds.set_menu.set(None);
-    change(w, &[&set.file], format!("{} is no longer in {}: + Add Set brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
+    change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
 }
 
 /// Turns the Project `p` on or off for a named Set ("Used in").
@@ -341,14 +345,12 @@ pub fn flip_device(w: Ws, set: &CmdSet, d: &str) {
 /// Delete Set: its file goes, in every Project.
 pub fn delete_set(w: Ws, set: &CmdSet) {
     let f = set.file.clone();
-    w.cmds.set_menu.set(None);
     change(w, &[&set.file], format!("Deleted {} and its commands, in every Project", set.name), || std::fs::remove_file(&f).map_err(|e| e.to_string()));
 }
 
 /// Export file…: the Set's file, copied to Downloads.
 pub fn export_set(w: Ws, set: &CmdSet) {
     let to = crate::files::paths::downloads_dir().join(format!("{}.toml", set.name));
-    w.cmds.set_menu.set(None);
     match std::fs::read_to_string(&set.file).and_then(|t| std::fs::write(&to, t)) {
         Ok(()) => w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name)),
         Err(e) => {
@@ -360,7 +362,6 @@ pub fn export_set(w: Ws, set: &CmdSet) {
 
 /// Copy as text: the Set's file on the clipboard.
 pub fn copy_set(w: Ws, set: &CmdSet) {
-    w.cmds.set_menu.set(None);
     let _ = set_clipboard_text(std::fs::read_to_string(&set.file).unwrap_or_default());
     w.say(format!("Copied {}", set.name));
 }

@@ -302,7 +302,7 @@ A named value kept with one Device, such as `log_dir = /srv/api/logs`, that a Te
 _Avoid_: Environment variable (that is the Device's own shell), per-Device script, Device-specific command.
 
 **Command Set**:
-A named file of Terminal Commands, used in the Projects chosen for it and run on the Devices chosen for it (none chosen: every Device). "My commands" is in every Project; the Project's own `.logviewer/commands.toml` is in that Project only. Managed in the Commands dock; a click on a command edits it in its Commands tab, a double click runs it there. Run from there, a command of a Set limited to some Devices is offered only those.
+A named file of Terminal Commands, used in the Projects chosen for it and run on the Devices chosen for it (none chosen: every Device). "My commands" is in every Project; the Project's own `.logviewer/commands.toml` is in that Project only. Managed in the Commands dock: a Set's ⋯ and a right click on its row open its menu (New Command in this Set…, Edit Set…, its file, Export file…, Copy as text; a named Set also Remove from this Project and Delete Set). New Set and Edit Set are dialogs: Runs on is “Every Device” or “Only these” saved SSH and ADB Devices (what the file already names and is not offered stays ticked until unticked), and a named Set also has the Projects it is used in. A command is made in the New Command dialog (its Script, Name and Set), and nothing is written before Create. A click on a command edits it in its Commands tab, a double click runs it there. Run from there, a command of a Set limited to some Devices is offered only those.
 _Avoid_: Command group, command library, profile.
 
 **Full Read Limit**:
