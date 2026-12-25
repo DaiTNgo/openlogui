@@ -162,8 +162,9 @@ fn scope_panel(w: Ws) -> View {
     // batch sets `w.file`, and the button must not be built again while the counts stay.
     let counts = computed(move || {
         let _t = crate::diagnostics::probe::timed("spaces.right_dock");
-        let _ = w.file.get();
-        let _ = w.spaces.get();
+        // Only to follow them: `get` would copy the whole list.
+        w.file.with(|_| ());
+        w.spaces.with(|_| ());
         let id = id_of()?;
         let (dropped, outside) = crate::live::scope::counts(w, id)?;
         Some((id, dropped, outside))
