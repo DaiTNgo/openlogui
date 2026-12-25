@@ -38,7 +38,7 @@ fn start(name: &str) -> (Headless, std::path::PathBuf) {
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    config.viewport = Size { width: Points(1800.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
     app.wait(Duration::from_millis(1500)).unwrap();

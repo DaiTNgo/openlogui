@@ -12,7 +12,7 @@ Blocked by: 01
 - An edge with more tabs behind it fades out; none when the box is at that end. The look belongs to the kit.
 
 - [x] Headless: + with 13 lists shows the new tab whole
-- [x] Headless: a start with a far list open shows it whole
+- [ ] Headless: a start with a far list open shows it whole (no test yet: 09)
 - [x] A hand scroll stays while Live lines come in
 
 ## Comments
