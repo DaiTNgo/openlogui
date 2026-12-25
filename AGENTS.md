@@ -23,3 +23,7 @@ In `crates/log_nsh` (a workspace of its own, so run it from that folder), prefer
 ## Layout
 
 A new `log_nsh` file goes into its area folder (ADR 0048, `docs/adr/0048-*.md`); adding a feature: `docs/agents/add-a-feature.md` (`scripts/new_feature.sh <name>` scaffolds it); run `scripts/check_layout.sh` before committing (no cargo; known violations in `scripts/layout_allowlist.txt`).
+
+## Look
+
+Before changing anything the user sees, read `docs/design-system.md`.
