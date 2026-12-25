@@ -2,7 +2,7 @@
 //! open groups and widths, and how `bottom_view.tsv` keeps them (ADR-0034).
 
 use crate::ws::Dock;
-use std::path::PathBuf;
+use log_core::files::config_file::ConfigFile;
 
 /// A part of the Bottom View, and which tab it shows: the Terminal and the
 /// Inspector are tabs there too while the layout puts them in a tab.
@@ -443,12 +443,26 @@ impl Layout {
     }
 }
 
-pub fn layout_file() -> PathBuf {
-    log_core::files::config_file::path("bottom_view.tsv")
+/// Whether `line` is one of this version, or of an older one that [`Layout::from_text`] turns into
+/// today's: a group or a column it does not have is a newer version's.
+fn knows(line: &str) -> bool {
+    let Some((key, _)) = line.split_once('\t') else { return false };
+    let group = |s: &str| KINDS.into_iter().any(|k| key_of(k) == s);
+    let column = |s: &str| s.parse::<usize>().is_ok_and(|c| c < MAX_COLS);
+    match key.split_once('.') {
+        Some(("col" | "place" | "split_w" | "float", s)) => group(s),
+        Some(("open" | "width", s)) => column(s),
+        Some(_) => false,
+        None => matches!(key, "order" | "bottom_h" | "left_w" | "right_w" | "open" | "split_w" | "shown"),
+    }
+}
+
+pub(super) fn layout_file() -> ConfigFile {
+    ConfigFile::named("bottom_view.tsv", "Bottom View layout").lines(knows)
 }
 
 pub(super) fn load() -> Layout {
-    std::fs::read_to_string(layout_file()).map_or_else(|_| Layout::default(), |t| Layout::from_text(&t))
+    Layout::from_text(&layout_file().text())
 }
 
 #[cfg(test)]
@@ -581,6 +595,18 @@ mod tests {
         let t = l.to_text();
         assert!(t.contains("col.inspector\t1") && t.contains("col.terminal\twindow") && t.contains("open.0\tbookmarks") && !t.contains("place."), "{t}");
         assert_eq!(Layout::from_text(&t), l);
+    }
+
+    #[test]
+    fn a_line_of_a_newer_version_is_told_from_an_older_ones() {
+        let wrote = Layout::default().split(Inspector, 0, true).to_window(Terminal).to_text();
+        let older = "place.focus\ttab\nsplit_w.bookmarks\t300\nopen\tfocus\nsplit_w\t400\nshown\ttrue\nfloat.inspector\t1 2 300 200\n";
+        for line in wrote.lines().chain(older.lines()) {
+            assert!(knows(line), "{line}");
+        }
+        for line in ["col.metrics\t1", "open.12\tfocus", "zoom\t2", "top.focus\t1", "no tab"] {
+            assert!(!knows(line), "{line}");
+        }
     }
 
     #[test]

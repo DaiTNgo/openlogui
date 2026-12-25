@@ -1,7 +1,7 @@
 //! The Advanced options of a Logcat (openspec `logcat-advanced`): what the
 //! user chose beyond buffers and apps, and what each line then carries.
 //!
-//! The command built from these is in `remote::command` (`PresetFields::Logcat`
+//! The command built from these is in `remote_command` (`PresetFields::Logcat`
 //! holds a `LogcatAdvanced`); the built-in Log Format of a layout is named by
 //! `LogcatLayout::format_id` and defined in `log_format.rs` / log_nsh
 //! `formats.rs`.

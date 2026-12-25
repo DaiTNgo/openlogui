@@ -15,15 +15,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot};
 
-/// How often a running [`Remote::exec`] looks at its `stop` while the
+/// How often a running [`Exec::exec`] looks at its `stop` while the
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
-/// How long asking the sizes of a Device's files ([`Remote::stat_many`])
+/// How long asking the sizes of a Device's files ([`Files::stat_many`])
 /// may take before the batch counts as failed.
 const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long asking what runs in a Shell ([`Remote::shell_foreground`]) may take: closing waits for it.
+/// How long asking what runs in a Shell ([`Exec::shell_foreground`]) may take: closing waits for it.
 const FOREGROUND_WITHIN: Duration = Duration::from_secs(1);
 
 /// Prints `group foreground name` of the shell `$p`: its process group, the group that has its
@@ -401,7 +401,7 @@ impl Default for SshRemote {
     }
 }
 
-impl Remote for SshRemote {
+impl Connection for SshRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let hub = self.hub.clone();
         let asks = self.asks.clone();
@@ -540,29 +540,6 @@ impl Remote for SshRemote {
         Ok(())
     }
 
-    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
-        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
-        let store = Arc::new(Store::load().servers);
-        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
-    }
-
-    fn forward_off(&self, d: &Device, rule_id: &str) {
-        if let Some(id) = &d.server_id {
-            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
-        }
-    }
-
-    fn forward_off_all(&self, d: &Device) {
-        if let Some(id) = &d.server_id {
-            self.hub.handle().block_on(self.forwards.switch_off_all(id));
-        }
-    }
-
-    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        let Some(id) = &d.server_id else { return Vec::new() };
-        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
-    }
-
     fn disconnect(&self, d: &Device) {
         if let Some(id) = &d.server_id {
             self.browse.lock().unwrap().remove(id);
@@ -581,6 +558,13 @@ impl Remote for SshRemote {
         self.hub.health().get(d.server_id.as_deref()?).latency.map(|l| l.as_millis() as u64)
     }
 
+    /// Lost is seen another way: its Shell ends.
+    fn lost_signal(&self, _d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        None
+    }
+}
+
+impl Files for SshRemote {
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         let v = self.with_sftp(d, |sftp| {
             let dir = dir.to_string();
@@ -818,6 +802,42 @@ impl Remote for SshRemote {
         })
     }
 
+    /// One SFTP channel for the whole batch, asked file after file (a size
+    /// and a time each, nothing read), within [`STAT_MANY_TIMEOUT`]. A file
+    /// that cannot be asked is None; when none of them can, the connection
+    /// is the likelier cause: Err.
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let s = self.session(d)?;
+        let (paths, name) = (paths.to_vec(), d.name.clone());
+        self.hub.handle().block_on(async move {
+            let asked = tokio::time::timeout(STAT_MANY_TIMEOUT, async {
+                let sftp = s.open_sftp().await?;
+                let mut out = Vec::with_capacity(paths.len());
+                let mut failed = 0usize;
+                for p in &paths {
+                    match sftp.metadata(p.clone()).await {
+                        Ok(m) => out.push(Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs())))),
+                        Err(_) => {
+                            failed += 1;
+                            out.push(None);
+                        }
+                    }
+                }
+                if failed == paths.len() {
+                    return Err(format!("{name}: none of {} files could be asked", paths.len()));
+                }
+                Ok::<Vec<Option<FileStat>>, String>(out)
+            })
+            .await;
+            asked.unwrap_or_else(|_| Err("asking the sizes of files took too long".to_string()))
+        })
+    }
+}
+
+impl Exec for SshRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let s = self.session(d)?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(cols, rows, Some(SHELL_COMMAND)))?;
@@ -875,10 +895,59 @@ impl Remote for SshRemote {
         Ok(Pipe { output, input: itx })
     }
 
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_from(d, what, window, None, None)
+    fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
+        if pid == 0 {
+            return None;
+        }
+        let s = self.session(d).ok()?;
+        // Linux has /proc; elsewhere (a Mac, BSD) lsof knows.
+        let cmd = format!("readlink /proc/{pid}/cwd 2>/dev/null || lsof -a -p {pid} -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'");
+        // csh does not know `2>`.
+        let cmd = format!("exec /bin/sh -c {}", crate::remote_command::shell_quote(&cmd));
+        let out = self.hub.handle().block_on(s.exec(&cmd)).ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (!text.is_empty()).then(|| if text.ends_with('/') { text } else { format!("{text}/") })
     }
 
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        let id = d.server_id.clone().filter(|_| pid != 0)?;
+        // csh does not know `2>`.
+        let cmd = format!("exec /bin/sh -c {}", crate::remote_command::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
+        let store = Store::load().servers;
+        let out = self.hub.handle().block_on(async {
+            tokio::time::timeout(FOREGROUND_WITHIN, async { self.hub.session_with(&store, &id, false).await.ok()?.exec(&cmd).await.ok() }).await.ok().flatten()
+        })?;
+        foreground_of(&String::from_utf8_lossy(&out.stdout))
+    }
+
+    fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
+        use crate::remote::ExecEvent;
+        let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
+        self.hub.handle().block_on(async {
+            let mut run = s.exec_stream(command).await?;
+            loop {
+                if stop.load(Ordering::SeqCst) {
+                    // No longer wanted: the command is asked to end (TERM),
+                    // then its channel is closed, as a Live Remote Command ends.
+                    if !run.terminate().await {
+                        log::warn!("stop shell step failed: it may still be running (Device {})", d.name);
+                    }
+                    return Ok(None);
+                }
+                // A while at most: a Stop is seen while it prints nothing.
+                let Ok(ev) = tokio::time::timeout(STOP_LOOK, run.next()).await else { continue };
+                match ev {
+                    Some(ExecEvent::Stdout(b)) => out(ExecOut::Stdout(b)),
+                    Some(ExecEvent::Stderr(b)) => out(ExecOut::Stderr(b)),
+                    Some(ExecEvent::Exited(code)) => return Ok(code),
+                    None => return Ok(None),
+                }
+            }
+        })
+    }
+}
+
+impl Follows for SshRemote {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         let server_id = d.server_id.clone().ok_or("Not an SSH Device")?;
         let servers = Arc::new(Mutex::new(Store::load().servers));
@@ -913,90 +982,30 @@ impl Remote for SshRemote {
             .spawn(),
         })
     }
+}
 
-    /// One SFTP channel for the whole batch, asked file after file (a size
-    /// and a time each, nothing read), within [`STAT_MANY_TIMEOUT`]. A file
-    /// that cannot be asked is None; when none of them can, the connection
-    /// is the likelier cause: Err.
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        if paths.is_empty() {
-            return Ok(Vec::new());
+impl Forwards for SshRemote {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
+        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
+        let store = Arc::new(Store::load().servers);
+        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
         }
-        let s = self.session(d)?;
-        let (paths, name) = (paths.to_vec(), d.name.clone());
-        self.hub.handle().block_on(async move {
-            let asked = tokio::time::timeout(STAT_MANY_TIMEOUT, async {
-                let sftp = s.open_sftp().await?;
-                let mut out = Vec::with_capacity(paths.len());
-                let mut failed = 0usize;
-                for p in &paths {
-                    match sftp.metadata(p.clone()).await {
-                        Ok(m) => out.push(Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs())))),
-                        Err(_) => {
-                            failed += 1;
-                            out.push(None);
-                        }
-                    }
-                }
-                if failed == paths.len() {
-                    return Err(format!("{name}: none of {} files could be asked", paths.len()));
-                }
-                Ok::<Vec<Option<FileStat>>, String>(out)
-            })
-            .await;
-            asked.unwrap_or_else(|_| Err("asking the sizes of files took too long".to_string()))
-        })
     }
 
-    fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
-        if pid == 0 {
-            return None;
+    fn forward_off_all(&self, d: &Device) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off_all(id));
         }
-        let s = self.session(d).ok()?;
-        // Linux has /proc; elsewhere (a Mac, BSD) lsof knows.
-        let cmd = format!("readlink /proc/{pid}/cwd 2>/dev/null || lsof -a -p {pid} -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'");
-        // csh does not know `2>`.
-        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&cmd));
-        let out = self.hub.handle().block_on(s.exec(&cmd)).ok()?;
-        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        (!text.is_empty()).then(|| if text.ends_with('/') { text } else { format!("{text}/") })
     }
 
-    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
-        let id = d.server_id.clone().filter(|_| pid != 0)?;
-        // csh does not know `2>`.
-        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
-        let store = Store::load().servers;
-        let out = self.hub.handle().block_on(async {
-            tokio::time::timeout(FOREGROUND_WITHIN, async { self.hub.session_with(&store, &id, false).await.ok()?.exec(&cmd).await.ok() }).await.ok().flatten()
-        })?;
-        foreground_of(&String::from_utf8_lossy(&out.stdout))
-    }
-
-    fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
-        use crate::remote::ExecEvent;
-        let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
-        self.hub.handle().block_on(async {
-            let mut run = s.exec_stream(command).await?;
-            loop {
-                if stop.load(Ordering::SeqCst) {
-                    // No longer wanted: the command is asked to end (TERM),
-                    // then its channel is closed, as a Live Remote Command ends.
-                    if !run.terminate().await {
-                        log::warn!("stop shell step failed: it may still be running (Device {})", d.name);
-                    }
-                    return Ok(None);
-                }
-                // A while at most: a Stop is seen while it prints nothing.
-                let Ok(ev) = tokio::time::timeout(STOP_LOOK, run.next()).await else { continue };
-                match ev {
-                    Some(ExecEvent::Stdout(b)) => out(ExecOut::Stdout(b)),
-                    Some(ExecEvent::Stderr(b)) => out(ExecOut::Stderr(b)),
-                    Some(ExecEvent::Exited(code)) => return Ok(code),
-                    None => return Ok(None),
-                }
-            }
-        })
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
+        let Some(id) = &d.server_id else { return Vec::new() };
+        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
     }
 }
 

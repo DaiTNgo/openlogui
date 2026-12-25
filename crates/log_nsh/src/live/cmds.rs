@@ -28,7 +28,7 @@ use super::files::{back_to_window_space, download, retry_space, save_output_to};
 use super::state::{FileInfo, can_reconnect};
 use super::{android, edit, logcat_edit, sources};
 use crate::devices::cmds::{DEVICE, allowed, connected, device_of, text_of};
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 
 use crate::command::args::{Arg, ArgKind};
 
@@ -129,12 +129,11 @@ pub(super) fn follow_browser(cx: &Ctx) -> Result<Value, String> {
     use super::browser::{FollowRequest, follow, follow_picks};
     use crate::devices::cmds::{allowed, device_of, text_of};
     use crate::devices::Conn;
-    use log_core::device::Kind;
     use log_core::device::browser_url::host_path;
     let w = cx.w;
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Browser {
+    if !d.kind.has_tabs() {
         return Err(format!("{} connects with {}: only a Device Browser has tabs", d.name, d.kind.label()));
     }
     let rt = w.dev.rt_of(&d.name);
@@ -290,7 +289,7 @@ pub(super) fn pause_cmd(cx: &Ctx) -> Result<Value, String> {
         crate::diagnostics::activity::record("live-pause", "paused".to_string());
         control(w, id, true, |ls| ls.pause());
     }
-    let mut out = cx.shared_note(if paused { format!("Resumed {name}") } else { format!("Paused {name} — new lines wait, nothing is lost") });
+    let mut out = cx.shared_note(if paused { format!("Resumed {name}") } else { format!("Paused {name} — new lines wait, up to the Live Window") });
     out["paused"] = Value::Bool(!paused);
     Ok(out)
 }
@@ -580,7 +579,7 @@ pub(super) const OPEN_LAST_BOOT_ARGS: &[crate::command::args::Arg] = &[
 pub(super) fn open_last_boot_cmd(cx: &Ctx) -> Result<Value, String> {
     let device = cx.text("device").map(str::trim).unwrap_or_default().to_string();
     match cx.w.dev.get(&device) {
-        Some(d) if d.kind == log_core::device::Kind::Adb => {}
+        Some(d) if d.kind.is_android() => {}
         Some(_) => return Err(format!("{device} is not an ADB Device")),
         None => return Err(format!("no Device called {device}")),
     }
@@ -673,7 +672,7 @@ fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Adb {
+    if !d.kind.is_android() {
         return Err(format!("{} connects with {}: only an ADB Device has a Logcat", d.name, d.kind.label()));
     }
     connected(cx, &d)?;

@@ -82,9 +82,8 @@
 //!   `Runtime.enable`: those not newer than the last line kept (to the
 //!   millisecond) are dropped, until the first one that is newer.
 
-use super::source::{
-    BreakKind, Inbox, LineSource, Outbox, SourceCommand, SourceEvent, SourceHandle, SourceStatus, remote_channels,
-};
+use super::source::{Inbox, LineSource, Outbox, SourceCommand, SourceEvent, SourceHandle, SourceStatus, remote_channels};
+use crate::breaks::BreakKind;
 use crate::browser_console::line_from_event;
 use crate::cdp::url::{UrlMatcher, pick_tab};
 use crate::cdp::{BrowserHub, ConsoleEvent, EVENT_CONTEXTS_CLEARED, EventSource, HubState, HubStatus, TabEvent, TabInfo, TabKind};

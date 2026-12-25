@@ -1,7 +1,7 @@
 //! Testing the lines of a block of bytes read from a file.
 
-use crate::index::records::Under;
-use crate::index::{ByteSource, RowSpans};
+use super::records::Under;
+use super::{ByteSource, RowSpans};
 use crate::search::{Around, Compiled};
 use crate::search_candidates::Candidates;
 use std::borrow::Cow;

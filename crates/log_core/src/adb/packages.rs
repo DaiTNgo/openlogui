@@ -63,7 +63,7 @@ pub async fn installed(server: &AdbServer, serial: &str, v2: bool) -> Result<Vec
 
 /// The uid of `package` on the device; `Ok(None)` when it is not installed.
 pub async fn uid(server: &AdbServer, serial: &str, package: &str, v2: bool) -> Result<Option<u32>, AdbError> {
-    let quoted = crate::remote::shell_quote(package);
+    let quoted = crate::remote_command::shell_quote(package);
     let out = run(server, serial, &format!("cmd package list packages -U {quoted} || pm list packages -U {quoted}"), v2).await?;
     Ok(uid_of(&out.stdout_text(), package))
 }

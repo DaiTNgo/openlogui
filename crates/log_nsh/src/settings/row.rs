@@ -342,7 +342,7 @@ fn adb_block(w: Ws) -> View {
     let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
         w.root.run(|| {
             spawn(async move {
-                let line = blocking(|| log_core::device::remote().adb_status_line(&log_core::device::AdbHost::Local)).await.unwrap_or_default();
+                let line = blocking(|| log_core::device::remote().adb_servers().map(|a| a.adb_status_line(&log_core::device::AdbHost::Local)).unwrap_or_default()).await.unwrap_or_default();
                 found.set(line);
             })
         });

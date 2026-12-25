@@ -92,7 +92,7 @@ struct LogcatLayoutRe {
 /// In the order of design decision 5: threadtime, time, studio, brief, thread,
 /// process, tag. `-v long` is told apart on its own (`is_long_logcat`).
 static LOGCAT_LAYOUTS: LazyLock<Vec<LogcatLayoutRe>> = LazyLock::new(|| {
-    use crate::adb::advanced::{LogcatLayout, STUDIO_FORMAT_ID};
+    use crate::logcat::{LogcatLayout, STUDIO_FORMAT_ID};
     let d = DETECT_DATE;
     let id = |l: LogcatLayout| l.format_id().expect("the layout has a format");
     let layout = |id: &'static str, pattern: String, min: usize| LogcatLayoutRe { id, re: Regex::new(&pattern).unwrap(), min };
@@ -147,7 +147,7 @@ fn is_long_logcat(lines: &[&str]) -> bool {
 pub fn detect_logcat_format<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
     let lines: Vec<&str> = lines.into_iter().take(DETECT_LINES).map(str::trim).filter(|l| !l.starts_with("---------")).collect();
     if is_long_logcat(&lines) {
-        return crate::adb::advanced::LogcatLayout::Long.format_id();
+        return crate::logcat::LogcatLayout::Long.format_id();
     }
     let judged: Vec<&str> = lines.iter().copied().filter(|l| !l.is_empty()).take(DETECT_JUDGED).collect();
     if judged.is_empty() {
@@ -321,7 +321,7 @@ impl LineParser {
         } else if let Some(p) = self.parent {
             event = event.into_continuation(p);
         }
-        let mut entry = LogEntry::from_event(event);
+        let mut entry = event.into_entry();
         entry.extra = self.config.extra_spans(&entry);
         entry
     }
@@ -694,7 +694,7 @@ pub(crate) fn otlp_event<'a>(index: usize, records: &[otlp_line::Record<'a>], ra
 }
 
 /// A record that is a row of its own. It stands alone: with no time it is no Continuation Line, and has no
-/// timestamp (`filter_index::has_timestamp`).
+/// timestamp (`LogEntry::has_timestamp`).
 pub(crate) fn record_event<'a>(index: usize, record: &otlp_line::Record<'a>) -> LogEvent<'a> {
     let mut event = otlp_event(index, std::slice::from_ref(record), record.text);
     if !event.has_time {
@@ -1089,7 +1089,7 @@ mod tests {
             format.read(line).unwrap().into_iter().filter(|(_, r)| r.start < r.end).collect();
         want.push(("message".to_string(), 0..line.len()));
         want.sort_by(|a, b| a.0.cmp(&b.0));
-        let entry = LogEntry::from_event(event);
+        let entry = event.into_entry();
         let got: Vec<(String, Range<usize>)> = want.iter().map(|(n, _)| (n.clone(), entry.spans.get(n).unwrap())).collect();
         assert_eq!(got, want);
         assert_eq!(entry.time_str(), "20/Oct/2026:10:00:01 +0000");
@@ -1150,7 +1150,7 @@ mod tests {
 #[cfg(test)]
 mod logcat_layout_detect_tests {
     use super::*;
-    use crate::adb::advanced::{LogcatLayout, STUDIO_FORMAT_ID};
+    use crate::logcat::{LogcatLayout, STUDIO_FORMAT_ID};
     use crate::log_format::{LOGCAT_BRIEF_TEMPLATE, LOGCAT_LONG_TEMPLATE, compile_template};
 
     fn id(l: LogcatLayout) -> Option<&'static str> {

@@ -101,7 +101,7 @@ pub(super) fn foreground(w: Ws, name: &str, then: impl FnOnce(Option<Foreground>
             }
         });
         spawn(async move {
-            let said = blocking(move || device::remote().shell_foreground(&d, pid)).await.ok().flatten();
+            let said = blocking(move || device::remote().commands(&d).and_then(|r| r.shell_foreground(&d, pid))).await.ok().flatten();
             if let Some(then) = then.take() {
                 then(said);
             }

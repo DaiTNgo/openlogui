@@ -48,8 +48,9 @@ pub enum Top {
     Generation { top: String, next: EarlierFile },
     /// As many lines held as the Full Read Limit.
     Limit,
-    /// Cleared at this time; this many lines were freed.
-    Cleared { at: String, freed: usize },
+    /// Cleared at this time; this many lines were freed. `left`: older lines
+    /// that came since then left the Live Window.
+    Cleared { at: String, freed: usize, left: bool },
 }
 
 /// A lost connection: since when, which try comes next (1 after the

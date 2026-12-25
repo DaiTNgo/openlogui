@@ -4,6 +4,7 @@
 //! Shell). The sort and the columns are kept in `files_view.tsv`.
 
 use log_core::device::FileEntry;
+use log_core::files::config_file::ConfigFile;
 use std::path::{Path, PathBuf};
 
 /// The column Files is sorted by.
@@ -42,12 +43,12 @@ pub struct FilesView {
 }
 
 impl FilesView {
-    pub fn file() -> PathBuf {
-        log_core::files::config_file::path("files_view.tsv")
+    fn file() -> ConfigFile {
+        ConfigFile::named("files_view.tsv", "Files view").lines(|line| matches!(line.split_once('\t'), Some(("sort" | "desc" | "perm" | "owner" | "hidden", _))))
     }
 
     pub fn load() -> Self {
-        std::fs::read_to_string(Self::file()).map(|t| Self::from_text(&t)).unwrap_or_default()
+        Self::from_text(&Self::file().text())
     }
 
     pub fn from_text(text: &str) -> Self {
@@ -70,7 +71,7 @@ impl FilesView {
     }
 
     pub fn save(self) {
-        log_core::files::config_file::write_to(&Self::file(), &self.to_text());
+        Self::file().save(&self.to_text());
     }
 
     /// A press on the header `key`: that column ascending, or the other way when it is already the one.
@@ -160,7 +161,7 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {
-    format!("cd {}\r", log_core::remote::shell_quote(dir))
+    format!("cd {}\r", log_core::remote_command::shell_quote(dir))
 }
 
 /// A folder on this computer free to be made in `to`: `name`, else `name (1)`, …
@@ -290,6 +291,6 @@ mod tests {
     #[test]
     fn paths_are_quoted_for_the_shell() {
         assert_eq!(cd_line("/srv/my app/"), "cd '/srv/my app/'\r");
-        assert_eq!(log_core::remote::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(log_core::remote_command::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
     }
 }

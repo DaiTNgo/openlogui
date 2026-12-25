@@ -1,8 +1,8 @@
-//! A file read from a Device is saved whole or not at all (`Remote::download`,
+//! A file read from a Device is saved whole or not at all (`Files::download`,
 //! which Download, Open in full and Open a copy all save with), over a
 //! `FakeRemote` whose connection drops halfway: no network, no window.
 
-use log_core::device::{Device, FakeRemote, Kind, Remote};
+use log_core::device::{Device, FakeRemote, Files, Kind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 

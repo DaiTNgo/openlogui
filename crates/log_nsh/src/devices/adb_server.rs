@@ -41,7 +41,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bo
         outcome.set(Note::Working("Opening the adb log…".to_string()));
         w.root.run(|| {
             spawn(async move {
-                match blocking(move || log_core::device::remote().adb_log_copy(&on)).await {
+                match blocking(move || log_core::device::remote().need_adb_servers()?.adb_log_copy(&on)).await {
                     Ok(Ok(path)) => {
                         outcome.set(Note::None);
                         super::ask(w, Request::OpenFiles { opened: log_core::files::archives::Opened { names: Vec::new(), paths: vec![path], reports: Vec::new() }, name: Some("adb log".to_string()), check: true });
@@ -61,7 +61,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bo
             outcome.set(Note::Working("Restarting the adb server…".to_string()));
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || log_core::device::remote().restart_adb_server(&on, verbose)).await;
+                    let r = blocking(move || log_core::device::remote().need_adb_servers()?.restart_adb_server(&on, verbose)).await;
                     after();
                     match r {
                         Ok(Ok(())) => outcome.set(Note::Done(if verbose { "Restarted with the verbose log on. Devices are found again in a moment.".to_string() } else { "Restarted. Devices are found again in a moment.".to_string() })),

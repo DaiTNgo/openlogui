@@ -99,7 +99,7 @@ pub fn seed(w: Ws, d: &Device) {
         let d = d.clone();
         w.root.run(|| {
             spawn(async move {
-                let apps = blocking(move || log_core::device::remote().packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
+                let apps = blocking(move || log_core::device::remote().need_android(&d, "has no apps to list")?.packages(&d)).await.unwrap_or_else(|e| Err(e.to_string()));
                 w.dev.update(&name, |rt| rt.adb.apps = Some(apps));
             })
         });

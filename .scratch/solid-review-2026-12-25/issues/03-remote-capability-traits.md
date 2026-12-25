@@ -2,7 +2,7 @@
 
 **Type:** task
 
-**Status:** needs-triage
+**Status:** code done worktree-agent-ac35ece8ba0b9bab6, tests not run
 
 **Blocked by:** 01. Answers question 1 of `architecture-review/15`.
 
@@ -39,3 +39,13 @@ Not in this ticket: the global `remote()`, leases, a Device registry (`architect
 - [ ] No trait method has a default that only returns "cannot"
 - [ ] A new Connection Type implements only the traits it has
 - [ ] `devices_files` and `live` tests pass
+
+## Done, and where it differs
+
+- `Remote` keeps its name, because `set_remote(... as Arc<dyn Remote>)` is in about a hundred tests, but it is only accessors now: `connection`, `files`, `commands`, `follows`, `forwards`, `android` (each takes the Device) and `adb_servers`. None has a default, so a router that leaves one out does not compile.
+- `need_files(&d)` and the like give the trait, or the words the user saw before when the type cannot.
+- Names: `AdbServers`, as `adb::AdbServer` was taken; the accessor of `Exec` is `commands`, as `exec` is a method of the trait.
+- No `FileEdits`: `AdbRemote` gives the errors, with the same words. What it cannot do is `rename`, `stat_many`, `chmod`, `set_mtime`, `create_file` and `home_dir`.
+- `discover` gives the receiver, not an `Option` of one.
+- Browser is no longer sent to `SshRemote`: it has no accessor.
+- `the_router_forwards_every_method` (ticket 01) is gone with the forwarding. `log_core/tests/router.rs` says which type has what, and that `home_dir` of an SSH Device reaches the SSH code.

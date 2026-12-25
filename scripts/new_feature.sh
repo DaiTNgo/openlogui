@@ -95,6 +95,9 @@ Created $dir/{mod,state,actions,cmds}.rs. Now, by hand (one line each, keep the 
 3. crates/log_nsh/src/shell/registry.rs, in \`commands()\` (the order there is the palette's order; a new feature goes after the last line):
      out.extend($name::cmds::commands());
 
+4. scripts/feature_graph.py, its place in \`ORDER\` (above every feature it uses, below those that use it), and in ADR 0048 R11:
+     "$name",
+
 Then fill in the charter in $dir/mod.rs (the term must be in CONTEXT.md first) and run:
      scripts/check_layout.sh
 If it has Undo, a page or a panel: see docs/agents/add-a-feature.md steps 5-6.

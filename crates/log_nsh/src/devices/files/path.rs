@@ -127,7 +127,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                     w.root.run(|| {
                         spawn(async move {
                             let d2 = dir.clone();
-                            if let Ok(Ok(v)) = blocking(move || device::remote().list(&d, &d2)).await {
+                            if let Ok(Ok(v)) = blocking(move || device::remote().need_files(&d)?.list(&d, &d2)).await {
                                 other.set(Some((dir, v.into_iter().filter(|e| e.is_dir).map(|e| e.name).collect())));
                             }
                         })

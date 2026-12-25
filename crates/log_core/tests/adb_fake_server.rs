@@ -152,7 +152,8 @@ async fn mdns_services_give_the_connect_port_of_a_paired_host() {
 // ---------------------------------------------------------------------------
 
 use log_core::adb::{AdbCommandSource, AdbPlace, Target};
-use log_core::live::{BreakKind, LineSource, RestartKind, SourceEvent, SourceHandle, SourceStatus};
+use log_core::breaks::{BreakKind, RestartKind};
+use log_core::live::{LineSource, SourceEvent, SourceHandle, SourceStatus};
 
 const EMU: &str = "emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:2\n";
 
@@ -334,7 +335,7 @@ async fn recovery_stops_with_its_words() {
 // whole logcat with `-v uid`, filtered by the app to the processes of the apps
 // ---------------------------------------------------------------------------
 
-use log_core::remote::PresetFields;
+use log_core::remote_command::PresetFields;
 
 /// What a fake phone answers to one shell command (shell protocol v2).
 struct Shell {
@@ -770,9 +771,9 @@ async fn a_login_shell_without_v2_is_plain_and_of_a_fixed_size() {
 // Logcat whose lines have no date, and options that never reach the phone.
 // ---------------------------------------------------------------------------
 
-use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout};
+use log_core::logcat::{LogcatAdvanced, LogcatLayout};
 use log_core::log_format::{compile_template, logcat_template_for_id};
-use log_core::remote::check_advanced;
+use log_core::remote_command::check_advanced;
 
 /// A Logcat with the Advanced options `advanced` on `emulator-5554`, no app.
 fn logcat_source_with(server: AdbServer, advanced: LogcatAdvanced) -> SourceHandle {
@@ -1060,7 +1061,7 @@ async fn a_kernel_buffer_the_device_lacks_is_left_out_with_no_break() {
 
 #[tokio::test]
 async fn last_boots_log_is_read_once_and_a_phone_that_kept_none_gives_nothing() {
-    use log_core::remote::command::logcat_last_boot_command;
+    use log_core::remote_command::logcat_last_boot_command;
     let buffers: Vec<String> = ["main", "system", "crash", "kernel"].iter().map(|s| s.to_string()).collect();
     let command = logcat_last_boot_command(&buffers, &[MAPS.to_string()]);
     assert_eq!(command, "logcat -L -d -v threadtime -v year -v zone -v uid -b main,system,crash,kernel");

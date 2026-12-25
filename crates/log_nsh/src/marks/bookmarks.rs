@@ -9,7 +9,7 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use log_core::files::config_file::{esc, unesc};
+use log_core::files::config_file::{ConfigFile, esc, unesc};
 use crate::kit::*;
 use crate::kit::Appearance;
 use crate::marks::Bookmark;
@@ -17,7 +17,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::keyboard::KeyEvent;
-use std::path::PathBuf;
 
 /// The note in the "Adding to" strip is cut short past this: one of a kind.
 const STRIP_NOTE_MAX_W: f32 = 260.0;
@@ -560,8 +559,9 @@ impl Tabs {
     }
 }
 
-pub fn tabs_file() -> PathBuf {
-    log_core::files::config_file::path("bottom_tabs.tsv")
+fn tabs_file() -> ConfigFile {
+    // `tab` and `active`: an older file's Focus Tabs, which are not kept any more.
+    ConfigFile::named("bottom_tabs.tsv", "bookmark tabs").lines(|line| matches!(line.split('\t').next(), Some("lists" | "list" | "name" | "tab" | "active")))
 }
 
 /// The Bookmarks lists as they are now.
@@ -576,7 +576,7 @@ pub fn add_command(w: Ws) {
 
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
-    let Some(t) = log_core::fail::read_config(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
+    let Some(t) = Tabs::from_text(&tabs_file().text()) else { return };
     w.marks.lists.set(t.lists);
     w.marks.list.set(t.list);
     w.marks.names.set(t.names);
@@ -588,7 +588,7 @@ pub fn keep_lists(w: Ws) {
     effect(move || {
         let text = tabs_now(w).to_text();
         let _t = crate::diagnostics::probe::timed("write.bottom_tabs");
-        log_core::files::config_file::write_later(tabs_file(), text);
+        tabs_file().save_later(text);
     });
     // Out of sight, a rename ends as Esc ends it: its field does not come back with the group, taking the keyboard.
     effect(move || {

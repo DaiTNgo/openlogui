@@ -113,7 +113,7 @@ pub(crate) fn apply_scope(w: Ws, id: u64, scope: &log_core::scope::Scope, widen:
                     _ => return None,
                 };
                 let start = starts.iter().find(|(dev, p, _)| *dev == f.device && *p == path).and_then(|(.., s)| s.clone());
-                device::remote().follow_from(&d, &f.what, window, start.as_deref(), None).ok()
+                device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &f.what, window, start.as_deref(), None)).ok()
             });
         } else {
             ls.set_scope(test);
@@ -205,6 +205,8 @@ pub struct FileInfo {
 pub struct Info {
     pub paused: Option<String>,
     pub waiting: usize,
+    /// Lines that came while Paused and left the Live Window already.
+    pub left: usize,
     pub files: Vec<FileInfo>,
     /// The Clock Offset of each Device (this computer's files under
     /// [`LOCAL_DEVICE`]) the Log Space follows files on, as set (also while

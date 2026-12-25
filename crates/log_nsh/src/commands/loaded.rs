@@ -28,7 +28,7 @@ pub fn watch(w: Ws) {
     // An ADB Device saved: the Android commands are written, once (the mark says it was done).
     let adb_seen = std::cell::Cell::new(false);
     effect(move || {
-        let any = w.dev.list().with(|l| l.iter().any(|d| d.kind == log_core::device::Kind::Adb));
+        let any = w.dev.list().with(|l| l.iter().any(|d| d.kind.is_android()));
         if any && !adb_seen.replace(true) {
             untracked(|| {
                 super::android::device_saved(log_core::device::Kind::Adb);

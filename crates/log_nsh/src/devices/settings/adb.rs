@@ -118,7 +118,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         std::rc::Rc::new(move || {
             found.set(None);
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
-            if let Some(mut rx) = log_core::device::remote().discover(&on) {
+            if let Some(mut rx) = log_core::device::remote().adb_servers().map(|a| a.discover(&on)) {
                 let name = name.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -316,7 +316,7 @@ pub(in crate::devices) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toas
     });
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().switch_to_wifi(&d, &|s| {
+            let r = blocking(move || log_core::device::remote().need_android(&d, "cannot switch to Wi-Fi")?.switch_to_wifi(&d, &|s| {
                 let _ = tx.send(s);
             }))
             .await
@@ -336,7 +336,7 @@ pub(in crate::devices) fn run_switch(w: Ws, name: &str, note: Signal<Note>, toas
 /// Whether the saved ADB Device `name` is connected over USB now: Switch to Wi-Fi is offered then.
 pub(in crate::devices) fn connected_over_usb(w: Ws, name: &str) -> bool {
     let Some(d) = w.dev.get(name) else { return false };
-    d.kind == Kind::Adb && w.dev.rt_with(name, |rt| rt.conn) == crate::devices::Conn::On && log_core::device::remote().adb_info(&d).is_some_and(|i| i.reach == "USB")
+    w.dev.rt_with(name, |rt| rt.conn) == crate::devices::Conn::On && log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d)).is_some_and(|i| i.reach == "USB")
 }
 
 /// "Switch to Wi-Fi": for a phone connected over USB, puts it on TCP port 5555 and moves the Device

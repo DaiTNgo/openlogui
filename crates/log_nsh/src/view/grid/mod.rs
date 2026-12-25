@@ -127,7 +127,7 @@ pub(crate) mod tests {
         use crate::spaces::timeline::{Reading, SpaceFile};
         use log_core::index::BytesSource;
         use log_core::index::file::IndexedFile;
-        use log_core::space_view::ParsedFile;
+        use log_core::parsed_file::ParsedFile;
         let line = |i: usize| format!("2026-12-08 10:{:02}:{:02}.000 INFO api line {i}\n", i / 60 % 60, i % 60);
         let src = Arc::new(BytesSource::new((0..1000).map(line).collect::<String>().into_bytes()));
         let file = ParsedFile::from_indexed(IndexedFile::index_now(src.clone(), Default::default()).unwrap());

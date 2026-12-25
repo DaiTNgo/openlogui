@@ -51,6 +51,7 @@ pub fn remove_space(w: Ws, id: u64) {
         crate::live::stop(w, id);
     }
     crate::spaces::update_entries(w, |v| v.retain(|e| e.id != id));
+    crate::spaces::reads::space_removed(w, id);
     crate::spaces::set_collapsed(w, id, false);
     if shown.is_some() {
         let left = w.tabs.with_untracked(|v| v.len());

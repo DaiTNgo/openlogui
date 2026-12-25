@@ -4,7 +4,8 @@
 //! with its parent line); the times live in a table outside the Line Index,
 //! so a Line Index built again keeps them. In memory, as a Live file is held.
 
-use log_core::index::arrival::{ArrivalTable, arrival_text, local_clock_ms};
+use log_core::clock::{ARRIVAL_TEXT_CHARS, arrival_text};
+use log_core::index::arrival::{ArrivalTable, local_clock_ms};
 use log_core::index::file::{Extended, IndexedFile};
 use log_core::index::indexing::IndexOptions;
 use log_core::index::meta::{LineMeta, flags::{ARRIVAL, HAS_TIME, OWN_TS}};
@@ -97,7 +98,7 @@ fn lines_without_times_take_the_time_their_batch_arrived() {
     assert_eq!(live.file.entry(2).unwrap().time_str(), "10:05:02.000");
     assert!(live.table.is_arrival());
     // The column is as wide as the time.
-    assert!(live.file.max_chars().timestamp >= log_core::index::arrival::ARRIVAL_TEXT_CHARS);
+    assert!(live.file.max_chars().timestamp >= ARRIVAL_TEXT_CHARS);
 }
 
 #[test]

@@ -875,8 +875,9 @@ pub struct SpacesFile {
 
 /// The version `spaces.json` is written with (3: `taken_out`; 2: Highlight
 /// Rules per Log Space; 1 had one list for the Project). An app of a lower version never
-/// writes over the file (`store::newer`). Raise it with every field or value
+/// writes over the file (`ConfigFile::version`). Raise it with every field or value
 /// an app without it would lose by reading the file and writing it again.
+/// `tests/spaces_fields.txt` lists the fields; a test of `store.rs` fails when they change.
 pub const SPACES_VERSION: u32 = 3;
 
 /// The name of the Highlight Template that takes the Project's list when no

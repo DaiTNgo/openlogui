@@ -44,9 +44,6 @@ const LAYOUTS: [&str; 14] = [
     "%{TIMESTAMP:timestamp} [%{LEVEL:level}] %{NOTSPACE:module} %{GREEDY:message}",
 ];
 
-/// The columns every log has; the others of a log are its Detected Fields.
-const FIXED: [&str; 7] = ["timestamp", "level", "module", "message", "source", "log_name", "stream"];
-
 /// What a file was when it was opened.
 struct Stamp {
     path: PathBuf,
@@ -115,7 +112,7 @@ impl Stamp {
 /// `patterns` work on.
 pub struct View {
     pub space: Arc<Space>,
-    /// The Detected Fields.
+    /// The columns beyond the fixed ones ([`Space::field_names`]).
     pub fields: Vec<String>,
     /// What every answer about these rows says, one line each.
     pub notes: Vec<String>,
@@ -348,15 +345,6 @@ pub(crate) fn no_format(paths: &[PathBuf]) -> Vec<String> {
     out
 }
 
-/// The Detected Fields of `space`: the Log Format's and those found in the lines.
-pub(crate) fn detected_fields(space: &Space) -> Vec<String> {
-    let mut out = space.reading.fields.clone();
-    space.with_rows(|_, index| out.extend(index.columns_in_use().map(|c| c.key.clone())));
-    let mut seen = std::collections::HashSet::new();
-    out.retain(|f| !FIXED.contains(&f.as_str()) && seen.insert(f.clone()));
-    out
-}
-
 /// The first and the last time of the rows, as written.
 fn span_of(space: &Space) -> Option<(String, String)> {
     if let Some(hint) = space.with_rows(|_, index| index.time_hint()) {
@@ -457,7 +445,7 @@ pub fn open(roots: &Roots, ask: OpenAsk) -> Result<(Log, String), String> {
         return Err(format!("{}: no such file", f.name));
     }
 
-    let fields = detected_fields(&space);
+    let fields = space.field_names();
     let mut lines = Vec::new();
     let span = span_of(&space).map(|(a, b)| format!(", {a} to {b}")).unwrap_or_default();
     lines.push(format!("{} rows{span}", space.len()));

@@ -1,7 +1,6 @@
 //! How wide text is in the UI's fonts, as the UI measured it: the advance of
-//! the monospace font and the width of each Column Header label. Column
-//! fitting (`column::compute_column_width`) reads it; the UI sets it once the
-//! theme's fonts are known (`set_char_ratio`, `set_header_ratio`).
+//! the monospace font. Column fitting (`column::compute_column_width`) reads it;
+//! the width of a Column Header label is `column::header_label_width`.
 //!
 //! Until measured (and in tests) the defaults below stand in.
 //!
@@ -13,8 +12,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::column::PinnableColumn;
-
 /// Used until measured (and in tests): the advance of Menlo / SF Mono.
 const DEFAULT_RATIO: f32 = 0.6;
 
@@ -25,33 +22,6 @@ static CHAR_RATIO: AtomicU32 = AtomicU32::new(DEFAULT_RATIO.to_bits());
 /// number of characters.
 pub(crate) fn char_width(font_size: f32) -> f32 {
     f32::from_bits(CHAR_RATIO.load(Ordering::Relaxed)) * font_size
-}
-
-/// Font size of the Column Header labels (`text_xs`: 0.75rem at 16px).
-const HEADER_FONT_SIZE: f32 = 12.0;
-
-/// Used until measured (and in tests): uppercase semibold UI text runs wider
-/// than a monospace character.
-const DEFAULT_HEADER_RATIO: f32 = 0.72;
-
-/// Width of each Column Header label as a fraction of the font size, as
-/// `f32` bits, indexed like `PinnableColumn::ALL`. Zero until measured.
-static HEADER_RATIOS: [AtomicU32; PinnableColumn::ALL.len()] =
-    [const { AtomicU32::new(0) }; PinnableColumn::ALL.len()];
-
-/// Width in pixels of the label of `col`'s Column Header.
-pub fn header_label_width(col: PinnableColumn) -> f32 {
-    let measured = col
-        .fixed_index()
-        .map_or(0.0, |i| f32::from_bits(HEADER_RATIOS[i].load(Ordering::Relaxed)));
-    let ratio = if measured > 0.0 { measured } else { col.title_chars() as f32 * DEFAULT_HEADER_RATIO };
-    ratio * HEADER_FONT_SIZE
-}
-
-/// Width in pixels of any Column Header text (a column name),
-/// estimated from the cells it takes.
-pub(crate) fn header_text_width(text: &str) -> f32 {
-    text_cells(text) as f32 * DEFAULT_HEADER_RATIO * HEADER_FONT_SIZE
 }
 
 /// How many monospace cells `ch` takes: wide characters (CJK, Hangul,
@@ -120,10 +90,5 @@ mod tests {
         assert_eq!(byte_at_x(COMBINING, 3.0, 8.0), 0);
         assert_eq!(byte_at_x(COMBINING, 11.0, 8.0), 3);
         assert_eq!(byte_at_x(COMBINING, 13.0, 8.0), 6);
-    }
-
-    #[test]
-    fn header_width_counts_cells() {
-        assert_eq!(header_text_width("日本"), header_text_width("abcd"));
     }
 }

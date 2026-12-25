@@ -465,7 +465,7 @@ impl LineKeeper {
                 let left = left(i);
                 let mut kept = Vec::new();
                 for (n, record) in (0..).zip(records) {
-                    let keeps = self.test.keeps_entry(&LogEntry::from_event(record_event(self.seen, record)));
+                    let keeps = self.test.keeps_entry(&record_event(self.seen, record).into_entry());
                     self.parent = Some(keeps);
                     if keeps && left.as_ref().is_none_or(|l| l.contains(&n)) {
                         kept.push(n);
@@ -910,7 +910,7 @@ mod tests {
         let text = stream().join("\n") + "\n";
         let mut scope = Scope::default();
         scope.set_value("module", "chatty", ValueState::Hide);
-        let rows = crate::space_view::ParsedFile::from_text(&text);
+        let rows = crate::parsed_file::ParsedFile::from_text(&text);
         let entries: Vec<LogEntry> = (0..rows.len()).map(|r| (*rows.entry(r).unwrap()).clone()).collect();
         let index = crate::filter_index::FilterIndex::build(&entries);
         let narrowed: Vec<usize> = scope.kept_rows(&index.read(), &entries).iter().collect();
@@ -937,9 +937,4 @@ mod tests {
         );
         assert!(!SourceKind::Logcat.is_rereadable() && SourceKind::RemoteFile.is_rereadable());
     }
-}
-
-/// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
-pub fn starting(key: &crate::hl_template::FormatKey) -> Scope {
-    crate::saved_scope_store::with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
 }

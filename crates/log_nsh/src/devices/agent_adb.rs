@@ -5,7 +5,7 @@
 //! save the address they found on the Device, as Settings does once Save is pressed.
 
 use crate::ws::Ws;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 use super::cmds::{allowed, connected, device_of, save_device};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 fn adb_device(cx: &Ctx, what: &str) -> Result<Device, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Adb {
+    if !d.kind.is_android() {
         return Err(format!("{what} is for ADB Devices: {} connects with {}", d.name, d.kind.label()));
     }
     Ok(d)
@@ -47,7 +47,7 @@ fn move_to(w: Ws, name: &str, host: String, port: u16, serial: Option<String>) -
 pub(super) fn wifi(cx: &Ctx) -> Result<Value, String> {
     let d = adb_device(cx, "Switch to Wi-Fi")?;
     connected(cx, &d)?;
-    if !log_core::device::remote().adb_info(&d).is_some_and(|i| i.reach == "USB") {
+    if !log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d)).is_some_and(|i| i.reach == "USB") {
         return Err(format!("{} is not connected over USB: Switch to Wi-Fi needs the cable", d.name));
     }
     cx.shared_note(format!("Switching {} to Wi-Fi", d.name));
@@ -55,7 +55,7 @@ pub(super) fn wifi(cx: &Ctx) -> Result<Value, String> {
     let (w, name) = (cx.w, d.name.clone());
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().switch_to_wifi(&d, &|_| {})).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "cannot switch to Wi-Fi")?.switch_to_wifi(&d, &|_| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             answer(
                 slot,
                 r.and_then(|sw| {
@@ -107,7 +107,7 @@ pub(super) fn pair(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             use log_core::device::PairError;
-            let r = blocking(move || log_core::device::remote().pair(&on, &addr, &code, false)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+            let r = blocking(move || log_core::device::remote().need_adb_servers().map_err(PairError::Failed)?.pair(&on, &addr, &code, false)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
             answer(
                 slot,
                 match r {
@@ -143,7 +143,7 @@ pub(super) fn restart_server(cx: &Ctx) -> Result<Value, String> {
     let (w, name, on) = (cx.w, d.name.clone(), d.adb_server.clone());
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().restart_adb_server(&on, verbose)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_adb_servers()?.restart_adb_server(&on, verbose)).await.unwrap_or_else(|e| Err(e.to_string()));
             answer(slot, r.map(|()| json!({ "device": name, "restarted": true, "verbose": verbose, "note": "devices are found again in a moment" })));
         })
     });

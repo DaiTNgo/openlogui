@@ -17,7 +17,7 @@
 
 use nsh_icon_lucide::Lucide;
 use nsh_base::{PopoverElement, PopoverEvent, popover, theme};
-use log_core::files::config_file::{esc, unesc};
+use log_core::files::config_file::{ConfigFile, esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
 use crate::ws::*;
@@ -28,7 +28,6 @@ use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::path::PathBuf;
 
 /// The most entries a history keeps.
 pub const MAX: usize = 20;
@@ -113,24 +112,27 @@ pub fn to_text(search: &History, find: &History) -> String {
     s
 }
 
-/// What [`to_text`] wrote; a line it cannot read is passed over.
+/// The entry of one line of `history.tsv`; None: not one this version writes.
+fn read_line(line: &str) -> Option<(Which, Entry)> {
+    let f: Vec<&str> = line.splitn(3, '\t').collect();
+    let [kind, regex, text] = f.as_slice() else { return None };
+    let which = [Which::Search, Which::Find].into_iter().find(|w| w.key() == *kind)?;
+    let regex = match *regex {
+        "1" => true,
+        "0" => false,
+        _ => return None,
+    };
+    Some((which, Entry { text: unesc(text).trim().to_string(), regex }))
+}
+
+/// What [`to_text`] wrote; a line it cannot read is passed over (and stays in the file).
 pub fn from_text(text: &str) -> (History, History) {
     let (mut search, mut find) = (History::default(), History::default());
-    for line in text.lines() {
-        let f: Vec<&str> = line.splitn(3, '\t').collect();
-        let [kind, rx, t] = f.as_slice() else { continue };
-        let regex = match *rx {
-            "1" => true,
-            "0" => false,
-            _ => continue,
+    for (which, e) in text.lines().filter_map(read_line) {
+        let h = match which {
+            Which::Search => &mut search,
+            Which::Find => &mut find,
         };
-        let h = match *kind {
-            "search" => &mut search,
-            "find" => &mut find,
-            _ => continue,
-        };
-        let text = unesc(t);
-        let e = Entry { text: text.trim().to_string(), regex };
         if e.text.is_empty() || h.items.contains(&e) || h.items.len() >= MAX {
             continue;
         }
@@ -139,12 +141,8 @@ pub fn from_text(text: &str) -> (History, History) {
     (search, find)
 }
 
-pub fn file() -> PathBuf {
-    log_core::files::config_file::path("history.tsv")
-}
-
-fn load() -> (History, History) {
-    log_core::fail::read_config(&file(), "search history").map_or_else(|| (History::default(), History::default()), |t| from_text(&t))
+fn file() -> ConfigFile {
+    ConfigFile::named("history.tsv", "search history").lines(|line| read_line(line).is_some())
 }
 
 /// The two histories and the list (one field of `Ws`).
@@ -164,7 +162,7 @@ pub struct Hist {
 
 impl Hist {
     pub fn new() -> Self {
-        let (search, find) = load();
+        let (search, find) = from_text(&file().text());
         Hist {
             search: signal(search),
             find: signal(find),
@@ -200,7 +198,7 @@ pub fn install(w: Ws) {
             return;
         }
         let _t = crate::diagnostics::probe::timed("write.history");
-        log_core::files::config_file::write_later(file(), text);
+        file().save_later(text);
     });
     use crate::command::Command;
     use log_core::keymap::Command as K;

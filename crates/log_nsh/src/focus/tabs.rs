@@ -111,32 +111,6 @@ impl PartialEq for Hits {
     }
 }
 
-/// The rows the pane shows. Two are equal when they are the same list: rows are never compared, and a batch that
-/// lists no other line leaves the list as it is.
-#[derive(Clone, Default)]
-pub struct ShownRows(pub Arc<Vec<usize>>);
-
-impl PartialEq for ShownRows {
-    fn eq(&self, o: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &o.0) || (self.0.is_empty() && o.0.is_empty())
-    }
-}
-
-impl std::ops::Deref for ShownRows {
-    type Target = Vec<usize>;
-    fn deref(&self) -> &Vec<usize> {
-        &self.0
-    }
-}
-
-/// The rows shown: only the hits while the Find Filter is on and there is a valid Find, else the listed ones.
-fn shown_rows(listed: Signal<Listed>, hits: Signal<Hits>, find_filter: Signal<bool>) -> nsh_core::prelude::Memo<ShownRows> {
-    computed(move || {
-        let found = if find_filter.get() { hits.with(|h| h.compiled.is_some().then(|| h.rows.clone())) } else { None };
-        ShownRows(found.unwrap_or_else(|| listed.with(|l| l.rows.clone())))
-    })
-}
-
 /// The Focus Pane's signals (one field of `Ws`).
 #[derive(Clone, Copy)]
 pub struct Fp {
@@ -145,7 +119,7 @@ pub struct Fp {
     pub(in crate::focus) active: Signal<usize>,
     pub(in crate::focus) listed: Signal<Listed>,
     /// The lines shown: the listed ones, or only Find's hits while the Find Filter is on.
-    pub(in crate::focus) shown: nsh_core::prelude::Memo<ShownRows>,
+    pub(in crate::focus) shown: Signal<Arc<Vec<usize>>>,
     /// The open tab's Find: the field, Regex, Find Filter.
     pub(in crate::focus) find: Signal<String>,
     pub(in crate::focus) find_regex: Signal<bool>,
@@ -199,7 +173,7 @@ pub struct Mirror {
 /// What the Focus Pane's gutter keeps while the pointer works it.
 #[derive(Clone, Copy)]
 pub struct GutterSignals {
-    pub shown: nsh_core::prelude::Memo<ShownRows>,
+    pub shown: Signal<Arc<Vec<usize>>>,
     pub anchor: Signal<Option<usize>>,
     pub drag: Signal<Option<crate::marks::GutterDrag>>,
     pub hover: Signal<Option<usize>>,
@@ -219,8 +193,8 @@ impl Fp {
         self.listed.read_only()
     }
     /// The rows shown in the pane (the tab's lines, narrowed by the Find Filter).
-    pub fn shown(self) -> nsh_core::prelude::Memo<ShownRows> {
-        self.shown
+    pub fn shown(self) -> ReadSignal<Arc<Vec<usize>>> {
+        self.shown.read_only()
     }
     /// The Find field's text.
     pub fn find(self) -> ReadSignal<String> {
@@ -363,16 +337,12 @@ impl Fp {
             self.find_seq.set(seq);
             self.hits.set(Hits { seq, compiled: h.compiled, rows: now(&h.rows) });
         }
-<<<<<<< HEAD
-        // `shown` follows both with the build, not an effect later (a memo): the list keys its rows by both.
-=======
         // The place it is read at: as many places up as lines left above it.
         self.read_at.keep(self.list, |at| shown.get(at).and_then(|&n| moved.now_at(n)).map(|_| moved.now_of(&shown[..at]).len()));
         // With the build, not an effect later: the list keys its rows by both.
         if !shown.is_empty() {
             self.shown.set(now(&shown));
         }
->>>>>>> main
         if let Some(n) = self.find_at.get_untracked() {
             self.find_at.set(moved.now_at(n));
         }
@@ -392,20 +362,19 @@ impl Fp {
 
 impl Fp {
     pub fn new() -> Self {
-        let (listed, hits, find_filter) = (signal(Listed::default()), signal(Hits::default()), signal(false));
         Fp {
             tabs: signal(vec![FTab::new(1)]),
             active: signal(0),
-            listed,
-            shown: shown_rows(listed, hits, find_filter),
+            listed: signal(Listed::default()),
+            shown: signal(Arc::new(Vec::new())),
             find: signal(String::new()),
             find_regex: signal(false),
-            find_filter,
+            find_filter: signal(false),
             keys_here: signal(false),
             find_focused: signal(false),
             find_last: signal(false),
             find_error: signal(None),
-            hits,
+            hits: signal(Hits::default()),
             find_at: signal(None),
             sel: signal(Vec::new()),
             anchor: signal(None),
@@ -611,8 +580,6 @@ pub fn install(w: Ws, user: FocusView) {
     list_lines(user, w);
     find_hits(w);
 
-<<<<<<< HEAD
-=======
     // The lines shown: only the hits while the Find Filter is on.
     let space = std::cell::Cell::new(0);
     effect(move || {
@@ -627,7 +594,6 @@ pub fn install(w: Ws, user: FocusView) {
         fp.shown.set(rows);
     });
 
->>>>>>> main
     // A line selected in the view: the pane scrolls to it, or to the nearest listed line before it.
     effect(move || {
         let sel = w.selected.get();
@@ -1015,7 +981,7 @@ pub(crate) fn for_reader(w: Ws, v: FocusView) -> Option<ForReader> {
 /// here, on the UI thread (the command reads every one of those lines too).
 fn shown_now(w: Ws) -> Arc<Vec<usize>> {
     if untracked(|| kept_up(w, w.shown.get())) {
-        return w.fp.shown.get_untracked().0;
+        return w.fp.shown.get_untracked();
     }
     let Some(sp) = w.file.get_untracked() else { return Arc::default() };
     let pass = w.filter.passing().get_untracked();
@@ -1847,40 +1813,6 @@ fn go(w: Ws, n: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_shown_rows_wake_their_readers_only_when_the_list_is_another() {
-        let rt = nsh_core::element::Runtime::default();
-        let _in = rt.enter();
-        let (_owner, (listed, hits, find_filter, rows_shown, reads)) = nsh_core::element::reactive::create_root(|| {
-            let (listed, hits, find_filter) = (signal(Listed::default()), signal(Hits::default()), signal(false));
-            let rows_shown = shown_rows(listed, hits, find_filter);
-            let runs = std::cell::Cell::new(0);
-            let reads = computed(move || {
-                rows_shown.with(|_| ());
-                runs.set(runs.get() + 1);
-                runs.get()
-            });
-            (listed, hits, find_filter, rows_shown, reads)
-        });
-        let shown = || rows_shown.get_untracked().to_vec();
-        assert_eq!(reads.get_untracked(), 1);
-        let rows = Arc::new(vec![1, 4, 9]);
-        listed.set(Listed { seq: 1, rows: rows.clone(), ..Listed::default() });
-        assert_eq!((shown(), reads.get_untracked()), (vec![1, 4, 9], 2));
-        // A batch that lists no other line, and hits while the Find Filter is off: no reader runs.
-        listed.set(Listed { seq: 2, rows, ..Listed::default() });
-        let compiled = Compiled::compile("x", false, log_core::palette::Tone::Light).ok().flatten().map(Arc::new);
-        assert!(compiled.is_some());
-        hits.set(Hits { seq: 1, compiled, rows: Arc::new(vec![4]) });
-        assert_eq!(reads.get_untracked(), 2);
-        // The Find Filter keeps the hits, and gives the listed lines back.
-        find_filter.set(true);
-        assert_eq!((shown(), reads.get_untracked()), (vec![4], 3));
-        // No valid Find yet: the listed lines.
-        hits.set(Hits { seq: 2, ..Hits::default() });
-        assert_eq!((shown(), reads.get_untracked()), (vec![1, 4, 9], 4));
-    }
 
     #[test]
     fn a_lone_tab_is_numbered_and_is_1_again() {

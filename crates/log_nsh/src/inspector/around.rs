@@ -15,11 +15,6 @@ use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What a Record Row is called, in its Gutter's label and in the Inspector.
-pub(crate) fn record_said(line: usize, record: u32, of: u32) -> String {
-    format!("Line {line}, record {record} of {of}")
-}
-
 /// Which resource and scope of which file of a build: the same for every record under them.
 #[derive(Clone, PartialEq, Eq)]
 struct Under {

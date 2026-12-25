@@ -21,6 +21,7 @@ mod rows;
 mod time;
 mod out;
 mod count;
+pub mod patterns;
 pub mod reading;
 pub mod time_band;
 mod stats;

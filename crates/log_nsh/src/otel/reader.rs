@@ -2,7 +2,7 @@
 
 use crate::spaces::timeline::Space;
 use log_core::log_format::LogFormat;
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use log_core::plugin::{Batch as PluginBatch, LoadedPlugin, Session as PluginSession, to_model};
 use log_core::telemetry::convert::Reason;
 use log_core::telemetry::model::{Lines, ReadDiag};

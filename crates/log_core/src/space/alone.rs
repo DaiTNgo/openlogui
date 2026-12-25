@@ -4,7 +4,7 @@ use crate::space::STEP_EVERY;
 use crate::index::indexing::IndexOptions;
 use crate::log_format::LogFormat;
 use crate::row_order::RotationNumbering;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;

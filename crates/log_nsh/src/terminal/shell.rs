@@ -5,7 +5,7 @@
 //!
 //! The shell is the user's login shell, started interactive (so its rc file
 //! runs, as over `ssh`) on a pseudo-terminal of its own, as the Device Shell
-//! runs ([`Remote::pipe`]): what a command starts sees a terminal (colors,
+//! runs ([`Exec::pipe`]): what a command starts sees a terminal (colors,
 //! `sudo` asking for a password, `read`), and ⌃C is a real ⌃C. What it
 //! prints (stdout, stderr, the terminal's echo, the prompt) comes as one
 //! stream. A small protocol tells one command from the next ([`init_block`],
@@ -43,7 +43,7 @@
 //! Terminal Commands never run here: a script written once for every Device
 //! (rule 52) must not depend on what a user typed before.
 //!
-//! [`Remote::pipe`]: log_core::device::Remote::pipe
+//! [`Exec::pipe`]: log_core::device::Exec::pipe
 //! [`Pipe::output`]: log_core::device::Pipe::output
 
 use crate::terminal::exec::{self, Sink};
@@ -99,7 +99,7 @@ pub(crate) fn nonce() -> &'static str {
 }
 
 /// `s` as one shell word: in single quotes, a `'` as `'\''`.
-pub(crate) use log_core::remote::shell_quote as quote;
+pub(crate) use log_core::remote_command::shell_quote as quote;
 
 /// The first the shell is sent: no job control, no line editing, no history file, and a mark that
 /// says so. [`init_block`] waits for the mark: a Mac's terminal loses input past 1024 bytes that
@@ -474,7 +474,7 @@ impl Hold {
 fn exec_alone(d: &Device, cmd: String) {
     let d = d.clone();
     std::thread::spawn(move || {
-        let _ = device::remote().exec(&d, &cmd, &AtomicBool::new(false), &mut |_| {});
+        let _ = device::remote().need_commands(&d).and_then(|r| r.exec(&d, &cmd, &AtomicBool::new(false), &mut |_| {}));
     });
 }
 
@@ -510,10 +510,10 @@ enum NoShell {
     Never,
 }
 
-/// What `Remote::pipe` failing with `e` means. `connected`: the Device's
-/// session is up now (`Remote::live_settings`), so it refused.
+/// What `Exec::pipe` failing with `e` means. `connected`: the Device's
+/// session is up now (`Connection::live_settings`), so it refused.
 fn why(device: &str, e: &str, connected: bool) -> NoShell {
-    // The words of a Remote with no `pipe` (the trait's own, and ADB's without shell v2).
+    // The words of a Remote with no `pipe` (`no_commands`: a type that runs none, and ADB without shell v2).
     if e == format!("{device} cannot run commands") {
         NoShell::Never
     } else if !connected || e.starts_with(&format!("{device} is not connected")) {
@@ -525,7 +525,7 @@ fn why(device: &str, e: &str, connected: bool) -> NoShell {
 
 /// Whether the session to `d` is up now. Does not block.
 fn connected(d: &Device) -> bool {
-    device::remote().live_settings(d).is_some()
+    device::remote().connection(d).is_some_and(|c| c.live_settings(d).is_some())
 }
 
 /// Says that no shell could be had on `device`, and until when.
@@ -545,7 +545,7 @@ async fn open(hold: &Hold, d: &Device) -> Option<Result<device::Pipe, String>> {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let dev = d.clone();
     std::thread::spawn(move || {
-        if let Err(late) = tx.send(device::remote().pipe(&dev, LAUNCH))
+        if let Err(late) = tx.send(device::remote().need_commands(&dev).and_then(|r| r.pipe(&dev, LAUNCH)))
             && let Ok(p) = late.0
         {
             let _ = p.input.send(ShellIn::Close);
@@ -911,11 +911,11 @@ async fn complete_alone_on(hold: &Hold, d: Device, command: bool, word: String) 
     let (tx, mut rx) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         let mut out = Vec::new();
-        let r = device::remote().exec(&d, &script, &AtomicBool::new(false), &mut |o| {
+        let r = device::remote().need_commands(&d).and_then(|r| r.exec(&d, &script, &AtomicBool::new(false), &mut |o| {
             if let ExecOut::Stdout(b) = o {
                 out.extend_from_slice(&b);
             }
-        });
+        }));
         let _ = tx.send(r.map(|_| out));
     });
     let got = tokio::select! {
@@ -1401,7 +1401,7 @@ mod tests {
         assert_eq!(why("prod-2", "Channel send error", false), NoShell::Lost);
         // `MaxSessions` reached: the connection is up.
         assert_eq!(why("prod-2", "Failed to open channel (ConnectFailed)", true), NoShell::Later);
-        // The trait's own `pipe`.
+        // A type that runs no commands.
         assert_eq!(why("pixel-7", "pixel-7 cannot run commands", false), NoShell::Never);
         assert_eq!(why("pixel-7", "pixel-7 cannot run commands", true), NoShell::Never);
     }

@@ -5,7 +5,7 @@
 //!
 //! What an agent never does here: change a Device's "Agents may use this
 //! Device" box (no argument sets it, and every save goes through
-//! `log_core::agent_gate::device_change_allowed`), or reach a Device it may not use.
+//! `log_core::device::agent_gate::device_change_allowed`), or reach a Device it may not use.
 //! Connect, Disconnect and Transfer need Allow devices (`needs`) and name
 //! their Device in `device` (`device_arg`), which the MCP layer gives to
 //! `mcp::gate` (it calls [`agent_gate`]); run by an agent, they check it again themselves. Add and
@@ -133,10 +133,10 @@ pub(crate) fn device_of(cx: &Ctx) -> Result<Device, String> {
 /// command on this computer (`mcp::gate::gate` calls it).
 pub(crate) fn agent_gate(w: Ws, device: Option<&str>) -> Result<(), String> {
     let p = w.set.prefs().get_untracked();
-    w.dev.list.with_untracked(|l| log_core::agent_gate::check_devices(&p, device, l))?;
+    w.dev.list.with_untracked(|l| log_core::device::agent_gate::check_devices(&p, device, l))?;
     if let Some(name) = device {
         let connected = w.dev.rt_of(name).conn == Conn::On;
-        w.dev.list.with_untracked(|l| log_core::agent_gate::command_refusal(l, name, connected))?;
+        w.dev.list.with_untracked(|l| log_core::device::agent_gate::command_refusal(l, name, connected))?;
     }
     Ok(())
 }
@@ -190,7 +190,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
         d.jump = match j.as_str() {
             "" => None,
             j if j == d.name => return Err("a Device cannot be its own Jump Server".into()),
-            j => Some(cx.w.dev.get(j).filter(|x| x.kind == Kind::Ssh).map(|x| x.name).ok_or_else(|| format!("there is no SSH Device \"{j}\" to go through"))?),
+            j => Some(cx.w.dev.get(j).filter(|x| x.kind.can_be_jump_server()).map(|x| x.name).ok_or_else(|| format!("there is no SSH Device \"{j}\" to go through"))?),
         };
     }
     if let Some(tags) = cx.arg("tags").and_then(Value::as_array) {
@@ -212,7 +212,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
         d.log_command = t;
     }
     if cx.arg("logcat_buffers").is_some() || cx.arg("logcat_app").is_some() {
-        if d.kind != Kind::Adb {
+        if !d.kind.is_android() {
             return Err("`logcat_buffers` and `logcat_app` are for ADB Devices".into());
         }
     }
@@ -265,7 +265,7 @@ pub(crate) fn save_device(w: Ws, old_name: &str, d: &Device, agent: bool) -> Res
 pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, from: Option<&str>) -> Result<(), String> {
     let old = w.dev.get(old_name);
     if agent {
-        log_core::agent_gate::device_change_allowed(old.as_ref(), d)?;
+        log_core::device::agent_gate::device_change_allowed(old.as_ref(), d)?;
     }
     let renamed = old.is_some() && d.name != old_name;
     if renamed {
@@ -360,7 +360,7 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
     cx.shared_note(format!("Testing {}", d.name));
     let slot = cx.later();
     let (w, name) = (cx.w, d.name.clone());
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         let ep = super::browser::endpoint_of(&d);
         w.root.run(|| {
             spawn(async move {
@@ -397,7 +397,7 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
     let dd = d.clone();
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().probe(&dd, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_connection(&dd)?.probe(&dd, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
             slot.try_set(Some(match r {
                 Ok(said) => Ok(json!({ "device": name, "ok": true, "said": said })),
                 Err(e) if asked.get() => Err(format!("{e} (it asked a question only the user answers, in the app: a host key, a password or a code)")),
@@ -551,7 +551,7 @@ fn disconnect(cx: &Ctx) -> Result<Value, String> {
 fn open_browser(cx: &Ctx) -> Result<Value, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Browser {
+    if !d.kind.has_tabs() {
         return Err(format!("{} connects with {}: only a Device Browser opens a browser", d.name, d.kind.label()));
     }
     super::browser::open_a_browser(cx.w, &d.name, d.browser_path.clone(), d.port, nsh_core::prelude::signal(super::browser::Note::None));

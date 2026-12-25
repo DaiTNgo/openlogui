@@ -229,15 +229,15 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, 
 /// The Log Space shown, as the panel draws it (None: no Live Log Space shows).
 fn shown_panel(w: Ws) -> Option<Panel> {
     let notes = move |device: &str, with_apps: bool| match w.dev.get(device) {
-        Some(d) if d.kind == log_core::device::Kind::Adb => {
-            let info = log_core::device::remote().adb_info(&d);
+        Some(d) if d.kind.is_android() => {
+            let info = log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d));
             let mut notes = adb_notes(info.as_ref());
             notes.extend(old_android_app_note(info.as_ref(), with_apps));
             notes
         }
         _ => Vec::new(),
     };
-    let kernel = move |device: &str| w.dev.get(device).filter(|d| d.kind == log_core::device::Kind::Adb).and_then(|d| log_core::device::remote().adb_info(&d)).and_then(|i| i.kernel_buffer);
+    let kernel = move |device: &str| w.dev.get(device).and_then(|d| log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d))).and_then(|i| i.kernel_buffer);
     super::shown(w).map(|(id, _, info)| panel_of(id, &info, notes, kernel))
 }
 

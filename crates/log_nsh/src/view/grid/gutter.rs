@@ -5,11 +5,11 @@ use crate::kit::*;
 use crate::kit::tokens::{Palette, AppTheme};
 use nsh_base::theme;
 use nsh_core::{TouchEvent, TouchPhase};
-use crate::focus::tabs::ShownRows;
 use crate::marks::GutterDrag;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::view::grid::list::RowId;
+use std::sync::Arc;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
 /// steps, so it keeps a 2.5 pt edge inside the button.
@@ -32,7 +32,7 @@ pub(crate) struct GutterState {
 #[derive(Clone, Copy)]
 pub(crate) struct Gutter {
     /// The rows of the list, in its order (none: place `i` is row `i`).
-    pub shown: Option<Memo<ShownRows>>,
+    pub shown: Option<Signal<Arc<Vec<usize>>>>,
     /// Where a Shift-click range or a drag starts (place in the list), and the drag (`super::drag` follows it).
     pub anchor: Signal<Option<usize>>,
     pub drag: Signal<Option<GutterDrag>>,
@@ -176,7 +176,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let (wide, numbers) = w.widths.with(|wd| (wd.gutter, wd.numbers));
     let record = record_of(w, n);
     let said = match record {
-        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", crate::inspector::record_said(number, k, of)),
+        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", log_core::index::records::record_said(number, k, of)),
         None if numbers => "Click, drag or Shift-click to select lines".to_string(),
         None => format!("Line {number}. Click, drag or Shift-click to select lines"),
     };

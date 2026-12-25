@@ -15,14 +15,14 @@ pub const BUILT_IN: [(&str, &str, &str, &str); 15] = [
     ("builtin-logcat", "Logcat", crate::log_format::LOGCAT_TEMPLATE, "logcat*"),
     // The other layouts of `adb logcat -v <layout>` and the text Android Studio copies (openspec logcat-advanced). No glob: a
     // file's first lines say which one it is (`sniffed_id`), and a live Logcat reads with its layout's by id
-    // (`crate::adb::advanced::LogcatLayout::format_id`). `raw` has none: its lines are messages only.
+    // (`crate::logcat::LogcatLayout::format_id`). `raw` has none: its lines are messages only.
     ("builtin-logcat-time", "Logcat · time", crate::log_format::LOGCAT_TIME_TEMPLATE, ""),
     ("builtin-logcat-brief", "Logcat · brief", crate::log_format::LOGCAT_BRIEF_TEMPLATE, ""),
     ("builtin-logcat-process", "Logcat · process", crate::log_format::LOGCAT_PROCESS_TEMPLATE, ""),
     ("builtin-logcat-tag", "Logcat · tag", crate::log_format::LOGCAT_TAG_TEMPLATE, ""),
     ("builtin-logcat-thread", "Logcat · thread", crate::log_format::LOGCAT_THREAD_TEMPLATE, ""),
     ("builtin-logcat-long", "Logcat · long", crate::log_format::LOGCAT_LONG_TEMPLATE, ""),
-    (crate::adb::advanced::STUDIO_FORMAT_ID, "Logcat · Android Studio", crate::log_format::LOGCAT_STUDIO_TEMPLATE, ""),
+    (crate::logcat::STUDIO_FORMAT_ID, "Logcat · Android Studio", crate::log_format::LOGCAT_STUDIO_TEMPLATE, ""),
     ("builtin-syslog", "Syslog", "%{TIMESTAMP:timestamp} %{NOTSPACE:host} %{DATA:module}[%{INT:pid}]: %{GREEDY:message}", "syslog*, messages*"),
     (
         "builtin-nginx-access",

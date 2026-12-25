@@ -1,10 +1,11 @@
-# Known violations of the log_nsh layout guards (ADR 0048), each with the ticket that removes it.
+# Known violations of the log_nsh layout guards (ADR 0048) and of the module order of log_core, each with the ticket that removes it.
 # Format: `<kind>: <value>  # ticket`. Remove a line when its ticket lands; the guards fail on anything not listed.
 # Ticket numbers refer to .scratch/log-nsh-layout/issues/.
 
 # check_layout.sh, R10: suffix names (`file: <path relative to crates/log_nsh/src>`)
 
 # feature_graph.py, R11: no tangle of features is left (ticket 22, 2026-12-21); a new `cycle:` line is not allowed.
+# feature_graph.py, R11: no use against the order is left (solid-review-2026-12-25/09); `order: <file or folder>-><feature>  # ticket`.
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)
 # feature_graph.py, R1: state.rs / model.rs importing crate::ws (made visible by explicit imports, ticket 22 step c; they hold `w: Ws` fns that belong in actions.rs)
@@ -16,14 +17,12 @@ file: kit/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diag
 file: mcp/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diagnostics::{probe,activity,logbuf}, kit::{tokens,themes}, mcp::{bridge,rows,status,view_testing,tools})
 
 # check_layout.sh, R7: `std::fs` outside store.rs (ticket 22: disk access not yet moved into store.rs files)
-file: bottom/layout.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/actions.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/android.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/model.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/edit.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/files/dialogs.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/files/toolbar.rs  # ticket 22: disk access to move into the feature's store.rs
-file: devices/files_view.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/transfers.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/agent_files.rs  # ticket 22: disk access to move into the feature's store.rs (mcp-parity)
 file: devices/xfer.rs  # ticket 22: disk access to move into the feature's store.rs
@@ -56,3 +55,9 @@ file: spaces/open.rs  # ticket 22: disk access to move into the feature's store.
 file: spaces/paint_probe.rs  # ticket 22: disk access to move into the feature's store.rs
 file: spaces/test_support.rs  # ticket 22: disk access to move into the feature's store.rs
 file: terminal/shell.rs  # ticket 22: disk access to move into the feature's store.rs
+
+# check_core_layers.py: pure modules of log_core that use one that does I/O (solid-review-2026-12-25/02 step 2, maintainability/05): `core-io: <file under crates/log_core/src>-><module>  # what for`
+
+# check_core_layers.py: the cycles of log_core (solid-review-2026-12-25/02 step 3). A module that joins it is not allowed; take one out when it leaves.
+core-cycle: filter, filter_index, index, scope  # solid-review-2026-12-25/02
+core-cycle: hl_template, hl_template_store  # solid-review-2026-12-25/02
