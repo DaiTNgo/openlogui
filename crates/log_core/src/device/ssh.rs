@@ -401,7 +401,7 @@ impl Default for SshRemote {
     }
 }
 
-impl Remote for SshRemote {
+impl Connection for SshRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let hub = self.hub.clone();
         let asks = self.asks.clone();
@@ -556,6 +556,11 @@ impl Remote for SshRemote {
 
     fn latency(&self, d: &Device) -> Option<u64> {
         self.hub.health().get(d.server_id.as_deref()?).latency.map(|l| l.as_millis() as u64)
+    }
+
+    /// Lost is seen another way: its Shell ends.
+    fn lost_signal(&self, _d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        None
     }
 }
 

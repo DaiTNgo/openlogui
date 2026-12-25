@@ -254,7 +254,7 @@ pub trait Exec: Send + Sync {
     /// (stdout, stderr and the terminal's echo, as one) comes on
     /// [`Pipe::output`] until it ends. The Terminal's own shell
     /// (`term_shell`), which knows a Device with none to give by the words
-    /// said here.
+    /// of `no_commands`.
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String>;
 }
 
@@ -348,76 +348,64 @@ pub trait Files: Send + Sync {
     }
 }
 
-/// Everything the Device tab does over the network. The calls other than
-/// `connect` block: call them from `blocking`.
-pub trait Remote: Send + Sync {
+/// The connection to a Device. `disconnect`, `probe` and `remember_secret` block: call them from
+/// `blocking`.
+pub trait Connection: Send + Sync {
     /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
     fn disconnect(&self, d: &Device);
     /// The settings of the connection to `d` that a connect now would use again (a Live Log Space
     /// or a forward kept it); `None`: it makes a new one. Does not block.
-    fn live_settings(&self, _d: &Device) -> Option<Device> {
-        None
-    }
+    fn live_settings(&self, d: &Device) -> Option<Device>;
     /// The last round trip measured on the connection to `d`, in ms (SSH: its keepalive's). `None`:
     /// none yet, or this type does not go on measuring. Does not block.
-    fn latency(&self, _d: &Device) -> Option<u64> {
-        None
-    }
+    fn latency(&self, d: &Device) -> Option<u64>;
     /// Test, for a Device as the form holds it (saved or not): reaches it and
     /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
     /// nothing and leaves nothing open or saved. Its questions (a host key, a
     /// password or passphrase, never kept) come on `events` as in
-    /// [`Remote::connect`], which gets no `Ready` or `Failed` here. Ok: what
+    /// [`Connection::connect`], which gets no `Ready` or `Failed` here. Ok: what
     /// it found ("Signed in as pi", "Pixel 7 · device"); Err: the step that
     /// failed ("No answer from 10.0.0.5:22"). Blocks: call it from `blocking`.
-    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
-        let _ = events;
-        Err(format!("{} cannot be tested", d.name))
-    }
+    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String>;
     /// Keeps the password or passphrase of the saved Device `name` in the Keychain: the user
     /// ticked "Keep it in the Keychain".
-    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
-        let _ = secret;
-        Err(format!("{name} keeps no password"))
-    }
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String>;
 
     /// Resolves when the connection of `d` is lost, for a Device whose
     /// connection is lost on its own (ADB: the device left adb's list).
     /// None: lost is seen another way (SSH: its Shell ends).
-    fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
-        let _ = d;
-        None
-    }
-    /// The adb servers. None: this Remote has no ADB.
-    fn adb_servers(&self) -> Option<&dyn AdbServers> {
-        None
-    }
-    /// `d` as an Android device. None: it is not one.
-    fn android(&self, _d: &Device) -> Option<&dyn Android> {
-        None
-    }
-    /// The Port Forwards of `d`. None: its type has none.
-    fn forwards(&self, _d: &Device) -> Option<&dyn Forwards> {
-        None
-    }
+    fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>>;
+}
+
+/// What the Devices are reached with: each part of it ([`Files`], [`Exec`], …) for a Device whose
+/// Connection Type has it: None is "this type cannot". What only some files cannot do (rename over adb)
+/// is an error of [`Files`].
+pub trait Remote: Send + Sync {
+    /// The connection to `d`. None: its type is not built, or is reached another way (a Browser: its
+    /// hub).
+    fn connection(&self, d: &Device) -> Option<&dyn Connection>;
+    /// The files of `d`. None: its type has none.
+    fn files(&self, d: &Device) -> Option<&dyn Files>;
+    /// What runs commands and shells on `d`. None: its type runs none.
+    fn commands(&self, d: &Device) -> Option<&dyn Exec>;
     /// What follows files and commands of `d`. None: its type has no source here (a Browser is read
     /// through its hub).
-    fn follows(&self, _d: &Device) -> Option<&dyn Follows> {
-        None
-    }
-    /// What runs commands and shells on `d`. None: its type runs none.
-    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
-        None
-    }
-    /// The files of `d`. None: its type has none.
-    fn files(&self, _d: &Device) -> Option<&dyn Files> {
-        None
-    }
+    fn follows(&self, d: &Device) -> Option<&dyn Follows>;
+    /// The Port Forwards of `d`. None: its type has none.
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards>;
+    /// `d` as an Android device. None: it is not one.
+    fn android(&self, d: &Device) -> Option<&dyn Android>;
+    /// The adb servers. None: this Remote has no ADB.
+    fn adb_servers(&self) -> Option<&dyn AdbServers>;
 }
 
 /// A part of a Remote, or the words that say why there is none.
 impl dyn Remote + '_ {
+    pub fn need_connection(&self, d: &Device) -> Result<&dyn Connection, String> {
+        self.connection(d).ok_or_else(|| unreached(d))
+    }
+
     pub fn need_adb_servers(&self) -> Result<&dyn AdbServers, String> {
         self.adb_servers().ok_or_else(|| "This has no adb server".to_string())
     }
@@ -627,38 +615,28 @@ pub fn remote() -> Arc<dyn Remote> {
     REMOTE.lock().unwrap().get_or_insert_with(|| Arc::new(Router::new()) as Arc<dyn Remote>).clone()
 }
 
-/// The app's [`Remote`]: each Device to the one of its Connection Type.
-/// SSH (and Browser, whose tabs are read through its hub) to [`SshRemote`],
-/// ADB to [`AdbRemote`]; Serial and Telnet are not built.
+/// The app's [`Remote`]: SSH Devices by [`SshRemote`], ADB ones by [`AdbRemote`]. A Browser's tabs
+/// are read through its hub, not here; Serial and Telnet are not built.
 pub struct Router {
     ssh: Arc<SshRemote>,
     adb: AdbRemote,
-    none: NotBuilt,
 }
 
 impl Router {
     pub fn new() -> Self {
         let ssh = Arc::new(SshRemote::new());
-        Router { adb: AdbRemote::new(ssh.clone()), ssh, none: NotBuilt }
+        Router { adb: AdbRemote::new(ssh.clone()), ssh }
     }
 
     /// For a program with nobody at it (ADR-0051): `secrets` in place of the Keychain, and
     /// `gate` asked before each new connection, a source's own reconnects included.
     pub fn guarded(secrets: Arc<dyn crate::remote::SecretStore>, gate: crate::remote::Gate) -> Self {
         let ssh = Arc::new(SshRemote::guarded(secrets, gate.clone()));
-        Router { adb: AdbRemote::guarded(ssh.clone(), gate), ssh, none: NotBuilt }
+        Router { adb: AdbRemote::guarded(ssh.clone(), gate), ssh }
     }
 
     pub fn adb(&self) -> &AdbRemote {
         &self.adb
-    }
-
-    fn of(&self, d: &Device) -> &dyn Remote {
-        match d.kind {
-            Kind::Ssh | Kind::Browser => self.ssh.as_ref(),
-            Kind::Adb => &self.adb,
-            Kind::Serial | Kind::Telnet => &self.none,
-        }
     }
 }
 
@@ -667,9 +645,6 @@ impl Default for Router {
         Self::new()
     }
 }
-
-/// A Connection Type not built yet (Serial, Telnet): every call says so.
-struct NotBuilt;
 
 fn not_built(d: &Device) -> String {
     format!("{} is a {} Device: reading it is not built yet", d.name, d.kind.label())
@@ -683,54 +658,15 @@ fn unreached(d: &Device) -> String {
     }
 }
 
-impl Remote for NotBuilt {
-    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
-        let _ = events.send(ConnEvent::Failed(not_built(d)));
-    }
-    fn disconnect(&self, _d: &Device) {}
-    fn probe(&self, d: &Device, _events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
-        Err(not_built(d))
-    }
-}
-
 impl Remote for Router {
-    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
-        self.of(d).connect(d, events)
-    }
-    fn disconnect(&self, d: &Device) {
-        self.of(d).disconnect(d)
-    }
-    fn live_settings(&self, d: &Device) -> Option<Device> {
-        self.of(d).live_settings(d)
-    }
-    fn latency(&self, d: &Device) -> Option<u64> {
-        self.of(d).latency(d)
-    }
-    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
-        self.ssh.remember_secret(name, secret)
-    }
-    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
-        self.of(d).probe(d, events)
-    }
-    fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
-        self.of(d).lost_signal(d)
-    }
-    fn adb_servers(&self) -> Option<&dyn AdbServers> {
-        Some(&self.adb)
-    }
-    fn android(&self, d: &Device) -> Option<&dyn Android> {
-        match d.kind {
-            Kind::Adb => Some(&self.adb),
-            Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => None,
-        }
-    }
-    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+    fn connection(&self, d: &Device) -> Option<&dyn Connection> {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
-            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+            Kind::Adb => Some(&self.adb),
+            Kind::Serial | Kind::Telnet | Kind::Browser => None,
         }
     }
-    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
             Kind::Adb => Some(&self.adb),
@@ -744,12 +680,27 @@ impl Remote for Router {
             Kind::Serial | Kind::Telnet | Kind::Browser => None,
         }
     }
-    fn files(&self, d: &Device) -> Option<&dyn Files> {
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
             Kind::Adb => Some(&self.adb),
             Kind::Serial | Kind::Telnet | Kind::Browser => None,
         }
+    }
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        match d.kind {
+            Kind::Ssh => Some(&*self.ssh),
+            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        match d.kind {
+            Kind::Adb => Some(&self.adb),
+            Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(&self.adb)
     }
 }
 
@@ -776,25 +727,6 @@ pub fn is_glob(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The methods of the block of this file that starts with `head`: name and text.
-    fn methods(head: &str) -> Vec<(&'static str, &'static str)> {
-        let src = include_str!("remote.rs");
-        let block = &src[src.find(head).expect("the block is there")..];
-        let block = &block[..block.find("\n}").expect("it ends")];
-        block.split("\n    fn ").skip(1).map(|m| (&m[..m.find(['(', '<']).expect("a name")], m)).collect()
-    }
-
-    /// A method with a default answer that `Router` leaves out still compiles, and
-    /// answers "cannot" for every Device.
-    #[test]
-    fn the_router_forwards_every_method() {
-        let router = methods("\nimpl Remote for Router {");
-        let all = methods("\npub trait Remote");
-        assert!(all.len() > 1, "{} methods found", all.len());
-        let missed: Vec<&str> = all.iter().map(|(name, _)| *name).filter(|name| !router.iter().any(|(n, body)| n == name && body.contains("self."))).collect();
-        assert!(missed.is_empty(), "Router does not forward {missed:?}");
-    }
 
     #[test]
     fn an_upload_writes_a_hidden_part_file_beside_its_target() {

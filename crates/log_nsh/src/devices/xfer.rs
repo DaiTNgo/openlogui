@@ -625,7 +625,7 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
             let plan = blocking(move || {
                 let on = device::remote();
                 // The caller has a connected Device with files.
-                let Some(r) = on.files(&d) else { return Default::default() };
+                let Some(r) = on.files(&d) else { return (Vec::new(), Vec::new(), Vec::new()) };
                 let mut singles = Vec::new();
                 let mut folders = Vec::new();
                 let mut clashes = Vec::new();

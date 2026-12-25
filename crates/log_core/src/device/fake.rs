@@ -47,7 +47,7 @@ pub struct FakeRemote {
     pub cancelled: Arc<Mutex<Vec<String>>>,
     /// The files and commands followed, newest last.
     follows: Mutex<Vec<FakeFollow>>,
-    /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
+    /// The Devices whose connection was ended ([`Connection::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
     /// The connections up (not ADB), by Device name, with the settings each was made with.
     sessions: Arc<Mutex<HashMap<String, Device>>>,
@@ -61,7 +61,7 @@ pub struct FakeRemote {
     signed: Arc<Mutex<std::collections::HashSet<String>>>,
     /// The Devices whose host key was trusted (a host with `newkey` in it asks until then).
     trusted: Arc<Mutex<std::collections::HashSet<String>>>,
-    /// The Keychain: each Device name and secret kept by [`Remote::remember_secret`].
+    /// The Keychain: each Device name and secret kept by [`Connection::remember_secret`].
     pub remembered: Mutex<Vec<(String, String)>>,
     /// The connection drops halfway through every file read.
     cut: std::sync::atomic::AtomicBool,
@@ -105,7 +105,7 @@ pub struct FakeRemote {
     /// Each file followed with a place to read on from (`resume`), and
     /// whether it was still the same file, oldest first.
     pub resumed: Mutex<Vec<(String, bool)>>,
-    /// Every Device [`Remote::probe`] tested, as the form held it, oldest first.
+    /// Every Device [`Connection::probe`] tested, as the form held it, oldest first.
     pub probed: Mutex<Vec<Device>>,
     /// Every `address` and `code` [`AdbServers::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
@@ -114,7 +114,7 @@ pub struct FakeRemote {
     pub restarted: Mutex<Vec<(AdbHost, bool)>>,
     /// Every adb server [`AdbServers::discover`] was asked about, oldest first.
     pub discovered: Mutex<Vec<AdbHost>>,
-    /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
+    /// What [`Connection::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
     /// by [`FakeRemote::probe_says`]; the others are told as `host` and `serial` words say.
     probe_says: Mutex<HashMap<String, Result<String, String>>>,
 }
@@ -930,6 +930,36 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
+    fn connection(&self, d: &Device) -> Option<&dyn Connection> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Connection)
+    }
+
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        d.kind.has_files().then_some(self as &dyn Files)
+    }
+
+    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
+        d.kind.runs_commands().then_some(self as &dyn Exec)
+    }
+
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
+    }
+
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
+    }
+
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        (d.kind == Kind::Adb).then_some(self as &dyn Android)
+    }
+
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(self)
+    }
+}
+
+impl Connection for FakeRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         if d.kind == Kind::Adb {
             return self.connect_adb(d.clone(), events);
@@ -1062,28 +1092,12 @@ impl Remote for FakeRemote {
         self.sessions.lock().unwrap().get(&d.name).cloned()
     }
 
-    fn adb_servers(&self) -> Option<&dyn AdbServers> {
-        Some(self)
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
     }
 
-    fn android(&self, d: &Device) -> Option<&dyn Android> {
-        (d.kind == Kind::Adb).then_some(self as &dyn Android)
-    }
-
-    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
-        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
-    }
-
-    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
-        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
-    }
-
-    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
-        d.kind.runs_commands().then_some(self as &dyn Exec)
-    }
-
-    fn files(&self, d: &Device) -> Option<&dyn Files> {
-        d.kind.has_files().then_some(self as &dyn Files)
+    fn lost_signal(&self, _d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        None
     }
 }
 

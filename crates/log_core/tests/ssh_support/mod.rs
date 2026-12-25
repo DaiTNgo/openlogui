@@ -3,7 +3,7 @@
 //! between the app and the sshd that can break.
 #![allow(dead_code)]
 
-use log_core::device::{ConnEvent, Device, Remote, Router, SshRemote, Store};
+use log_core::device::{ConnEvent, Connection, Device, Router, SshRemote, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::remote::{Gate, MemorySecrets};
 use std::io::{Read, Write};

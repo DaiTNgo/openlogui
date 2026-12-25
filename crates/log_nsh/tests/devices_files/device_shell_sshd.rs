@@ -6,7 +6,7 @@
 #[path = "../../../log_core/tests/ssh_support/mod.rs"]
 mod ssh_support;
 
-use log_core::device::Remote;
+use log_core::device::{Connection, Remote};
 use ssh_support::{Net, connect, remote, router, sshd};
 use log_core::device;
 use nsh_core::element::Root;

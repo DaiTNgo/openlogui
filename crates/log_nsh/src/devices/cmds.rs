@@ -395,7 +395,7 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
     let dd = d.clone();
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().probe(&dd, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_connection(&dd)?.probe(&dd, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
             slot.try_set(Some(match r {
                 Ok(said) => Ok(json!({ "device": name, "ok": true, "said": said })),
                 Err(e) if asked.get() => Err(format!("{e} (it asked a question only the user answers, in the app: a host key, a password or a code)")),

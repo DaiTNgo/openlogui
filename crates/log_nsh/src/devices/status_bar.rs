@@ -268,7 +268,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         if devs.rt_with(&n, |rt| rt.conn) != Conn::On {
             return;
         }
-        let Some(ms) = devs.get(&n).and_then(|d| log_core::device::remote().latency(&d)) else { return };
+        let Some(ms) = devs.get(&n).and_then(|d| log_core::device::remote().connection(&d).and_then(|c| c.latency(&d))) else { return };
         if devs.rt_with(&n, |rt| rt.latency) != Some(ms) {
             devs.update(&n, |rt| rt.latency = Some(ms));
         }

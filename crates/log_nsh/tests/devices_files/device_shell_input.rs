@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, Exec, ExecOut, FakeRemote, Files, Foreground, Pipe, Remote, Shell, ShellEnd, ShellIn, Store};
+use log_core::device::{self, ConnEvent, Connection, Device, Exec, ExecOut, FakeRemote, Files, Foreground, Pipe, Remote, Shell, ShellEnd, ShellIn, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -66,6 +66,30 @@ impl Played {
 }
 
 impl Remote for Played {
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        Some(self)
+    }
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        self.fake.files(d)
+    }
+    fn connection(&self, _d: &Device) -> Option<&dyn Connection> {
+        Some(self)
+    }
+    fn follows(&self, _d: &Device) -> Option<&dyn device::Follows> {
+        None
+    }
+    fn forwards(&self, _d: &Device) -> Option<&dyn device::Forwards> {
+        None
+    }
+    fn android(&self, _d: &Device) -> Option<&dyn device::Android> {
+        None
+    }
+    fn adb_servers(&self) -> Option<&dyn device::AdbServers> {
+        None
+    }
+}
+
+impl Connection for Played {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         self.connects.fetch_add(1, Ordering::SeqCst);
         if !self.asks.load(Ordering::SeqCst) {
@@ -87,11 +111,17 @@ impl Remote for Played {
     fn live_settings(&self, d: &Device) -> Option<Device> {
         self.fake.live_settings(d)
     }
-    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
-        Some(self)
+    fn latency(&self, d: &Device) -> Option<u64> {
+        self.fake.latency(d)
     }
-    fn files(&self, d: &Device) -> Option<&dyn Files> {
-        self.fake.files(d)
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        self.fake.lost_signal(d)
+    }
+    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
+        self.fake.probe(d, events)
+    }
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        self.fake.remember_secret(name, secret)
     }
 }
 

@@ -108,7 +108,9 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
         w.dev.update(name, |rt| rt.retry = Retry::Trying);
     }
     let (tx, mut rx) = mpsc::unbounded_channel();
-    device::remote().connect(&d, tx);
+    if let Err(why) = device::remote().need_connection(&d).map(|c| c.connect(&d, tx.clone())) {
+        let _ = tx.send(ConnEvent::Failed(why));
+    }
     let name = name.to_string();
     w.root.run(|| {
         spawn(async move {
@@ -128,7 +130,7 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
 /// Lost while it reconnects); the connection's generation.
 pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -> u64 {
     // A connection still held (a Live Log Space, a forward) is used again, with its own settings.
-    let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().live_settings(&d).unwrap_or(d)));
+    let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().connection(&d).and_then(|c| c.live_settings(&d)).unwrap_or(d)));
     w.dev.update(name, |rt| {
         rt.connected_with = with;
         if !was_lost {
@@ -292,7 +294,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
     // A Device whose connection is lost on its own (ADB: the device left
     // adb's list) says so; an SSH one is lost when its Shell ends.
     if let Some(d) = devs.get(name) {
-        if let Some(gone) = device::remote().lost_signal(&d) {
+        if let Some(gone) = device::remote().connection(&d).and_then(|c| c.lost_signal(&d)) {
             let n = name.to_string();
             w.root.run(|| {
                 spawn(async move {
@@ -426,7 +428,7 @@ pub fn reconnect(w: Ws, name: &str) {
     w.root.run(|| {
         spawn(async move {
             if !shared {
-                let _ = blocking(move || device::remote().disconnect(&d)).await;
+                let _ = blocking(move || device::remote().connection(&d).map(|c| c.disconnect(&d))).await;
             }
             // Disconnected, closed or connected again meanwhile: that stands.
             if side(&n, |s| s.conn_gen) != generation {
@@ -514,7 +516,7 @@ pub fn release(w: Ws, name: &str) {
         browser::drop_hub(name);
         return;
     }
-    let _ = blocking(move || device::remote().disconnect(&d));
+    let _ = blocking(move || device::remote().connection(&d).map(|c| c.disconnect(&d)));
 }
 
 /// A Commands tab holds (`on`) or lets go of the connection to `name` it made to run a command

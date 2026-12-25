@@ -511,7 +511,7 @@ enum NoShell {
 }
 
 /// What `Exec::pipe` failing with `e` means. `connected`: the Device's
-/// session is up now (`Remote::live_settings`), so it refused.
+/// session is up now (`Connection::live_settings`), so it refused.
 fn why(device: &str, e: &str, connected: bool) -> NoShell {
     // The words of a Remote with no `pipe` (`no_commands`: a type that runs none, and ADB without shell v2).
     if e == format!("{device} cannot run commands") {
@@ -525,7 +525,7 @@ fn why(device: &str, e: &str, connected: bool) -> NoShell {
 
 /// Whether the session to `d` is up now. Does not block.
 fn connected(d: &Device) -> bool {
-    device::remote().live_settings(d).is_some()
+    device::remote().connection(d).is_some_and(|c| c.live_settings(d).is_some())
 }
 
 /// Says that no shell could be had on `device`, and until when.

@@ -58,7 +58,7 @@ pub fn last_boot_end(device: &str, lines: usize) -> String {
     if lines == 0 { format!("{device} kept no log of its last boot") } else { "last boot's log read".to_string() }
 }
 
-/// The ADB side of [`Remote`]: one ready device per Device, by name.
+/// The ADB side of [`Router`]: one ready device per Device, by name.
 pub struct AdbRemote {
     rt: tokio::runtime::Runtime,
     /// SSH Devices: an ADB Device that goes through one connects it first and dials over its session.
@@ -499,7 +499,7 @@ pub fn packages_text(packages: &[String]) -> String {
     packages.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-impl Remote for AdbRemote {
+impl Connection for AdbRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let place = self.place(d);
         let server = self.server(d);
@@ -620,6 +620,15 @@ impl Remote for AdbRemote {
                 std::future::pending::<()>().await;
             }
         }))
+    }
+
+    /// Measured once, when it connects.
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
+
+    fn remember_secret(&self, name: &str, _secret: &str) -> Result<(), String> {
+        Err(format!("{name} keeps no password"))
     }
 }
 

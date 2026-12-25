@@ -5,8 +5,9 @@
 //! Devices, and what a Server does not hold (Default Logs, Device
 //! Variables), are kept next to it in `devices.json`.
 //!
-//! Everything that goes over the network sits behind [`Remote`]: the app
-//! uses [`SshRemote`] (log_core's `RemoteHub`); tests use [`FakeRemote`].
+//! Everything that goes over the network sits behind [`Remote`], in parts a
+//! Connection Type has or not ([`Files`], [`Exec`], …): the app uses
+//! [`Router`]; tests use [`FakeRemote`].
 //!
 //! The model is here; [`store`] keeps it, [`remote`] is what goes over the
 //! network, [`ssh`] and `fake` are its two sides.
@@ -27,7 +28,7 @@ mod fake_shell;
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
 pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
-    CANCELLED, AdbServers, Android, ConnEvent, Exec, ExecOut, FileEntry, FileStat, Files, Follow, Follows, Foreground, Forwards, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
+    CANCELLED, AdbServers, Android, ConnEvent, Connection, Exec, ExecOut, FileEntry, FileStat, Files, Follow, Follows, Foreground, Forwards, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
 pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;

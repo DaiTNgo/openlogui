@@ -8,7 +8,7 @@
 mod ssh_support;
 
 use crate::shell_remote::{count, enter, follow_on, has, launch, run, settle, shows, texts, until};
-use log_core::device::{self, Remote};
+use log_core::device::{self, Connection, Remote};
 use nsh_testing::Headless;
 use ssh_support::{Sshd, connect, remote, router, sshd};
 use std::sync::Arc;

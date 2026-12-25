@@ -144,7 +144,7 @@ impl Conn {
     fn connect(&self, stop: &AtomicBool) -> Result<(), String> {
         let name = &self.device.name;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        self.remote().connect(&self.device, tx);
+        self.remote().need_connection(&self.device).map(|c| c.connect(&self.device, tx)).map_err(|e| failed(name, &e))?;
         let start = Instant::now();
         let mut refused = None;
         loop {
@@ -180,7 +180,7 @@ impl Drop for Conn {
         // On a thread of its own: disconnecting blocks, and so does dropping the clients' runtimes.
         if let Some(remote) = self.remote.take() {
             let device = self.device.clone();
-            std::thread::spawn(move || remote.disconnect(&device));
+            std::thread::spawn(move || remote.connection(&device).map(|c| c.disconnect(&device)));
         }
     }
 }
