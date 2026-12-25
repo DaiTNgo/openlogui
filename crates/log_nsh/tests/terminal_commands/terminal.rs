@@ -490,25 +490,5 @@ fn terminal_commands_shell_and_shortcuts() {
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("about = \"Sign in\"") && mine.contains("name = \"deploy\""), "{mine}");
 
-    // + New command lands in My commands, opened in its tab, with Undo in the banner.
-    app.press("id:cmds-new").unwrap();
-    settle(&mut app, 200);
-    assert!(shows(&app, "id:cmds-banner") && shows(&app, "id:page-command"), "{:?}", texts(&app));
-    assert!(std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-command"));
-    app.press("id:cmds-banner-undo").unwrap();
-    settle(&mut app, 200);
-    assert!(!std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-command"));
-
-    // + Add Set makes a named Set used in this Project.
-    app.press("id:cmds-add-set").unwrap();
-    settle(&mut app, 150);
-    app.type_text("id:cmds-add-name", "ops").unwrap();
-    settle(&mut app, 150);
-    app.press("id:cmds-add-create").unwrap();
-    settle(&mut app, 300);
-    let set = std::fs::read_to_string(cfg.join("command-sets/ops.toml")).unwrap_or_else(|e| panic!("{e}: {:?} {:?}", app.screen().input_text("id:cmds-add-name"), texts(&app)));
-    assert!(set.contains(&proj.display().to_string()), "{set}");
-    until(&mut app, "the Set shows", |a| shows(a, "id:cmds-set-ops"));
-
     let _ = std::fs::remove_dir_all(&root);
 }

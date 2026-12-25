@@ -284,6 +284,7 @@ fn fields() -> Group {
         title: "Fields",
         about: "Text to type, and the trigger of a dropdown.",
         items: vec![
+            item(&["dock_filter"], "The filter over a dock's list: the search mark and a small field.", "", || wide().child(dock_filter("f-dock", "Filter: name or description", signal(String::new())))),
             item(&["field"], "Medium, a form's row (26).", "", || {
                 wide().gap_2().child(field().placeholder("/var/log/app.log").label("Path")).child(field().placeholder("22").label("Port")).child(field().words().placeholder("A name, in sans").label("Name"))
             }),

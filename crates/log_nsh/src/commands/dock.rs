@@ -4,12 +4,11 @@
 //! ([`super::run`]); right-click or ⋯ gives Pin, Move to another Set…,
 //! Delete. A click on a Set's name
 //! opens its menu: where it is used, the Devices it runs on, Export, Delete.
-//! "+ Add Set" puts another Set in this Project or makes one. A `.toml`
-//! dropped on the list (or Import…) becomes a Set used here.
+//! A `.toml` dropped on the list becomes a Set used here. The head ("New
+//! Command…" and its ▾) is `shell/left_dock.rs`'s; the ▾'s menu is [`add_menu`].
 
 use nsh_icon_lucide::Lucide;
 use crate::commands::copy_set;
-use crate::commands::create_set;
 use crate::commands::delete;
 use crate::commands::delete_set;
 use crate::commands::edit;
@@ -21,18 +20,13 @@ use crate::commands::import;
 use crate::commands::import_dialog;
 use crate::commands::model;
 use crate::commands::move_into;
-use crate::commands::new_command;
 use crate::commands::pinned;
 use crate::commands::remove_here;
-use crate::commands::restore;
-use crate::commands::set_name_ok;
-use crate::commands::set_taken;
 use crate::commands::sets;
-use crate::commands::show_dock;
 use crate::commands::toggle_pin;
-use crate::commands::use_here;
 use crate::commands::why_not;
-use crate::ws::Page;
+use crate::commands::set_dialog;
+use crate::commands::set_menu;
 use crate::ws::Ws;
 use std::path::{Path, PathBuf};
 use super::model::CmdSet;
@@ -51,92 +45,36 @@ use nsh_base::theme;
 use nsh_core::prelude::AdaptiveColor;
 use crate::kit::overlay::tip;
 use nsh_core::element::FileDropEvent;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 
-/// Over this many rows the head shows a filter instead of the count.
-const FILTER_AT: usize = 15;
 /// A row's ▸: smaller than the other glyphs, it leads the name. One of a kind.
 const PLAY_ICON: f32 = 9.0;
 pub fn panel(w: Ws) -> View {
-    view().flex_1().min_h(px(0.0)).test_id("commands-dock").child(head(w)).child(list(w)).child(footer(w))
-}
-
-fn head(w: Ws) -> View {
-    let c = w.cmds;
-    // Only whether a filter is typed: typing in it does not build the field anew.
-    let empty = computed(move || c.q.with(|q| q.is_empty()));
-    // How many commands: a keystroke in a Script reads the files again and
-    // does not change it, so the head is not made again (nor its filter field).
-    let count = computed(move || crate::commands::all(w).len() + w.cmds.loaded().with(|l| l.sets.iter().filter(|s| s.here).map(|s| s.cmds.len()).sum::<usize>().saturating_sub(l.cmds.len())));
     view()
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_2()
-        .pt_2()
-        .pb_1p5()
-        .border_b(px(1.0))
-        .border_color(theme().line_soft())
-        .child(dynamic(move || {
-            let n = count.get();
-            if n <= FILTER_AT && empty.get() {
-                view().flex_1().child(note_line(format!("{n} commands"), NoteTone::Muted).flex_1().test_id("cmds-count"))
-            } else {
-                view().flex_1().min_w(px(0.0)).child(field()
-                    .words()
-                    .sized(FieldSize::Small)
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .placeholder("Filter commands")
-                    .label("Filter commands")
-                    .value(c.q)
-                    .on_change(move |s: &str| c.q.set(s.to_string()))
-                    .test_id("cmds-filter")
-                    )
-            }
-        }))
-        .child(
-            ibtn(Lucide::Plus, "New command", "cmds-new").appearance(Appearance::Secondary).tone(BtnTone::Accent).on_press(move || new_command(w)),
-        )
+        .flex_1()
+        .min_h(px(0.0))
+        .test_id("commands-dock")
+        .child(dock_filter("cmds-filter", "Filter: name or description", w.cmds.q))
+        .child(list(w))
 }
 
-/// What was just done, with Undo and OK. It floats over the list's foot
-/// rather than joining the flow, so the list does not go down and back as it
-/// comes and goes (ticket 16, row 3).
-fn banner(w: Ws) -> View {
-    let c = w.cmds;
-    view().absolute().left_2().right_2().bottom_2().child(dynamic(move || {
-        let Some(b) = c.banner.get() else { return view() };
-        let undo = b.clone();
-        let (intent, said) = if b.warn.is_empty() { (MessageIntent::Info, b.text.clone()) } else { (MessageIntent::Warning, format!("{}\n{}", b.text, b.warn)) };
-        message_bar(
-            intent,
-            said,
-            "cmds-banner",
-            vec![
-                link_btn("Undo", "cmds-banner-undo").on_press(move || {
-                    c.banner.set(None);
-                    restore(w, undo.undo.clone());
-                    if let Some(n) = &undo.close {
-                        c.drafts.update(|m| {
-                            m.remove(n);
-                        });
-                        crate::ws::close_page(w, &Page::Command(n.clone()));
-                    }
-                    w.say(undo.undo_note.clone());
-                }),
-                link_btn("OK", "cmds-banner-ok").tone(BtnTone::Neutral).on_press(move || c.banner.set(None)),
-            ],
-        )
-    }))
+/// The ▾ of the dock's head, at `at`: more ways to add commands.
+pub fn add_menu(w: Ws, at: Point<Points>) {
+    let others = set_menu::other_sets(w);
+    let none = others.is_empty();
+    let items = vec![
+        MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, None)),
+        MenuItem::submenu("Use a Set from another Project…", others).disabled(none),
+        MenuItem::new("Import Set from file…").subtitle(".toml").on_select(move || import_dialog(w)),
+    ];
+    let _ = popup_menu_at(items, at);
 }
 
 fn list(w: Ws) -> View {
     let c = w.cmds;
     // What the rows show, without the commands' steps: a keystroke in a Script
-    // is saved and read back at once and changes only those, so the rows (and
-    // the Add Set panel) are not made again. What a press needs of a command
+    // is saved and read back at once and changes only those, so the rows are
+    // not made again. What a press needs of a command
     // beyond this, its steps, is asked for then ([`whole`]). The helpers below
     // read `loaded` untracked: this memo is what makes the list run again.
     let snap = computed(move || w.cmds.loaded().with(|l| l.without_steps()));
@@ -154,6 +92,10 @@ fn list(w: Ws) -> View {
         // The saved Devices: a row says which of them fill a value (Device Variables).
         let devs = w.dev.list().get();
         let mut v = view().pt_0p5().pb_2();
+        let empty = !q.is_empty() && !model::builtins().iter().any(|b| matches(b, &q)) && !l.sets.iter().any(|s| s.here && s.cmds.iter().any(|x| matches(x, &q)));
+        if empty {
+            v = v.child(empty_state(format!("No command matches “{}”", c.q.get_untracked().trim()), NoteTone::Muted, "cmds-none", Vec::new()));
+        }
         // The built-ins first: they are in every Project.
         let built: Vec<TermCmd> = model::builtins().into_iter().filter(|b| matches(b, &q)).collect();
         if !built.is_empty() {
@@ -186,7 +128,7 @@ fn list(w: Ws) -> View {
                 v = v.child(open_link(w, s));
             }
         }
-        v.child(add_set(w))
+        v
     });
     view()
         .flex_1()
@@ -199,9 +141,7 @@ fn list(w: Ws) -> View {
             }
         })
         .test_id("cmds-list")
-        .relative()
         .child(scroll().flex_1().min_h(px(0.0)).child(body))
-        .child(banner(w))
 }
 
 /// Opens a file in the app the system gives it; says so when it could not.
@@ -282,7 +222,7 @@ fn set_menu(w: Ws, s: &CmdSet) -> View {
     let said = match s.kind {
         SetKind::Mine => "In every Project. New commands land here.".to_string(),
         SetKind::Project => format!("In {project} only: kept in its .logviewer/commands.toml, shared with whoever has the folder."),
-        SetKind::Named => "In the Projects ticked below. To use it in another Project, open that Project and choose + Add Set.".to_string(),
+        SetKind::Named => "In the Projects ticked below. To use it in another Project, open that Project and choose it from ▾.".to_string(),
     };
     let mut m = view().p_1().child(note(said, NoteTone::Hint).mx_2().my_1());
     // Runs on: one chip per Device; none ticked is every Device.
@@ -436,146 +376,10 @@ pub fn row_menu(w: Ws, c: &TermCmd) {
         }
         let x = c.clone();
         to.push(MenuItem::separator());
-        to.push(MenuItem::new("New Set…").on_select(move || {
-            show_dock(w);
-            w.cmds.add_for.set(Some(x.name.clone()));
-            w.cmds.add_open.set(true);
-        }));
+        to.push(MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, Some(x.name.clone()))));
         items.push(MenuItem::submenu("Move to another Set…", to));
         items.push(MenuItem::separator());
         items.push(MenuItem::new("Delete").on_select(move || delete(w, &d)));
     }
     let _ = popup_menu(items);
-}
-
-/// + Add Set: one of your other Sets ("Use here"), a new one with a name and the Devices it runs on, or from a file.
-fn add_set(w: Ws) -> View {
-    let c = w.cmds;
-    if !c.add_open.get() {
-        return view().mx_2().mt_2p5().child(
-            btn("Add Set", "cmds-add-set")
-                .tone(BtnTone::Accent)
-                .icon(Lucide::Plus)
-                .tip("Put a Set of commands in this Project")
-                .on_press(move || c.add_open.set(true)),
-        );
-    }
-    let others: Vec<CmdSet> = untracked(|| sets(w)).into_iter().filter(|s| s.kind == SetKind::Named && !s.here).collect();
-    // What is typed is read in the parts that show it: the field stays as it is.
-    let ok = move || {
-        let name = c.add_name.get();
-        set_name_ok(&name) && !set_taken(w, &name)
-    };
-    let mut p = view()
-        .mx_2()
-        .mt_2p5()
-        .p_2p5()
-        .gap_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme().ring)
-        .bg(theme().primary_wash())
-        .test_id("cmds-add-panel")
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(heading("Add Set").flex_1())
-                .child(ibtn(Lucide::X, "Close", "cmds-add-close").size(BtnSize::Xs).icon_color(theme().hint()).in_row().on_press(move || {
-                    c.add_open.set(false);
-                    c.add_for.set(None);
-                })),
-        );
-    if !others.is_empty() {
-        p = p.child(ui("Your other Sets").text_xs().text_color(theme().muted_foreground));
-        for s in others {
-            let used: Vec<String> = s.projects.iter().map(|x| x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).collect();
-            let sub = if used.is_empty() { "no Project yet".to_string() } else { format!("in {}", used.join(", ")) };
-            let s2 = s.clone();
-            p = p.child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .tooltip(tip(format!("{sub} · runs on {}", s.scope())))
-                    .child(view().flex_1().min_w(px(0.0)).child(ui(s.name.clone()).font_weight(FontWeight::MEDIUM)).child(ui(sub).truncate().text_xs().text_color(theme().faint())))
-                    .child(link_btn("Use here", format!("cmds-use-{}", s.name)).on_press(move || {
-                        use_here(w, &s2);
-                        c.add_open.set(false);
-                    })),
-            );
-        }
-        p = p.child(view().h(px(1.0)).bg(theme().line_soft()));
-    }
-    let for_cmd = c.add_for.get();
-    p = p
-        .child(ui(match &for_cmd {
-            Some(n) => format!("New Set · /{n} moves into it"),
-            None => "New Set".to_string(),
-        }).text_xs().text_color(theme().muted_foreground))
-        .child(
-            field()
-                .words()
-                .w_full()
-                .placeholder("Name, e.g. prod-ops")
-                .label("Set name")
-                .value(c.add_name)
-                .on_change(move |s: &str| c.add_name.set(s.to_string()))
-                .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |_: &str| create_set(w))
-                .test_id("cmds-add-name"),
-        );
-    p = p.child(dynamic(move || {
-        let name = c.add_name.get();
-        let slot = view().h(px(size::NOTE_LINE_H)).flex_none().flex_row().items_center();
-        if !name.trim().is_empty() && set_taken(w, &name) {
-            let says = format!("You have a Set named {}: pick it above.", name.trim());
-            slot.label(says.clone()).tooltip(tip(says.clone())).child(note_line(says, NoteTone::Warn).flex_1().min_w(px(0.0)).test_id("cmds-add-taken"))
-        } else {
-            slot
-        }
-    }));
-    let picked = c.add_devs.get();
-    let mut chips = view().flex_row().flex_wrap().gap_1p5();
-    for d in w.dev.list().get() {
-        let n = d.name.clone();
-        let on = picked.contains(&d.name);
-        let flip = move || {
-            c.add_devs.update(|v| match v.iter().position(|x| *x == n) {
-                Some(i) => {
-                    v.remove(i);
-                }
-                None => v.push(n.clone()),
-            })
-        };
-        chips = chips.child(btn(d.name.clone(), format!("cmds-add-dev-{}", d.name)).shape(Shape::Circular).size(BtnSize::Small).checked(on).on_press(flip).tooltip(tip(format!("{:?}", d.kind).to_uppercase())));
-    }
-    p.child(ui(if picked.is_empty() { "Runs on · none ticked: every Device".to_string() } else { format!("Runs on · {}", picked.join(", ")) }).text_xs().text_color(theme().muted_foreground))
-        .child(chips)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .child(link_btn("From a file…", "cmds-add-file").on_press(move || {
-                    c.add_open.set(false);
-                    import_dialog(w);
-                }).tooltip(tip(".toml a teammate sent".to_string())))
-                .child(spacer())
-                .child(btn("Create Set", "cmds-add-create").primary(true).disabled(move || !ok()).on_press(move || create_set(w))),
-        )
-}
-
-fn footer(w: Ws) -> View {
-    view()
-        .flex_none()
-        .h(px(size::FIELD_H))
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .px_3()
-        .border_t(px(1.0))
-        .border_color(theme().line_soft())
-        .child(note_line("Click edits · double-click runs", NoteTone::Muted).flex_1().min_w(px(0.0)).test_id("cmds-target"))
-        .child(link_btn("Import…", "cmds-import").on_press(move || import_dialog(w)).tooltip(tip("Or drop a .toml file on this list".to_string())))
 }

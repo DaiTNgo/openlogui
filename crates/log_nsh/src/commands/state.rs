@@ -8,17 +8,6 @@ use super::run::Run;
 
 use super::model::Loaded;
 
-/// The banner over the dock's list: what was just added, with Undo and OK.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Banner {
-    pub text: String,
-    pub warn: String,
-    pub undo: Vec<(PathBuf, Option<String>)>,
-    pub undo_note: String,
-    /// The Commands tab Undo closes (a new command's).
-    pub close: Option<String>,
-}
-
 /// What a Commands tab shows: the form that edits the command, or what it
 /// printed when it ran from here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -68,7 +57,6 @@ pub struct Draft {
 #[derive(Clone, Copy)]
 pub struct Cmds {
     pub(in crate::commands) q: Signal<String>,
-    pub(in crate::commands) banner: Signal<Option<Banner>>,
     /// The Set whose menu shows (by file).
     pub(in crate::commands) set_menu: Signal<Option<PathBuf>>,
     /// + Add Set: open, the new Set's name, the Devices ticked, the command that goes in it.
@@ -113,7 +101,6 @@ impl Cmds {
         Cmds {
             apps,
             q: signal(String::new()),
-            banner: signal(None),
             set_menu: signal(None),
             add_open: signal(false),
             add_name: signal(String::new()),
