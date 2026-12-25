@@ -18,7 +18,6 @@ const KINDS: [&str; 5] = ["press", "surface", "input", "sans", "token-ok"];
 
 /// (file under `src/`, press, surface, input, sans, token-ok)
 const CEILINGS: &[(&str, [usize; 5])] = &[
-    ("commands/dock.rs", [0, 1, 0, 0, 0]),
     ("commands/tab.rs", [1, 2, 0, 0, 0]),
     ("compare/picker.rs", [0, 1, 0, 0, 1]),
     ("compare/view.rs", [1, 0, 0, 0, 2]),

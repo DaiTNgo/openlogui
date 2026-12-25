@@ -1,7 +1,7 @@
 //! The Commands area's memory: the dock's and the tab's signals.
 
 use nsh_core::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use crate::commands::load_pins;
 use super::run::Run;
@@ -15,17 +15,6 @@ pub struct SetForm {
     pub edit: Option<CmdSet>,
     /// The command that moves into the new Set once it is made.
     pub for_cmd: Option<String>,
-}
-
-/// The banner over the dock's list: what was just added, with Undo and OK.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Banner {
-    pub text: String,
-    pub warn: String,
-    pub undo: Vec<(PathBuf, Option<String>)>,
-    pub undo_note: String,
-    /// The Commands tab Undo closes (a new command's).
-    pub close: Option<String>,
 }
 
 /// What a Commands tab shows: the form that edits the command, or what it
@@ -74,7 +63,8 @@ pub struct Draft {
 #[derive(Clone, Copy)]
 pub struct Cmds {
     pub(in crate::commands) q: Signal<String>,
-    pub(in crate::commands) banner: Signal<Option<Banner>>,
+    /// The Sets folded in the dock, by file (`None`: Built in); kept while the app runs.
+    pub(in crate::commands) folded: Signal<BTreeSet<Option<PathBuf>>>,
     /// The Set whose menu shows (by file).
     pub(in crate::commands) set_menu: Signal<Option<PathBuf>>,
     /// + Add Set: open, the new Set's name, the Devices ticked, the command that goes in it.
@@ -136,7 +126,7 @@ impl Cmds {
         Cmds {
             apps,
             q: signal(String::new()),
-            banner: signal(None),
+            folded: signal(BTreeSet::new()),
             set_menu: signal(None),
             add_open: signal(false),
             add_name: signal(String::new()),

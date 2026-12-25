@@ -284,6 +284,7 @@ fn fields() -> Group {
         title: "Fields",
         about: "Text to type, and the trigger of a dropdown.",
         items: vec![
+            item(&["dock_filter"], "The filter over a dock's list: the search mark and a small field.", "", || wide().child(dock_filter("f-dock", "Filter: name or description", signal(String::new())))),
             item(&["field"], "Medium, a form's row (26).", "", || {
                 wide().gap_2().child(field().placeholder("/var/log/app.log").label("Path")).child(field().placeholder("22").label("Port")).child(field().words().placeholder("A name, in sans").label("Name"))
             }),
@@ -460,6 +461,11 @@ fn bars_and_rows() -> Group {
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {
                 let by = signal(0);
                 wide().child(titles_row().child(sort_title(by, "NAME", Some(0), None, "r2")).child(sort_title(by, "COUNT", Some(1), Some(size::NAME_SM_W / 2.0), "r3")))
+            }),
+            item(&["row_end"], "The end of a row that turns into its buttons under the pointer or the focus; nothing in the row moves.", "", || {
+                let (hot, flip) = flag(false);
+                let actions = view().flex_row().child(ibtn(Lucide::Play, "Run", "r-end-run").size(BtnSize::Xs).in_row().on_press(|| {})).child(more_btn("More", "r-end-more").size(BtnSize::Xs).in_row().on_press(|| {}));
+                wide().child(list_row("r-end").on_press(flip).child(ui("Press me").flex_1()).child(row_end(move || hot.get(), view().child(ui("3")), actions)))
             }),
             item(&["list_row", "ListRow::size"], "A row of a list: Small 22, Medium 26, Large 30 (a picker). The chosen one is tinted.", "", || {
                 let at = signal(0);

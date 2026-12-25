@@ -182,8 +182,6 @@ fn commands_run_from_where_they_are_managed() {
 
     click(&mut app, "dock-commands");
     until(&mut app, "the Commands dock", |a| shows(a, "id:cmds-row-disk") && shows(a, "id:cmds-row-pdisk"));
-    assert!(has(&app, "Click edits · double-click runs"), "{:?}", texts(&app));
-
     // ---- A click opens the command to edit; nothing runs.
     click(&mut app, "cmds-row-disk");
     assert!(shows(&app, "id:page-command") && shows(&app, "id:cmd-script"), "the form: {:?}", texts(&app));
@@ -565,17 +563,14 @@ fn commands_run_from_where_they_are_managed() {
     assert_eq!(ran(&fake).last().map(String::as_str), Some("echo careful"));
     assert!(!shows(&app, "id:term-confirm") && shows(&app, "id:term-input"));
 
-    // ---- The dock says which file could not be read, and offers to open it; a
-    // Set's menu opens its file too. (The press is not made: it starts another app.)
+    // ---- The dock says which file could not be read, and offers to open it.
+    // (The press is not made: it starts another app.)
     std::fs::write(sets.join("broken.toml"), "[[command]\n").unwrap();
     if !shows(&app, "id:commands-dock") {
         click(&mut app, "dock-commands");
     }
     until(&mut app, "the read error", |a| shows(a, "id:cmds-open-broken"));
     assert!(has(&app, "Open broken.toml") && texts(&app).iter().any(|t| t.contains("broken.toml: ")), "{:?}", texts(&app));
-    click(&mut app, "cmds-set-shop");
-    until(&mut app, "the Set's menu", |a| shows(a, "id:cmds-set-open"));
-    assert!(has(&app, "Open commands.toml"), "{:?}", texts(&app));
 
     let _ = std::fs::remove_dir_all(&root);
 }

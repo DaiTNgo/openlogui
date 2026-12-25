@@ -7,7 +7,6 @@ use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
 use serde_json::json;
 use super::store::CmdText;
-use crate::commands::Banner;
 use crate::commands::Draft;
 use crate::commands::add_set;
 use crate::commands::model;
@@ -53,7 +52,7 @@ fn snapshot(fs: &[&Path]) -> Vec<(PathBuf, Option<String>)> {
     fs.iter().map(|f| (f.to_path_buf(), std::fs::read_to_string(f).ok())).collect()
 }
 
-/// Puts files back as they were (⌘Z, or the banner's Undo).
+/// Puts files back as they were (⌘Z, or the note's Undo).
 pub fn restore(w: Ws, files: Vec<(PathBuf, Option<String>)>) {
     for (f, text) in files {
         match text {
@@ -139,6 +138,12 @@ pub fn edit(w: Ws, c: &TermCmd) {
         ask: c.ask,
         ..Draft::default()
     };
+    // Its Set is unfolded in the dock, so the row of the tab that shows is seen.
+    if w.cmds.folded.with_untracked(|f| f.contains(&d.file)) {
+        w.cmds.folded.update(|f| {
+            f.remove(&d.file);
+        });
+    }
     w.cmds.drafts.update(|m| {
         m.entry(c.name.clone()).or_insert(d);
     });
@@ -428,13 +433,14 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
     crate::commands::reload_now(w);
     let n = cmds.len();
     let warn: Vec<String> = w.cmds.loaded().with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
-    w.cmds.banner.set(Some(Banner {
-        text: format!("Added {name}: {}, used in {}.", crate::kit::plural(n, "command"), crate::commands::project_name(w)),
-        warn: warn.join(" · "),
-        undo: before,
-        undo_note: format!("Removed {name}"),
-        close: None,
-    }));
+    let count = crate::kit::plural(n, "command");
+    // A warning comes first: the note may be cut at its end.
+    let said = if warn.is_empty() {
+        format!("Added {name}: {count}, used in {}", crate::commands::project_name(w))
+    } else {
+        format!("Added {name} ({count}): {}", warn.join(" · "))
+    };
+    w.did(said, crate::commands::Undo::Files(before));
     Ok(name)
 }
 

@@ -41,4 +41,4 @@ mod state;
 
 pub(crate) use actions::{copy, copy_set, create_set, delete, delete_set, edit, export_set, find, flip_device, flip_project, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, remove_here, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, use_here, why_not};
 pub(crate) use cmds::{add_set, import_dialog, install};
-pub(crate) use state::{Banner, CmdView, Cmds, Draft};
+pub(crate) use state::{CmdView, Cmds, Draft};
