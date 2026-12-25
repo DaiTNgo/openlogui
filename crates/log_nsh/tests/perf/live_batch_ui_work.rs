@@ -105,6 +105,11 @@ fn search_with_inspector(app: &mut Headless, text: &str) {
     settle(app, 900);
 }
 
+/// Whether the painted piece of text `id` (a Match) shows: it is a span, not an element.
+fn span(app: &Headless, id: &str) -> bool {
+    app.screen().span_style(&format!("id:{id}")).is_ok()
+}
+
 /// How often the piece `name` ran, of what `take_spans` gave.
 fn runs(spans: &[(&'static str, Duration)], name: &str) -> usize {
     spans.iter().filter(|(n, _)| *n == name).count()
@@ -214,10 +219,17 @@ fn a_live_batch_with_a_search_leaves_the_inspector_alone() {
     search_with_inspector(&mut app, "\"line 2\"");
     until(&mut app, "the Search's Match", |a| has(a, "1 match"));
 
+    // The keyboard out of the Search field, or ⌘C is the field's.
+    app.press("id:msg-20").unwrap();
+    settle(&mut app, 400);
     // The text of the line selected, from its end to its start.
     let c = app.screen().layout("id:inspector-piece-20-0").unwrap().expect("the line shows").bounds.center();
     app.drag("id:inspector-piece-20-0", point(Points(-2000.0 - c.x.0), Points(-2000.0 - c.y.0)), Default::default()).unwrap();
     settle(&mut app, 900);
+    app.press_key("mod+c").unwrap();
+    settle(&mut app, 100);
+    assert_eq!(app.screen().clipboard().unwrap_or_default(), line(19).trim_end(), "the text is selected");
+    app.set_clipboard(None);
 
     for batch in 0..3 {
         let from = 20 + batch * 3;
@@ -239,16 +251,16 @@ fn a_live_batch_with_a_search_leaves_the_inspector_alone() {
     if shows(&app, "live-follow") {
         app.press("id:live-follow").unwrap();
     }
-    until(&mut app, "the new rows painted", |a| shows(a, "hit-28-0"));
+    until(&mut app, "the new rows painted", |a| span(a, "hit-28-0"));
 
     // Another Search makes the text again, with its Matches.
     settle(&mut app, 900);
-    assert!(!shows(&app, "inspector-hit-0"), "no Match in the current line");
+    assert!(!span(&app, "inspector-hit-0"), "no Match in the current line");
     take_spans();
     search_with_inspector(&mut app, "api");
     let spans = take_spans();
     assert!(runs(&spans, "inspector.body") >= 1, "another Search: {spans:?}");
-    assert!(shows(&app, "inspector-hit-0"), "{:?}", texts(&app));
+    assert!(span(&app, "inspector-hit-0"), "{:?}", texts(&app));
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -274,7 +286,7 @@ fn a_live_batch_with_a_search_leaves_the_resource_and_scope_alone() {
     until(&mut app, "the resource and scope", |a| shows(a, "inspector-resource-0") && shows(a, "inspector-scope-0"));
     // In every resource, so in every record.
     search_with_inspector(&mut app, "service.name");
-    until(&mut app, "the Match in the resource", |a| shows(a, "inspector-around-hit-0"));
+    until(&mut app, "the Match in the resource", |a| span(a, "inspector-around-hit-0"));
     settle(&mut app, 900);
 
     for batch in 0..3 {
@@ -294,7 +306,7 @@ fn a_live_batch_with_a_search_leaves_the_resource_and_scope_alone() {
     search_with_inspector(&mut app, "http");
     let spans = take_spans();
     assert!(runs(&spans, "inspector.around") >= 1, "another Search: {spans:?}");
-    assert!(shows(&app, "inspector-around-hit-0"), "{:?}", texts(&app));
+    assert!(span(&app, "inspector-around-hit-0"), "{:?}", texts(&app));
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }

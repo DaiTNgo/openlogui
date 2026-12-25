@@ -416,6 +416,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press_key("mod+j").unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:focus") && !shows(&app, "id:bv-col-1") && !shows(&app, "id:terminal"), "{:?}", texts(&app));
+    log_core::files::config_file::flush();
     assert!(std::fs::read_to_string(cfg.join("bottom_view.tsv")).unwrap().contains("col.terminal\t1"), "its place is kept");
     app.press("id:tab-2").unwrap();
     until(&mut app, "split again", |a| shows(a, "id:bv-col-1 >> id:terminal"));
