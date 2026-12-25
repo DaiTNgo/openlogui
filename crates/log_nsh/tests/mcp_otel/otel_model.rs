@@ -12,7 +12,7 @@
 use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::space_view::ParsedFile;
 use log_core::telemetry::assemble::NodeKind;
-use log_core::telemetry::{ReaderRef, SpanKey, Src, TraceId};
+use log_core::telemetry::{ReaderRef, Src, TraceId};
 use log_nsh::otel::{self, ListFilter, ListView, Model, Phase, Snapshot, SortBy};
 use log_nsh::spaces::{Reading, Space, SpaceFile};
 use std::collections::BTreeMap;
@@ -136,6 +136,7 @@ fn otlp_lines_are_built_into_the_model_in_the_background() {
     ready(&model);
     let p = model.progress();
     assert_eq!((p.lines_read, p.lines_total), (2, 2));
+    assert_eq!(space.len(), 3, "each span of line 1 is a row, the log line one");
     let sums = model.summaries();
     assert_eq!(sums.len(), 1, "{sums:?}");
     assert_eq!(sums[0].trace_id, trace_id());
@@ -146,9 +147,9 @@ fn otlp_lines_are_built_into_the_model_in_the_background() {
     assert!(model.diagnostics().is_empty(), "{:?}", model.diagnostics());
 
     // From a line of the Main View to its trace and span.
-    let key = model.lookup(Src { file: 0, line: 1 }).expect("the log line");
+    let key = model.lookup(Src { file: 0, line: 2 }).expect("the log line");
     assert_eq!(key.trace_id, trace_id());
-    assert_eq!(otel::src_of(&space, 1), Some(Src { file: 0, line: 1 }));
+    assert_eq!(otel::src_of(&space, 2), Some(Src { file: 0, line: 2 }));
     assert_eq!(otel::row_of(&space, Src { file: 0, line: 0 }), Some(0));
 
     model.choose(Some(trace_id()));
@@ -170,7 +171,7 @@ fn a_chosen_span_is_read_whole_again_and_kept_for_its_trace() {
     assert!(whole.attrs.iter().any(|(k, _)| k == "http.response.status_code"), "{:?}", whole.attrs);
     let again = model.full_span(trace_id(), &root.span).unwrap();
     assert!(Arc::ptr_eq(&whole, &again), "kept, not read again");
-    let log = model.full_log(Src { file: 0, line: 1 }).expect("the log line read whole");
+    let log = model.full_log(Src { file: 0, line: 2 }).expect("the log line read whole");
     assert_eq!(log.body, "payment slow");
 }
 
@@ -192,23 +193,19 @@ fn each_log_of_a_batched_line_is_read_with_its_own_body() {
 }
 
 #[test]
-fn a_line_of_several_spans_keeps_the_one_chosen() {
+fn each_span_of_a_line_is_found_at_its_own_row() {
     let _serial = crate::serial();
     let model = Model::start(held("spans.jsonl", OTLP), false);
     ready(&model);
     let s = model.snapshot();
-    let at = Src { file: 0, line: 0 };
-    let all = s.lookup_all(at);
-    assert_eq!(all.len(), 2, "{all:?}");
-    assert_eq!(s.lookup(at), Some(all[0]));
-    assert_eq!(s.lookup_keeping(at, Some(all[1])), Some(all[1]), "stays chosen");
-    let elsewhere = otel_key(trace_no(3));
-    assert_eq!(s.lookup_keeping(at, Some(elsewhere)), Some(all[0]));
-    assert_eq!(s.lookup_keeping(at, None), Some(all[0]));
-}
-
-fn otel_key(trace_id: TraceId) -> SpanKey {
-    SpanKey { trace_id, span_id: None }
+    let (first, second) = (Src { file: 0, line: 0 }, Src { file: 0, line: 1 });
+    assert_eq!((s.lookup_all(first).len(), s.lookup_all(second).len()), (1, 1));
+    let (root, charge) = (s.lookup(first).unwrap(), s.lookup(second).unwrap());
+    assert_ne!(root.span_id, charge.span_id);
+    // The span chosen before stays only when the row holds it.
+    assert_eq!(s.lookup_keeping(second, Some(root)), Some(charge));
+    assert_eq!(s.lookup_keeping(second, Some(charge)), Some(charge));
+    assert_eq!(s.lookup_keeping(second, None), Some(charge));
 }
 
 #[test]
@@ -388,4 +385,103 @@ fn live_adds_spans_to_the_chosen_trace_without_losing_it() {
     assert!(tree.rows.iter().any(|r| &*r.span.name == "refund"));
     let sum = s.visible().find(|t| t.trace_id == chosen).unwrap();
     assert_eq!((sum.span_count, sum.error_count), (3, 1), "its summary was made again");
+}
+
+/// The `resourceSpans` or `resourceLogs` records of several one-record lines as one line.
+fn one_line(kind: &str, scope: &str, records: &str, lines: &[String]) -> String {
+    let all: Vec<String> = lines.iter().map(|l| {
+        let v: serde_json::Value = serde_json::from_str(l).unwrap();
+        v[kind][0][scope][0][records][0].to_string()
+    }).collect();
+    format!(r#"{{"{kind}":[{{"resource":{{"attributes":[{{"key":"service.name","value":{{"stringValue":"svc"}}}}]}},"{scope}":[{{"{records}":[{}]}}]}}]}}"#, all.join(","))
+}
+
+#[test]
+fn two_spans_of_two_traces_in_one_line_each_have_their_row() {
+    let _serial = crate::serial();
+    let spans = [span_line(0, 0, None, "one", 0, 10, false), span_line(1, 1, None, "two", 5, 20, false)];
+    let space = held("two.jsonl", &format!("{}\n", one_line("resourceSpans", "scopeSpans", "spans", &spans)));
+    assert!(otel::has_telemetry(&space), "the first row is a record, its line OTLP");
+    let model = Model::start(space, false);
+    ready(&model);
+    assert_eq!((model.summaries().len(), model.span_count()), (2, 2));
+    assert!(model.diagnostics().is_empty(), "{:?}", model.diagnostics());
+    for n in 0..2u32 {
+        let at = Src { file: 0, line: n.into() };
+        assert_eq!(model.lookup(at).unwrap().trace_id, trace_no(n));
+        model.choose(Some(trace_no(n)));
+        let tree = snapshot_when(&model, "the chosen trace's tree", |s| s.tree_of(trace_no(n)).is_some()).tree_of(trace_no(n)).unwrap();
+        let span = &tree.rows[0].span;
+        assert_eq!(span.src, at, "Go to Line leads to the record");
+        let whole = model.full_span(trace_no(n), span).expect("read again from its line");
+        assert_eq!((&*whole.name, whole.src, whole.service.as_str()), (["one", "two"][n as usize], at, "svc"));
+    }
+}
+
+#[test]
+fn the_second_log_of_a_line_is_read_with_its_resource_and_a_refused_one_keeps_its_row() {
+    let _serial = crate::serial();
+    let logs = [log_line(Some(0), None, "first", 1), r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"no time"}}]}]}]}"#.to_string(), log_line(Some(0), None, "third", 3)];
+    let space = held("logs.jsonl", &format!("{}\n", one_line("resourceLogs", "scopeLogs", "logRecords", &logs)));
+    assert_eq!(space.len(), 3);
+    let model = Model::start(space, false);
+    ready(&model);
+    assert_eq!(model.snapshot().log_count, 2);
+    let diags = model.diagnostics();
+    assert_eq!(diags.iter().map(|g| (g.count, g.first.line)).collect::<Vec<_>>(), [(1, 1)], "{diags:?}");
+    let third = model.full_log(Src { file: 0, line: 2 }).expect("the third record");
+    assert_eq!((third.body.as_str(), third.service.as_str(), third.src.line), ("third", "svc", 2));
+    assert!(model.full_log(Src { file: 0, line: 1 }).is_none(), "refused");
+}
+
+#[test]
+fn records_the_scope_dropped_are_not_in_the_model() {
+    let _serial = crate::serial();
+    use log_core::filter::ValueState;
+    use log_core::index::BytesSource;
+    use log_core::index::file::IndexedFile;
+    use log_core::index::indexing::IndexOptions;
+    use log_core::scope::Scope;
+    let logs = ["one", "two", "three"].map(|b| log_line(Some(0), None, b, 1));
+    let text = format!("{}\n", one_line("resourceLogs", "scopeLogs", "logRecords", &logs));
+    let mut scope = Scope::default();
+    scope.set_value("message", "two", ValueState::Hide);
+    let options = IndexOptions { scope: Arc::new(scope.compile()), ..IndexOptions::default() };
+    let parsed = ParsedFile::from_indexed(IndexedFile::index_now(Arc::new(BytesSource::new(text.into_bytes())), options).unwrap());
+    let space = Arc::new(Space::of_read("scoped".into(), vec![SpaceFile::read("s.jsonl".into(), "s.jsonl".into(), parsed)], Reading::default(), 4, 2));
+    assert_eq!(space.len(), 2);
+    let model = Model::start(space, false);
+    ready(&model);
+    assert_eq!(model.snapshot().log_count, 2);
+    assert_eq!(model.full_log(Src { file: 0, line: 1 }).unwrap().body, "three", "the second row is the third record");
+    let p = model.progress();
+    assert_eq!((p.lines_read, p.lines_total), (1, 1));
+}
+
+#[test]
+fn a_followed_file_gives_each_new_record_its_row() {
+    let _serial = crate::serial();
+    use log_core::index::BytesSource;
+    use log_core::index::file::IndexedFile;
+    let spans = |from: u32| [span_line(0, from, None, "a", 0, 10, false), span_line(0, from + 1, None, "b", 1, 2, false)];
+    let line = |from: u32| one_line("resourceSpans", "scopeSpans", "spans", &spans(from));
+    // The last line waits for the next.
+    let bytes = Arc::new(BytesSource::new(format!("{}\n{}\n", line(0), line(2)).into_bytes()));
+    let parsed = ParsedFile::from_indexed(IndexedFile::index_now(bytes.clone(), Default::default()).unwrap());
+    let space = Arc::new(Space::of_read("live".into(), vec![SpaceFile::read("live.jsonl".into(), "live.jsonl".into(), parsed.clone())], Reading::default(), 4, 2));
+    let model = Model::start(space.clone(), true);
+    ready(&model);
+    assert_eq!(model.span_count(), 2);
+    let had = vec![parsed.len()];
+    bytes.append(format!("{}\n", line(4)).as_bytes());
+    parsed.indexed.as_ref().unwrap().extend().unwrap();
+    let grown = Arc::new(space.appended(&had).expect("the lines appended"));
+    assert!(model.follow(grown), "the same lineage");
+    ready(&model);
+    assert_eq!(model.span_count(), 4);
+    let p = model.progress();
+    assert_eq!((p.lines_read, p.lines_total), (2, 3));
+    let s = model.snapshot();
+    assert_eq!(s.lookup_all(Src { file: 0, line: 3 }).len(), 1, "the second record of the second line");
+    assert_eq!(s.lookup(Src { file: 0, line: 4 }), None, "the last line waits");
 }

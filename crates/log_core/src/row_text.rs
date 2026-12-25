@@ -289,11 +289,24 @@ fn table(columns: &[String], rows: &[OutRow], o: &Options) -> Output {
     }
 }
 
+/// The parts of the `line` cell of a record, "12, record 3 of 8": line, record, records.
+fn record_of_line(cell: &str) -> Option<(u64, u64, u64)> {
+    let (line, rest) = cell.split_once(", record ")?;
+    let (n, of) = rest.split_once(" of ")?;
+    Some((line.parse().ok()?, n.parse().ok()?, of.parse().ok()?))
+}
+
 fn object(columns: &[String], row: &OutRow) -> Value {
     let mut out = Map::new();
     for (i, name) in columns.iter().enumerate() {
         let text = cell(row, i);
         let value = match name.as_str() {
+            // A record's cell says which one too: `line` stays the number, `record` says the rest.
+            "line" if record_of_line(text).is_some() => {
+                let Some((line, n, of)) = record_of_line(text) else { continue };
+                out.insert("record".to_string(), serde_json::json!({ "n": n, "of": of }));
+                Value::from(line)
+            }
             "row" | "line" => text.parse::<u64>().map_or_else(|_| Value::from(text), Value::from),
             _ => Value::from(text),
         };
@@ -516,6 +529,14 @@ mod tests {
         o.max_chars = Some(1);
         let out = render(&columns, &rows, &o);
         assert_eq!((out.shown, out.left, out.next_row), (1, 1, Some(4)));
+    }
+
+    #[test]
+    fn a_record_gives_its_line_as_a_number_and_says_which_it_is() {
+        let columns = cols(&["row", "line"]);
+        let o = Options { format: Format::Json, fold: Fold::Off, max_chars: None };
+        let out = render(&columns, &[row(1, &["1", "12, record 3 of 8"]), row(2, &["2", "13"])], &o);
+        assert_eq!(out.rows, [serde_json::json!({"row": 1, "line": 12, "record": {"n": 3, "of": 8}}), serde_json::json!({"row": 2, "line": 13})]);
     }
 
     #[test]

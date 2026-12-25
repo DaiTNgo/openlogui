@@ -1,6 +1,7 @@
 use crate::model::{LogEntry, LogLevel};
 use crate::parser::event::{LogEvent, SpanList};
-use crate::parser::{otlp_line, time};
+use crate::parser::otlp_line::{self, RecordKind};
+use crate::parser::time;
 pub use crate::parser::time::read_timestamp;
 use rayon::prelude::*;
 use regex::Regex;
@@ -293,13 +294,28 @@ impl LineParser {
         self.format = format;
     }
 
+    pub(crate) fn format(&self) -> Option<&CompiledFormat> {
+        self.format.as_deref()
+    }
+
     pub(crate) fn set_parent(&mut self, parent: Option<usize>) {
         self.parent = parent;
     }
 
     /// The entry for line number `index`.
     pub(crate) fn parse(&mut self, index: usize, line: &str) -> LogEntry {
-        let mut event = parse_line(index, line, self.format.as_deref());
+        self.entry(index, parse_line(index, line, self.format.as_deref()))
+    }
+
+    /// The entry for row number `index`: a line, or the record of one (`LineMeta::record`).
+    pub(crate) fn parse_row(&mut self, index: usize, record: Option<RecordKind>, text: &str) -> LogEntry {
+        match record {
+            Some(kind) => self.entry(index, record_event(index, &otlp_line::record(kind, text))),
+            None => self.parse(index, text),
+        }
+    }
+
+    fn entry(&mut self, index: usize, mut event: LogEvent<'_>) -> LogEntry {
         if event.has_time {
             self.parent = Some(index);
         } else if let Some(p) = self.parent {
@@ -405,8 +421,8 @@ fn parse_line<'a>(index: usize, raw_line: &'a str, format: Option<&CompiledForma
 
     // Try parsing JSON log line first
     if line_trimmed.starts_with('{') && line_trimmed.ends_with('}') {
-        if let Some(found) = otlp_line::read(line_trimmed) {
-            return otlp_event(index, found, raw_line);
+        if let Some(records) = otlp_line::records(line_trimmed) {
+            return otlp_event(index, &records, raw_line);
         }
         if let Some(event) = parse_json_log_event(index, line_trimmed, raw_line) {
             return event;
@@ -567,7 +583,7 @@ fn string_end(b: &[u8], i: usize) -> usize {
 }
 
 /// Index just after the object or array starting at `i`.
-fn container_end(b: &[u8], i: usize) -> usize {
+pub(crate) fn container_end(b: &[u8], i: usize) -> usize {
     let mut depth = 0usize;
     let mut j = i;
     while j < b.len() {
@@ -656,7 +672,8 @@ fn json_value_spans(line: &str) -> SpanList {
 
 /// An OTLP line: its time, level and message are its records' (`otlp_line`); one whose records say nothing is all
 /// message, as any JSON with no message key.
-fn otlp_event<'a>(index: usize, found: otlp_line::OtlpLine<'a>, raw_line: &'a str) -> LogEvent<'a> {
+pub(crate) fn otlp_event<'a>(index: usize, records: &[otlp_line::Record<'a>], raw_line: &'a str) -> LogEvent<'a> {
+    let found = otlp_line::OtlpLine::of(records);
     // Where `part`, a stretch of the line, is in it.
     let range = |part: &str| {
         let start = part.as_ptr() as usize - raw_line.as_ptr() as usize;
@@ -673,8 +690,18 @@ fn otlp_event<'a>(index: usize, found: otlp_line::OtlpLine<'a>, raw_line: &'a st
         None => {}
     }
     event.counted_time = found.time.is_some();
-    event.more_records = found.message.map_or(0, |_| found.records.saturating_sub(1));
     if found.time.is_some() { event } else { event.without_time() }
+}
+
+/// A record that is a row of its own. It stands alone: with no time it is no Continuation Line, and has no
+/// timestamp (`filter_index::has_timestamp`).
+pub(crate) fn record_event<'a>(index: usize, record: &otlp_line::Record<'a>) -> LogEvent<'a> {
+    let mut event = otlp_event(index, std::slice::from_ref(record), record.text);
+    if !event.has_time {
+        event.has_time = true;
+        event.timestamp = 0.0;
+    }
+    event
 }
 
 fn parse_json_log_event<'a>(index: usize, json_text: &'a str, raw_line: &'a str) -> Option<LogEvent<'a>> {

@@ -267,3 +267,38 @@ fn read_rows_and_search_rows() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+/// The records of an OTLP line are rows that share `line` and say which they are; a Search finds them by their
+/// resource too, and says so (tickets otlp-records/05 and 06).
+#[test]
+fn a_record_says_its_line_and_place_and_how_it_was_found() {
+    let _serial = crate::serial();
+    let path = std::env::temp_dir().join(format!("log_nsh_mcp_records_{}.json", std::process::id()));
+    let record = |body: &str| format!(r#"{{"timeUnixNano":"1765900000000000000","severityText":"INFO","body":{{"stringValue":"{body}"}}}}"#);
+    let request = |service: &str, records: &[String]| {
+        format!(r#"{{"resourceLogs":[{{"resource":{{"attributes":[{{"key":"service.name","value":{{"stringValue":"{service}"}}}}]}},"scopeLogs":[{{"logRecords":[{}]}}]}}]}}"#, records.join(","))
+    };
+    std::fs::write(&path, format!("{}\n{}\n", request("checkout", &[record("one"), record("checkout two"), record("three")]), request("billing", &[record("alone")]))).unwrap();
+    // SAFETY: set before the engine starts, behind `serial`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", std::env::temp_dir().join(format!("log_nsh_cfg_mcp_records_{}", std::process::id()))) };
+    log_nsh::set_open_path(Some(path.clone()));
+    testing::enable();
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(860.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    app.wait(Duration::from_millis(1500)).unwrap();
+
+    let v = read(&mut app, None, 0, 10).unwrap();
+    let said: Vec<(u64, Value)> = v["rows"].as_array().unwrap().iter().map(|r| (r["line"].as_u64().unwrap(), r["record"].clone())).collect();
+    let of = |n: u32| serde_json::json!({ "n": n, "of": 3 });
+    assert_eq!(said, [(1, of(1)), (1, of(2)), (1, of(3)), (2, Value::Null)], "{v}");
+    assert_eq!(v["rows"][2]["message"], "three", "{v}");
+
+    let v = find(&mut app, "checkout", false, 0, 10).unwrap();
+    let by: Vec<Value> = v["rows"].as_array().unwrap().iter().map(|r| r["found_by"].clone()).collect();
+    assert_eq!((rows_of(&v), by), (vec![0, 1, 2], vec!["resource".into(), Value::Null, "resource".into()]), "{v}");
+    drop(app);
+    let _ = std::fs::remove_file(&path);
+}

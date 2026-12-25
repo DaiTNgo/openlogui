@@ -204,7 +204,23 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     };
     let picked: Vec<usize> = (start..end).filter_map(|i| set.get(i)).collect();
     let out_rows = log.space.out_rows(&picked, &columns, page.with_block);
-    let out = row_text::render(&columns, &out_rows, &options);
+    let mut out = row_text::render(&columns, &out_rows, &options);
+    // Records found by their resource or scope only: their own text has no Match to show.
+    if searched {
+        if let Some(Ok(Some(search))) = pick.query.as_deref().map(|q| Compiled::compile(q, pick.regex, Tone::Light)) {
+            let found: Vec<(usize, usize)> = out_rows.iter().take(out.shown).map(|r| r.row).enumerate().filter(|&(_, n)| log.space.found_by_resource(n, &search)).collect();
+            if format == Format::Json {
+                for &(i, _) in &found {
+                    if let Some(row) = out.rows.get_mut(i) {
+                        row["found_by"] = "resource".into();
+                    }
+                }
+            } else if !found.is_empty() {
+                let rows: Vec<String> = found.iter().map(|(_, n)| n.to_string()).collect();
+                notes.push(format!("note: found by resource or scope only: rows {}", rows.join(", ")));
+            }
+        }
+    }
 
     let len = log.space.len();
     let mut first = if searched {

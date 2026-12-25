@@ -59,6 +59,7 @@ mod middle_click_close;
 mod no_duplicate_spaces;
 mod no_literals;
 mod no_own_looks;
+mod otlp_records;
 mod palette;
 mod palette_scope;
 mod patterns_all_values;

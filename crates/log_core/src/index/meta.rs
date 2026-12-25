@@ -4,6 +4,7 @@
 //! made only when the line is read again to be shown.
 
 use crate::model::{LogEntry, LogLevel};
+use crate::parser::otlp_line::RecordKind;
 
 /// The effective timestamp of a file's lines before its first timestamp,
 /// while the file has none yet.
@@ -19,6 +20,9 @@ pub mod flags {
     /// `ts_us` is the Arrival Time of the line (a Local Live File without
     /// times, `index::arrival`): the time is not in the line's text.
     pub const ARRIVAL: u8 = 8;
+    /// The row is a record of a line that has several: its `RecordKind`, 0 when it is a line.
+    pub(super) const RECORD: u8 = 0b11 << RECORD_SHIFT;
+    pub(super) const RECORD_SHIFT: u8 = 4;
 }
 
 /// One line's metadata.
@@ -49,6 +53,11 @@ impl LineMeta {
         self.flags & flags::HAS_TIME != 0
     }
 
+    /// What record the row is, when its line has several (`index::records`); None for a line.
+    pub(crate) fn record(&self) -> Option<RecordKind> {
+        RecordKind::of((self.flags & flags::RECORD) >> flags::RECORD_SHIFT)
+    }
+
     pub fn level(&self) -> LogLevel {
         LEVELS.get(self.level as usize).copied().unwrap_or(LogLevel::Unknown)
     }
@@ -70,6 +79,8 @@ pub(crate) struct RawMeta {
     pub(crate) not_utf8: bool,
     /// `ts_us` is the Arrival Time of the line, not a time read from it.
     pub(crate) arrival: bool,
+    /// The row is this record of a line that has several.
+    pub(crate) record: Option<RecordKind>,
 }
 
 /// The seconds of a timestamp in µs, as the parser reads a time.
@@ -91,6 +102,7 @@ impl RawMeta {
             level: entry.level,
             not_utf8: false,
             arrival: false,
+            record: None,
         }
     }
 }
@@ -181,6 +193,9 @@ impl MetaTable {
         let mut flags = if raw.not_utf8 { flags::NOT_UTF8 } else { 0 };
         if raw.arrival {
             flags |= flags::ARRIVAL;
+        }
+        if let Some(kind) = raw.record {
+            flags |= (kind as u8) << flags::RECORD_SHIFT;
         }
         let parent_dist = if raw.has_time {
             flags |= flags::HAS_TIME;

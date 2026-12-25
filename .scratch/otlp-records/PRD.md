@@ -24,7 +24,7 @@ One line of such a file is one request of many records (the Collector batches th
 - The OpenTelemetry tab goes to the row of the record, not to the line.
 - A Scope that hides INFO drops the INFO records and keeps the ERROR ones of the same line.
 
-**Not split:** a line of one record (its row stays the whole line, as today); a line with no records; a line that is not whole JSON; a file read by a Reader Plugin or by a Log Format whose template was changed. These read as they do now.
+**Not split:** a line of one record (its row stays the whole line, as today); a line with no records; a line that is not whole JSON; a file read by a Reader Plugin; a line the template of its Log Format matches (one it does not match is read by Auto-detect, so it is split: a `*.jsonl` file opens with JSON Lines). These read as they do now.
 
 ## How
 

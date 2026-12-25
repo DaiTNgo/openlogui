@@ -422,7 +422,19 @@ impl Matcher {
 
     /// Whether `line` satisfies the expression.
     pub fn is_match(&self, line: &str) -> bool {
-        eval(&self.root, line)
+        eval(&self.root, line, &[])
+    }
+
+    /// Which Phrases `text` holds, by their index in [`Self::phrase_keys`].
+    pub(crate) fn phrases_in(&self, text: &str) -> Vec<bool> {
+        let mut out = vec![false; self.keys.len()];
+        mark(&self.root, text, &mut out);
+        out
+    }
+
+    /// `is_match` of `line`, the Phrases `elsewhere` marks being there too (`phrases_in` of other texts).
+    pub(crate) fn is_match_with(&self, line: &str, elsewhere: &[bool]) -> bool {
+        eval(&self.root, line, elsewhere)
     }
 
     /// Byte ranges of every Phrase occurrence in `line`, each tagged with its
@@ -526,11 +538,18 @@ fn candidate(node: &Node, loose: &mut Loose) -> (String, usize) {
     }
 }
 
-fn eval(node: &Node, line: &str) -> bool {
+fn eval(node: &Node, line: &str, elsewhere: &[bool]) -> bool {
     match node {
-        Node::Phrase(_, words) => first_phrase_occurrence(words, line, 0).is_some(),
-        Node::And(parts) => parts.iter().all(|p| eval(p, line)),
-        Node::Or(parts) => parts.iter().any(|p| eval(p, line)),
+        Node::Phrase(id, words) => elsewhere.get(*id) == Some(&true) || first_phrase_occurrence(words, line, 0).is_some(),
+        Node::And(parts) => parts.iter().all(|p| eval(p, line, elsewhere)),
+        Node::Or(parts) => parts.iter().any(|p| eval(p, line, elsewhere)),
+    }
+}
+
+fn mark(node: &Node, text: &str, out: &mut [bool]) {
+    match node {
+        Node::Phrase(id, words) => out[*id] = out[*id] || first_phrase_occurrence(words, text, 0).is_some(),
+        Node::And(parts) | Node::Or(parts) => parts.iter().for_each(|p| mark(p, text, out)),
     }
 }
 

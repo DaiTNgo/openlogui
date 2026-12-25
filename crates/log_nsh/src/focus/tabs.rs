@@ -1077,7 +1077,7 @@ fn find_hits(w: Ws) {
                         &|done, total| {
                             pct.store(((done * 100) / total.max(1)).min(99) as u8, Ordering::Relaxed);
                         },
-                        &|line| c2.is_match(line),
+                        &c2,
                     )?;
                     Some(match from {
                         Some((_, old)) => add_hits(old, new),

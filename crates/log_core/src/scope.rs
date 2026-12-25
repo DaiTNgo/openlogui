@@ -13,7 +13,7 @@ use crate::filter::{ColumnFilter, FilterState, ValueState, ValueTest};
 use crate::filter_index::{ViewIndexRead, column_value};
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::text::{LineConfig, LineParser};
+use crate::parser::text::{LineConfig, LineParser, record_event};
 use crate::pattern::mask::Analyzed;
 use crate::pattern::template::Template;
 use crate::row_set::RowSet;
@@ -377,6 +377,9 @@ pub struct Kept {
     pub dropped: u64,
     /// Where in the batch each kept line was.
     pub from: Vec<usize>,
+    /// The lines kept only in part, by their place in `lines`: an OTLP line of
+    /// several records, and the places in it (0-based) of those kept.
+    pub partly: Vec<(usize, Vec<u32>)>,
 }
 
 /// Keeps the lines of a stream (a Live source's batches, in order) that the
@@ -387,6 +390,9 @@ pub struct Kept {
 pub struct LineKeeper {
     test: Arc<ScopeTest>,
     parser: LineParser,
+    /// Each record of an OTLP line that has several is judged by itself
+    /// (`IndexOptions::splits`), as each is a row.
+    splits: bool,
     /// The group of the latest line with a time is kept (`None`: no such line yet).
     parent: Option<bool>,
     /// Lines read, to number them for the parser.
@@ -396,11 +402,11 @@ pub struct LineKeeper {
 }
 
 impl LineKeeper {
-    pub fn new(test: Arc<ScopeTest>, format: Option<Arc<CompiledFormat>>, config: Arc<LineConfig>) -> Self {
+    pub fn new(test: Arc<ScopeTest>, format: Option<Arc<CompiledFormat>>, config: Arc<LineConfig>, splits: bool) -> Self {
         let mut parser = LineParser::new();
         parser.set_format(format);
         parser.set_config(config);
-        Self { test, parser, parent: None, seen: 0, dropped: 0 }
+        Self { test, parser, splits, parent: None, seen: 0, dropped: 0 }
     }
 
     /// The same Scope for a stream that starts over: no latest Parent Line,
@@ -411,9 +417,10 @@ impl LineKeeper {
     }
 
     /// Read lines with another Log Format and Detected Fields from now on.
-    pub fn read_with(&mut self, format: Option<Arc<CompiledFormat>>, config: Arc<LineConfig>) {
+    pub fn read_with(&mut self, format: Option<Arc<CompiledFormat>>, config: Arc<LineConfig>, splits: bool) {
         self.parser.set_format(format);
         self.parser.set_config(config);
+        self.splits = splits;
     }
 
     /// Whether it keeps every line: the batches can go on untouched.
@@ -442,17 +449,42 @@ impl LineKeeper {
     /// `bytes` is the length of each line where it came from (empty: not
     /// known, each line's own length and its line break are used).
     pub fn filter(&mut self, lines: Vec<String>, bytes: &[u32]) -> Kept {
+        self.filter_of(lines, bytes, |_| None)
+    }
+
+    /// [`Self::filter`] for lines of which only some records are left: `left`
+    /// gives their places for the line at a place in `lines` (None: all are).
+    pub fn filter_of(&mut self, lines: Vec<String>, bytes: &[u32], left: impl Fn(usize) -> Option<Vec<u32>>) -> Kept {
         let mut out = Kept::default();
         let known = bytes.len() == lines.len();
         for (i, line) in lines.into_iter().enumerate() {
             let len = if known { bytes[i] } else { line.len() as u32 + 1 };
             self.seen += 1;
-            let entry = self.parser.parse(self.seen, &line);
-            if entry.has_time {
-                self.parent = Some(self.test.keeps_entry(&entry));
-            }
-            // Above the first line with a time, a line is its own group.
-            if self.parent.unwrap_or_else(|| self.test.keeps_entry(&entry)) {
+            let records = self.splits.then(|| crate::index::records::split_line(&line, self.parser.format())).flatten();
+            let keeps = if let Some(records) = &records {
+                let left = left(i);
+                let mut kept = Vec::new();
+                for (n, record) in (0..).zip(records) {
+                    let keeps = self.test.keeps_entry(&LogEntry::from_event(record_event(self.seen, record)));
+                    self.parent = Some(keeps);
+                    if keeps && left.as_ref().is_none_or(|l| l.contains(&n)) {
+                        kept.push(n);
+                    }
+                }
+                let any = !kept.is_empty();
+                if any && kept.len() < records.len() {
+                    out.partly.push((out.lines.len(), kept));
+                }
+                any
+            } else {
+                let entry = self.parser.parse(self.seen, &line);
+                if entry.has_time {
+                    self.parent = Some(self.test.keeps_entry(&entry));
+                }
+                // Above the first line with a time, a line is its own group.
+                self.parent.unwrap_or_else(|| self.test.keeps_entry(&entry))
+            };
+            if keeps {
                 out.lines.push(line);
                 out.lens.push(len);
                 out.from.push(i);
@@ -800,7 +832,7 @@ mod tests {
     }
 
     fn keeper(scope: &Scope) -> LineKeeper {
-        LineKeeper::new(Arc::new(scope.compile()), None, Arc::default())
+        LineKeeper::new(Arc::new(scope.compile()), None, Arc::default(), true)
     }
 
     fn stream() -> Vec<String> {

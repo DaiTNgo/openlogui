@@ -54,7 +54,7 @@ impl Space {
         // scan only the referenced rows instead of whole files.
         if span < 4_096 {
             let rows: Vec<usize> = (range.start..end).collect();
-            let hits = self.scan_listed(&rows, cancel, on_progress, &|l| test.text(l))?;
+            let hits = self.listed(&rows, cancel, on_progress, test)?;
             let mut out = crate::row_set::RowSet::from(hits);
             out.optimize();
             return Some(out);
@@ -136,14 +136,25 @@ impl Space {
         Some(out)
     }
 
-    /// Scans specific ascending `rows` (e.g. Focus Find) directly via
+    /// The rows of `rows` (ascending) the Search matches (e.g. Focus Find), scanned directly via
     /// `ByteSource` + `LineIndex` without touching `RowCache` or `LineParser`.
     pub fn scan_listed(
         &self,
         rows: &[usize],
         cancel: &std::sync::atomic::AtomicBool,
         on_progress: &(dyn Fn(usize, usize) + Sync),
-        match_line: &(dyn Fn(&str) -> bool + Sync),
+        search: &crate::search::Compiled,
+    ) -> Option<Vec<usize>> {
+        let line = |l: &str| search.is_match(l);
+        self.listed(rows, cancel, on_progress, &LineTest::search(&line, search))
+    }
+
+    fn listed(
+        &self,
+        rows: &[usize],
+        cancel: &std::sync::atomic::AtomicBool,
+        on_progress: &(dyn Fn(usize, usize) + Sync),
+        test: &LineTest,
     ) -> Option<Vec<usize>> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         if rows.is_empty() {
@@ -181,7 +192,7 @@ impl Space {
                         let d = done.fetch_add(n, Ordering::Relaxed) + n;
                         on_progress(d, total);
                     },
-                    match_line,
+                    test,
                 )?;
                 let mut hi = 0usize;
                 for &(line, row) in &pairs {
@@ -197,7 +208,7 @@ impl Space {
                     if cancel.load(Ordering::Relaxed) {
                         return None;
                     }
-                    if file.parsed.line(line).is_some_and(|t| match_line(&t)) {
+                    if file.parsed.line(line).is_some_and(|t| test.text(&t)) {
                         matched.push(row);
                     }
                 }
