@@ -257,7 +257,7 @@ fn set_format(cx: &Ctx) -> Result<Value, String> {
         // Several files: the Source File's Log Format of that file (ADR-0029).
         Some(i) if e.sources.len() > 1 => super::format_apply::set_source_format(cx.w, e.id, i, choice),
         Some(i) => {
-            let path = e.sources.get(i).and_then(|s| s.local_path()).ok_or_else(|| format!("file {i} of {} is not on this computer", e.name))?;
+            let path = super::format_apply::own_format_path(cx.w, e.id).ok_or_else(|| format!("file {i} of {} is not on this computer", e.name))?;
             super::format_apply::set_file_format(cx.w, &path, choice);
         }
         None => super::format_apply::set_space_format(cx.w, e.id, choice, if every { Every::Yes } else { Every::No }),

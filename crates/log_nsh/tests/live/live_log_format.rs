@@ -135,6 +135,16 @@ fn a_live_log_space_has_log_format_on_its_menu() {
     until(&mut app, "api's columns again", |a| shows(a, "columns-head-pid") && !shows(a, "columns-head-thread"));
     assert_eq!(heads(&app), vec!["time", "level", "pid", "module", "message"]);
 
+    // The status bar's Log Format button picks for the same file, by the name it is followed by.
+    for (format, head) in [("worker", "columns-head-thread"), ("api", "columns-head-pid")] {
+        app.press("id:log-format").unwrap();
+        settle(&mut app, 100);
+        app.choose_menu_item(format).unwrap();
+        settle(&mut app, 100);
+        assert!(shows(&app, &format!("id:{head}")), "{format} from the status bar: {:?}", heads(&app));
+        assert!(has(&app, format), "the button names it");
+    }
+
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -182,6 +192,14 @@ fn many_live_lines_show_the_log_format_picked_at_once() {
     app.choose_menu_item("Log Format > worker").unwrap();
     assert_eq!(heads(&app), vec!["time", "level", "thread", "verb", "message"]);
     assert_eq!(order(&app, LINES - 1), 1, "the same lines: {:?}", texts(&app));
+
+    // And from the status bar, there and back.
+    for (format, head) in [("api", "pid"), ("worker", "thread")] {
+        app.press("id:log-format").unwrap();
+        settle(&mut app, 100);
+        app.choose_menu_item(format).unwrap();
+        assert!(heads(&app).iter().any(|h| h == head), "{format} at once: {:?}", heads(&app));
+    }
 
     let mut f = std::fs::OpenOptions::new().append(true).open(&api).unwrap();
     f.write_all((LINES..LINES + 5).map(line).collect::<String>().as_bytes()).unwrap();
