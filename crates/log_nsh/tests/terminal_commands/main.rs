@@ -15,6 +15,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
 
 mod agent_commands;
 mod agent_groups;
+mod agent_sets;
 mod agent_tab_views;
 mod browser_console_gui;
 mod command_args;
