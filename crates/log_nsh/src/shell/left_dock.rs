@@ -17,6 +17,7 @@
 
 use nsh_icon_lucide::Lucide;
 use nsh_base::theme;
+use crate::spaces::ask::Place;
 use crate::spaces::actions::Target;
 use crate::kit::*;
 use crate::kit::overlay::tip;
@@ -293,7 +294,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         // A Live one connected: its green dot, at the row's end (in the ⋯'s slot).
         let dot_id = e.connected.then(|| format!("space-{id}-connected"));
         let row_ref = element_ref();
-        crate::spaces::ask::focus_after_rename(w, Target::Space(id), row_ref);
+        crate::spaces::ask::focus_after_rename(w, Target::Space(id), Place::Row, row_ref);
         let row = row
             .flex_1()
             .min_w(px(0.0))
@@ -312,7 +313,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let me = element_ref();
         let mut outer = view().element_ref(&me).h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
-        outer = outer.child(crate::spaces::ask::every_file_at_row(w, crate::shell::space_menu::ASKS, id, me)).child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::Space(id), sp::XXS + size::ICON_LG + NAME_IN, me));
+        outer = outer.child(crate::spaces::ask::every_file_at(w, crate::shell::space_menu::ASKS, id, Place::Row, me)).child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::Space(id), sp::XXS + size::ICON_LG + NAME_IN, me));
         // Made by an agent: its mark, always there (hover moves nothing).
         if let Some(agent) = &e.made_by {
             outer = outer.child(agent_mark(id, agent));
@@ -359,7 +360,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
                 let (me, row_ref) = (element_ref(), element_ref());
-                crate::spaces::ask::focus_after_rename(w, Target::File(id, i), row_ref);
+                crate::spaces::ask::focus_after_rename(w, Target::File(id, i), Place::Row, row_ref);
                 let file_row = row_ground(view().element_ref(&me).h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
                     row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))), true)
                         .flex_1()

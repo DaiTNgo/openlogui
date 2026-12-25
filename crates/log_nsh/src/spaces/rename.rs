@@ -31,8 +31,7 @@ pub fn rename_static(w: Ws, t: Target, new: String) {
     };
     // From the space as it is when the read starts (another open may have added files).
     let to = new.clone();
-    crate::spaces::open::load_planned(w, id,
-        false,
+    crate::spaces::open::load_in_place(w, id,
         std::rc::Rc::new(move |e: &crate::spaces::entry::SpaceEntry| {
             let mut e = e.clone();
             match t {

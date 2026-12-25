@@ -190,6 +190,7 @@ pub(crate) struct Btn {
     disabled: Option<Flag>,
     checked: Option<Flag>,
     popup: Option<Flag>,
+    focus_ref: Option<ElementRef>,
     expanded: Option<Flag>,
     key: Option<SharedString>,
     mono: bool,
@@ -238,6 +239,7 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         disabled: None,
         checked: None,
         popup: None,
+        focus_ref: None,
         expanded: None,
         key: None,
         mono: false,
@@ -520,6 +522,12 @@ impl Btn {
     /// A press leaves the keyboard focus where it is, and Tab skips it.
     pub(crate) fn no_focus(mut self) -> Self {
         self.focus = false;
+        self
+    }
+
+    /// `el.focus()` puts the keyboard focus on this button (an `element_ref` is of the box around it, which takes none).
+    pub(crate) fn focus_ref(mut self, el: &ElementRef) -> Self {
+        self.focus_ref = Some(*el);
         self
     }
 
@@ -871,7 +879,7 @@ impl Btn {
         let paint = self.paint();
         let mut v = self.outer(&paint);
         // Neither component has focus events: the box hears them.
-        let mut target = None;
+        let mut target = self.focus_ref.take();
         if let Some(held) = self.held.take() {
             v = v.on_focus(held.on_focus).on_blur(held.on_blur);
             target = Some(held.target);

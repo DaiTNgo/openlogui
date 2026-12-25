@@ -26,7 +26,7 @@ use super::files_view::keep_both_name;
 use crate::devices::Transfer;
 use crate::devices::base;
 use nsh_core::prelude::*;
-use crate::ws::Page;
+use crate::ws::{Page, ToastAction};
 use crate::ws::Ws;
 use log_core::device::Kind;
 use log_core::device;
@@ -286,8 +286,15 @@ pub fn sweep(w: Ws) {
     });
     if !kept.is_empty() {
         let what = kept.iter().map(|p| base(&p.remote)).collect::<Vec<_>>().join(", ");
-        w.say(format!("Changes to {what} were not uploaded: kept in {}. Edit… the file again to upload them.", crate::files::paths::tilde(&edit_root())));
+        // One is shown itself, several by the folder that holds them.
+        let at = if let [one] = &kept[..] { one.local.clone() } else { edit_root() };
+        say_kept(w, format!("Changes to {what} were not uploaded: kept in {}. Edit… the file again to upload them.", crate::files::paths::tilde(&edit_root())), at);
     }
+}
+
+/// Says that changes were not uploaded, with the copy at `at` one press away. It is work that can be lost: it stays.
+fn say_kept(w: Ws, text: String, at: PathBuf) {
+    w.say_until(text, ToastAction::Reveal { folder: at });
 }
 
 /// Deletes the files under `dir` that are not in `keep` (and the folders left empty); `pending.tsv` stays.
@@ -374,7 +381,7 @@ fn open_local(w: Ws, file: PathBuf) {
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = open_with(editor.trim(), &file).await {
-                w.say(format!("Could not open {}: {e}. Set an Editor in Settings › Devices.", base(&file.display().to_string())));
+                w.say_with(format!("Could not open {}: {e}. Set an Editor in Settings › Devices.", base(&file.display().to_string())), ToastAction::setting("Open Settings", log_core::prefs::EDITOR));
             }
         })
     });
@@ -713,11 +720,12 @@ pub fn end_device(w: Ws, name: &str) {
     if keys.is_empty() {
         return;
     }
+    let mut kept: Vec<(String, PathBuf)> = Vec::new();
     for key in keys {
         let Some(s) = SESSIONS.with(|m| m.borrow_mut().remove(&key)) else { continue };
         if s.unsaved() {
             pending_put(&key, &s.local, s.server);
-            w.say(format!("Changes to {} were not uploaded: kept in {}. Edit… it again to upload them.", base(&key.1), crate::files::paths::tilde(&s.local)));
+            kept.push((base(&key.1).to_string(), s.local.clone()));
         } else {
             let _ = std::fs::remove_file(&s.local);
             prune_dirs(&s.local);
@@ -725,6 +733,12 @@ pub fn end_device(w: Ws, name: &str) {
                 pending_remove(&key);
             }
         }
+    }
+    if let [(name, at)] = &kept[..] {
+        say_kept(w, format!("Changes to {name} were not uploaded: kept in {}. Edit… it again to upload them.", crate::files::paths::tilde(at)), at.clone());
+    } else if !kept.is_empty() {
+        let names = kept.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ");
+        say_kept(w, format!("Changes to {names} were not uploaded: kept in {}. Edit… each again to upload them.", crate::files::paths::tilde(&edit_root())), edit_root());
     }
     w.dev.update(name, |rt| {
         rt.transfers.retain(|t| !t.editing);

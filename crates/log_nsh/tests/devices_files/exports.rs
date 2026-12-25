@@ -75,6 +75,8 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     settle(&mut app, 100);
     app.choose_menu_item("Export lines…").unwrap();
     wait_until(&mut app, "the tab's lines saved", |_| read(&focus).lines().count() == 300);
+    // The note offers the file itself.
+    wait_until(&mut app, "Show in Finder", |a| shows(a, "toast-action") && texts(a).iter().any(|t| t.starts_with("Saved the lines to")));
     assert!(read(&focus).starts_with("2026-12-08 10:00:00.000 INFO api line 0\n"));
     assert_eq!(log_nsh::diagnostics::probe::take_exports(), vec![true], "written off the UI thread");
 
@@ -102,6 +104,7 @@ fn exports_are_written_off_the_ui_thread_and_a_large_bookmark_is_virtualized() {
     assert!(!read(&md).contains("!["), "{}", read(&md));
     assert!(!root.join("bookmarks-1.png").exists());
     wait_until(&mut app, "the status says no picture", |a| texts(a).iter().any(|t| t.contains("no picture could be drawn")));
+    assert!(shows(&app, "toast-action"), "{:?}", texts(&app));
 
     // A name typed with .md keeps that name: no `.md.md`, and no lines alone.
     let typed = root.join("typed.md");

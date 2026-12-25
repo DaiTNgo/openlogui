@@ -242,10 +242,33 @@ pub fn text_selected(w: Ws, n: usize, cell: &str, shown: &str, at: CellAt, text:
     text_sel.set(Some(TextSel { space, row: n, range: offset + begin..offset + end, text: text.to_string(), message: matches!(cell, "msg" | "fp-msg") }));
 }
 
+/// Says `text` at the current line, where the eyes are (ADR-0054): in the list the keyboard is in, else the other. In
+/// the status bar when no current line is in sight, or an agent asked.
+fn say_at_line(w: Ws, text: &str) {
+    if crate::ws::agent_acts() || w.selected.get_untracked().is_none() {
+        return w.say(text.to_string());
+    }
+    let text = text.to_string();
+    let bottom_first = w.focus_open.get_untracked() && w.fp.keys_here().get_untracked();
+    w.root.run(|| {
+        spawn(async move {
+            for bottom in [bottom_first, !bottom_first] {
+                let list = if bottom { w.fp.list() } else { w.list };
+                let (Some(row), Some(list)) = (w.current_row[usize::from(bottom)].measure().await, list.measure().await) else { continue };
+                let (top, end) = (list.page.y.0, list.page.y.0 + list.frame.size.height.0);
+                if row.page.y.0 >= top && row.page.y.0 + row.frame.size.height.0 <= end {
+                    return w.marks.line_note.set(Some((bottom, text)));
+                }
+            }
+            w.say(text)
+        });
+    });
+}
+
 /// M: a Marker on the selected text in the color used last; on a
 /// Marker already there, the next color.
 pub fn mark_here(w: Ws, swatch_at: Option<usize>) {
-    let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press M".into()) };
+    let Some(sel) = w.marks.text_sel().get() else { return say_at_line(w, "Select some text in a line first, then press M") };
     mark_range(w, sel.space, sel.row, sel.range, swatch_at, None);
 }
 
@@ -275,7 +298,7 @@ pub fn mark_range(w: Ws, space: u64, row: usize, range: std::ops::Range<usize>, 
 
 /// H: the selected text painted everywhere (a Text Highlight); H again changes its color.
 pub fn mark_everywhere(w: Ws, swatch_at: Option<usize>) {
-    let Some(sel) = w.marks.text_sel().get() else { return w.say("Select some text in a line first, then press H".into()) };
+    let Some(sel) = w.marks.text_sel().get() else { return say_at_line(w, "Select some text in a line first, then press H") };
     highlight_text(w, &sel.text, swatch_at);
 }
 
@@ -452,7 +475,7 @@ pub fn focus_on_text(w: Ws, text: &str, focused: bool) {
 /// (`more_cmds::highlight_color`).
 pub fn color_menu(w: Ws) {
     if w.marks.text_sel().get_untracked().is_none() {
-        return w.say("Select some text in a line first, then pick its color".into());
+        return say_at_line(w, "Select some text in a line first, then pick its color");
     }
     let pick = move |color: &'static str, everywhere: bool| {
         let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "color": color, "everywhere": everywhere }));

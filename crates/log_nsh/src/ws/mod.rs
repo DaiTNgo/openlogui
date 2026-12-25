@@ -73,6 +73,8 @@ pub struct Ws {
     pub undo_stack: Signal<Vec<Undo>>,
     /// The short note in the status bar, if one shows.
     pub toast: Signal<Option<Toast>>,
+    /// The current line's row in the Main View and in the Bottom View, while it is drawn there.
+    pub(crate) current_row: [ElementRef; 2],
     /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
     pub vw: crate::view::ViewsState,
     /// How wide each column is, for the Column Headers and the rows of both views.
@@ -191,6 +193,7 @@ impl Ws {
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
+            current_row: [element_ref(), element_ref()],
             vw,
             widths: vw.widths(),
             list: element_ref(),

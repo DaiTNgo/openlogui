@@ -1,7 +1,7 @@
 //! The one writer of Bookmarks: keep, add, move, remove, note, export; and of their lists: open, make, name, close.
 
 use crate::spaces::SharedSpace;
-use crate::ws::Ws;
+use crate::ws::{ToastAction, Ws};
 use std::path::PathBuf;
 use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::prelude::*;
@@ -348,13 +348,13 @@ pub async fn export_bookmarks_to(w: Ws, sp: SharedSpace, list: Vec<Bookmark>, ti
     .await;
     let first = if markdown { names.markdown.clone() } else { names.image(1) };
     match r {
-        Ok(()) => w.say(match no_picture {
+        Ok(()) => w.say_with(match no_picture {
             None => format!("Saved the bookmarks to {} with {}", first.display(), crate::kit::plural(count, "picture")),
             Some(why) => {
                 log::warn!("export bookmarks: no picture: {why}");
                 format!("Saved the bookmarks to {}; no picture could be drawn ({why})", first.display())
             }
-        }),
+        }, ToastAction::Reveal { folder: first }),
         Err(e) => {
             log::warn!("export bookmarks failed: ({}): {}", first.display(), log_core::fail::describe(&e));
             w.say(format!("Could not save: {e}"));

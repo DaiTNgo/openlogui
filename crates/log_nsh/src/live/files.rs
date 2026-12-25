@@ -128,6 +128,34 @@ pub fn put_cleared_back(w: Ws, id: u64, kept: Vec<held::ClearedText>) {
     }
 }
 
+/// The Remote Files of the Live Log Space `id` that hold the Full Read Limit and can be read whole: Device, path and name.
+fn full_files(w: Ws, id: u64) -> Vec<(String, String, String)> {
+    w.live.info.with_untracked(|m| {
+        let files = m.get(&id).map(|i| i.files.as_slice()).unwrap_or_default();
+        files
+            .iter()
+            .filter(|f| f.top == super::held::Top::Limit && !w.dev.get(&f.device).is_some_and(|d| d.kind == device::Kind::Adb))
+            .filter_map(|f| match &f.what {
+                Follow::File(p) => Some((f.device.clone(), p.clone(), f.label.clone())),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// "Open in full…" of the note of [`load_more`] on the Log Space `id`: its file, or a menu of them.
+fn open_in_full(w: Ws, id: &str) {
+    let mut files = id.parse().map(|id| full_files(w, id)).unwrap_or_default();
+    if files.len() == 1 {
+        let (device, path, _) = files.remove(0);
+        return super::download(w, device, path);
+    }
+    let items = files.into_iter().map(|(device, path, label)| nsh_core::element::desktop::MenuItem::new(label).on_select(move || super::download(w, device.clone(), path.clone()))).collect::<Vec<_>>();
+    if !items.is_empty() {
+        let _ = nsh_core::element::desktop::popup_menu(items);
+    }
+}
+
 /// Load more: `n` older lines (None: `LOAD_MORE_STEP`) of each Remote File.
 pub fn load_more(w: Ws, n: Option<usize>) {
     let mut r = (0, 0);
@@ -138,7 +166,13 @@ pub fn load_more(w: Ws, n: Option<usize>) {
     let step = n.unwrap_or(limits(w).step);
     match r {
         (0, 0) => w.say(format!("{name}: nothing older to read")),
-        (0, _) => w.say(format!("{name} holds the Full Read Limit — Open in full reads the whole file")),
+        (0, _) => {
+            let text = format!("{name} holds the Full Read Limit — Open in full reads the whole file");
+            match shown(w) {
+                Some((id, _, _)) if !full_files(w, id).is_empty() => w.say_with(text, ToastAction::Call { label: "Open in full…", arg: id.to_string(), run: open_in_full }),
+                _ => w.say(text),
+            }
+        }
         _ => w.say(format!("Loading {} older lines of {name}", held::grouped(step))),
     }
 }

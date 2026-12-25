@@ -41,18 +41,26 @@ fn goes_to_the_first_line_at_or_after_a_time_and_undoes() {
     app.wait(Duration::from_millis(1500)).unwrap();
     assert!(bar_says(&app, "4 lines"), "{:?}", texts(&app));
 
-    // Not a time, then a time outside the file: Enter does nothing.
-    for q in ["soon", "09:00"] {
+    // Not a time, then a time outside the file: Enter jumps nowhere and says why, under the field.
+    for (q, why) in [("soon", "\"soon\" is not a time"), ("09:00", "09:00 is outside this view")] {
         app.clear("id:go-to-time-input").unwrap();
         app.type_text("id:go-to-time-input", q).unwrap();
         app.submit("id:go-to-time-input").unwrap();
         app.wait(Duration::from_millis(300)).unwrap();
         assert!(bar_says(&app, "4 lines"), "{q} must not jump: {:?}", texts(&app));
+        assert!(texts(&app).iter().any(|t| t.starts_with(why)), "{q}: {:?}", texts(&app));
+        let at = |id: &str| app.screen().layout(id).unwrap().unwrap().bounds;
+        let (field, said) = (at("id:go-to-time"), at("id:go-to-time-refused"));
+        let gap = said.origin.y.0 - (field.origin.y.0 + field.size.height.0);
+        assert!((0.0..12.0).contains(&gap) && (said.origin.x.0 - field.origin.x.0).abs() < 4.0, "under the field: {field:?} {said:?}");
+        assert_eq!(app.screen().input_text("id:go-to-time-input"), Ok(Some(q)), "what was typed stays");
     }
 
     // 10:00:04 lands on the first line at or after it: line 3 (10:00:05).
     app.clear("id:go-to-time-input").unwrap();
     app.type_text("id:go-to-time-input", "10:00:04").unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert_eq!(app.screen().count("id:go-to-time-refused").unwrap(), 0, "typing takes the reason away");
     app.submit("id:go-to-time-input").unwrap();
     app.wait(Duration::from_millis(500)).unwrap();
     let all = texts(&app);
