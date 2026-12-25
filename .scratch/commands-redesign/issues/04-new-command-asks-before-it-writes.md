@@ -6,7 +6,7 @@ Today "+" writes an empty `/my-command` at once and opens its tab, so every slip
 
 **Blocked by:** 02
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] The dialog: Script (four lines, focused), Name, Set, Cancel, Create. Nothing else
 - [x] Under Script: "One step per line. Write {name} for a value typed when it runs.", and once the script has values "Asks for {service} when it runs."

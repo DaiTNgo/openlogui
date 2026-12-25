@@ -1,6 +1,6 @@
 # 04: The order of pages after a restart
 
-Status: needs-triage
+Status: done
 Type: task
 Blocked by: 01
 
@@ -11,4 +11,8 @@ Blocked by: 01
 - **A. Keep the order in `spaces.json`** (proposed): one more field with the keys of the tabs that come back; an older file without it reads as today.
 - **B. Leave it**, and say in `CONTEXT.md` that a page's place is for the session.
 
-- [ ] A Compare tab dragged before a Log Space's tab is there after a restart (A)
+- [x] A Compare tab dragged before a Log Space's tab is there after a restart (A)
+
+## Comments
+
+2026-12-25: the user chose A. `SpacesFile::tab_order` (`KeptTab`: a Log Space's tab or a Compare's) is written while a Compare tab is open and a tab was dragged; `shell::tab_order::restore` puts it back. An older file reads as before. Test: `compare_tabs_come_back_where_they_were_dragged`.

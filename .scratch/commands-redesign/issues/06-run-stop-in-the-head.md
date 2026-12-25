@@ -6,7 +6,7 @@ Today Run is in the head on the form only; the result has a second head under it
 
 **Blocked by:** 05
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] The head's button is Run on the form; on the result it is Run before the first run and after a cancelled one, Stop while it connects or runs, Run again after it ended. Its width does not change with its word
 - [x] What each does is what the same button does today: Run asks what it must, Run again keeps the Device and the values

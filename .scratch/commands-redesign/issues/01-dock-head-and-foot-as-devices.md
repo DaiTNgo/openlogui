@@ -6,7 +6,7 @@ Today the head is "6 commands" and a small "+", the filter only comes with more 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] The head is the shared one of `shell/left_dock.rs`, with the same height, margins and split button as "Add Device"; the special case for Commands there is gone
 - [x] "New Command" does what "+" does today (ticket 04 changes that)

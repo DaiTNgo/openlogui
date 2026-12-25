@@ -90,7 +90,7 @@ pub struct Ws {
     /// one shows, the center is that page instead of the Log Space in `file`.
     pub pages: Signal<Vec<Page>>,
     /// The user's tabs, of Log Spaces and pages together, as last dragged (empty: never;
-    /// `shell::tab_order`). For the session only. Written in `ws/ids.rs` only.
+    /// `shell::tab_order`). Kept across restarts for the tabs that come back (`SpacesFile::tab_order`). Written in `ws/ids.rs` only.
     pub tab_order: Signal<Vec<StripTab>>,
     pub page: Signal<Option<Page>>,
     /// The Compare tabs: their two sides, what they worked out, and the picker.

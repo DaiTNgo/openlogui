@@ -6,7 +6,7 @@ Today the form also has Connection Types, "Ask before running", the pin and a li
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] The form: Script first, then "Description (optional)", each with a label over it; under Script the values it asks for, or how to write one
 - [x] What is said today of a value stays: which Devices fill it, and the warning after `sh -c` or `sudo`

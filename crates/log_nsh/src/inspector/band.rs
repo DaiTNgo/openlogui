@@ -5,7 +5,7 @@ use nsh_base::theme;
 use crate::kit::*;
 use crate::bottom::FpTab;
 use crate::ws::*;
-use crate::inspector::time_band::{LOOK_BACK, Looked, Origin, Since, band, look};
+use crate::inspector::time_band::{Back, Kind, LOOK_BACK, Origin, Since, band, look, next};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::time::Duration;
@@ -15,16 +15,25 @@ use std::time::Duration;
 const LOOK_AFTER: Duration = Duration::from_millis(120);
 
 
-/// The Time band of the current line: one row per line it is measured from,
-/// each a press away (it becomes the current line). The looks back for the
-/// same MODULE and the same file run in the background, only while the
-/// Inspector is in sight, a moment after the current line last changed; a
+/// The width of the band from which its rows stand side by side; with the
+/// Break row of a Live Log Space, the wider one.
+const ONE_LINE: f32 = 560.0;
+const ONE_LINE_LIVE: f32 = 700.0;
+/// The height of one row of the band.
+const ROW_H: f32 = 18.0;
+
+/// The Time band of the current line: one item per line it is measured against,
+/// each a press away (it becomes the current line). Its height goes by its
+/// width only, never by what it says, so the text under it does not move: one
+/// line when wide, else one row per item, an absent item's row left blank. The
+/// look back for the same MODULE or process runs in the background, only while
+/// the Inspector is in sight, a moment after the current line last changed; a
 /// look for a line no longer current is dropped.
 pub(super) fn time_band(w: Ws) -> View {
-    // What the looks back found, and for which view and row.
+    // What the look back found, and for which view and row.
     // Keyed on the view's [`Build`], not its `SharedSpace`: a Live batch that
     // only adds rows at the end keeps what was found, and starts no new look.
-    let looked: Signal<Option<(Build, usize, Looked)>> = signal(None);
+    let looked: Signal<Option<(Build, usize, Back)>> = signal(None);
     let seq = signal(0u64);
     effect(move || {
         let build = w.build.get();
@@ -59,24 +68,47 @@ pub(super) fn time_band(w: Ws) -> View {
         Some(w.live.info().with(|m| match m.get(&id) {
             Some(info) if part.is_none() => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
             Some(_) => Origin::Break(None),
-            None => Origin::First,
+            None => Origin::Static,
         }))
     });
-    view().flex_none().child(dynamic(move || {
+    // The line below: a Live batch can bring it, with the Build as it was.
+    let below = computed(move || {
+        let n = w.selected.get()?;
+        next(&w.file.get()?.space, n)
+    });
+    // The width of the band, told apart at [`ONE_LINE`] and [`ONE_LINE_LIVE`] only.
+    let wide: Signal<(bool, bool)> = signal((true, true));
+    let measure = view().flex_none().w_full().on_layout(move |b: &Bounds<Points>| {
+        let width = b.size.width.0;
+        let now = (width >= ONE_LINE, width >= ONE_LINE_LIVE);
+        if wide.get_untracked() != now {
+            wide.set(now);
+        }
+    });
+    measure.child(dynamic(move || {
         #[cfg(any(test, feature = "testing"))]
         crate::diagnostics::probe::ran(|c| &mut c.time_band_builds);
         // The rows up to the current one stay as they were while the Build does.
         let (Some(build), Some(n), Some(origin)) = (w.build.get(), w.selected.get(), origin.get()) else { return view() };
+        below.get();
         let Some(sp) = w.file.get_untracked() else { return view() };
         let found = looked.with(|l| l.as_ref().filter(|(b, r, _)| *b == build && *r == n).map(|(_, _, l)| *l));
-        let rows = band(&sp.space, n, origin, found);
-        if rows.is_empty() {
-            return view();
+        let process = sp.space.parsed(n, 1).into_iter().next().and_then(|r| crate::live::ui::process_name_of_row(w, &r));
+        let mut rows = band(&sp.space, n, origin, found, process.as_deref());
+        let live = matches!(origin, Origin::Break(_));
+        let (plain, with_break) = wide.get();
+        let strip = view().flex_none().px_2().py_1().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).test_id("time-band");
+        if if live { with_break } else { plain } {
+            return rows.into_iter().fold(strip.flex_row().items_center().gap_x_3().h(px(ROW_H + 9.0)), |v, s| v.child(band_item(w, s, false)));
         }
-        rows.into_iter().fold(
-            view().flex_none().gap(px(1.0)).px_2().py_1p5().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).test_id("time-band"),
-            |v, s| v.child(band_row(w, s)),
-        )
+        let slots: &[&[Kind]] = &[&[Kind::Prev], &[Kind::Module, Kind::Process], &[Kind::Next], &[Kind::First], &[Kind::Break]];
+        slots.iter().take(if live { 5 } else { 4 }).fold(strip.gap(px(1.0)), |v, kinds| {
+            let item = rows.iter().position(|s| kinds.contains(&s.kind)).map(|i| rows.remove(i));
+            v.child(match item {
+                Some(s) => band_item(w, s, true),
+                None => view().h(px(ROW_H)),
+            })
+        })
     }))
 }
 
@@ -133,25 +165,29 @@ pub(super) fn process_band(w: Ws) -> View {
     }))
 }
 
-/// "Since previous DB line   +1.2 s": pressed, its line becomes the current line.
-fn band_row(w: Ws, s: Since) -> View {
+/// "Previous DB +1.2 s": pressed, its line becomes the current line. `stacked`:
+/// a row of its own, the value at its end.
+fn band_item(w: Ws, s: Since, stacked: bool) -> View {
     let to = s.mark.row();
     let id = s.kind.test_id();
-    // Where the label and the value do not fit beside each other, the value goes under the label.
+    // Only the label of the MODULE or process can be long: it gives way first.
+    let named = matches!(s.kind, Kind::Module | Kind::Process);
+    let label = ui(s.label.clone()).min_w(px(0.0)).truncate().font_family(sans()).text_xs().text_color(theme().muted_foreground).test_id(&format!("{id}-label"));
+    let label = if stacked { label.flex_grow(1.0) } else { label };
     let row = view()
         .flex_row()
-        .flex_wrap()
         .items_center()
-        .gap_x_3()
+        .h(px(ROW_H))
+        .min_w(px(0.0))
+        .gap_x_1p5()
         .px_1p5()
-        .py(px(1.0))
         .rounded_md()
         .test_id(id)
-        .child(ui(s.label).flex_grow(1.0).min_w(px(0.0)).whitespace_normal().font_family(sans()).text_xs().text_color(theme().muted_foreground).test_id(&format!("{id}-label")))
-        .child(mono(s.mark.text()).text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
+        .child(label)
+        .child(mono(s.mark.text()).flex_none().text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
+    let row = if named { row.flex_shrink(1.0).tooltip(crate::kit::overlay::tip_wrapped(s.label)) } else { row.flex_none() };
     match to {
-        Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured from").on_press(move || crate::spaces::show::show_line(w, to)),
+        Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured against").on_press(move || crate::spaces::show::show_line(w, to)),
         None => row,
     }
 }
-

@@ -407,13 +407,15 @@ fn surfaces() -> Group {
                     .child(message_bar(MessageIntent::Warning, "Connection lost. The list shows what was there then.", "d14", vec![btn("Retry now", "d15").on_press(|| {})]))
                     .child(message_bar(MessageIntent::Error, "This file could not be read.", "d16", vec![]))
             }),
-            item(&["overlay_card", "overlay_field", "overlay_head", "overlay_row", "overlay_tag", "overlay_strip", "overlay_foot"], "The search overlay: field, headed rows, a strip and the keys.", "", || {
+            item(&["overlay_card", "overlay_field", "overlay_head", "overlay_row", "overlay_tag", "overlay_detail", "overlay_strip", "overlay_foot"], "The search overlay: field, headed rows, a strip and the keys.", "", || {
                 let at = signal(0);
-                let row = move |i: i32, t: &'static str| overlay_row(format!("d-ov-{i}"), ui(t), i == 1, move || at.get() == i, move || at.set(i)).child(overlay_tag("built in"));
+                let row = move |i: i32, t: &'static str| overlay_row(format!("d-ov-{i}"), ui(t), if i == 1 { RowLead::Indent } else { RowLead::Nothing }, move || at.get() == i, move || at.set(i)).child(overlay_tag("built in"));
                 wide().child(
                     overlay_card(DEMO_W)
                         .child(overlay_field(Some(Lucide::TextSearch), bare_field().placeholder("Run a command…").label("Run a command"), Some(ui("in app.log"))))
-                        .child(view().p_1().child(overlay_head("THEMES")).child(row(0, "Gruvbox")).child(row(1, "Gruvbox Dark Hard")))
+                        .child(view().p_1().child(overlay_head("THEMES")).child(row(0, "Gruvbox")).child(row(1, "Gruvbox Dark Hard")).child(
+                            overlay_row("d-ov-2", ui("app.log"), RowLead::Icon(Lucide::File), move || at.get() == 2, move || at.set(2)).child(overlay_detail("Follow · prod-2:/var/log/payments/checkout/2026")),
+                        ))
                         .child(overlay_strip(ui("A sample of what is under the cursor")))
                         .child(overlay_foot(&[("↑↓", "choose"), ("↵", "run")], Some(ui("2 themes")))),
                 )

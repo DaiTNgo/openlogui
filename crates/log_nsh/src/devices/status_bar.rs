@@ -8,6 +8,8 @@
 //! While the note has a button the state is its dot.
 
 use super::dock::dot_color;
+use super::progress::{Phase, Progress, progress};
+use super::transfers_chip::{chip_label, chip_mark, show_transfers, transfers_chip};
 use super::{Conn, DPanel, Retry, Transfer, View as DView};
 use crate::files::paths::now_ms;
 use crate::kit::overlay::{MENU_CARD_W, menu_check_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, tip_live, tip_wrapped};
@@ -17,7 +19,6 @@ use crate::kit::{Appearance, key_label};
 use crate::ws::*;
 use log_core::device::{Device, Kind};
 use log_core::remote::RuleState;
-use log_core::units::format_bytes;
 use nsh_base::{MenuEvent, menu, theme};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
@@ -27,8 +28,6 @@ use std::time::Duration;
 
 /// The status bar's connection dot, a notch bigger than `size::DOT` so its color reads at a glance.
 const STATE_DOT: f32 = 8.0;
-/// The most characters of a file's name beside its progress.
-const NAME_CHARS: usize = 28;
 /// How often the latency is read. It is measured at each keepalive; reading it asks the Device nothing.
 const LATENCY_EVERY: Duration = Duration::from_secs(1);
 /// How often the Port Forward rules are read: what each is doing (nothing is awaited).
@@ -81,115 +80,6 @@ fn state_color(s: &State) -> AdaptiveColor {
         (true, Conn::Lost) => theme().warn_text(),
         _ => theme().hint(),
     }
-}
-
-/// What the Transfers of the Device say in the bar.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Phase {
-    Running,
-    /// Ended well a moment ago.
-    Done,
-    /// Failed, and not seen in the Transfers panel yet.
-    Failed,
-}
-
-#[derive(Clone, PartialEq, Debug)]
-struct Progress {
-    phase: Phase,
-    /// All up, all down, or `None`: both.
-    up: Option<bool>,
-    /// `app.log`, `3 files`, `Install shop.apk`.
-    what: String,
-    pct: u8,
-    speed: Option<u64>,
-}
-
-impl Progress {
-    fn icon(&self) -> nsh_icon::Icon {
-        match (self.phase, self.up) {
-            (Phase::Done, _) => Lucide::Check,
-            (Phase::Failed, _) => Lucide::CircleAlert,
-            (_, Some(true)) => Lucide::Upload,
-            (_, Some(false)) => Lucide::Download,
-            (_, None) => Lucide::ArrowDownUp,
-        }
-    }
-
-    /// The whole of it, for the tooltip and screen readers (with no number that ticks).
-    fn said(&self) -> String {
-        let doing = match (self.phase, self.up) {
-            (Phase::Failed, _) => return self.what.clone(),
-            (Phase::Running, Some(true)) => "Uploading",
-            (Phase::Running, Some(false)) => "Downloading",
-            (Phase::Running, None) => "Transferring",
-            (Phase::Done, Some(true)) => "Uploaded",
-            (Phase::Done, Some(false)) => "Downloaded",
-            (Phase::Done, None) => "Transferred",
-        };
-        format!("{doing} {}", self.what)
-    }
-
-    /// The percentage, and the speed where there is room.
-    fn numbers(&self, speed: bool) -> String {
-        match self.speed.filter(|_| speed) {
-            Some(b) => format!("{}% · {}/s", self.pct, format_bytes(b)),
-            None => format!("{}%", self.pct),
-        }
-    }
-}
-
-/// How many files a Transfer is: a folder's, else one.
-fn files_in(t: &Transfer) -> usize {
-    t.files.map_or(1, |(_, n)| n)
-}
-
-fn what_of(ts: &[&Transfer]) -> String {
-    match ts {
-        [t] if t.remote.is_empty() => t.what.clone(),
-        [t] => super::base(&t.remote),
-        _ => plural(ts.iter().map(|t| files_in(t)).sum::<usize>(), "file"),
-    }
-}
-
-/// The whole progress of `ts`: by bytes when every size is known, else the mean of theirs.
-fn pct_of(ts: &[&Transfer]) -> u8 {
-    let pct = if ts.iter().all(|t| t.total > 0) {
-        let (done, total) = ts.iter().fold((0u128, 0u128), |(d, n), t| (d + u128::from(if t.finished { t.total } else { t.done.min(t.total) }), n + u128::from(t.total)));
-        done * 100 / total.max(1)
-    } else {
-        ts.iter().map(|t| u128::from(t.pct())).sum::<u128>() / ts.len().max(1) as u128
-    };
-    pct.min(100) as u8
-}
-
-/// What the bar shows of `all`. `from` is the first Transfer of the run now going on: those of it that
-/// ended still count, so the percentage does not fall as each file ends. It is forgotten when the run ends.
-fn progress(all: &[Transfer], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
-    let first = all.iter().filter(|t| t.running()).map(|t| t.id).min();
-    let going = first.is_some();
-    let start = match (from.get(), first) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    };
-    from.set(start);
-    let good = |t: &&Transfer| !t.editing && !t.cancelled && t.error.is_none();
-    let run: Vec<&Transfer> = all.iter().filter(|t| start.is_some_and(|s| t.id >= s)).filter(good).collect();
-    let up = |ts: &[&Transfer]| ts.first().map(|t| t.up).filter(|up| ts.iter().all(|t| t.up == *up));
-    if going {
-        let speeds: Vec<u64> = all.iter().filter(|t| t.running() && !t.waiting).filter_map(|t| t.speed(now)).collect();
-        return Some(Progress { phase: Phase::Running, up: up(&run), what: what_of(&run), pct: pct_of(&run), speed: (!speeds.is_empty()).then(|| speeds.iter().sum()) });
-    }
-    let failed = all.iter().filter(|t| t.finished && !t.cancelled && t.error.is_some() && !seen.contains(&t.id)).count();
-    if failed > 0 {
-        from.set(None);
-        return Some(Progress { phase: Phase::Failed, up: None, what: format!("{} failed", plural(failed, "transfer")), pct: 0, speed: None });
-    }
-    if all.iter().any(|t| t.fresh) {
-        let ended: Vec<&Transfer> = if run.is_empty() { all.iter().filter(|t| t.fresh).collect() } else { run };
-        return Some(Progress { phase: Phase::Done, up: up(&ended), what: what_of(&ended), pct: 100, speed: None });
-    }
-    from.set(None);
-    None
 }
 
 /// A menu that opens upwards from an item of the bar.
@@ -318,7 +208,13 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
     let devs = w.dev;
     let from = Cell::new(None);
     let n = name.clone();
-    let now = computed(move || devs.rt_with(&n, |rt| progress(&rt.transfers, &rt.fails_seen, &from, now_ms())));
+    let now = computed(move || {
+        devs.rt_with(&n, |rt| {
+            let all: Vec<&Transfer> = rt.transfers.iter().collect();
+            progress(&all, &all, &rt.fails_seen, &from, now_ms())
+        })
+    });
+    let words = computed(move || now.with(|p| p.as_ref().map(Progress::said).unwrap_or_default()));
     let phase = computed(move || if hidden.get() { None } else { now.with(|p| p.as_ref().map(|p| p.phase)) });
     let (no_speed, compact) = (width.below(BarTier::Full), width.below(BarTier::Medium));
     // The panel shows them: what failed is seen. A Retry that fails again is a new failure.
@@ -339,26 +235,9 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
         let (short, n) = (compact.get(), name.clone());
         let running = phase == Phase::Running;
         let get = move |f: &dyn Fn(&Progress) -> String| now.with(|p| SharedString::from(p.as_ref().map(f).unwrap_or_default()));
-        let label = move || {
-            get(&|p| match (short, p.phase) {
-                (true, Phase::Running) => p.numbers(false),
-                (true, _) => String::new(),
-                (false, Phase::Done) => cut_middle(&p.said(), NAME_CHARS + "Downloaded ".len()),
-                (false, _) => cut_middle(&p.what, NAME_CHARS),
-            })
-        };
+        let label = move || get(&|p| chip_label(p, short));
         let said = move || get(&|p| p.said());
-        let color = move || match phase {
-            Phase::Running => theme().fg_2(),
-            Phase::Done => theme().ok_text(),
-            Phase::Failed => theme().destructive,
-        };
-        let mut chip = btn(label, "dev-xchip").appearance(Appearance::Subtle).size(BtnSize::Xs).label_color(color).name(move || SharedString::from(format!("{} — show Transfers", said()))).media(move || {
-            view().child(dynamic(move || {
-                let mark = now.with(|p| p.as_ref().map_or(Lucide::ArrowDownUp, Progress::icon));
-                icon(mark, size::ICON_SM).text_color(if phase == Phase::Running { theme().primary } else { color() })
-            }))
-        });
+        let mut chip = btn(label, "dev-xchip").size(BtnSize::Xs);
         if running && !short {
             chip = chip.tail(move || {
                 let bar = live_loading_bar("dev-xbar", move || now.with(|p| p.as_ref().map_or(0, |p| p.pct)), BAR_MIN, false, said);
@@ -371,15 +250,7 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
                     .child(ui(move || get(&|p| p.numbers(!no_speed.get()))).text_color(theme().fg_2()).test_id("dev-xnumbers"))
             });
         }
-        chip.on_press(move || {
-            devs.update(&n, |rt| {
-                rt.dock = true;
-                rt.panel = DPanel::Transfers;
-                rt.view = DView::Shell;
-            });
-            w.dock_front.set(Dock::Right);
-        })
-        .tooltip(tip_live(move || get(&|p| if p.phase == Phase::Running { format!("{} · {}", p.said(), p.numbers(true)) } else { p.said() })))
+        transfers_chip(chip, phase, chip_mark, now, words, move || show_transfers(w, &n))
     }))
 }
 
@@ -486,46 +357,6 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn t(id: u64, up: bool, done: u64, total: u64) -> Transfer {
-        Transfer { id, up, done, total, remote: format!("/var/log/{id}.log"), ..Transfer::default() }
-    }
-    fn ended(t: Transfer) -> Transfer {
-        Transfer { finished: true, fresh: true, ..t }
-    }
-
-    #[test]
-    fn one_file_is_named_and_many_are_counted() {
-        let from = Cell::new(None);
-        let one = progress(&[t(1, false, 62, 100)], &[], &from, 0).unwrap();
-        assert_eq!((one.phase, one.up, one.what.as_str(), one.pct), (Phase::Running, Some(false), "1.log", 62));
-        assert_eq!(one.said(), "Downloading 1.log");
-        let folder = Transfer { files: Some((0, 3)), ..t(2, true, 0, 100) };
-        let both = progress(&[t(1, false, 100, 100), folder], &[], &from, 0).unwrap();
-        assert_eq!((both.up, both.what.as_str(), both.pct), (None, "4 files", 50));
-    }
-
-    #[test]
-    fn the_percentage_does_not_fall_as_a_file_ends() {
-        let from = Cell::new(None);
-        let old = Transfer { fresh: false, ..ended(t(1, true, 900, 900)) };
-        assert_eq!(progress(&[old.clone(), t(2, true, 90, 100), t(3, true, 0, 100)], &[], &from, 0).unwrap().pct, 45);
-        let next = progress(&[old.clone(), ended(t(2, true, 100, 100)), t(3, true, 0, 100)], &[], &from, 0).unwrap();
-        assert_eq!((next.pct, next.what.as_str()), (50, "2 files"), "the file that ended still counts, one of an earlier run does not");
-        let done = progress(&[old.clone(), ended(t(2, true, 100, 100)), ended(t(3, true, 100, 100))], &[], &from, 0).unwrap();
-        assert_eq!((done.phase, done.said().as_str()), (Phase::Done, "Uploaded 2 files"));
-        assert_eq!(progress(&[old], &[], &from, 0), None);
-        assert_eq!(from.get(), None, "the next run starts afresh");
-    }
-
-    #[test]
-    fn a_failure_stays_until_seen_and_a_cancel_says_nothing() {
-        let from = Cell::new(None);
-        let bad = Transfer { finished: true, error: Some("No space".into()), ..t(1, true, 5, 10) };
-        assert_eq!(progress(&[bad.clone()], &[], &from, 0).unwrap().what, "1 transfer failed");
-        assert_eq!(progress(&[bad], &[1], &from, 0), None);
-        assert_eq!(progress(&[Transfer { finished: true, cancelled: true, ..t(2, true, 5, 10) }], &[], &from, 0), None);
-    }
 
     #[test]
     fn retrying_is_said_only_while_another_try_comes() {
