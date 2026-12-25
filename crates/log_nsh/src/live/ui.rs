@@ -35,8 +35,8 @@ pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
             let term_w = if super::terminal_panel::is_here(w) { sp::XS + size::BTN } else { 0.0 };
             Length::from(px(2.0 * size::BTN + sp::XXS + sp::XS + size::BTN + term_w))
         })
-        .h(px(size::BTN))
-        .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
+        .h(px(size::text_h(size::BTN)))
+        .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::text_h(size::BTN))).child(dynamic(move || {
             let Some(paused) = paused.get() else {
                 return view();
             };
@@ -119,7 +119,7 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::SMALL_BAR_H))
+        .min_h(px(size::text_h(size::SMALL_BAR_H)))
         .px_3()
         .py_1()
         .bg(bg)

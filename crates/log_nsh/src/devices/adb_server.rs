@@ -122,7 +122,7 @@ pub fn controls(w: Ws, on: Rc<dyn Fn() -> AdbHost>, ids: &'static str, fixed: bo
     });
     let v = view().gap_1().child(buttons);
     if fixed {
-        return v.child(view().h(px(2.0 * size::NOTE_LINE_H)).justify_center().overflow_hidden().child(question).child(said));
+        return v.child(view().h(px(size::text_h(2.0 * size::NOTE_LINE_H))).justify_center().overflow_hidden().child(question).child(said));
     }
     v.child(question).child(said)
 }

@@ -182,6 +182,13 @@ fn a_source_files_log_format_and_every_file() {
     settle(&mut app, 100);
     assert_eq!(ticked(&app), ["Log Format > plain"], "{:?}", ticked(&app));
     app.close_menu().unwrap();
+    // The rows made again while a row's menu is up (another one is shown, a read ends) leave it open.
+    app.right_click("id:space-1-file-1").unwrap();
+    app.press("id:space-1-file-0").unwrap();
+    until(&mut app, "the rows made again", |a| shows(a, "tab-1-0"));
+    assert_eq!(ticked(&app), ["Log Format > plain"], "the menu is still open");
+    app.close_menu().unwrap();
+    whole(&mut app);
     // Shown Alone it reads with "plain", and the chip says so; api.log still reads with "api".
     alone(&mut app, 1, "plain");
     until(&mut app, "plain's columns", |a| shows(a, "columns-head-level") && !shows(a, "columns-head-thread"));

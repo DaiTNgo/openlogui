@@ -202,7 +202,7 @@ fn view_rect(w: Ws) -> Rect {
             let (ww, wh) = surface();
             let h = bottom_h(w);
             let right = ww - if docks_shown(w).1 { dock_w(w, false) } else { 0.0 };
-            Rect { x: 0.0, y: wh - STATUS_H - h, w: right, h }
+            Rect { x: 0.0, y: wh - size::text_h(STATUS_H) - h, w: right, h }
         }
     }
 }
@@ -259,7 +259,7 @@ pub fn edge_bands_but(cols: &[Option<Rect>; MAX_COLS], bars: &[Option<Rect>; MAX
         if skip[c] {
             continue;
         }
-        let top = bars[c].map_or(col.y + size::BOTTOM_ROW_H, |b| b.y + b.h);
+        let top = bars[c].map_or(col.y + size::text_h(size::BOTTOM_ROW_H), |b| b.y + b.h);
         let h = (col.y + col.h - top).max(0.0);
         let band = edge_band(col.w).min(col.w * 0.5);
         v.push((c, Rect { x: col.x, y: top, w: band, h }, Rect { x: col.x + col.w - band, y: top, w: band, h }));
@@ -353,7 +353,7 @@ fn weigh(k: FpTab, x: f32, y: f32, g: &DropGeom) -> Option<DropPlan> {
     // The column under the pointer (the gap between two counts for neither).
     let c = (0..MAX_COLS).find(|&c| g.cols[c].is_some_and(|r| x >= r.x && x <= r.x + r.w))?;
     let col = g.cols[c]?;
-    let bar = g.bars[c].unwrap_or(Rect { h: size::BOTTOM_ROW_H, ..col });
+    let bar = g.bars[c].unwrap_or(Rect { h: size::text_h(size::BOTTOM_ROW_H), ..col });
     if y <= bar.y + bar.h + BAR_SLACK {
         // On its tab row: after every other box whose middle the pointer passed.
         let others: Vec<(FpTab, Rect)> = l.column(c).into_iter().filter(|&o| o != k && g.present[idx(o)]).filter_map(|o| g.groups[idx(o)].map(|r| (o, r))).collect();
@@ -526,7 +526,7 @@ pub(crate) fn bottom_touch(w: Ws, e: &TouchEvent) {
 
 /// The room the window has for the Bottom View.
 fn bottom_room() -> f32 {
-    surface().1 - STATUS_H - ABOVE_KEEP_H
+    surface().1 - size::text_h(STATUS_H) - ABOVE_KEEP_H
 }
 
 /// The Bottom View's height, as drawn in this window.

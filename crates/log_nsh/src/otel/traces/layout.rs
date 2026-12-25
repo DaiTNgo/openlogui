@@ -394,7 +394,7 @@ pub fn label_at(bar: Bar, lane: f32, text: f32) -> Option<LabelAt> {
 /// What is written by a row's bar, and where: "service · duration" where the
 /// row names its service and both fit, else the duration alone.
 pub fn bar_label(bar: Bar, lane: f32, service: Option<&str>, duration: &str) -> Option<(String, LabelAt)> {
-    let place = |text: String| label_at(bar, lane, text.chars().count() as f32 * font::MONO_CHAR_W).map(|at| (text, at));
+    let place = |text: String| label_at(bar, lane, text.chars().count() as f32 * font::mono_char_w()).map(|at| (text, at));
     service.and_then(|s| place(format!("{s} · {duration}"))).or_else(|| place(duration.to_string()))
 }
 

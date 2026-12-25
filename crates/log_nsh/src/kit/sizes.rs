@@ -127,6 +127,18 @@ pub(crate) mod size {
     pub const DIALOG_PAD: f32 = 18.0;
     /// From the window's top to a dialog.
     pub const DIALOG_TOP: f32 = 120.0;
+
+    /// The height of a box that holds text, `h` at the usual text size: it grows with the text above that
+    /// (WCAG 1.4.4), and never gets smaller. Every fixed height of a bar, row, field, button or chip with text
+    /// goes through it, and so does what is worked out from one (`estimated_item_size`, a page of rows, a drop
+    /// target). Not for a box with no text (an icon's slot, a dot, a rule), nor for `line_height`: nsh grows that.
+    ///
+    /// Reactive and engine thread only, as `data_font::scale`. A window builds its content again when the text
+    /// size changes (`lib.rs`), so a height may be read once, where the box is built.
+    pub fn text_h(h: f32) -> f32 {
+        let scale = crate::kit::data_font::scale();
+        if scale <= 1.0 { h } else { (h * scale).round() }
+    }
 }
 
 /// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths
@@ -140,12 +152,22 @@ pub(crate) mod font {
     /// The advance of one uppercase Plex Sans header cell, as a fraction of its size (`7.2` pt at `11.0` pt).
     pub const CAP_ADVANCE: f32 = 7.2 / 11.0;
 
-    /// Advance of one cell of `text_xs()` monospace text.
-    pub const MONO_CHAR_W: f32 = TEXT_XS * MONO_ADVANCE;
+    // Functions, so that no caller forgets the text size (`data_font::scale`, reactive).
+
+    /// Advance of one cell of `text_xs()` monospace text, as it is drawn.
+    pub fn mono_char_w() -> f32 {
+        TEXT_XS * MONO_ADVANCE * crate::kit::data_font::scale()
+    }
+
     /// Advance of one uppercase header cell of `text_xs()` text, for `grid.rs`.
-    pub const CAP_CHAR_W: f32 = TEXT_XS * CAP_ADVANCE;
+    pub fn cap_char_w() -> f32 {
+        TEXT_XS * CAP_ADVANCE * crate::kit::data_font::scale()
+    }
+
     /// One tree / JSON Pretty indent step: two cells of `text_xs()` monospace text.
-    pub const TREE_INDENT: f32 = 2.0 * MONO_CHAR_W;
+    pub fn tree_indent() -> f32 {
+        2.0 * mono_char_w()
+    }
 }
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.

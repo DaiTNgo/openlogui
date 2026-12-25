@@ -59,7 +59,7 @@ async fn follow(w: Ws, kind: ListKind, row_h: f32, id: u64) {
         let height = frame.frame.size.height.0;
         let place = |y: f32| {
             let into = (y - frame.page.y.0).clamp(0.0, (height - 1.0).max(0.0)) + top.offset.0;
-            place_at(top.index as usize, into, len, |n| row_h + if kind == ListKind::Main && crate::live::ui::has_break(w, n) { size::SMALL_BAR_H } else { 0.0 })
+            place_at(top.index as usize, into, len, |n| row_h + if kind == ListKind::Main && crate::live::ui::has_break(w, n) { size::text_h(size::SMALL_BAR_H) } else { 0.0 })
         };
         let (on_row, at_end) = *began.get_or_insert_with(|| (place(d.y0) == from, place(frame.page.y.0 + height) + 1 >= len));
         let past_slop = (d.y - d.y0).abs() > PRESS_SLOP.0;

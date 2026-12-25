@@ -172,7 +172,7 @@ impl Nav {
 
     fn fold(&self) {
         let view_h = self.0.view_h.get();
-        let fold = self.0.at.get() + view_h - FIELD_ROOM;
+        let fold = self.0.at.get() + view_h - size::text_h(FIELD_ROOM);
         let above = if view_h > 0.0 { self.0.anchors.borrow().iter().take_while(|a| self.0.inset + a.top < fold).count() } else { usize::MAX };
         if self.0.above.get_untracked() != above {
             self.0.above.set(above);

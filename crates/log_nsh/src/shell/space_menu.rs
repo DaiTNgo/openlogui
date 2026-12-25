@@ -189,10 +189,12 @@ fn popup_items(w: Ws, t: Target, asks: Place) -> Vec<MenuItem> {
 }
 
 /// Shows the menu of `t`, a row of the sidebar, at the pointer: the row asks.
+/// Under no owner: the rows are made again when a read ends or a Live file changes, and a menu
+/// the row owned would close under the pointer.
 pub fn popup_actions(w: Ws, t: Target) {
     let items = popup_items(w, t, Place::Row);
     if !items.is_empty() {
-        let _ = popup_menu(items);
+        let _ = Owner::detached().run(|| popup_menu(items));
     }
 }
 

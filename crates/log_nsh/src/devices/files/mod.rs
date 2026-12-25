@@ -34,7 +34,7 @@ use selection::selection;
 use list::{COLS_MENU_W, FILTER_W, LINK_NUDGE, OWNER_COL_W, PERM_COL_W, PERM_WHO_W, listing};
 use logcat::logcat_row;
 use menus::{cols_menu, ctx_menu, ctx_menu_fill, dir_menu, edit_row, follow_rows};
-use rows::{file_row, list_box, upload_into};
+use rows::{RowsState, file_row, list_box, upload_into};
 use transfers::transfers_panel;
 
 use nsh_icon_lucide::Lucide;
@@ -70,8 +70,6 @@ const PATH_PAD: f32 = sp::MD;
 /// The floating dialogs of Files: their width, and how much the panel behind them dims.
 const DIALOG_W: f32 = 300.0;
 const SCRIM_ALPHA: f32 = 0x66 as f32 / 255.0;
-/// The list scrolls to the cursor's row once it is laid out.
-const REVEAL_WAIT_MS: u64 = 30;
 use std::path::PathBuf;
 
 /// Whether the right dock of Device `name`'s tab shows.

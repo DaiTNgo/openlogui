@@ -81,7 +81,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
                 .child(
                     view()
                         .in_dock()
-                        .h(px(size::ROW_H))
+                        .h(px(size::text_h(size::ROW_H)))
                         .test_id("time-row")
                         .label("Any time form a log line has, such as 10:30, 2026-12-08 10:30:00 or -15m")
                         .flex_row()

@@ -78,6 +78,7 @@ pub(super) fn close_details(tab: Tab) {
 /// After a press in the details: they take the keyboard if the press left it to nothing (a pointer's press
 /// does), so that Esc closes them. One who is in the list or on a control of the details keeps it.
 fn take_keys(tab: Tab) {
+    // Not for an element to come: for the platform to say where the press put the focus (`in_details`, `focused`).
     set_timeout(REVEAL_WAIT, move || {
         if tab.open.get_untracked() && !tab.in_details.get_untracked() && !tab.focused.get_untracked() {
             tab.details_ref.focus();
@@ -528,7 +529,6 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
         Some(toggle) => {
             let label = move || SharedString::from(format!("{} {of}", if said() { "Stop focusing on" } else { "Focus on" }));
             row = row
-                .cursor_pointer()
                 .hover_bg()
                 .focusable(true)
                 .focus_visible(crate::kit::focus_ring_inside)

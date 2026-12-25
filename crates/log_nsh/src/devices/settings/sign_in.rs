@@ -30,7 +30,7 @@ pub(super) fn sign_in(v: View, w: Ws, n: &str, d: &Device) -> View {
     let mut part = view().gap_1().child(chosen.self_start());
     // One pane, as tall as the tallest way's: choosing another moves nothing below it.
     let np = n.to_string();
-    part = part.child(view().min_h(px(PANE_H)).test_id("set-signin-note").child(region(w, n, |d| d.sign_in, move |d| match d.sign_in {
+    part = part.child(view().min_h(px(size::text_h(PANE_H))).test_id("set-signin-note").child(region(w, n, |d| d.sign_in, move |d| match d.sign_in {
         SignIn::Agent => agent_part(w, &np, &d),
         SignIn::Key => view()
             .pt_2()

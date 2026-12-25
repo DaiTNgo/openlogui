@@ -65,7 +65,7 @@ pub(crate) fn small_bar(top_border: bool) -> View {
 
 /// The look of [`small_bar`], for any element that is one.
 fn small_bar_style<E: Styled>(v: E, top_border: bool) -> E {
-    let v = v.h(px(size::SMALL_BAR_H)).flex_none().flex_row().items_center().px_2();
+    let v = v.h(px(size::text_h(size::SMALL_BAR_H))).flex_none().flex_row().items_center().px_2();
     let v = if top_border { v.gap_1().bg(theme().muted).border_t(px(1.0)) } else { v.gap_1p5().bg(theme().sidebar).border_b(px(1.0)) };
     v.border_color(theme().border)
 }
@@ -83,7 +83,7 @@ pub(crate) fn key_caps(stroke: &str) -> View {
     let caps = stroke_keys(stroke, platform).into_iter().fold(view().flex_none().flex_row().items_center().gap_0p5(), |v, key| {
         v.child(
             view()
-                .h(px(size::KEY_CAP))
+                .h(px(size::text_h(size::KEY_CAP)))
                 .min_w(px(size::KEY_CAP))
                 .flex_row()
                 .items_center()
@@ -139,7 +139,7 @@ pub(crate) fn live_loading_bar(id: &str, pct: impl Fn() -> u8 + 'static, min: u8
 /// The row of column titles over a list (Patterns Tab, Otel Tab): one row high,
 /// a soft line under it. Put `sort_title`s in it.
 pub(crate) fn titles_row() -> View {
-    view().h(px(size::ROW_H)).flex_none().flex_row().items_center().gap_1p5().px_2().border_b(px(1.0)).border_color(theme().line_soft())
+    view().h(px(size::text_h(size::ROW_H))).flex_none().flex_row().items_center().gap_1p5().px_2().border_b(px(1.0)).border_color(theme().line_soft())
 }
 
 /// A column title over a list. With `by` it sorts the list by that column (a
@@ -188,7 +188,7 @@ fn head_name(name: &'static str) -> Text {
 
 fn head_row(name: View, sum: impl IntoReactive<SharedString>, picker: Option<View>, action: Option<View>) -> View {
     let mut h = view()
-        .h(px(size::TAB_BAR_H))
+        .h(px(size::text_h(size::TAB_BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -254,7 +254,7 @@ pub(crate) fn edge_fade(after: bool, ground: AdaptiveColor) -> View {
 /// What follows the pointer while something is dragged: `content`, and any more children, in a row.
 pub(crate) fn drag_card(content: impl IntoElement) -> View {
     view()
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .flex_row()
         .items_center()
         .gap_1p5()

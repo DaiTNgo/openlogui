@@ -265,7 +265,7 @@ fn device_files_browse() {
     settle(&mut app, 1200);
 
     // ---- A double click on a folder opens it; Enter on a folder selected alone too; ⌘↑ goes up.
-    // The headless press counts a second click only on the same view, and a press rebuilds the row.
+    // The headless press counts a second click only on the same view, soon after the first.
     app.press("id:dev-file-old").unwrap();
     app.press_key("enter").unwrap();
     until(&mut app, "in old/", |a| shows(a, "id:dev-file-x.log"));

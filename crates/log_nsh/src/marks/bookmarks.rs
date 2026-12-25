@@ -50,7 +50,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .left(px(0.0))
             .right(px(0.0))
             .z_index(1)
-            .h(px(size::SMALL_BAR_H))
+            .h(px(size::text_h(size::SMALL_BAR_H)))
             .flex_none()
             .flex_row()
             .items_center()
@@ -195,7 +195,6 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .flex_row()
         .items_center()
         .opacity(if dim { alpha::DISABLED } else { 1.0 })
-        .cursor_pointer()
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{name}"))
         .on_press(move || crate::spaces::show::show_line(w, row))
@@ -273,7 +272,6 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
             let (file, range, time, by) = (file.clone(), range.clone(), time.clone(), by.clone());
             untracked(|| {
                 let grip = view()
-                    .cursor_pointer()
                     .flex_shrink_0()
                     // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the card (marks/reorder.rs).
                     .focusable(true)
@@ -354,14 +352,14 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     .no_tip()
                     .row_focus(&rf, &id)
                     .on_press(move || crate::marks::actions::remove_bookmark(w, id));
-                let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
+                let row = || view().h(px(size::text_h(size::FIELD_H))).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
                 } else {
                     view()
                         .child(row().child(grip).child(number).child(spacer()).child(target).child(remove))
-                        .child(view().h(px(size::ROW_H)).flex_row().items_center().px_2().child(place.flex_1()))
-                        .child(view().h(px(size::ROW_H)).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
+                        .child(view().h(px(size::text_h(size::ROW_H))).flex_row().items_center().px_2().child(place.flex_1()))
+                        .child(view().h(px(size::text_h(size::ROW_H))).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
                 }
             })
         }))
@@ -389,7 +387,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
         &Part::Gap { i, row } => {
             let gaps = marks.open_gaps;
             pressable()
-                .h(px(GAP_ROW_H))
+                .h(px(size::text_h(GAP_ROW_H)))
                 .pl(px(LINE_NO_W))
                 .justify_center()
                 .label("Show the lines in between")

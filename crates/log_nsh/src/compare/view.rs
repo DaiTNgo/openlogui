@@ -85,7 +85,7 @@ fn body(w: Ws, id: u64, o: Arc<Outcome>) -> View {
                 None => view().into_element(),
             }))
         })
-        .estimated_item_size(px(size::ROW_H))
+        .estimated_item_size(px(size::text_h(size::ROW_H)))
         .element_ref(&w.cmp.list)
         .flex_1()
         .min_h(px(0.0))
@@ -216,7 +216,7 @@ fn row_view(w: Ws, id: u64, o: Arc<Outcome>, r: usize, at: Memo<Option<(usize, P
     view()
         .flex_row()
         .gap(px(SIDE_GAP))
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .child(half(w, id, &o, r, Pane::Left, row.left, row.kind, values.0, at))
         .child(half(w, id, &o, r, Pane::Right, row.right, row.kind, values.1, at))
 }
@@ -229,7 +229,7 @@ fn half(w: Ws, id: u64, o: &Outcome, r: usize, pane: Pane, line: Option<usize>, 
     let mut cell = view()
         .flex_1()
         .min_w(px(0.0))
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .flex_row()
         .items_center()
         .gap_1p5()

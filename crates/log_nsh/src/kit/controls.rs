@@ -90,11 +90,6 @@ fn press_cover(disabled: Option<Reactive<bool>>) -> View {
     })
 }
 
-/// The cursor of a control that may be disabled.
-fn cursor_of(disabled: Reactive<bool>) -> impl Fn() -> Cursor + 'static {
-    move || if disabled.get() { Cursor::Default } else { Cursor::Pointer }
-}
-
 /// The nsh-base `Switch` in a box of the switch's size. `checked` is a binding, so it stays mounted and keeps
 /// the keyboard focus while its value changes.
 fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, name: Reactive<SharedString>, id: Option<&str>, inert: bool, press: impl Fn() + 'static) -> View {
@@ -103,7 +98,6 @@ fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, n
             .checked(checked)
             .size_full()
             .rounded_full()
-            .cursor_pointer()
             .focus_visible(focus_ring)
             .track_style(switch_track)
             .thumb_style(switch_thumb)
@@ -122,7 +116,7 @@ fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, n
     }
     let cover = press_cover(disabled.clone()).rounded_full();
     if let Some(disabled) = disabled {
-        sw = sw.disabled(disabled.clone()).cursor(cursor_of(disabled.clone()));
+        sw = sw.disabled(disabled.clone());
         // In a row, the row is dimmed.
         if !inert {
             out = out.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));
@@ -145,7 +139,6 @@ fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelP
         .flex_row()
         .items_center()
         .gap_2()
-        .cursor_pointer()
         .focusable(false)
         .test_id(id)
         .on_press(run_of(press));
@@ -154,7 +147,7 @@ fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelP
         None => row.group_named(PRESS),
     };
     if let Some(disabled) = disabled {
-        row = row.disabled(disabled.clone()).cursor(cursor_of(disabled)).disabled_style(|s| s.opacity(alpha::DISABLED));
+        row = row.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));
     }
     match position {
         LabelPosition::Before => row.child(label).child(control),
@@ -242,7 +235,6 @@ pub(crate) fn swatch_row(colors: &[u32], names: &[&str], side: f32, selected: im
                 .h(px(side))
                 .flex_none()
                 .rounded_md()
-                .cursor_pointer()
                 .focus_visible(focus_ring)
                 .border_2()
                 .border_color(move || if selected() == Some(c) { theme().fg_2() } else { theme().background })
@@ -265,7 +257,6 @@ fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, disabled: Option<Re
         base_checkbox()
             .checked(move || l_on().0)
             .rounded_sm()
-            .cursor_pointer()
             .focus_visible(focus_ring)
             .indicator_style(move |s| s.w(px(size)).h(px(size)).flex_none())
             .indicator(
@@ -307,7 +298,7 @@ fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, disabled: Option<Re
         out = out.on_focus(held.on_focus).on_blur(held.on_blur);
     }
     if let Some(disabled) = disabled {
-        cb = cb.disabled(disabled.clone()).cursor(cursor_of(disabled.clone()));
+        cb = cb.disabled(disabled.clone());
         // In a row, the row is dimmed.
         if !inert {
             out = out.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));

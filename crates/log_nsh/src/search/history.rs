@@ -423,7 +423,7 @@ pub fn control(w: Ws, which: Which, anchor: ElementRef, width: f32, hidden: impl
             let mut col = view();
             if items.is_empty() {
                 return col.child(
-                    view().h(px(size::ROW_H)).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
+                    view().h(px(size::text_h(size::ROW_H))).px_2p5().justify_center().child(note_line("No history yet", NoteTone::Hint).test_id(&format!("{id}-empty"))),
                 );
             }
             for (i, e) in items.into_iter().enumerate() {

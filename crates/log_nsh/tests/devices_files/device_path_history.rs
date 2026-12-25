@@ -156,5 +156,14 @@ fn device_path_history() {
         settle(&mut app, 300);
     }
 
+    // Larger text (the system's text size): fewer letters fit, and the end of the path still shows.
+    let shown = |app: &Headless| app.screen().input_text("id:dev-path").unwrap().unwrap_or_default().to_string();
+    let usual = shown(&app);
+    app.set_environment("fontScale", |e| e.font_scale = 1.5).unwrap();
+    settle(&mut app, 500);
+    let large = shown(&app);
+    assert!(large.chars().count() < usual.chars().count(), "{usual} -> {large}");
+    assert!(large.starts_with('…') && long.ends_with(large.trim_start_matches('…')), "{large}");
+
     let _ = std::fs::remove_dir_all(&root);
 }

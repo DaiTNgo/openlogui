@@ -286,6 +286,10 @@ fn adb_devices_in_the_dock() {
     // Its App field: the apps of the phone, found as typed.
     app.type_text("id:dev-logcat-app", "mai").unwrap();
     until(&mut app, "only the apps that match", |a| has_part(a, "com.example.mail") && !has_part(a, "com.example.maps"));
+    // A press in the field is not one on the list: what is typed next is still the field's.
+    app.press("id:dev-logcat-app").unwrap();
+    app.press_key("l").unwrap();
+    until(&mut app, "the field keeps the keyboard", |a| a.screen().input_text("id:dev-logcat-app").unwrap().is_some_and(|t| t == "mail"));
     app.clear("id:dev-logcat-app").unwrap();
     // Its menu: Follow in a Log Space and Logcat settings…, no Open a copy.
     app.press("id:dev-more-logcat").unwrap();

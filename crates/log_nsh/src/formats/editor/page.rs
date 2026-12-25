@@ -191,7 +191,7 @@ pub fn format_page(w: Ws, page: String, apply: Apply) -> View {
     });
     let (pr, ps) = (p.clone(), p.clone());
     let top = view()
-        .h(px(TOP_H))
+        .h(px(size::text_h(TOP_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -349,7 +349,7 @@ fn main(w: Ws, page: String, get: impl Fn() -> Draft + Clone + 'static) -> View 
                 ))
                 .child(labelled("Used by", dynamic(move || {
                     let u = users_now.get();
-                    let mut v = view().h(px(size::ROW_H)).flex_row().items_center().gap_1p5();
+                    let mut v = view().h(px(size::text_h(size::ROW_H))).flex_row().items_center().gap_1p5();
                     if u.is_empty() {
                         return v.child(note_line("no open file", NoteTone::Hint));
                     }

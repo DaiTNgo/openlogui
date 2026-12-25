@@ -86,14 +86,13 @@ pub(crate) fn gutter_digits(number: usize) -> usize {
 /// How wide the Gutter is with room for `digits`, at the size its numbers are
 /// drawn at: `text_xs`, whatever the Data Font Size is.
 fn gutter_width(digits: usize) -> f32 {
-    let digit = font::TEXT_XS * crate::kit::data_font::scale() * font::MONO_ADVANCE;
-    (GUTTER_REST + digits as f32 * digit).ceil()
+    (GUTTER_REST + digits as f32 * font::mono_char_w()).ceil()
 }
 
 /// How wide a column's header is: its name (11 pt, semibold) and, for a
 /// Detected Field, "detected", with the header's padding.
 fn header_width(name: &str, detected: bool) -> f32 {
-    2.0 * sp::MD + log_core::text_metrics::text_cells(name) as f32 * font::CAP_CHAR_W * crate::kit::data_font::scale() + if detected { sp::XS + DETECTED_TAG_W } else { 0.0 }
+    2.0 * sp::MD + log_core::text_metrics::text_cells(name) as f32 * font::cap_char_w() + if detected { sp::XS + DETECTED_TAG_W * crate::kit::data_font::scale() } else { 0.0 }
 }
 
 /// About how wide the "detected" tag of a Detected Field's header is: eight
@@ -105,7 +104,7 @@ const DETECTED_TAG_W: f32 = 8.0 * 0.55 * font::TEXT_XS;
 pub(crate) const FLOOR: f32 = 40.0;
 
 /// The text size the Main View's rows are drawn at now, which a Manual width
-/// follows (`ManualWidth::font`): the Data Font Size setting.
+/// follows (`ManualWidth::font`): the Data Font Size setting, as nsh draws it.
 fn font_now(_w: Ws) -> f32 {
     crate::kit::data_font::drawn_size()
 }

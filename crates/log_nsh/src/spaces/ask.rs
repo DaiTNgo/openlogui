@@ -231,7 +231,7 @@ pub fn rename_field(w: Ws, runs: Runs, t: Target, at: Place, anchor: ElementRef)
 pub fn focus_after_rename(w: Ws, t: Target, at: Place, el: ElementRef) {
     effect(move || {
         if w.ask.back.get() == Some((t, at)) && w.ask.ask.with(|a| a.is_none()) {
-            set_timeout(std::time::Duration::from_millis(30), move || {
+            after_answer(move || {
                 if w.ask.back.get_untracked() == Some((t, at)) {
                     el.focus();
                     // Once: made again later (another tab, a Live reconnect), it takes no focus.

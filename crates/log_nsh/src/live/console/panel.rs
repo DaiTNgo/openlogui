@@ -13,7 +13,6 @@ use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::time::Duration;
 use super::{Line, arrow, asks, builtin, cancelled, cancelled_which, chose_device, comp_list, complete, confirmed, device_name, focus, listed, not_here, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
 
 /// The prompt row under the console: one of a kind (the field and its inset).
@@ -59,7 +58,6 @@ pub(super) fn line_view(w: Ws, i: usize, l: &Line) -> View {
             mono(l.text[r.clone()].to_string())
                 .text_color(theme().primary)
                 .underline()
-                .cursor_pointer()
                 .label("Show the first of these lines in the view")
                 .tooltip(crate::kit::overlay::tip("Show the first of these lines in the view"))
                 .test_id(&format!("term-caused-{i}"))
@@ -188,7 +186,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
     popover_card(SLASH_LIST_W)
         .absolute()
         .left_2()
-        .bottom(px(SLASH_LIST_BOTTOM))
+        .bottom(px(size::text_h(SLASH_LIST_BOTTOM)))
         .test_id("term-slash")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(slash_foot(w, server(w).map_or("no Device".to_string(), |d| d.name)))
@@ -266,7 +264,7 @@ fn pins_row(w: Ws) -> View {
 fn prompt_row(w: Ws) -> View {
     let t = w.term;
     view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -343,8 +341,7 @@ fn stop_button(w: Ws) -> View {
 pub(super) fn confirm_row(w: Ws, line: String) -> View {
     // Its Run takes the keyboard focus once this row is up: the field it
     // takes the place of is gone by then (Enter in it asked).
-    let run = w.term.ask_run;
-    set_timeout(Duration::from_millis(30), move || run.focus());
+    crate::kit::row_focus::focus_shown(w.term.ask_run);
     let t = w.term;
     let on = match device_name(w) {
         Some(n) => format!("on {}?", prompt_name(&n)),
@@ -352,7 +349,7 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
     };
     let why = crate::commands::run::why_asked(w, &line, untracked(|| server(w)).as_ref());
     view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -391,7 +388,7 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
 pub(super) fn which_row(w: Ws, line: String) -> View {
     let devices = w.term.shell.get_untracked();
     let mut row = view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -428,10 +425,10 @@ pub fn body(w: Ws) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(LINE_H))
+    .estimated_item_size(px(size::text_h(LINE_H)))
     // At its end, it stays there as lines come (`say` scrolls there too), but not while a line is
     // being named: its field stays in sight.
-    .follow_end(move || if t.save_focused.get() { None } else { Some(px(LINE_H)) })
+    .follow_end(move || if t.save_focused.get() { None } else { Some(px(size::text_h(LINE_H))) })
     .content_padding_x(px(sp::XL2))
     .content_padding_top(px(sp::MD))
     .content_padding_bottom(px(sp::XS))

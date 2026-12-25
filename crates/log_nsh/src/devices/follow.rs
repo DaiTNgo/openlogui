@@ -7,7 +7,7 @@ use crate::devices::ask;
 use crate::devices::base;
 use crate::devices::edit_blur;
 use crate::devices::open_settings;
-use crate::devices::set_list_focus;
+use super::state::list_pressed;
 use crate::devices::side;
 use crate::devices::transfer;
 use nsh_core::prelude::*;
@@ -169,7 +169,7 @@ pub fn logcat_spec(w: Ws, name: &str) -> Option<device::LogcatSpec> {
 /// A press on the Logcat row, as a file manager's on a file: a click selects
 /// only it; Cmd-click (Ctrl-click off the Mac) adds it to the selection or takes it out.
 pub fn logcat_pressed(w: Ws, name: &str, e: &nsh_core::PressEvent) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     if w.dev.rt_with(name, |rt| rt.edit.is_some()) {
         edit_blur(w, name);
@@ -193,7 +193,7 @@ pub fn logcat_pressed(w: Ws, name: &str, e: &nsh_core::PressEvent) {
 /// A right click on the Logcat row (`at`), or its ⋯ (None): its menu. The row is
 /// selected alone first, unless it is in the selection already.
 pub fn logcat_context(w: Ws, name: &str, at: Option<Point<Points>>) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     w.dev.update(name, |rt| {
         if !rt.logcat_tick {

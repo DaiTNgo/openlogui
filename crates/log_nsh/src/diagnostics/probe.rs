@@ -23,7 +23,12 @@ use std::time::{Duration, Instant};
 #[cfg(any(test, feature = "testing"))]
 pub use counts::{Counts, take, take_exports};
 #[cfg(any(test, feature = "testing"))]
-pub(crate) use counts::{focus_row, main_row, ran, ruler_marks, ruler_matches};
+pub(crate) use counts::{file_row, focus_row, main_row, ran, ruler_marks, ruler_matches};
+
+/// Nothing is counted in the app as shipped.
+#[cfg(not(any(test, feature = "testing")))]
+#[inline(always)]
+pub(crate) fn file_row(_: &str, _: bool) {}
 
 static ON: AtomicBool = AtomicBool::new(false);
 static ROW_NS: AtomicU64 = AtomicU64::new(0);
@@ -129,6 +134,10 @@ mod counts {
         pub process_band_builds: usize,
         /// Times a View's Filter columns and their values were worked out (`view::filter_run`).
         pub column_builds: usize,
+        /// The rows of Device Files built, by name, and those whose look was drawn again in place
+        /// (its ground, its bar); a row built counts in both.
+        pub file_rows: Vec<String>,
+        pub file_row_looks: Vec<String>,
     }
 
     struct Thread {
@@ -176,6 +185,8 @@ mod counts {
             all.time_band_builds += c.time_band_builds;
             all.process_band_builds += c.process_band_builds;
             all.column_builds += c.column_builds;
+            all.file_rows.extend(c.file_rows);
+            all.file_row_looks.extend(c.file_row_looks);
         }
         all
     }
@@ -191,6 +202,15 @@ mod counts {
         here(|t| {
             t.draws = true;
             t.counts.focus_rows.push(n);
+        });
+    }
+
+    /// The row `name` of Device Files: built, or (not `built`) its look drawn.
+    pub(crate) fn file_row(name: &str, built: bool) {
+        here(|t| {
+            t.draws = true;
+            let rows = if built { &mut t.counts.file_rows } else { &mut t.counts.file_row_looks };
+            rows.push(name.to_string());
         });
     }
 

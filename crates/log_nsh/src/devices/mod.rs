@@ -81,7 +81,7 @@ pub(crate) use asks::{FollowIn, Request, ask, take_asks};
 pub(crate) use reload::reread_copies;
 use reload::{COPYING, RELOADS};
 pub(crate) use fileops::{cd_shell, delete, edit_blur, edit_cancel, edit_commit, go_home, start_new, start_rename};
-pub(crate) use list::{answer_big, ask_delete, clear_selection, dir_context, empty_pressed, follow_logs_in, is_archive, list_key, open_default, row_context, row_pressed, stop_waiting_logs};
+pub(crate) use list::{FileLine, Lines, answer_big, ask_delete, clear_selection, dir_context, empty_pressed, follow_logs_in, is_archive, lines, list_key, open_default, row_context, row_pressed, stop_waiting_logs};
 pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_tail, start_shell, sync_cwd, term_input};
 use shell::{focus_term, say, say_after_program, term_api, write_term};
 pub(crate) use paste::{paste_ask, paste_clipboard, send_text};

@@ -92,7 +92,7 @@ pub fn page(w: Ws, name: String) -> View {
     });
     let title = format!("/{page}");
     let head = view()
-        .h(px(size::BAR_H))
+        .h(px(size::text_h(size::BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -377,7 +377,7 @@ fn result_body(w: Ws, page: String) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(LINE_H))
+    .estimated_item_size(px(size::text_h(LINE_H)))
     .content_padding_x(px(sp::XXL))
     .content_padding_top(px(sp::MD))
     .content_padding_bottom(px(sp::MD))
@@ -446,7 +446,7 @@ fn result_state(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::SMALL_BAR_H))
+        .min_h(px(size::text_h(size::SMALL_BAR_H)))
         .px_4()
         .border_b(px(1.0))
         .border_color(theme().line_soft())
@@ -503,9 +503,6 @@ fn ask_values(w: Ws, page: &str) -> View {
     let (p1, p2, p3) = (page.to_string(), page.to_string(), page.to_string());
     let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
     on_key_with("escape", always, move |_| run::cancel(w, &p3));
-    let input_ref = element_ref();
-    let f2 = input_ref.clone();
-    set_timeout(std::time::Duration::from_millis(30), move || f2.focus());
     view()
         .mx_4()
         .mt_2p5()
@@ -531,7 +528,7 @@ fn ask_values(w: Ws, page: &str) -> View {
                     .on_change(move |s: &str| typed.set(s.to_string()))
                     .submit_behavior(nsh_core::SubmitBehavior::Submit)
                     .on_submit(move |_: &str| run::submit_args(w, &p1, &typed.get_untracked()))
-                    .element_ref(&input_ref)
+                    .auto_focus(true)
                     .test_id("cmd-res-args"),
             ),
         )
@@ -553,7 +550,7 @@ fn confirm_run(w: Ws, page: &str) -> View {
     let (p1, p2, p3, p4) = (page.to_string(), page.to_string(), page.to_string(), page.to_string());
     let run_ref = element_ref();
     let focused = signal(false);
-    set_timeout(std::time::Duration::from_millis(30), move || run_ref.focus());
+    crate::kit::row_focus::focus_shown(run_ref);
     // The keys of the question, only while its Run has the focus.
     let keys = when(move || focused.get(), move || {
         let (p3, p4) = (p3.clone(), p4.clone());

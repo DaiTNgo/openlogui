@@ -116,7 +116,7 @@ pub fn settings_page(w: Ws, server_note: fn(Ws) -> View) -> View {
                     .pb(px(PAGE_PB))
                     .child(
                         view()
-                            .h(px(HEAD_H))
+                            .h(px(size::text_h(HEAD_H)))
                             .flex_none()
                             .mb_3p5()
                             .test_id("settings-head")
