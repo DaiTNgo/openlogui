@@ -23,13 +23,12 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .gap_1()
             .px_2()
             .overflow_hidden()
-            .border_r(px(1.0))
-            .border_color(theme().cell_line())
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
             .child(text(tag).font_family(sans()).text_xs().text_color(theme().faint()));
         match col {
             // Bound: a wider column (a longer value in Live) builds no header again, so a handle held stays held.
-            Some(c) => v.w(move || px(w.widths.with(|all| all.of(&c)))).flex_none(),
+            Some(c) => v.w(move || px(w.widths.with(|all| all.of(&c)))).flex_none().border_r(px(1.0)).border_color(theme().cell_line()),
+            // MESSAGE is the last one: the edge beside it is the overview ruler's own (two lines side by side otherwise).
             None => v.flex_1(),
         }
     };

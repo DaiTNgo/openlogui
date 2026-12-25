@@ -9,6 +9,7 @@
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
+use log_core::live::SourceCommand;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
@@ -67,10 +68,9 @@ fn open_on(app: &mut Headless, q: &str) {
     settle(app, 250);
 }
 
-#[test]
-fn a_device_that_drops_leaves_the_other_devices_files_reading() {
-    let _serial = crate::serial();
-    let root = std::env::temp_dir().join(format!("log_nsh_live_two_devices_drop_{}", std::process::id()));
+/// One Live Log Space that follows `API` on prod-1 and `PAYMENT` on prod-2.
+fn two_devices(tag: &str) -> (Headless, Arc<FakeRemote>) {
+    let root = std::env::temp_dir().join(format!("log_nsh_live_two_devices_drop_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe {
@@ -116,6 +116,13 @@ fn a_device_that_drops_leaves_the_other_devices_files_reading() {
     assert!(!has_start(&app, "Reconnecting"), "{:?}", texts(&app));
     // One connection each, and one source each.
     assert_eq!(fake.following(), 2);
+    (app, fake)
+}
+
+#[test]
+fn a_device_that_drops_leaves_the_other_devices_files_reading() {
+    let _serial = crate::serial();
+    let (mut app, fake) = two_devices("drop");
 
     // ---- prod-2 drops: its file reconnects, prod-1's keeps receiving lines.
     fake.lose_device("prod-2");
@@ -138,4 +145,40 @@ fn a_device_that_drops_leaves_the_other_devices_files_reading() {
     assert!(texts(&app).iter().any(|t| t.starts_with("prod-2 · connection lost")), "a Break for prod-2: {:?}", texts(&app));
     assert!(!texts(&app).iter().any(|t| t.starts_with("prod-1 · connection lost")), "none for prod-1: {:?}", texts(&app));
     assert!(has(&app, "api line 3") && has(&app, "payment line 1"), "nothing lost: {:?}", texts(&app));
+}
+
+#[test]
+fn the_state_opens_sources_where_only_the_lost_device_has_retry_now() {
+    let _serial = crate::serial();
+    let (mut app, fake) = two_devices("sources");
+    fake.lose_device("prod-2");
+    until(&mut app, "prod-2 reconnecting", |a| has_start(a, "Reconnecting prod-2 · try 1 in"));
+
+    // ---- The state opens Sources above it: only prod-2 has Retry now, and only its file tries at once.
+    let frame = |app: &Headless, sel: &str| app.screen().layout(sel).unwrap().unwrap().bounds;
+    app.press("id:live-state").unwrap();
+    until(&mut app, "Sources", |a| shows(a, "id:live-sources-panel"));
+    let (state, card) = (frame(&app, "id:live-state"), frame(&app, "id:live-sources-panel"));
+    assert!(card.origin.y.0 + card.size.height.0 <= state.origin.y.0, "above the state: {card:?} {state:?}");
+    assert!((card.origin.x.0 - state.origin.x.0).abs() < 2.0, "from its left edge: {card:?} {state:?}");
+    assert!(shows(&app, "id:live-sources-retry-prod-2") && !shows(&app, "id:live-sources-retry-prod-1"), "{:?}", texts(&app));
+    app.press("id:live-sources-retry-prod-2").unwrap();
+    settle(&mut app, 200);
+    assert!(fake.told(PAYMENT).contains(&SourceCommand::Reconnect), "{:?}", fake.told(PAYMENT));
+    assert!(!fake.told(API).contains(&SourceCommand::Reconnect), "prod-1 is not touched");
+    assert!(shows(&app, "id:live-sources-panel"), "it stays open");
+
+    // ---- A source unticked is said beside the state; a second press on the state closes the panel.
+    assert!(!has(&app, "1 source off"));
+    app.press("id:live-source-app.log").unwrap();
+    // While the note with Undo shows, the state is its short form (ADR-0050); then it says all.
+    until(&mut app, "said in the bar", |a| has(a, "1 off") && shows(a, "id:undo"));
+    let name = app.screen().accessibility(Some("id:live-state")).unwrap().unwrap().name;
+    assert!(name.starts_with("Reconnecting prod-2") && name.contains("1 source off") && name.contains("Sources"), "{name}");
+    settle(&mut app, 6000);
+    until(&mut app, "said in full", |a| has(a, "1 source off") && has_start(a, "Reconnecting prod-2"));
+    app.press("id:live-source-app.log").unwrap();
+    until(&mut app, "ticked again", |a| !has(a, "1 source off") && !has(a, "1 off"));
+    app.press("id:live-state").unwrap();
+    until(&mut app, "closed", |a| !shows(a, "id:live-sources-panel"));
 }

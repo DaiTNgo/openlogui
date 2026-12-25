@@ -355,7 +355,7 @@ fn texts() -> Group {
             item(&["note_line"], "A note on one line, cut with …", "", || wide().child(note_line("A line that is too long for the room it has is cut at the end of that room", NoteTone::Hint))),
             item(&["empty_state"], "Nothing here, and what can be done.", "", || wide().h(px(DEMO_H + DEMO_H)).child(empty_state("No Bookmarks yet", NoteTone::Hint, "x1", vec![btn("Add", "x2").on_press(|| {})]))),
             item(&["colored"], "A line with Syntax Color.", "", || view().child(colored("10:07:10 ERROR [main] code=42 \"card declined\"", font::TEXT_XS))),
-            item(&["key_cap"], "A key in a box, named in a sentence or a legend.", "", || line().child(key_cap("⌘K")).child(key_cap("N"))),
+            item(&["key_caps"], "A Shortcut, one cap per key: beside a row's label, in a sentence or a legend.", "", || line().child(key_caps("mod+shift+p")).child(key_caps("escape"))),
             item(&["key_hint"], "A row's key beside its label, plain and faint.", "", || line().child(ui("Open Files…")).child(key_hint("⌘O"))),
         ],
     }
@@ -590,6 +590,7 @@ fn marks() -> Group {
         about: "Small shapes.",
         items: vec![
             item(&["icon", "more_dots"], "A Lucide icon in the text's color; the filled ⋯.", "", || line().child(icon(Lucide::Play, size::ICON)).child(icon(Lucide::Pin, size::ICON_LG)).child(more_dots(size::ICON))),
+            item(&["brand_mark"], "The app's logo, in its own colors.", "", || line().child(brand_mark(size::ICON_LG * 3.0))),
             item(&["dot"], "A status dot.", "", || line().child(dot(theme().primary, size::DOT)).child(dot(theme().destructive, size::DOT)).child(dot(theme().warn_dot(), size::DOT_SM))),
             item(&["color_mark"], "The color a rule paints with; a state is a dot.", "dot is a state.", || line().child(color_mark(theme().primary)).child(color_mark(theme().warn_dot()))),
             item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),

@@ -44,7 +44,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("live/console/panel.rs", [1, 0, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
     ("live/picker.rs", [1, 0, 0, 0, 0]),
-    ("live/sources.rs", [0, 0, 0, 0, 4]),
+    ("live/sources.rs", [0, 0, 0, 0, 3]),
     ("marks/bookmarks.rs", [2, 0, 0, 0, 0]),
     ("mcp/settings_block.rs", [0, 0, 0, 0, 1]),
     ("otel/traces/detail.rs", [0, 0, 0, 0, 1]),
@@ -59,7 +59,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("settings/row.rs", [0, 0, 0, 0, 1]),
     ("shell/bottom_tabs.rs", [0, 0, 0, 0, 1]),
     ("shell/bottom_view.rs", [0, 4, 0, 0, 0]),
-    ("shell/start.rs", [1, 0, 0, 1, 0]),
+    ("shell/start.rs", [0, 0, 0, 1, 0]),
     ("shell/status_bar.rs", [0, 0, 0, 0, 1]),
     ("shell/tab_bar.rs", [1, 2, 0, 0, 0]),
     // The bare spot that takes the second click of a double click: nothing to see.

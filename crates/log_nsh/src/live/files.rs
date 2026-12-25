@@ -216,6 +216,11 @@ pub fn retry_space(w: Ws, id: u64) {
     control(w, id, false, |ls| ls.retry());
 }
 
+/// Retry now on a Device in Sources: only its files try at once.
+pub fn retry_device(w: Ws, id: u64, device: &str) {
+    control(w, id, false, |ls| ls.retry_device(device));
+}
+
 /// Download (a Remote File's Open in full): the whole file is read into a
 /// copy on this computer, which opens as a new Static Log Space.
 pub fn download(w: Ws, device: String, path: String) {

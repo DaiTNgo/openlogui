@@ -103,13 +103,17 @@ fn check(app: &Headless, bar: &str, at: &str, shown: &[&str], gone: &[&str]) {
 }
 
 fn start(root: &Path) -> (Headless, f32) {
+    start_on(Os::MacOs, root)
+}
+
+fn start_on(os: Os, root: &Path) -> (Headless, f32) {
     // SAFETY: set before the engine starts; tests take turns (`serial`).
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
         std::env::set_var("LOG_NSH_DOWNLOAD_DIR", root.join("downloads"));
     }
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1500.0), height: Points(HEIGHT) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -162,11 +166,15 @@ fn static_space(tag: &str) -> (Headless, f32, PathBuf) {
 
 /// A Live Log Space of a file of this Mac.
 fn live_space(tag: &str) -> (Headless, f32, PathBuf) {
+    live_space_on(Os::MacOs, tag)
+}
+
+fn live_space_on(os: Os, tag: &str) -> (Headless, f32, PathBuf) {
     let root = folder(tag);
     let path = root.join("here.log");
     std::fs::write(&path, LOG).unwrap();
     log_nsh::set_open_path(None);
-    let (mut app, window) = start(&root);
+    let (mut app, window) = start_on(os, &root);
     app.press_key("mod+o").unwrap();
     settle(&mut app, 200);
     type_in(&mut app, "id:pk-input", &format!("{}/", root.display()));
@@ -310,6 +318,63 @@ fn ticks_and_a_line_selection_move_nothing() {
     select_two_lines(&mut app);
     until(&mut app, "the Δt chip", |a| shows(a, "delta"));
     assert_eq!(boxes(&app), before, "a Line Selection moved something");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A source unticked is said beside the state, whole at every tier: "1 source off", then "1 off" by the dot.
+#[test]
+fn a_source_off_is_said_at_every_tier() {
+    let _serial = crate::serial();
+    let (mut app, mut window, root) = live_space("source_off");
+    filtered_and_dock_hidden(&mut app);
+    app.press("id:live-state").unwrap();
+    until(&mut app, "Sources", |a| shows(a, "live-source-here.log"));
+    app.press("id:live-source-here.log").unwrap();
+    app.press_key("escape").unwrap();
+    until(&mut app, "closed", |a| !shows(a, "live-sources-panel"));
+    // The note with Undo goes after six seconds.
+    settle(&mut app, 6000);
+    until(&mut app, "the note went", |a| !shows(a, "undo"));
+    let full_name = name(&app, "live-state");
+    for (tier, said) in [(FULL, "1 source off"), (MEDIUM, "1 source off"), (NARROW, "1 off"), (TIGHT, "1 off")] {
+        set_bar(&mut app, "statusbar", &mut window, tier);
+        let mut shown = LOG_KEPT.to_vec();
+        shown.push("live-state");
+        check(&app, "statusbar", tier.1, &shown, &[]);
+        assert!(texts(&app).iter().any(|t| t == said), "{}: {said}: {:?}", tier.1, texts(&app));
+        assert_eq!(name(&app, "live-state"), full_name, "{}", tier.1);
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The Live state is one Tab stop, though a popover hangs from it: Enter opens Sources, Escape gives the focus back,
+/// and the next stop is Watch. On Linux: the headless keyboard gives key presses to a focused view there.
+#[test]
+fn the_state_is_one_tab_stop() {
+    let _serial = crate::serial();
+    let (mut app, _, root) = live_space_on(Os::Linux, "keys");
+    // Its tooltip shows while it has the keyboard focus.
+    let on_state = |a: &Headless| texts(a).iter().any(|t| t.ends_with("Sources: the files this Log Space follows"));
+    if !shows(&app, "time-from") {
+        app.press_key("mod+alt+1").unwrap();
+        settle(&mut app, 200);
+    }
+    type_in(&mut app, "id:time-from", "2026");
+    for _ in 0..40 {
+        if on_state(&app) {
+            break;
+        }
+        app.press_key("shift+tab").unwrap();
+        settle(&mut app, 120);
+    }
+    assert!(on_state(&app), "never focused: {:?}", texts(&app));
+    app.press_key("enter").unwrap();
+    until(&mut app, "Enter opens", |a| shows(a, "live-sources-panel"));
+    app.press_key("escape").unwrap();
+    until(&mut app, "Escape closes", |a| !shows(a, "live-sources-panel"));
+    app.press_key("tab").unwrap();
+    app.press_key("enter").unwrap();
+    until(&mut app, "Watch is the next stop", |a| name(a, "live-watch").starts_with("Watch is on"));
     let _ = std::fs::remove_dir_all(root);
 }
 

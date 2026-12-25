@@ -60,7 +60,7 @@ pub(crate) use buttons::{Appearance, Shape, link_btn, split_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, floating_card, popover_card};
 pub(crate) use cards::{CardLook, accordion_card, compact_card, dialog_foot_bar};
 pub(crate) use notes::{MessageIntent, message_bar};
-pub(crate) use shapes::{color_mark, drag_card, drop_edge, drop_line, edge_fade};
+pub(crate) use shapes::{brand_mark, color_mark, drag_card, drop_edge, drop_line, edge_fade};
 pub(crate) use search_overlay::{OVERLAY_HEAD_H, RowLead, overlay_card, overlay_detail, overlay_field, overlay_foot, overlay_head, overlay_row, overlay_strip, overlay_tag};
 pub(crate) use chips::{chip, count_badge, removable_chip};
 pub(crate) use fields::{FieldLook, FieldSize, bare_field, dock_filter, field, head_picker, select_trigger, text_input};
@@ -80,14 +80,14 @@ pub(crate) use numbers::{css_hex, fmt_count, grouped, plural};
 pub(crate) use resize::{Drag, HANDLE_LINE, HANDLE_W, drag_cursor, guide_line, install_drags, split_drag, split_strip, strip};
 pub(crate) use rows::{ListRow, RowAppearance, RowSize, list_row, row_end, share_row};
 pub(crate) use scroll_bars::bars;
-pub(crate) use shapes::{InDock, dock_body, dot, error_outline, hsep, icon, key_cap, key_hint, live_loading_bar, loading_bar, more_dots, panel_head, panel_head_hinted, small_bar, small_toolbar, sort_title, spacer, titles_row, vsep};
+pub(crate) use shapes::{InDock, dock_body, dot, error_outline, hsep, icon, key_caps, key_hint, live_loading_bar, loading_bar, more_dots, panel_head, panel_head_hinted, small_bar, small_toolbar, sort_title, spacer, titles_row, vsep};
 pub(crate) use bar_items::{TOAST_GAP, TOAST_SHRINK, bar_mark, bar_state};
 pub(crate) use bar_tier::BarWidth;
 pub(crate) use bar_tier::BarTier;
 pub(crate) use status_frame::status_frame;
 pub(crate) use sizes::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, alpha, font, no_ground, size, soft_ground, sp};
 pub use text::{Span, level_color, spans_of};
-pub(crate) use text::{cap, colored, cut_middle, mono, on_count, shortcut_in, shortcut_label, stroke_of, token_color, ui, with_key};
+pub(crate) use text::{cap, colored, cut_middle, mono, on_count, shortcut_in, shortcut_label, stroke_keys, stroke_of, token_color, ui, with_key};
 // Explicit: nsh_core's prelude has a `key_label` of its own.
 pub use text::key_label;
 

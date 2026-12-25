@@ -97,6 +97,11 @@ impl Palette {
         }
     }
 
+    /// Whether the keys are held ([`Palette::hold_keys`]).
+    pub fn held(self) -> ReadSignal<bool> {
+        self.held.read_only()
+    }
+
     /// While `on`, no Command's Shortcut is bound: a key pressed is only heard by who asked for it.
     pub fn hold_keys(self, on: bool) {
         if self.held.get_untracked() != on {
@@ -158,6 +163,11 @@ impl Palette {
     /// The shortcut of `k` as this platform writes it (`⌘J`), as the user has it now; "" when it has none.
     pub fn shortcut(self, k: keymap::Command) -> String {
         self.keymap.with(|m| crate::kit::shortcut_in(m, k, log_core::files::picker::Platform::current()))
+    }
+
+    /// [`Self::shortcut`] as nsh writes keystrokes, for [`crate::kit::key_caps`].
+    pub fn stroke(self, k: keymap::Command) -> String {
+        self.keymap.with(|m| m.shortcuts(k).first().map(stroke_of).unwrap_or_default())
     }
 
     /// `name` and the shortcut of `k` after it, for a tooltip: `Bottom View  ⌘J`.

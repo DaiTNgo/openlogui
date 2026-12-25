@@ -285,6 +285,32 @@ fn the_follow_button_is_the_same_one_over_batches() {
     s.until("following", |s| s.shows("live-following"));
 }
 
+#[test]
+fn page_up_leaves_the_end_and_end_follows_again_over_trims() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("keys");
+    s.app.press_key("end").unwrap();
+    s.wait(300);
+    assert!(s.shows("live-following"));
+    // One line up is enough, though the last row is still in sight.
+    s.app.press_key("up").unwrap();
+    s.wait(300);
+    assert!(s.shows("live-follow") && !s.shows("live-following"), "↑ left Follow on");
+    s.app.press_key("end").unwrap();
+    s.wait(300);
+    s.app.press_key("pageup").unwrap();
+    s.wait(300);
+    assert!(s.shows("live-follow"), "Page Up left Follow on");
+    let (_, top, y) = s.main()[0];
+    s.trim(|s| assert_eq!(s.main().first().map(|r| (r.1, r.2)), Some((top, y)), "the line at the top moved"));
+    assert!(s.shows("live-follow"), "Follow came back by itself");
+    s.app.press_key("end").unwrap();
+    s.wait(300);
+    s.trim(|s| assert!(s.shows("live-following"), "End did not keep Follow on"));
+    let last = s.sent - 1;
+    s.until("the newest line shows", |s| s.main().last().is_some_and(|r| r.1 == last));
+}
+
 /// The Focus of `set`: never empty and never other lines over a trim, at its end and scrolled up.
 fn focus_over_trims(name: &str, lag: Option<usize>, set: impl Fn(&mut Stream)) {
     let mut s = Stream::start_with(name, lag);

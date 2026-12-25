@@ -825,7 +825,7 @@ impl Btn {
     /// The room around a label; an icon alone and a square box have none.
     fn spaced<E: Element>(&self, e: E) -> E {
         if self.label.is_none() || self.box_size.is_some() {
-            // An icon with a count beside it (⋯ "2 of 3").
+            // An icon with a count beside it.
             return if self.badge.is_some() { e.gap_1() } else { e };
         }
         if !self.solid() {
@@ -870,18 +870,31 @@ impl Btn {
         // A toggle and a quiet button are in the regular weight.
         let strong = self.solid() && self.checked.is_none();
         if let Some(label) = self.label.clone() {
-            let text = if self.mono {
-                mono(label).font_weight(FontWeight::SEMIBOLD)
-            } else if strong {
-                ui(label).font_weight(FontWeight::MEDIUM)
-            } else {
-                ui(label)
+            let (is_mono, cut, id) = (self.mono, self.cut, self.id.clone());
+            let color: Rc<dyn Fn() -> AdaptiveColor> = match self.label_color.clone() {
+                Some(color) => color,
+                None => Rc::new(tinted(fg)),
             };
-            let text = if self.cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{}-label", self.id)) } else { text };
-            e = e.child(match self.label_color.clone() {
-                Some(color) => text.text_color(move || color()),
-                None => text.text_color(tinted(fg)),
-            });
+            let made = move |label: Reactive<SharedString>| {
+                let text = if is_mono {
+                    mono(label).font_weight(FontWeight::SEMIBOLD)
+                } else if strong {
+                    ui(label).font_weight(FontWeight::MEDIUM)
+                } else {
+                    ui(label)
+                };
+                let text = if cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{id}-label")) } else { text };
+                let color = color.clone();
+                text.text_color(move || color())
+            };
+            e = match label {
+                // Beside a mark a label may be empty (a bar's compact form): then it takes no gap.
+                Reactive::Bound(said) if self.media.is_some() => {
+                    let empty = said.clone();
+                    e.child(when(move || !empty().is_empty(), move || made(Reactive::Bound(said.clone()))))
+                }
+                label => e.child(made(label)),
+            };
         }
         if let Some(tail) = &self.tail {
             e = e.child(tail());
@@ -891,7 +904,18 @@ impl Btn {
             e = e.child(text.text_color(theme().faint()));
         }
         if let Some(text) = self.badge.clone() {
-            e = e.child(ui(text).text_color(theme().primary).test_id(&format!("{}-badge", self.id)));
+            let id = format!("{}-badge", self.id);
+            e = match text {
+                Reactive::Static(t) => e.child(ui(t).text_color(theme().primary).test_id(&id)),
+                // Nothing while it is empty: no gap either.
+                Reactive::Bound(said) => {
+                    let empty = said.clone();
+                    e.child(when(move || !empty().is_empty(), move || {
+                        let said = said.clone();
+                        ui(move || said()).flex_none().text_color(theme().primary).test_id(&id)
+                    }))
+                }
+            };
         }
         if let Some(path) = self.icon.filter(|_| self.icon_position == IconPosition::After) {
             e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));

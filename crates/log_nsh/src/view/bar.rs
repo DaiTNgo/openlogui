@@ -1,6 +1,6 @@
 //! The view bar: Search, Go to time and the Live buttons. As the bar narrows they give way in the
-//! tiers of `kit/bar_tier.rs`, by the bar's own width (ADR-0050): Copy as file and Terminal become icons, ⋯ drops its count (under Full),
-//! Go to time an icon that opens its field (under Medium), the gaps narrow (under Narrow). Search
+//! tiers of `kit/bar_tier.rs`, by the bar's own width (ADR-0050): Go to time
+//! becomes an icon that opens its field (under Medium), the gaps narrow (under Narrow). Search
 //! shrinks last: a short field drops its icon, History and Regex, and keeps ↑ ↓ and the count.
 
 use nsh_base::{theme, toolbar, ToolbarElement};
@@ -211,8 +211,8 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
                     .flex_row()
                     .items_center()
                     .px(px((size::BTN_SM - size::ICON) / 2.0));
-                let key = w.palette.shortcut(log_core::keymap::Command::GoToTime);
-                if key.is_empty() { slot } else { slot.child(key_cap(key)) }
+                let stroke = w.palette.stroke(log_core::keymap::Command::GoToTime);
+                if stroke.is_empty() { slot } else { slot.child(key_caps(&stroke)) }
             }
         }))
         // Escape closes the opened field.
@@ -510,7 +510,6 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
     // stops of their own).
     let width = BarWidth::new(computed(|| false));
     let bar_w = signal(f32::INFINITY);
-    let icons = width.below(BarTier::Full);
     let no_go_to = width.below(BarTier::Medium);
     let tight = width.below(BarTier::Narrow);
     let gap = move || Length::from(px(if tight.get() { sp::XS } else { sp::LG }));
@@ -533,7 +532,7 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
         })
         .child(search_field(w, tight))
         .child(go_to_field(w, no_go_to, bar_w).ml(gap))
-        .child(crate::live::ui::top_buttons(w, icons, tight));
+        .child(crate::live::ui::top_buttons(w, tight));
     // For a harness, which resizes the window and reads the tier here; not said in a release build.
     #[cfg(debug_assertions)]
     let bar = bar.accessibility_value(move || Some(nsh_core::AccessibilityValue { text: Some(format!("{:?}", width.tier()).into()), ..Default::default() }));
