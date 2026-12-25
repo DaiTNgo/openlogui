@@ -231,6 +231,9 @@ pub struct Live {
     /// After a trim, for one frame: how many rows of the build of this lineage the Main View's
     /// list has ([`super::pump::hold_list`]).
     pub(in crate::live) held_list: Signal<Option<(u64, usize)>>,
+    /// The Live Log Space the keys moved up in while it followed: it does not follow again
+    /// until its end is out of sight (from then the view's place says it) or Follow is pressed.
+    pub(in crate::live) left_end: Signal<Option<u64>>,
     /// The Follow part of the Open picker: `files/picker` resets and fills it (R3 gap: ticket 09 Comments).
     pub pk: picker::PkState,
     /// "Android devices" in the Open picker.
@@ -315,7 +318,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), left_end: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
     }
 }
 

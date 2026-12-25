@@ -16,7 +16,7 @@ fn works_in_fields(k: &Keystroke) -> bool {
 }
 
 /// `stroke` as a key the app may have. None: nsh cannot read it, or the system keeps it (⌘Q), and binding it would panic.
-fn bindable(stroke: &str) -> Option<Keystroke> {
+pub(crate) fn bindable(stroke: &str) -> Option<Keystroke> {
     Keystroke::parse_with(stroke, apple_keys()).ok().filter(|k| k.reserved(os()).is_none())
 }
 
@@ -58,6 +58,11 @@ pub fn palette_keys(w: Ws) -> impl IntoElement {
             return view();
         }
         for c in p.commands.get() {
+            // The keys that move the current line are bound by the Main View (`view::line_keys`),
+            // early and only while it is in front, so that a list with the keys keeps them.
+            if c.keymap.is_some_and(|k| k.moves_line()) {
+                continue;
+            }
             for stroke in p.strokes(&c) {
                 let Some(k) = bindable(&stroke) else { continue };
                 let when = if works_in_fields(&k) { When::Always } else { When::Auto };

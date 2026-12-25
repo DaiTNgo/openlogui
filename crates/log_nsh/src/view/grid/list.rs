@@ -324,7 +324,8 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     .scrollbar(false)
     // New lines (Live): while its last row shows, the list stays at its end
     // (the newest line in sight); scrolled up, what shows stays where it is.
-    .follow_end(px(row_h))
+    // The Main View lets go of the end too when the keys move up (`live::leave_end`).
+    .follow_end(crate::live::follow_within(w, main, row_h))
     .size_full()
     .element_ref(&kind.element(w))
     // A drag that started in a row's gutter: heard here, as that row may scroll away.
