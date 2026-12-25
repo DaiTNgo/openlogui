@@ -6,7 +6,7 @@
 //! handful of commands against a little state of its own (folder,
 //! variables, aliases), as a real shell keeps it from one command to the
 //! next: `cd`, `pwd`, `export K=V`, `alias k='v'`, `echo` (with `$K`),
-//! `printf`, `true`, `false`, `[ … ]`, `read [-r] K` (a line typed for it),
+//! `printf`, `true`, `false`, `nosuch` (no such command), `[ … ]`, `read [-r] K` (a line typed for it),
 //! `cat` (echoes the lines typed for it until a ⌃C), `sudo <cmd>` (asks for a
 //! password, not echoed), `exit`, `tail -f <file>` and `sleep <s>` and
 //! `while …` (until a ⌃C), `flood <n>` (`n` MB of lines, or until a ⌃C),
@@ -241,6 +241,10 @@ impl Sh {
         match head {
             "" | "true" | ":" | "[" => Done::Code(0),
             "false" => Done::Code(1),
+            "nosuch" => {
+                self.out("sh: nosuch: command not found\r\n");
+                Done::Code(127)
+            }
             "trap" => {
                 self.deaf = rest.starts_with("''") && rest.ends_with("INT");
                 Done::Code(0)

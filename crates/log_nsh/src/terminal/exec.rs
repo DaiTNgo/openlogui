@@ -34,6 +34,10 @@ pub(crate) trait Sink {
     fn cwd(&self, device: &str, dir: &str, home: &str) {
         let _ = (device, dir, home);
     }
+    /// The shell command ended with the exit status `code`, not 0.
+    fn failed(&self, code: i32) {
+        let _ = code;
+    }
     /// A command runs in that shell now, the program it starts named
     /// `what`, and a line typed goes to it as its input; `None`: no more.
     fn feeding(&self, what: Option<&str>) {
@@ -119,6 +123,7 @@ pub(crate) async fn shell(sink: Rc<dyn Sink>, d: Device, cmd: String) -> bool {
     match end {
         Ok(Some(0)) => true,
         Ok(Some(code)) => {
+            sink.failed(code as i32);
             sink.say(Kind::Err, format!("exit {code}"));
             false
         }

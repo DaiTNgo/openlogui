@@ -29,6 +29,8 @@ pub struct Typed {
     /// The folder and home of the Terminal's own shell when the line was sent
     /// to it; `None`: the login folder, or it ran in no such shell.
     pub folder: Option<(String, String)>,
+    /// The shell could not run it: no such command, or not one that runs.
+    pub no_command: bool,
 }
 
 impl Said for Line {
@@ -64,6 +66,9 @@ pub struct Term {
     /// How many places the lines moved up since the start, as old ones went
     /// ([`crate::terminal::keep`]): a line's place plus this never changes.
     pub(super) moved: Signal<usize>,
+    /// The name field under a line being saved, and whether it has the keyboard focus.
+    pub(super) save_field: ElementRef,
+    pub(super) save_focused: Signal<bool>,
     /// The number of the `!` line typed last ([`Typed::id`]).
     typed_last: Signal<u64>,
     pub(in crate::live::console) caused: Signal<Option<Caused>>,
@@ -185,6 +190,8 @@ impl Term {
             sel: signal(0),
             lines: signal(Vec::new()),
             moved: signal(0),
+            save_field: element_ref(),
+            save_focused: signal(false),
             typed_last: signal(0),
             caused: signal(None),
             history: signal(Vec::new()),

@@ -70,3 +70,170 @@ fn a_line_that_ran_on_its_own_is_saved_as_typed() {
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Opens the row under the console's line `i`; its field has the focus.
+fn open(app: &mut Headless, i: usize) {
+    app.press(&format!("id:term-save-{i}")).unwrap();
+    until(app, "the row", |a| shows(a, "id:term-save-form"));
+    settle(app, 150);
+}
+
+fn name(app: &mut Headless, name: &str) {
+    app.clear("id:term-save-name").unwrap();
+    app.type_text("id:term-save-name", name).unwrap();
+    settle(app, 50);
+}
+
+#[test]
+fn a_line_is_named_and_saved_in_one_row() {
+    let _serial = crate::serial();
+    let (mut app, root, _r) = on_prod2("terminal_save_row");
+    run(&mut app, "!./deploy.sh staging", "ran: ./deploy.sh staging");
+    run(&mut app, "!echo two", "two");
+    settle(&mut app, 700);
+    // Lines: the first, its output, its result; the second at 3.
+    open(&mut app, 0);
+    assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some("deploy")));
+    assert!(!shows(&app, "id:term-save-0") && !shows(&app, "id:term-save-3"), "one row at a time");
+
+    // ---- Esc and × write nothing.
+    app.press_key("escape").unwrap();
+    until(&mut app, "closed by Esc", |a| !shows(a, "id:term-save-form") && shows(a, "id:term-save-3"));
+    open(&mut app, 0);
+    app.press("id:term-save-x").unwrap();
+    until(&mut app, "closed by ×", |a| !shows(a, "id:term-save-form"));
+    assert_eq!(mine(&root), "");
+
+    // ---- A name that cannot be used is said in the row, which stays.
+    open(&mut app, 0);
+    for (bad, why) in [("a b", "A name is letters, digits, - and _"), ("", "A name is letters, digits, - and _"), ("help", "/help is already a command")] {
+        name(&mut app, bad);
+        app.press("id:term-save-do").unwrap();
+        until(&mut app, why, |a| shows(a, "id:term-save-error") && has(a, why));
+        assert_eq!(app.screen().input_text("id:term-save-name").unwrap().unwrap_or(""), bad);
+        assert_eq!(count(&app, why), 1, "said once: {:?}", texts(&app));
+    }
+    assert_eq!(mine(&root), "");
+    // So is a file that cannot be changed; it is left as it is.
+    let file = root.join("cfg/commands.toml");
+    std::fs::write(&file, "[[broken").unwrap();
+    name(&mut app, "deploy");
+    app.press("id:term-save-do").unwrap();
+    until(&mut app, "the file is said", |a| shows(a, "id:term-save-error"));
+    assert_eq!(mine(&root), "[[broken");
+    std::fs::remove_file(&file).unwrap();
+    app.press("id:term-save-x").unwrap();
+    settle(&mut app, 700);
+
+    // ---- Enter alone saves; the row's place says so, nothing else does, and no tab opens.
+    open(&mut app, 0);
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "saved", |a| has(a, "Saved. Type /deploy to run it."));
+    assert!(mine(&root).contains("name = \"deploy\"") && mine(&root).contains("about = \"Saved from the Terminal\""), "{}", mine(&root));
+    assert!(!shows(&app, "id:term-save-form"));
+    assert_eq!(texts(&app).iter().filter(|t| t.contains("Saved")).count(), 1, "{:?}", texts(&app));
+    assert!(shows(&app, "id:terminal"), "still in the Terminal");
+
+    // ---- The row's Undo.
+    app.press("id:term-saved-undo").unwrap();
+    until(&mut app, "undone", |a| !shows(a, "id:term-saved") && shows(a, "id:term-save-0"));
+    assert!(!mine(&root).contains("deploy"), "{}", mine(&root));
+
+    // ---- ⌘Z, from the prompt the focus went to.
+    open(&mut app, 0);
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "saved again", |a| has(a, "Saved. Type /deploy to run it."));
+    settle(&mut app, 100);
+    app.press_key("mod+z").unwrap();
+    until(&mut app, "undone by ⌘Z", |a| !shows(a, "id:term-saved"));
+    assert!(!mine(&root).contains("deploy"), "{}", mine(&root));
+
+    // ---- A name that is taken: the next free one. The row's Undo leaves the other command.
+    for n in ["deploy", "deploy-2"] {
+        open(&mut app, 0);
+        assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some(n)));
+        app.submit("id:term-save-name").unwrap();
+        until(&mut app, n, |a| has(a, &format!("Saved. Type /{n} to run it.")));
+        // Another line's row, so that this line can be saved again.
+        open(&mut app, 3);
+        app.press_key("escape").unwrap();
+        settle(&mut app, 150);
+    }
+    open(&mut app, 0);
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "the third", |a| shows(a, "id:term-saved-undo"));
+    app.press("id:term-saved-undo").unwrap();
+    until(&mut app, "the third gone", |a| !shows(a, "id:term-saved"));
+    let left = mine(&root);
+    assert!(left.contains("\"deploy\"") && left.contains("\"deploy-2\"") && !left.contains("\"deploy-3\""), "{left}");
+
+    // ---- Edit opens its tab; /clear closes the row.
+    open(&mut app, 0);
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "saved to edit", |a| shows(a, "id:term-saved-edit"));
+    enter(&mut app, "/clear");
+    assert!(!shows(&app, "id:term-saved"), "{:?}", texts(&app));
+    run(&mut app, "!uptime", "ran: uptime");
+    open(&mut app, 0);
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "saved to edit", |a| shows(a, "id:term-saved-edit"));
+    app.press("id:term-saved-edit").unwrap();
+    until(&mut app, "the command's tab", |a| texts(a).iter().any(|t| t == "/uptime"));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn only_lines_worth_saving_offer_it() {
+    let _serial = crate::serial();
+    let (mut app, root, r) = on_prod2("terminal_save_which");
+    enter(&mut app, "!cd /srv");
+    until(&mut app, "the prompt says the folder", |a| has(a, "prod-2 /srv ›"));
+    settle(&mut app, 700);
+    assert!(shows(&app, "id:term-lines") && !shows(&app, "id:term-save-0"), "a folder change");
+    enter(&mut app, "/clear");
+    run(&mut app, "!false", "exit 1");
+    assert!(shows(&app, "id:term-save-0"), "grep ends with 1 when it finds nothing");
+    settle(&mut app, 700);
+    enter(&mut app, "/clear");
+    run(&mut app, "!nosuch -x", "exit 127");
+    settle(&mut app, 700);
+    assert!(has(&app, "!nosuch -x") && !shows(&app, "id:term-save-0"), "{:?}", texts(&app));
+    drop(r);
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_row_stays_with_its_line_as_old_lines_go() {
+    let _serial = crate::serial();
+    let (mut app, root, _r) = on_prod2("terminal_save_moved");
+    // The console keeps 10,000 lines: the ones of this go as the next ones come.
+    run(&mut app, "!echo first", "first");
+    settle(&mut app, 700);
+    open(&mut app, 0);
+    name(&mut app, "mine");
+    enter(&mut app, "!flood 3");
+    until(&mut app, "the flood ended", |a| !shows(a, "id:term-stop"));
+    settle(&mut app, 900);
+    // The line itself went: so did its row, and the lines there offer it again.
+    assert!(!shows(&app, "id:term-save-form"), "{:?}", texts(&app));
+    assert!(!mine(&root).contains("mine"));
+    run(&mut app, "!echo last", "last");
+    settle(&mut app, 900);
+    let i = (0..10_010).rev().find(|i| shows(&app, &format!("id:term-save-{i}"))).expect("the last line offers it");
+    open(&mut app, i);
+    name(&mut app, "kept");
+    // Each line said now moves the others up.
+    run(&mut app, "!echo more", "more");
+    settle(&mut app, 900);
+    assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some("kept")));
+    app.submit("id:term-save-name").unwrap();
+    until(&mut app, "saved", |a| has(a, "Saved. Type /kept to run it."));
+    assert!(mine(&root).contains("run = \"echo last\""), "{}", mine(&root));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

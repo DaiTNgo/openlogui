@@ -12,6 +12,9 @@ pub enum Undo {
     Files(Files),
     /// A command made (New Command, Duplicate) in `file`: the files, and its Commands tab, which closes.
     Made { files: Files, file: PathBuf, name: String },
+    /// A line of the Terminal saved as the command `name` of `file`. Only the command goes, so that what was
+    /// changed in the file since stays.
+    Saved { file: PathBuf, name: String },
     /// A command moved from one Set file to another: the files, and its Commands tab, which follows it back.
     Moved { files: Files, name: String, from: PathBuf, to: PathBuf },
     /// A command of `file` renamed. Only the name goes back, so that what was typed since stays.
@@ -33,6 +36,7 @@ impl Undo {
                 close_tab(w, &file, &name);
                 Ok(())
             }
+            Undo::Saved { file, name } => crate::commands::actions::take_out(w, &file, &name),
             Undo::Moved { files, name, from, to } => {
                 move_tab(w, &name, &to, &from);
                 restore(w, files);

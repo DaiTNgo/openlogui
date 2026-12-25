@@ -292,6 +292,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press("id:term-save-do").unwrap();
     settle(&mut app, 200);
     assert!(!shows(&app, "id:term-save-form"));
+    assert!(has(&app, "Saved. Type /echo to run it."), "{:?}", texts(&app));
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("name = \"echo\"") && mine.contains("run = \"echo saved\""), "{mine}");
     std::fs::write(cfg.join("commands.toml"), MINE).unwrap();

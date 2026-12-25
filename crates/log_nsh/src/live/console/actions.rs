@@ -45,6 +45,10 @@ fn say_all(w: Ws, kind: Kind, lines: Vec<String>) {
 
 /// The console shows its newest line.
 fn to_end(w: Ws) {
+    // A line being named stays in sight, its field too.
+    if super::save_row::kept(w) {
+        return;
+    }
     let s = w.term.scroller;
     set_timeout(Duration::from_millis(20), move || s.scroll_to_end(false));
 }
@@ -267,6 +271,12 @@ impl Sink for TermSink {
     fn shell_space(&self) -> Option<u64> {
         self.space
     }
+    fn failed(&self, code: i32) {
+        if let Some(id) = self.typed {
+            // 127: no such command; 126: it cannot be run.
+            self.w.term.update_typed(id, |t| t.no_command = matches!(code, 126 | 127));
+        }
+    }
     // Not after a Stop, which cleared it: a run started since may own it.
     fn feeding(&self, what: Option<&str>) {
         if self.live() {
@@ -364,7 +374,10 @@ pub(super) fn needs(w: Ws, c: &TermCmd) -> bool {
 pub(super) fn builtin(w: Ws, name: &str, args: &str) {
     let t = w.term;
     match name {
-        "clear" => t.lines.set(Vec::new()),
+        "clear" => {
+            t.lines.set(Vec::new());
+            super::save_row::cleared(w);
+        }
         "help" => {
             let dev = untracked(|| server(w));
             let mut off = Vec::new();
