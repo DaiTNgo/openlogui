@@ -98,7 +98,7 @@ impl RawMeta {
     pub(crate) fn of_entry(entry: &LogEntry) -> Self {
         Self {
             has_time: entry.has_time,
-            ts_us: crate::filter_index::has_timestamp(entry).then(|| micros(entry.timestamp)),
+            ts_us: entry.has_timestamp().then(|| micros(entry.timestamp)),
             level: entry.level,
             not_utf8: false,
             arrival: false,

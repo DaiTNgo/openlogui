@@ -482,6 +482,11 @@ impl LogEntry {
         self.arrival.is_some()
     }
 
+    /// A row has its own timestamp when it is a finite, positive number.
+    pub fn has_timestamp(&self) -> bool {
+        self.has_time && self.timestamp.is_finite() && self.timestamp > 0.0
+    }
+
     /// Whether this line continues the line above it (a stack trace line).
     pub fn is_continuation(&self) -> bool {
         self.parent.is_some()

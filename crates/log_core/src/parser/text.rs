@@ -694,7 +694,7 @@ pub(crate) fn otlp_event<'a>(index: usize, records: &[otlp_line::Record<'a>], ra
 }
 
 /// A record that is a row of its own. It stands alone: with no time it is no Continuation Line, and has no
-/// timestamp (`filter_index::has_timestamp`).
+/// timestamp (`LogEntry::has_timestamp`).
 pub(crate) fn record_event<'a>(index: usize, record: &otlp_line::Record<'a>) -> LogEvent<'a> {
     let mut event = otlp_event(index, std::slice::from_ref(record), record.text);
     if !event.has_time {
