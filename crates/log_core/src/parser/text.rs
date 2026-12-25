@@ -654,8 +654,8 @@ fn json_value_spans(line: &str) -> SpanList {
     }
 }
 
-/// An OTLP line: its time and level are its records' (`otlp_line`), its message the whole line, as of any JSON
-/// with no message key.
+/// An OTLP line: its time, level and message are its records' (`otlp_line`); one whose records say nothing is all
+/// message, as any JSON with no message key.
 fn otlp_event<'a>(index: usize, found: otlp_line::OtlpLine<'a>, raw_line: &'a str) -> LogEvent<'a> {
     // Where `part`, a stretch of the line, is in it.
     let range = |part: &str| {
@@ -663,9 +663,9 @@ fn otlp_event<'a>(index: usize, found: otlp_line::OtlpLine<'a>, raw_line: &'a st
         start..start + part.len()
     };
     let (seconds, time_str) = found.time.unwrap_or_else(|| (infer_incrementing_timestamp(index), ""));
-    let mut event = LogEvent::new(index, seconds, time_str, raw_line, raw_line);
+    let mut event = LogEvent::new(index, seconds, time_str, found.message.unwrap_or(raw_line), raw_line);
     event.spans = json_value_spans(raw_line);
-    event = event.with_span("timestamp", found.time.map(|(_, t)| range(t))).with_span("message", Some(0..raw_line.len()));
+    event = event.with_span("timestamp", found.time.map(|(_, t)| range(t))).with_span("message", Some(found.message.map_or(0..raw_line.len(), range)));
     match found.level {
         Some(otlp_line::OtlpLevel::Written(t)) => event = event.with_span("level", Some(range(t))),
         // Not in the line: the event keeps it as a value.

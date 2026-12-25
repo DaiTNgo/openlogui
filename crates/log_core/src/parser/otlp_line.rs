@@ -1,10 +1,14 @@
-//! The time and level of an OTLP JSON line (one line, one request, as the OpenTelemetry Collector's file
+//! The time, level and message of an OTLP JSON line (one line, one request, as the OpenTelemetry Collector's file
 //! exporter writes it): they are in its records, not in its top-level keys. The records themselves are read by
 //! `crate::telemetry::otlp`.
 //!
 //! A line of several records takes the earliest time and the highest level of them, so it sorts where it starts
 //! and a Filter on ERROR finds every line that holds one. Spans give their start and metrics their data points'
 //! time; neither has a level.
+//!
+//! Its message is what one record says: a log record's body (else its event name), of several the first of the
+//! highest level; a span's or a metric's name. The other records are not in the message, but they are in the line:
+//! Search and the Inspector read all of it.
 
 use crate::model::LogLevel;
 use serde::Deserialize;
@@ -16,6 +20,8 @@ pub(super) struct OtlpLine<'a> {
     /// Seconds since 1970 (UTC, as it stands), and the number as written.
     pub(super) time: Option<(f64, &'a str)>,
     pub(super) level: Option<OtlpLevel<'a>>,
+    /// A stretch of the line, escapes as written; None when no record says anything.
+    pub(super) message: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,16 +42,23 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
     for scope in request.logs.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for l in scope.records.iter().flatten() {
             found.time(l.time.and_then(nanos).or_else(|| l.observed.and_then(nanos)));
-            found.level(l.text.and_then(string).filter(|t| !t.is_empty()).map(OtlpLevel::Written).or_else(|| l.number.and_then(severity).map(OtlpLevel::Named)));
+            let level = l.text.and_then(string).filter(|t| !t.is_empty()).map(OtlpLevel::Written).or_else(|| l.number.and_then(severity).map(OtlpLevel::Named));
+            found.level(level);
+            found.says(level.map_or(0, OtlpLevel::rank), l.body.and_then(body).or_else(|| l.event.and_then(string)));
         }
     }
     for scope in request.spans.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for s in scope.spans.iter().flatten() {
-            found.time(s.start.and_then(nanos));
+            // The name of the span that gives the time, else of the first.
+            if found.time(s.start.and_then(nanos)) {
+                found.message = None;
+            }
+            found.says(0, s.name.and_then(string));
         }
     }
     for scope in request.metrics.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for m in scope.metrics.iter().flatten() {
+            found.says(0, m.name.and_then(string));
             for points in [&m.gauge, &m.sum, &m.histogram, &m.exponential, &m.summary].into_iter().flatten() {
                 for p in points.points.iter().flatten() {
                     found.time(p.time.and_then(nanos));
@@ -54,33 +67,46 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
         }
     }
     let time = found.time.map(|(ns, text)| ((ns / 1_000_000_000) as f64 + (ns / 1_000 % 1_000_000) as f64 / 1e6, text));
-    Some(OtlpLine { time, level: found.level.map(|(_, l)| l) })
+    Some(OtlpLine { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m) })
 }
 
-/// The earliest time and the highest level so far.
+impl OtlpLevel<'_> {
+    /// The higher the level, the more; 0 for a text that names none.
+    fn rank(self) -> u8 {
+        let (OtlpLevel::Written(text) | OtlpLevel::Named(text)) = self;
+        match LogLevel::of_text(text) {
+            LogLevel::Unknown => 0,
+            known => known as u8 + 1,
+        }
+    }
+}
+
+/// The earliest time, the highest level and what its record says so far.
 #[derive(Default)]
 struct Found<'a> {
     time: Option<(u64, &'a str)>,
     level: Option<(u8, OtlpLevel<'a>)>,
+    message: Option<(u8, &'a str)>,
 }
 
 impl<'a> Found<'a> {
-    fn time(&mut self, t: Option<(u64, &'a str)>) {
-        if let Some(t) = t.filter(|t| self.time.is_none_or(|had| t.0 < had.0)) {
-            self.time = Some(t);
+    /// Whether `t` is the earliest so far.
+    fn time(&mut self, t: Option<(u64, &'a str)>) -> bool {
+        let earlier = t.filter(|t| self.time.is_none_or(|had| t.0 < had.0));
+        self.time = earlier.or(self.time);
+        earlier.is_some()
+    }
+
+    fn says(&mut self, rank: u8, message: Option<&'a str>) {
+        if let Some(m) = message.filter(|m| !m.is_empty() && self.message.is_none_or(|(had, _)| rank > had)) {
+            self.message = Some((rank, m));
         }
     }
 
     fn level(&mut self, l: Option<OtlpLevel<'a>>) {
         let Some(l) = l else { return };
-        let rank = match LogLevel::of_text(match l {
-            OtlpLevel::Written(t) => t,
-            OtlpLevel::Named(t) => t,
-        }) {
-            // A text that names no level is shown only when no record has one.
-            LogLevel::Unknown => 0,
-            known => known as u8 + 1,
-        };
+        // A text that names no level is shown only when no record has one.
+        let rank = l.rank();
         if self.level.is_none_or(|(had, _)| rank > had) {
             self.level = Some((rank, l));
         }
@@ -90,6 +116,13 @@ impl<'a> Found<'a> {
 /// The text between the quotes of a string.
 fn string(v: &RawValue) -> Option<&str> {
     v.get().strip_prefix('"')?.strip_suffix('"')
+}
+
+/// What a body (an OTLP AnyValue) says: its text, or another value as written.
+fn body(v: &RawValue) -> Option<&str> {
+    let v: AnyValue = serde_json::from_str(v.get()).ok()?;
+    let other = [v.int, v.double, v.bool, v.array, v.list, v.bytes].into_iter().flatten().next();
+    v.string.and_then(string).or_else(|| other.map(|o| string(o).unwrap_or(o.get()))).filter(|t| !t.is_empty())
 }
 
 /// Nanoseconds since 1970, a string or (against the spec, but written by some) a number; 0 is no time.
@@ -139,6 +172,28 @@ struct LogRecord<'a> {
     text: Option<&'a RawValue>,
     #[serde(borrow, rename = "severityNumber")]
     number: Option<&'a RawValue>,
+    #[serde(borrow)]
+    body: Option<&'a RawValue>,
+    #[serde(borrow, rename = "eventName")]
+    event: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+struct AnyValue<'a> {
+    #[serde(borrow, rename = "stringValue")]
+    string: Option<&'a RawValue>,
+    #[serde(borrow, rename = "intValue")]
+    int: Option<&'a RawValue>,
+    #[serde(borrow, rename = "doubleValue")]
+    double: Option<&'a RawValue>,
+    #[serde(borrow, rename = "boolValue")]
+    bool: Option<&'a RawValue>,
+    #[serde(borrow, rename = "arrayValue")]
+    array: Option<&'a RawValue>,
+    #[serde(borrow, rename = "kvlistValue")]
+    list: Option<&'a RawValue>,
+    #[serde(borrow, rename = "bytesValue")]
+    bytes: Option<&'a RawValue>,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +212,8 @@ struct ScopeSpans<'a> {
 struct Span<'a> {
     #[serde(borrow, rename = "startTimeUnixNano")]
     start: Option<&'a RawValue>,
+    #[serde(borrow)]
+    name: Option<&'a RawValue>,
 }
 
 #[derive(Deserialize)]
@@ -173,6 +230,8 @@ struct ScopeMetrics<'a> {
 
 #[derive(Deserialize)]
 struct Metric<'a> {
+    #[serde(borrow)]
+    name: Option<&'a RawValue>,
     #[serde(borrow)]
     gauge: Option<Points<'a>>,
     #[serde(borrow)]
@@ -213,7 +272,6 @@ mod tests {
     /// Whether it has a time, the time, its text, the level and its text.
     fn read(line: &str) -> (bool, f64, String, LogLevel, String) {
         let e = entry(line);
-        assert_eq!(e.payload(), line, "the message stays the whole line");
         assert_eq!(e.raw_line.as_str(), line);
         (e.has_time, if e.has_time { e.timestamp } else { 0.0 }, e.time_str().into(), e.level, e.level_text().into())
     }
@@ -253,6 +311,51 @@ mod tests {
         for kind in ["gauge", "sum", "histogram", "exponentialHistogram", "summary"] {
             let line = format!(r#"{{"resourceMetrics":[{{"scopeMetrics":[{{"metrics":[{{"name":"m","{kind}":{{"dataPoints":[{{"startTimeUnixNano":"1765900000000000000","timeUnixNano":"1765900005000000000","asInt":"1"}}]}}}}]}}]}}]}}"#);
             assert_eq!(read(&line), (true, 1765900005.0, "1765900005000000000".into(), LogLevel::Unknown, String::new()), "{kind}");
+        }
+    }
+
+    fn message(line: &str) -> String {
+        let e = entry(line);
+        assert_eq!(e.span_text("message"), Some(e.payload()), "the cell shows a stretch of the line");
+        e.payload().to_string()
+    }
+
+    #[test]
+    fn the_message_is_the_body_of_the_record() {
+        assert_eq!(message(&logs(r#"{"body":{"stringValue":"card declined"}}"#)), "card declined");
+        // As the line has it, as the message of any JSON line.
+        assert_eq!(message(&logs(r#"{"body":{"stringValue":"a \"b\"\nc"}}"#)), r#"a \"b\"\nc"#);
+        for (body, says) in [
+            (r#"{"intValue":"42"}"#, "42"),
+            (r#"{"doubleValue":1.5}"#, "1.5"),
+            (r#"{"boolValue":false}"#, "false"),
+            (r#"{"kvlistValue":{"values":[{"key":"a","value":{"intValue":"1"}}]}}"#, r#"{"values":[{"key":"a","value":{"intValue":"1"}}]}"#),
+        ] {
+            assert_eq!(message(&logs(&format!(r#"{{"body":{body}}}"#))), says);
+        }
+        // No body: the name of the event.
+        assert_eq!(message(&logs(r#"{"eventName":"device.app.lifecycle","body":{"stringValue":""}}"#)), "device.app.lifecycle");
+    }
+
+    #[test]
+    fn several_records_say_what_the_one_with_the_level_says() {
+        let line = logs(r#"{"severityNumber":9,"body":{"stringValue":"one"}},{"severityNumber":17,"body":{"stringValue":"two"}},{"severityNumber":17,"body":{"stringValue":"three"}}"#);
+        assert_eq!((message(&line).as_str(), entry(&line).level), ("two", LogLevel::Error));
+        // The text is all still there.
+        assert_eq!(entry(&line).raw_line.as_str(), line);
+        assert_eq!(message(&logs(r#"{"severityNumber":17},{"body":{"stringValue":"two"}}"#)), "two");
+    }
+
+    #[test]
+    fn spans_and_metrics_say_their_name() {
+        assert_eq!(message(r#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"b","startTimeUnixNano":"1765900002000000000"},{"name":"GET /a","startTimeUnixNano":"1765900001000000000"}]}]}]}"#), "GET /a");
+        assert_eq!(message(r#"{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"http.duration"},{"name":"other"}]}]}]}"#), "http.duration");
+    }
+
+    #[test]
+    fn a_line_that_says_nothing_is_its_own_message() {
+        for line in [logs(""), logs(r#"{"severityNumber":9,"body":null}"#), logs(r#"{"body":{"stringValue":""}}"#), logs(r#"{"body":7}"#)] {
+            assert_eq!(message(&line), line);
         }
     }
 

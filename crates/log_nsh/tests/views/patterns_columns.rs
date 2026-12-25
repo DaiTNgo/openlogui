@@ -140,6 +140,8 @@ fn an_otlp_file_has_levels_and_times() {
         assert!(shows(&app, id), "{id}: {:?}", texts(&app));
     }
     assert!(!shows(&app, "patterns-missing") && has(&app, "ERROR") && has(&app, "When"), "{:?}", texts(&app));
+    // The pattern is of what the records say, not of the JSON around it.
+    assert!(has(&app, "heartbeat") && has(&app, "1 pattern in 3 lines"), "{:?}", texts(&app));
     // 1765900001 is 15:46:41 UTC.
     assert!(texts(&app).iter().any(|t| t.contains("15:46:41")), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
