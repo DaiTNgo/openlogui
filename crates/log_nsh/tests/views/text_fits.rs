@@ -1,6 +1,7 @@
 //! No text lies over another, runs out of its box or is cut without "…", on the
 //! main screens at the least window width, at 960 and at 1280 pt
-//! (`.scratch/responsive-and-hints`, ticket 06). It reads every text's laid-out
+//! (`.scratch/responsive-and-hints`, ticket 06), at the default Data Font Size and
+//! at a large one (`.scratch/data-font-size`, ticket 05). It reads every text's laid-out
 //! box, so a new row that does not give way fails here.
 //!
 //! [`KNOWN`] names what is accepted, with why. It may only get shorter: an
@@ -56,12 +57,16 @@ fn faults(app: &Headless) -> Vec<(&'static str, f32, String, String)> {
         }
         let me = rect(n);
         let place = ids(n);
-        let (mut left, mut scrolls, mut cut_by) = (me, false, 0.0_f32);
+        let (mut left, mut scrolls, mut cut_by, mut tall_by) = (me, false, 0.0_f32, 0.0_f32);
         let mut p = by_id.get(&n.parent).copied();
         while let Some(x) = p {
             let b = rect(x);
             // What a scroll view hides can be scrolled to.
             scrolls |= x.scroll.is_some();
+            // Heights only: a row half scrolled out of sight is not too tall for its box.
+            if !scrolls {
+                tall_by = tall_by.max((me.3 - me.1) - (b.3 - b.1));
+            }
             if x.clips && !scrolls && me.0 < b.2 && me.3 > b.1 && me.1 < b.3 {
                 cut_by = cut_by.max(me.2 - b.2);
             }
@@ -76,6 +81,10 @@ fn faults(app: &Headless) -> Vec<(&'static str, f32, String, String)> {
         let at = place.iter().take(4).cloned().collect::<Vec<_>>().join("<");
         if cut_by > SLACK {
             out.push(("cut", cut_by, words(n), at.clone()));
+        }
+        // A Time Gap's label lies on the line between two rows.
+        if tall_by > SLACK && !place.iter().any(|t| t.contains("gap-label")) {
+            out.push(("taller than its box", tall_by, words(n), at.clone()));
         }
         if let Some(x) = by_id.get(&n.parent).filter(|x| !x.clips && x.scroll.is_none()) {
             let past = me.2 - rect(x).2;
@@ -133,8 +142,18 @@ impl Walk {
 
 #[test]
 fn texts_fit_on_the_main_screens_at_every_width() {
+    walk(None);
+}
+
+#[test]
+fn texts_fit_with_a_large_data_font() {
+    walk(Some(24));
+}
+
+fn walk(data_font_size: Option<u32>) {
     let _serial = crate::serial();
-    let root = std::env::temp_dir().join(format!("log_nsh_text_fits_{}", std::process::id()));
+    let name = data_font_size.unwrap_or(12);
+    let root = std::env::temp_dir().join(format!("log_nsh_text_fits_{}_{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("cfg")).unwrap();
     // A long name, and lines with a Time Gap, a stack trace and a long MODULE.
@@ -144,6 +163,9 @@ fn texts_fit_on_the_main_screens_at_every_width() {
         text += &format!("2026-12-08 10:{:02}:01.000 {} com.example.payments.gateway.Checkout request {i} took {} ms\n", i, ["INFO", "WARN", "ERROR"][i % 3], i * 37);
     }
     std::fs::write(&log, text).unwrap();
+    if let Some(size) = data_font_size {
+        std::fs::write(root.join("cfg/settings.tsv"), format!("dataFontSize\t{size}\n")).unwrap();
+    }
     // SAFETY: set before the engine starts, behind `serial`.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(log));
@@ -155,10 +177,19 @@ fn texts_fit_on_the_main_screens_at_every_width() {
     s.settle(1500);
     s.app.type_text("id:search", "took").unwrap();
     s.press("cell-level-1");
+    // A Bookmark, so that its card and lines are looked at.
+    s.press("gutter-2");
+    s.app.press_key("b").unwrap();
+    s.settle(300);
     s.press("bottom-view");
 
     for width in WIDTHS {
         s.resize(width);
+        // The Bottom View on its Bookmarks tab: without it the tabs below are not there to look at.
+        s.app.press_key("mod+shift+b").unwrap();
+        s.settle(300);
+        assert!(s.shows("bm-1-line-2"), "no Bookmark line to look at, at {width}");
+        s.look("bookmarks");
         for tab in ["bv-tab-insp", "bv-tab-bm", "bv-tab-fp", "bv-tab-term", "bv-tab-pat"] {
             if s.shows(tab) {
                 s.press(tab);
