@@ -64,8 +64,14 @@ pub(crate) fn formats_page(w: Ws) -> View {
                         .child(note(auto_help, NoteTone::Hint).mt_1()),
                 );
             entries.push((FormatKey::AutoDetect, tpl::entry(w, crate::spaces::highlights::put, FormatKey::AutoDetect, auto_name.to_string(), auto_head)));
+            let with_templates = log_core::hl_template_store::with(|s| s.keys());
             for f in formats::library() {
                 let users = by_format.iter().find(|(_, id)| *id == f.id).map(|(u, _)| u.clone()).unwrap_or_default();
+                let key = FormatKey::Format(f.id.clone());
+                let in_use = !users.is_empty() || w.tpl.focus.get().as_ref() == Some(&key) || with_templates.contains(&key);
+                if !formats::is_listed(&f, in_use) {
+                    continue;
+                }
                 let files: usize = users.iter().map(|u| u.1).sum();
                 let (tag, tag_c, tag_bg) = match users.first() {
                     Some((name, _)) => (format!("used by {name}"), theme().ok_text(), theme().ok_soft()),
@@ -100,7 +106,6 @@ pub(crate) fn formats_page(w: Ws) -> View {
                             .child(note_line(format!("Applies to {globs} · {used}"), NoteTone::Hint).mt_0p5()),
                     )
                     .child(btn("Edit…", format!("format-edit-{}", f.id)).on_press(move || crate::formats::editor::open(w, &name)));
-                let key = FormatKey::Format(f.id.clone());
                 entries.push((key.clone(), tpl::entry(w, crate::spaces::highlights::put, key, f.name.clone(), head)));
             }
             // Highlight Templates under a Log Format that is no longer in the library stay findable (and deletable).

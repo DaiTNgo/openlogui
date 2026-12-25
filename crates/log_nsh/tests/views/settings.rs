@@ -121,7 +121,7 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     app.press("id:set-page-formats").unwrap();
     settle(&mut app, 300);
     let all = texts(&app);
-    for t in ["Spring Boot", "logcat", "syslog", "nginx access", "JSON lines", "used by app.log", "built-in"] {
+    for t in ["Spring Boot", "Logcat", "Syslog", "Nginx access", "JSON Lines", "used by app.log", "built-in"] {
         assert!(all.iter().any(|x| x == t), "{t}: {all:?}");
     }
 }

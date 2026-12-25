@@ -402,7 +402,7 @@ mod tests {
         c.files.insert("/x/gateway.log".into(), FormatChoice::Format("builtin-syslog".into()));
         c.files.insert("/x/app-1.log".into(), FormatChoice::AutoDetect);
         c.files.insert("/x/app-2.log".into(), FormatChoice::Format("gone".into()));
-        assert_eq!(format_with(&lib, &c, Path::new("/x/gateway.log")).map(|f| f.name), Some("syslog".into()));
+        assert_eq!(format_with(&lib, &c, Path::new("/x/gateway.log")).map(|f| f.name), Some("Syslog".into()));
         assert_eq!(format_with(&lib, &c, Path::new("/x/app-1.log")), None);
         // A chosen format no longer there: its name decides again.
         assert_eq!(format_with(&lib, &c, Path::new("/x/app-2.log")).map(|f| f.name), Some("Spring Boot".into()));

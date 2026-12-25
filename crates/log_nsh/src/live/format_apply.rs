@@ -155,6 +155,9 @@ fn format_items(now: Option<String>, pick: impl Fn(log_core::log_format::FormatC
     let mut items = vec![MenuItem::new("Auto-detect").checked(now.is_none()).on_select(move || p(FormatChoice::AutoDetect))];
     for f in formats::library() {
         let on = now.as_deref() == Some(f.id.as_str());
+        if !formats::is_listed(&f, on) {
+            continue;
+        }
         let (choice, p) = (FormatChoice::Format(f.id.clone()), pick.clone());
         items.push(MenuItem::new(f.name.clone()).checked(on).on_select(move || p(choice.clone())));
     }
