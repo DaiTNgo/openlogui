@@ -17,6 +17,7 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     crate::spaces::set_tabs(w, f.tabs);
     // The Compare tabs come back as they were left, each read when shown.
     crate::compare::restore(w, f.compares);
+    super::tab_order::restore(w, f.tab_order.into_iter().map(|t| t.strip_tab()).collect());
     if let (true, Some(i)) = (show, f.active) {
         crate::view::tabs::activate_tab(w, i);
     }
@@ -85,6 +86,7 @@ pub fn install(w: Ws, show_active: bool) {
         w.marks.kept().with(|_| ());
         w.tabs.with(|_| ());
         w.cmp.specs().with(|_| ());
+        w.tab_order.with(|_| ());
         // Which view is shown (not `w.file`: a Live batch writes it).
         w.shown_key.get();
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)

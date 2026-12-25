@@ -130,7 +130,7 @@ fn names_of_120_characters_keep_the_controls_in_the_window() {
         inside(&app, &["set-adb-found-R58N", "set-save"], width);
     }
 
-    // ---- The command page: a Set of a long name leaves Run, Result and More in the window.
+    // ---- The command page: a Set of a long name leaves Edit | Result, Run and More in the window.
     resize(&mut app, WIDTHS[1]);
     app.press("id:dock-commands").unwrap();
     until(&mut app, "the command", |a| shows(a, "id:cmds-row-disk"));
@@ -138,7 +138,7 @@ fn names_of_120_characters_keep_the_controls_in_the_window() {
     until(&mut app, "its page", |a| shows(a, "id:page-command"));
     for width in WIDTHS {
         resize(&mut app, width);
-        inside(&app, &["cmd-set", "cmd-try", "cmd-view", "cmd-more"], width);
+        inside(&app, &["cmd-saved", "cmd-view", "cmd-try", "cmd-more"], width);
     }
     let _ = std::fs::remove_dir_all(&root);
 }

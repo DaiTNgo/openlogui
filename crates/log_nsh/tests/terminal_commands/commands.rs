@@ -123,11 +123,12 @@ fn ran(fake: &FakeRemote) -> Vec<String> {
 }
 
 fn status(app: &Headless) -> String {
+    // The result view's line: "Done on stg-1", "Failed on stg-1 · exit 3".
     let all = texts(app);
-    ["Not run yet", "running…", "done · exit 0", "failed", "stopped", "did not run"]
-        .iter()
-        .find_map(|s| all.iter().find(|t| t.starts_with(s)).cloned())
-        .or_else(|| all.iter().find(|t| t.starts_with("connecting to ") || t.starts_with("failed · ")).cloned())
+    all.iter()
+        .find(|t| ["Not run yet", "Did not run", "Failed"].contains(&t.as_str()) || ["Running on ", "Done on ", "Failed on ", "Stopped on "].iter().any(|s| t.starts_with(s)))
+        .or_else(|| all.iter().find(|t| t.starts_with("Connecting to ")))
+        .cloned()
         .unwrap_or_default()
 }
 
@@ -181,20 +182,12 @@ fn commands_run_from_where_they_are_managed() {
 
     click(&mut app, "dock-commands");
     until(&mut app, "the Commands dock", |a| shows(a, "id:cmds-row-disk") && shows(a, "id:cmds-row-pdisk"));
-    assert!(has(&app, "Click edits · double-click runs"), "{:?}", texts(&app));
-
     // ---- A click opens the command to edit; nothing runs.
     click(&mut app, "cmds-row-disk");
     assert!(shows(&app, "id:page-command") && shows(&app, "id:cmd-script"), "the form: {:?}", texts(&app));
     assert!(ran(&fake).is_empty());
-    // SSH and ADB run commands: the "Connection Types" row offers those two (commands-review 09), and no "runs nowhere" line.
-    assert!(shows(&app, "id:cmd-ask") && shows(&app, "id:cmd-types") && !shows(&app, "id:cmd-nowhere"), "{:?}", texts(&app));
-    for k in ["ssh", "adb"] {
-        assert!(shows(&app, &format!("id:cmd-type-{k}")), "{k}");
-    }
-    for k in ["serial", "telnet", "browser"] {
-        assert!(!shows(&app, &format!("id:cmd-type-{k}")), "{k}");
-    }
+    // The form is the script and what it does: its options are in ⋯.
+    assert!(shows(&app, "id:cmd-about") && !shows(&app, "id:cmd-ask") && !shows(&app, "id:cmd-types") && !shows(&app, "id:cmd-nowhere"), "{:?}", texts(&app));
     assert!(!has(&app, "Runs on"), "no \"Runs on\" for types: {:?}", texts(&app));
     // No ✎ on the row; its menu has no Edit.
     assert!(!shows(&app, "id:cmds-edit-disk"));
@@ -207,41 +200,22 @@ fn commands_run_from_where_they_are_managed() {
         }
         v
     });
-    assert_eq!(top, vec!["Pin to the Terminal", "Move to another Set…", "Delete"], "{items:?}");
+    assert_eq!(top, vec!["Run…", "Rename…", "Move to Set", "Shortcut…  none", "Pin to the Terminal", "Ask before running", "Connection Types", "Duplicate", "Delete"], "{items:?}");
     app.close_menu().unwrap();
     settle(&mut app, 100);
     // The form's switch: the result view, not run yet, with Run.
-    click(&mut app, "cmd-view");
-    assert!(shows(&app, "id:cmd-result") && shows(&app, "id:cmd-res-run") && status(&app) == "Not run yet", "{:?}", texts(&app));
-    click(&mut app, "cmd-view");
+    click(&mut app, "cmd-view-result");
+    assert!(shows(&app, "id:cmd-result") && has(&app, "Run") && status(&app) == "Not run yet", "{:?}", texts(&app));
+    click(&mut app, "cmd-view-edit");
     assert!(shows(&app, "id:cmd-script"));
-    // A bad name is said in the head: the form does not move, and it stays said
-    // while another field is edited (ticket 24, row 1).
     let bounds = |a: &Headless, id: &str| {
         let b = a.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
         (b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0)
     };
-    let script = bounds(&app, "cmd-script");
-    app.clear("id:cmd-name").unwrap();
-    app.type_text("id:cmd-name", "bad name").unwrap();
-    app.submit("id:cmd-name").unwrap();
-    settle(&mut app, 150);
-    assert!(shows(&app, "id:cmd-bad") && !shows(&app, "id:cmd-note"), "{:?}", texts(&app));
-    assert_eq!(bounds(&app, "cmd-script"), script);
-    app.type_text("id:cmd-about", "!").unwrap();
-    settle(&mut app, 150);
-    assert!(shows(&app, "id:cmd-bad"), "still said: {:?}", texts(&app));
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Free space").unwrap();
-    app.clear("id:cmd-name").unwrap();
-    app.type_text("id:cmd-name", "disk").unwrap();
-    app.submit("id:cmd-name").unwrap();
-    settle(&mut app, 150);
-    assert!(!shows(&app, "id:cmd-bad") && shows(&app, "id:cmd-saved") && shows(&app, "id:cmds-row-disk"), "{:?}", texts(&app));
-    // Leave the Name field (its blur saves and reloads the dock) before the dock is double-clicked.
-    click(&mut app, "cmd-view");
-    click(&mut app, "cmd-view");
     settle(&mut app, 300);
+    assert!(!shows(&app, "id:cmd-bad") && shows(&app, "id:cmd-saved") && shows(&app, "id:cmds-row-disk"), "{:?}", texts(&app));
 
     // ---- A double click with three Devices: "Run on" lists them, nothing runs; Esc cancels.
     double(&mut app, "cmds-row-disk");
@@ -253,20 +227,20 @@ fn commands_run_from_where_they_are_managed() {
     app.press_key("escape").unwrap();
     settle(&mut app, 150);
     // It says so as the Terminal does, not "Not run yet" (commands-review 14).
-    assert!(!shows(&app, "id:cmd-pick") && ran(&fake).is_empty() && status(&app) == "did not run" && has(&app, "Did not run /disk"), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:cmd-pick") && ran(&fake).is_empty() && status(&app) == "Did not run" && has(&app, "Did not run /disk"), "{:?}", texts(&app));
 
     // ---- Chosen: stg-1 is not connected, so it connects (no Device tab), then runs; the result shows here.
     double(&mut app, "cmds-row-disk");
     until(&mut app, "Run on", |a| shows(a, "id:cmd-pick"));
     click(&mut app, "cmd-pick-stg-1");
-    until(&mut app, "disk ran", |a| has(a, "disk ok") && status(a) == "done · exit 0");
-    assert!(has(&app, "echo disk ok") && has(&app, "on stg-1"), "{:?}", texts(&app));
+    until(&mut app, "disk ran", |a| has(a, "disk ok") && status(a) == "Done on stg-1");
+    assert!(has(&app, "echo disk ok") && has(&app, "Run again"), "{:?}", texts(&app));
     assert_eq!(ran(&fake), vec!["echo disk ok"]);
     assert!(!shows(&app, "id:tab-page-device-stg-1"), "no Device tab");
 
     // ---- Run again: on stg-1 without asking.
-    click(&mut app, "cmd-res-again");
-    until(&mut app, "again", |a| ran(&fake).len() == 2 && status(a) == "done · exit 0");
+    click(&mut app, "cmd-try");
+    until(&mut app, "again", |a| ran(&fake).len() == 2 && status(a) == "Done on stg-1");
     assert!(!shows(&app, "id:cmd-pick"));
     // A double click in the dock asks again; "Run on" lies over the output (ticket 24, row 2).
     let console = bounds(&app, "cmd-res-console");
@@ -277,30 +251,30 @@ fn commands_run_from_where_they_are_managed() {
     settle(&mut app, 150);
     assert_eq!(ran(&fake).len(), 2);
     // Cancelled after a run: its lines stay, then "Did not run /disk"; Run (not Run again) asks as before.
-    assert!(has(&app, "disk ok") && has(&app, "Did not run /disk") && status(&app) == "did not run" && shows(&app, "id:cmd-res-run"), "{:?}", texts(&app));
-    // The Device in the first line changes it: chosen, it does not run (nor says it did not); Run runs there.
+    assert!(has(&app, "disk ok") && has(&app, "Did not run /disk") && status(&app) == "Did not run" && has(&app, "Run") && !has(&app, "Run again"), "{:?}", texts(&app));
+    // "Change Device…" changes it: chosen, it does not run (nor says it did not); Run runs there.
     let said = texts(&app).iter().filter(|t| *t == "Did not run /disk").count();
     click(&mut app, "cmd-res-dev");
     assert!(shows(&app, "id:cmd-pick"));
     click(&mut app, "cmd-pick-prod-1");
     assert!(!shows(&app, "id:cmd-pick") && ran(&fake).len() == 2);
     assert_eq!(texts(&app).iter().filter(|t| *t == "Did not run /disk").count(), said);
-    click(&mut app, "cmd-res-run");
-    until(&mut app, "on prod-1", |a| ran(&fake).len() == 3 && has(a, "on prod-1") && status(a) == "done · exit 0");
+    click(&mut app, "cmd-try");
+    until(&mut app, "on prod-1", |a| ran(&fake).len() == 3 && status(a) == "Done on prod-1");
 
     // ---- Edit, then Run from the form: the result view, the script as changed.
-    click(&mut app, "cmd-view");
+    click(&mut app, "cmd-view-edit");
     app.clear("id:cmd-script").unwrap();
     app.type_text("id:cmd-script", "echo edited").unwrap();
     settle(&mut app, 200);
     click(&mut app, "cmd-try");
-    until(&mut app, "edited ran", |a| has(a, "edited") && status(a) == "done · exit 0");
+    until(&mut app, "edited ran", |a| has(a, "edited") && status(a) == "Done on prod-1");
     assert!(!has(&app, "disk ok"), "the run before is replaced");
     assert_eq!(ran(&fake).last().map(String::as_str), Some("echo edited"));
     // The switch goes back and forth; the last result stays.
-    click(&mut app, "cmd-view");
+    click(&mut app, "cmd-view-edit");
     assert!(shows(&app, "id:cmd-script") && !has(&app, "edited"));
-    click(&mut app, "cmd-view");
+    click(&mut app, "cmd-view-result");
     assert!(has(&app, "edited"));
     // Copy all: each step's command line, then what it printed.
     app.right_click("id:cmd-res-console").unwrap();
@@ -318,12 +292,12 @@ fn commands_run_from_where_they_are_managed() {
     fake.set_down(true);
     let before = ran(&fake).len();
     click(&mut app, "cmd-pick-prod-2");
-    until(&mut app, "the connection failed", |a| status(a) == "failed" && has(a, "Could not connect to prod-2: Network is unreachable"));
+    until(&mut app, "the connection failed", |a| status(a) == "Failed on prod-2" && has(a, "Could not connect to prod-2: Network is unreachable"));
     assert_eq!(ran(&fake).len(), before);
     // Back up: Run again connects and runs on prod-2.
     fake.set_down(false);
-    click(&mut app, "cmd-res-again");
-    until(&mut app, "pdisk ran", |a| has(a, "p on prod-2") && status(a) == "done · exit 0");
+    click(&mut app, "cmd-try");
+    until(&mut app, "pdisk ran", |a| has(a, "p on prod-2") && status(a) == "Done on prod-2");
 
     // ---- A Set on stg-1 alone: it runs there without asking ({device} filled in).
     double(&mut app, "cmds-row-sdisk");
@@ -342,21 +316,21 @@ fn commands_run_from_where_they_are_managed() {
     until(&mut app, "asked", |a| shows(a, "id:cmd-res-args"));
     app.press_key("escape").unwrap();
     settle(&mut app, 150);
-    assert!(!shows(&app, "id:cmd-res-args") && ran(&fake).len() == before && status(&app) == "did not run" && has(&app, "Did not run /logs"), "{:?}", texts(&app));
-    click(&mut app, "cmd-res-run");
+    assert!(!shows(&app, "id:cmd-res-args") && ran(&fake).len() == before && status(&app) == "Did not run" && has(&app, "Did not run /logs"), "{:?}", texts(&app));
+    click(&mut app, "cmd-try");
     until(&mut app, "asked", |a| shows(a, "id:cmd-res-args"));
     // Enter with no value: it says which one it needs, and nothing runs.
     app.submit("id:cmd-res-args").unwrap();
-    until(&mut app, "the value is needed", |a| status(a) == "failed" && has(a, "/logs needs <service>: /logs <service> · nothing ran"));
+    until(&mut app, "the value is needed", |a| status(a) == "Failed on stg-1" && has(a, "/logs needs <service>: /logs <service> · nothing ran"));
     assert_eq!(ran(&fake).len(), before);
     // Run again asks once more (no value was kept).
-    click(&mut app, "cmd-res-again");
+    click(&mut app, "cmd-try");
     until(&mut app, "asked", |a| shows(a, "id:cmd-res-args"));
     app.type_text("id:cmd-res-args", "api").unwrap();
     app.submit("id:cmd-res-args").unwrap();
     until(&mut app, "logs ran", |a| has(a, "logs api on stg-1"));
     // Run again keeps the value.
-    click(&mut app, "cmd-res-again");
+    click(&mut app, "cmd-try");
     until(&mut app, "logs again", |_| ran(&fake).iter().filter(|c| *c == "echo logs api on stg-1").count() == 2);
     assert!(!shows(&app, "id:cmd-res-args"));
 
@@ -365,13 +339,13 @@ fn commands_run_from_where_they_are_managed() {
     until(&mut app, "Run on", |a| shows(a, "id:cmd-pick"));
     click(&mut app, "cmd-pick-stg-1");
     until(&mut app, "restart ran", |a| has(a, "restarted deploy") && has(a, "Skipped /bookmark: only in a Log Space's Terminal"));
-    assert_eq!(status(&app), "done · exit 0");
+    assert_eq!(status(&app), "Done on stg-1");
 
     // ---- A step that fails stops the rest.
     double(&mut app, "cmds-row-two");
     until(&mut app, "Run on", |a| shows(a, "id:cmd-pick"));
     click(&mut app, "cmd-pick-stg-1");
-    until(&mut app, "two failed", |a| status(a) == "failed · exit 3");
+    until(&mut app, "two failed", |a| status(a) == "Failed on stg-1 · exit 3");
     assert!(!ran(&fake).iter().any(|c| c == "echo never"), "{:?}", ran(&fake));
 
     // ---- Ask before running: "Run /careful on stg-1?" after "Run on"; Esc runs nothing.
@@ -388,15 +362,15 @@ fn commands_run_from_where_they_are_managed() {
     app.press_key("escape").unwrap();
     settle(&mut app, 150);
     // The same words as the Terminal's Cancel below.
-    assert!(!shows(&app, "id:cmd-res-confirm") && ran(&fake).len() == before && status(&app) == "did not run" && has(&app, "Did not run /careful"), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:cmd-res-confirm") && ran(&fake).len() == before && status(&app) == "Did not run" && has(&app, "Did not run /careful"), "{:?}", texts(&app));
     // Run asks again (on the Device kept); its Run runs.
-    click(&mut app, "cmd-res-run");
+    click(&mut app, "cmd-try");
     until(&mut app, "asked again", |a| shows(a, "id:cmd-res-confirm"));
     click(&mut app, "cmd-res-confirm-run");
-    until(&mut app, "careful ran", |a| has(a, "careful") && status(a) == "done · exit 0");
+    until(&mut app, "careful ran", |a| has(a, "careful") && status(a) == "Done on stg-1");
     assert_eq!(ran(&fake).last().map(String::as_str), Some("echo careful"));
     // Run again asks every time; Enter runs.
-    click(&mut app, "cmd-res-again");
+    click(&mut app, "cmd-try");
     until(&mut app, "asked on Run again", |a| shows(a, "id:cmd-res-confirm"));
     until(&mut app, "the question has the focus", |a| has(a, "Enter runs · Esc cancels"));
     app.press_key("enter").unwrap();
@@ -409,7 +383,7 @@ fn commands_run_from_where_they_are_managed() {
     assert!(!shows(&app, "id:cmd-pick"));
     assert_eq!(ran(&fake).len(), before);
     // Its form says so in place of the (hidden) row, with Clear; the file keeps `types = ["telnet"]`.
-    click(&mut app, "cmd-view");
+    click(&mut app, "cmd-view-edit");
     until(&mut app, "the form", |a| shows(a, "id:cmd-script"));
     assert!(shows(&app, "id:cmd-nowhere") && shows(&app, "id:cmd-nowhere-clear") && !shows(&app, "id:cmd-types"), "{:?}", texts(&app));
     assert!(has(&app, "Its Connection Types (Telnet) cannot run commands: it runs nowhere"), "{:?}", texts(&app));
@@ -438,15 +412,23 @@ fn commands_run_from_where_they_are_managed() {
     double(&mut app, "cmds-row-follow");
     until(&mut app, "Run on", |a| shows(a, "id:cmd-pick"));
     click(&mut app, "cmd-pick-stg-1");
-    until(&mut app, "following", |a| has(a, "following /var/log/api/api.log") && status(a) == "running…");
+    until(&mut app, "following", |a| has(a, "following /var/log/api/api.log") && status(a) == "Running on stg-1");
     settle(&mut app, 300);
     assert_eq!(cancelled(), 0, "still running on the Device");
-    click(&mut app, "cmd-res-stop");
-    until(&mut app, "stopped", |a| status(a) == "stopped");
+    // Its file cannot be read any more: Stop is still there (commands-redesign 08).
+    let mine_file = cfg.join("commands.toml");
+    let whole = std::fs::read_to_string(&mine_file).unwrap();
+    std::fs::write(&mine_file, "[[command]\nbroken").unwrap();
+    settle(&mut app, 2500);
+    assert!(!shows(&app, "id:cmds-row-follow") && has(&app, "Stop"), "{:?}", texts(&app));
+    click(&mut app, "cmd-try");
+    until(&mut app, "stopped", |a| status(a) == "Stopped on stg-1");
     until(&mut app, "the fake saw the exec cancelled", |_| cancelled() == 1);
+    std::fs::write(&mine_file, whole).unwrap();
+    until(&mut app, "read again", |a| shows(a, "id:cmds-row-follow"));
     // Run again, then close its tab while it runs: ended the same.
-    click(&mut app, "cmd-res-again");
-    until(&mut app, "following again", |a| status(a) == "running…" && ran(&fake).iter().filter(|c| *c == FOLLOW).count() == 2);
+    click(&mut app, "cmd-try");
+    until(&mut app, "following again", |a| status(a) == "Running on stg-1" && ran(&fake).iter().filter(|c| *c == FOLLOW).count() == 2);
     click(&mut app, "close-tab-page-command-follow");
     until(&mut app, "the fake saw the exec cancelled again", |_| cancelled() == 2);
 
@@ -470,7 +452,7 @@ fn commands_run_from_where_they_are_managed() {
     double(&mut app, "cmds-row-disk");
     until(&mut app, "Run on", |a| shows(a, "id:cmd-pick"));
     click(&mut app, "cmd-pick-prod-2");
-    until(&mut app, "ran on prod-2", |a| has(a, "edited") && has(a, "on prod-2"));
+    until(&mut app, "ran on prod-2", |a| has(a, "edited") && status(a) == "Done on prod-2");
     click(&mut app, "tab-page-device-prod-2");
     settle(&mut app, 200);
     assert_eq!(texts(&app).into_iter().filter(|t| t == "edited").count(), 0, "the Shell has nothing more");
@@ -483,8 +465,8 @@ fn commands_run_from_where_they_are_managed() {
     }
     let before = ran(&fake).len();
     double(&mut app, "cmds-row-disk");
-    until(&mut app, "ran on the shown Device", |a| ran(&fake).len() > before && status(a) == "done · exit 0");
-    assert!(!shows(&app, "id:cmd-pick") && has(&app, "on prod-2"), "{:?}", texts(&app));
+    until(&mut app, "ran on the shown Device", |a| ran(&fake).len() > before && status(a) == "Done on prod-2");
+    assert!(!shows(&app, "id:cmd-pick"), "{:?}", texts(&app));
     click(&mut app, "close-tab-page-command-disk");
     app.press("id:tab-1").unwrap();
     settle(&mut app, 200);
@@ -589,17 +571,14 @@ fn commands_run_from_where_they_are_managed() {
     assert_eq!(ran(&fake).last().map(String::as_str), Some("echo careful"));
     assert!(!shows(&app, "id:term-confirm") && shows(&app, "id:term-input"));
 
-    // ---- The dock says which file could not be read, and offers to open it; a
-    // Set's menu opens its file too. (The press is not made: it starts another app.)
+    // ---- The dock says which file could not be read, and offers to open it.
+    // (The press is not made: it starts another app.)
     std::fs::write(sets.join("broken.toml"), "[[command]\n").unwrap();
     if !shows(&app, "id:commands-dock") {
         click(&mut app, "dock-commands");
     }
     until(&mut app, "the read error", |a| shows(a, "id:cmds-open-broken"));
     assert!(has(&app, "Open broken.toml") && texts(&app).iter().any(|t| t.contains("broken.toml: ")), "{:?}", texts(&app));
-    click(&mut app, "cmds-set-shop");
-    until(&mut app, "the Set's menu", |a| shows(a, "id:cmds-set-open"));
-    assert!(has(&app, "Open commands.toml"), "{:?}", texts(&app));
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -44,18 +44,8 @@ pub fn dot_color(c: Conn) -> AdaptiveColor {
 /// The panel under the dock's head (its ▾ menu and Quick Connect float: [`add_menu`]).
 pub fn panel(w: Ws) -> View {
     let Ws { dev, .. } = w;
-    let field = |id: &'static str, placeholder: &'static str, sig: Signal<String>| {
-        field()
-            .sized(FieldSize::Small)
-            .words()
-            .flex_1()
-            .placeholder(placeholder)
-            .value(sig)
-            .on_change(move |s: &str| sig.set(s.to_string()))
-            .test_id(id)
-    };
     let q = dev.q;
-    let filter = view().flex_none().flex_row().items_center().gap_1p5().px_2().pt_2().pb_1().child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint())).child(field("dev-filter", "Filter: name, address, kind or tag", q));
+    let filter = dock_filter("dev-filter", "Filter: name, address, kind or tag", q);
 
     // Built again only when the Devices or the filter change: a row stays
     // the same view while its tab opens or connects, so a double click on it

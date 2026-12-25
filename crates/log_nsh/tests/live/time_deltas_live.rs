@@ -1,5 +1,5 @@
 //! The Inspector's Time band on a Live Log Space (headless, `nsh-testing`,
-//! over a `FakeRemote`): no "Since first line"; no fourth row before any
+//! over a `FakeRemote`): no "Since last Break" before any
 //! Break; "Since last Break" once a lost connection is back. Its own test
 //! binary: the config folder and the fake are per process.
 
@@ -100,12 +100,13 @@ fn since_last_break_on_a_live_log_space() {
     app.press("id:pk-follow").unwrap();
     until(&mut app, "following", |a| bar_says(a, "3 lines") && has(a, "Live · prod-2"));
 
-    // No Break yet: since the previous line; the Break's row says "—"; never "Since first line".
+    // No Break yet: since the previous line only (these lines have no module).
     app.press_key("mod+i").unwrap();
     settle(&mut app, 150);
     app.press("id:msg-3").unwrap();
     until(&mut app, "the band", |a| says(a, "time-prev", "+1 s"));
-    assert!(!shows(&app, "time-first") && says(&app, "time-break", "—"), "the fourth row kept: {:?}", texts(&app));
+    assert!(!shows(&app, "time-break") && !shows(&app, "time-module") && !shows(&app, "time-next"), "{:?}", texts(&app));
+    assert!(says(&app, "time-first", "+2 s"), "a Live one too: {:?}", texts(&app));
 
     // A lost connection, back: a Break above the next line (10:00:40).
     fake.lose(APP);
@@ -120,6 +121,9 @@ fn since_last_break_on_a_live_log_space() {
     // The line 40 s after the Break's line: since the last Break.
     app.press("id:msg-5").unwrap();
     until(&mut app, "since the Break", |a| says(a, "time-break", "+40 s"));
-    assert!(has(&app, "Since last Break") && !shows(&app, "time-first"), "{:?}", texts(&app));
+    assert!(has(&app, "Since last Break"), "{:?}", texts(&app));
+    // A batch brings the line below the current one.
+    fake.grow(APP, &line(81));
+    until(&mut app, "the line below", |a| says(a, "time-next", "+1 s"));
     let _ = std::fs::remove_dir_all(&root);
 }

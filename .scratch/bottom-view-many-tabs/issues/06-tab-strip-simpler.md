@@ -1,6 +1,6 @@
 # 06: `TabStrip` says what it does, and the order of calls cannot go wrong
 
-Status: ready-for-agent
+Status: done
 Type: refactor
 Blocked by: 05 (it takes parts of this file away)
 
@@ -17,4 +17,8 @@ No change to be seen. `shell/tab_strip.rs` and its callers in `shell/bottom_view
 
 Not to do: a trait per `FpTab` (six fixed kinds; an exhaustive match finds the gaps), a scrolling tab component in `kit` (ADR-0047), splitting `tab_strip.rs`.
 
-- [ ] Same tests as before, none changed
+- [x] Same tests as before, none changed
+
+## Comments
+
+2026-12-25: Done with 05. `Closing`, `Slid` and the shield's counter are gone. The comment says that columns made or gone make new strips.

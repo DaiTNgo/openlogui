@@ -223,6 +223,34 @@ pub fn unpack_entries(path: &Path, wanted: &[String], names: &[String], progress
     unpack_entries_in(&crate::files::picker::config_dir(), &crate::files::picker::cache_dir(), path, wanted, names, progress)
 }
 
+/// Unpacked Files by the Archive they came from.
+pub type UnpackedFrom = HashMap<PathBuf, Vec<PathBuf>>;
+
+/// The Unpacked Files of each of `archives` that the register knows, by the
+/// path given. By the Archive's path alone: it may have changed, or be gone,
+/// since. A hint, as the register is. Blocking (one read of the register).
+pub fn unpacked_from(archives: &[PathBuf]) -> UnpackedFrom {
+    unpacked_from_in(&crate::files::picker::config_dir(), archives)
+}
+
+fn unpacked_from_in(config: &Path, archives: &[PathBuf]) -> UnpackedFrom {
+    if archives.is_empty() {
+        return UnpackedFrom::new();
+    }
+    let lines = {
+        let _lock = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        read_ledger(config)
+    };
+    archives
+        .iter()
+        .filter_map(|a| {
+            let at = std::fs::canonicalize(a).unwrap_or_else(|_| a.clone());
+            let files: Vec<PathBuf> = lines.iter().filter(|l| l.archive == at).flat_map(|l| l.entries.iter().map(|(_, rel)| l.folder.join(rel))).collect();
+            (!files.is_empty()).then(|| (a.clone(), files))
+        })
+        .collect()
+}
+
 /// Unpacks `inner` of `archive` beside it, for an Archive Entry of an older
 /// version: its Unpacked File, or None when the Archive is gone, no longer
 /// holds the entry, or unpacking failed. Blocking.
@@ -656,6 +684,23 @@ mod tests {
         out.extend_from_slice(&at.to_le_bytes());
         out.extend_from_slice(&[0, 0]);
         std::fs::write(path, out).unwrap();
+    }
+
+    #[test]
+    fn the_register_tells_which_files_came_from_an_archive() {
+        let dir = temp("from");
+        let (bundle, other) = (dir.join("bundle.zip"), dir.join("other.zip"));
+        zip(&bundle, &[("a.log", "one\n"), ("b.log", "two\n")]);
+        zip(&other, &[("c.log", "three\n")]);
+        let opened = open(&dir, &[&bundle]).unwrap();
+        let known = unpacked_from_in(&dir.join("config"), &[bundle.clone(), other.clone()]);
+        assert_eq!(known.len(), 1, "{known:?}");
+        assert_eq!(known[&bundle], opened.paths);
+        // Still known once the Archive is gone, when it was given as the register keeps it.
+        let kept = std::fs::canonicalize(&bundle).unwrap();
+        std::fs::remove_file(&bundle).unwrap();
+        assert_eq!(unpacked_from_in(&dir.join("config"), std::slice::from_ref(&kept))[&kept], opened.paths);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

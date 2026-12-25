@@ -4,7 +4,7 @@
 TBD - created by archiving change bookmark-lists-and-cards. Update Purpose after archive.
 ## Requirements
 ### Requirement: Tên của danh sách Bookmarks
-Mỗi danh sách Bookmarks SHALL có một tên hiện trên tab của nó. Khi chưa đặt, tên SHALL là "Bookmarks" cho danh sách đầu tiên và "Bookmarks N" cho các danh sách sau. Double click tên tab, hoặc chọn "Rename…" trong menu chuột phải của tab, SHALL cho sửa tên tại chỗ: Enter SHALL nhận, Esc SHALL huỷ, và tên rỗng SHALL đưa về tên mặc định. Tên SHALL được lưu cùng danh sách và SHALL NOT cần duy nhất.
+Mỗi danh sách Bookmarks SHALL có một tên hiện trên tab của nó. Khi chưa đặt, tên SHALL là "Bookmarks" cho danh sách đầu tiên và "Bookmarks N" cho các danh sách sau. Double click tên tab, hoặc chọn "Rename…" trong menu chuột phải của tab, SHALL cho sửa tên tại chỗ: Enter SHALL nhận, Esc SHALL huỷ, rời nhóm Bookmarks khi đang sửa cũng SHALL huỷ, và tên rỗng SHALL đưa về tên mặc định. Tên SHALL được lưu cùng danh sách và SHALL NOT cần duy nhất.
 
 #### Scenario: Đổi tên
 - **WHEN** người dùng double click tab "Bookmarks 2", gõ `db timeout` rồi nhấn Enter
@@ -40,6 +40,8 @@ Khi Log Space có từ hai danh sách Bookmarks, menu chuột phải của một
 ### Requirement: Đóng danh sách Bookmarks
 "Close list" SHALL đóng danh sách của tab. Khi danh sách còn Bookmark, các Bookmark SHALL được chuyển xuống cuối danh sách đầu tiên còn lại, giữ thứ tự, và status bar SHALL báo số Bookmark đã chuyển và tên danh sách nhận. Đóng danh sách đang mở SHALL mở danh sách nhận Bookmark; khi không có Bookmark nào để chuyển, SHALL mở danh sách liền sau, hoặc liền trước nếu nó ở cuối. Đóng danh sách SHALL NOT xoá Bookmark nào và SHALL NOT hỏi xác nhận. Undo SHALL mở lại danh sách với tên và các Bookmark của nó. Danh sách duy nhất còn lại SHALL NOT đóng được.
 
+Bookmark của một Log Space đang đóng SHALL ở nguyên trong danh sách của nó: các lệnh đóng danh sách chỉ chuyển Bookmark của những Log Space đang mở. Khi Log Space đó mở lại, danh sách SHALL trở lại với tên mặc định, nên không Bookmark nào mất.
+
 #### Scenario: Danh sách rỗng
 - **WHEN** người dùng chọn "Close list" trên một danh sách không có Bookmark
 - **THEN** danh sách đóng
@@ -51,6 +53,10 @@ Khi Log Space có từ hai danh sách Bookmarks, menu chuột phải của một
 #### Scenario: Undo
 - **WHEN** người dùng vừa đóng "db timeout" rồi nhấn ⌘Z
 - **THEN** "db timeout" mở lại với hai Bookmark của nó
+
+#### Scenario: Log Space đang đóng có Bookmark trong danh sách
+- **WHEN** danh sách 3 có Bookmark của một Log Space đang đóng, người dùng đóng danh sách 3 rồi mở Log Space đó
+- **THEN** danh sách 3 lại có trong nhóm Bookmarks với các Bookmark ấy
 
 #### Scenario: Danh sách cuối cùng
 - **WHEN** Log Space chỉ có một danh sách

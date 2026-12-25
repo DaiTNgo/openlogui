@@ -17,9 +17,36 @@ pub fn install(w: Ws) {
     });
 }
 
+/// Puts back the order of the last run (`order`, empty: no tab was dragged), once its tabs are back.
+pub(super) fn restore(w: Ws, order: Vec<StripTab>) {
+    if order.is_empty() {
+        return;
+    }
+    batch(|| {
+        set_tab_order(w, order);
+        let strip = untracked(|| user_strip(w));
+        sort_pages(w, &strip);
+        set_tab_order(w, strip);
+    });
+}
+
+/// `Ws::pages` (which agents are told, `get_state`) in the order of `strip`.
+fn sort_pages(w: Ws, strip: &[StripTab]) {
+    let mut pages = w.pages.get_untracked();
+    pages.sort_by_key(|p| strip.iter().position(|t| matches!(t, StripTab::Page(q) if q == p)));
+    if pages != w.pages.get_untracked() {
+        w.pages.set(pages);
+    }
+}
+
 /// The key of the user's tab `t`.
 pub(super) fn key_of(t: &TabRef) -> StripTab {
     StripTab::Log(t.space, t.part)
+}
+
+/// Where the user's tab `s` is in `tabs` (`Ws::tabs`); None for a page's.
+pub(super) fn place_of(tabs: &[TabRef], s: &StripTab) -> Option<usize> {
+    tabs.iter().position(|t| t.is_user() && key_of(t) == *s)
 }
 
 /// The user's tabs, left to right. Tracked.
@@ -41,41 +68,44 @@ fn arrange(order: &[StripTab], logs: &[StripTab], pages: &[StripTab]) -> Vec<Str
     out
 }
 
-/// `strip` with `from` dropped before, or after (`after`), `to`. None when that changes nothing.
-fn moved(strip: &[StripTab], from: &StripTab, to: &StripTab, after: bool) -> Option<Vec<StripTab>> {
+/// Where a drop puts a tab: before, or after (`after`), the user's tab `to`.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct DropAt {
+    pub(super) to: StripTab,
+    pub(super) after: bool,
+}
+
+/// `strip` with `from` dropped at `at`. None when that changes nothing.
+fn moved(strip: &[StripTab], from: &StripTab, at: &DropAt) -> Option<Vec<StripTab>> {
     let mut out: Vec<StripTab> = strip.iter().filter(|t| *t != from).cloned().collect();
     if out.len() == strip.len() {
         return None;
     }
-    let at = out.iter().position(|t| t == to)?;
-    out.insert(if after { at + 1 } else { at }, from.clone());
+    let to = out.iter().position(|t| *t == at.to)?;
+    out.insert(if at.after { to + 1 } else { to }, from.clone());
     (out != strip).then_some(out)
 }
 
-/// Whether dropping `from` on that side of `to` moves it.
-pub(super) fn moves(w: Ws, from: &StripTab, to: &StripTab, after: bool) -> bool {
-    moved(&untracked(|| user_strip(w)), from, to, after).is_some()
+/// Whether dropping `from` at `at` moves it.
+pub(super) fn moves(w: Ws, from: &StripTab, at: &DropAt) -> bool {
+    moved(&untracked(|| user_strip(w)), from, at).is_some()
 }
 
-/// Moves the user's tab `from` before, or after (`after`), the user's tab `to`. `Ws::tabs` (kept across
-/// restarts) and `Ws::pages` (which agents are told, `get_state`) follow the new order; Agent Tabs keep their places.
-pub(super) fn move_tab(w: Ws, from: &StripTab, to: &StripTab, after: bool) {
-    let Some(order) = moved(&untracked(|| user_strip(w)), from, to, after) else { return };
+/// Moves the user's tab `from` to `at`. `Ws::tabs` (kept across
+/// restarts) and `Ws::pages` follow the new order; Agent Tabs keep their places.
+pub(super) fn move_tab(w: Ws, from: &StripTab, at: &DropAt) {
+    let Some(order) = moved(&untracked(|| user_strip(w)), from, at) else { return };
     let place = |t: &StripTab| order.iter().position(|o| o == t);
     let tabs = w.tabs.get_untracked();
     let mut mine: Vec<TabRef> = tabs.iter().filter(|t| t.is_user()).copied().collect();
     mine.sort_by_key(|t| place(&key_of(t)));
     let mut mine = mine.into_iter();
     let sorted: Vec<TabRef> = tabs.iter().map(|t| if t.is_user() { mine.next().unwrap_or(*t) } else { *t }).collect();
-    let mut pages = w.pages.get_untracked();
-    pages.sort_by_key(|p| place(&StripTab::Page(p.clone())));
     batch(|| {
         if sorted != tabs {
             crate::spaces::set_tabs(w, sorted);
         }
-        if pages != w.pages.get_untracked() {
-            w.pages.set(pages);
-        }
+        sort_pages(w, &order);
         set_tab_order(w, order);
     });
 }
@@ -90,6 +120,10 @@ mod tests {
 
     fn page(n: &str) -> StripTab {
         StripTab::Page(Page::Device(n.into()))
+    }
+
+    fn dropped(strip: &[StripTab], from: StripTab, to: StripTab, after: bool) -> Option<Vec<StripTab>> {
+        moved(strip, &from, &DropAt { to, after })
     }
 
     #[test]
@@ -125,17 +159,17 @@ mod tests {
     #[test]
     fn a_tab_goes_before_or_after_another_of_either_kind() {
         let strip = [log(1), log(2), page("a")];
-        assert_eq!(moved(&strip, &page("a"), &log(1), false), Some(vec![page("a"), log(1), log(2)]));
-        assert_eq!(moved(&strip, &log(1), &page("a"), true), Some(vec![log(2), page("a"), log(1)]));
+        assert_eq!(dropped(&strip, page("a"), log(1), false), Some(vec![page("a"), log(1), log(2)]));
+        assert_eq!(dropped(&strip, log(1), page("a"), true), Some(vec![log(2), page("a"), log(1)]));
     }
 
     #[test]
     fn a_drop_where_the_tab_is_changes_nothing() {
         let strip = [log(1), log(2), page("a")];
-        assert_eq!(moved(&strip, &log(2), &log(1), true), None);
-        assert_eq!(moved(&strip, &log(2), &page("a"), false), None);
-        assert_eq!(moved(&strip, &log(2), &log(2), true), None);
+        assert_eq!(dropped(&strip, log(2), log(1), true), None);
+        assert_eq!(dropped(&strip, log(2), page("a"), false), None);
+        assert_eq!(dropped(&strip, log(2), log(2), true), None);
         // A tab closed meanwhile.
-        assert_eq!(moved(&strip, &log(9), &log(1), true), None);
+        assert_eq!(dropped(&strip, log(9), log(1), true), None);
     }
 }

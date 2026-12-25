@@ -69,6 +69,7 @@ mod remote_copy_reload;
 mod source_file_set_format;
 mod source_file_shown_alone;
 mod this_computer;
+mod title_transfers;
 mod transfers_badge;
 mod unpacked_file_menu;
 mod utf16_file;

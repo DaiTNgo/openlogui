@@ -15,6 +15,11 @@ use crate::live::open_picker::is_archive_name;
 use crate::live::open_picker::keep_recent;
 use crate::live::open_picker::row;
 use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav};
+use crate::devices::Conn;
+use crate::kit::os_words::LOCAL_DEVICE;
+use crate::spaces::entry::{SourceSpec, SpaceEntry};
+use log_core::files::archives::UnpackedFrom;
+use std::path::Path;
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
 
@@ -32,6 +37,56 @@ pub fn reopen(w: Ws, r: Recent) {
         (None, _) => crate::spaces::open::open_new_space(w, r.paths, None, Vec::new()),
         (Some(_), _) => crate::live::picker::reopen(w, r),
     }
+}
+
+/// What a Recent row is called: its glob's name, its one file's name, else the name it was kept under.
+pub fn recent_name(r: &Recent) -> String {
+    match (r.glob_name(), r.paths.as_slice()) {
+        (Some(g), _) => g.to_string(),
+        (None, [one]) => one.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| r.name.clone()),
+        _ => r.name.clone(),
+    }
+}
+
+/// Why the Recent entry `r` cannot be opened now: its Device is not connected, or a file
+/// of this computer is gone. `workspace.open_recent` and the palette's row ask it before [`reopen`].
+pub(crate) fn cannot_open(w: Ws, r: &Recent) -> Option<String> {
+    match &r.device {
+        Some(device) => (w.dev.rt_of(device).conn != Conn::On).then(|| format!("{device} is not connected")),
+        None => r.paths.iter().find(|p| !p.exists()).map(|p| format!("no file at {}", p.display())),
+    }
+}
+
+/// Whether `e` holds what `r` opened: the same kind, and its files (or its glob) among `e`'s sources.
+/// `unpacked`: what the register says of the Archives in Recent.
+pub(crate) fn went_into(r: &Recent, e: &SpaceEntry, unpacked: &UnpackedFrom) -> bool {
+    if e.kind.is_live() != (r.verb == Verb::Follow) || r.paths.is_empty() {
+        return false;
+    }
+    let device = r.device.as_deref();
+    if let (Some(device), Some(glob)) = (device, &r.glob) {
+        if e.sources.iter().any(|s| matches!(s, SourceSpec::LiveGlob { device: d, dir, pattern, .. } if d == device && format!("{dir}{pattern}") == *glob)) {
+            return true;
+        }
+    }
+    r.paths.iter().all(|p| {
+        let is_source = e.sources.iter().any(|s| match s {
+            SourceSpec::Local(q) => device.is_none() && q == p,
+            // A local file followed is a Remote File of this computer.
+            SourceSpec::RemoteFile { device: d, path, .. } => d == device.unwrap_or(LOCAL_DEVICE) && Path::new(path) == p,
+            SourceSpec::RemoteCopy { device: d, path, .. } => Some(d.as_str()) == device && Path::new(path) == p,
+            _ => false,
+        });
+        if is_source || device.is_some() || !is_archive_name(&p.to_string_lossy()) {
+            return is_source;
+        }
+        // An Archive is read as its Unpacked Files: the register says which, whatever the
+        // Log Space is called now. Without it, the Log Space still has the Archive's name.
+        match unpacked.get(p) {
+            Some(files) => e.sources.iter().any(|s| matches!(s, SourceSpec::Local(q) if files.contains(q))),
+            None => e.name == r.name,
+        }
+    })
 }
 
 /// ⋯ on a Recent row: the picker shows it, to change before opening.
@@ -102,11 +157,7 @@ pub(crate) fn start_list(w: Ws) -> View {
                 (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { Lucide::FileArchive } else { Lucide::File },
                 _ => Lucide::Archive,
             };
-            let name = match (r.glob_name(), r.paths.as_slice()) {
-                (Some(g), _) => g.to_string(),
-                (None, [one]) => one.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| r.name.clone()),
-                _ => r.name.clone(),
-            };
+            let name = recent_name(&r);
             let (r1, r2) = (r.clone(), r.clone());
             v = v.child(
                 view()
@@ -162,4 +213,44 @@ fn server_rows(w: Ws) -> View {
         pk_field.focus();
     }));
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spaces::entry::{SpaceKind, ViewState};
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_recent_open_went_into_the_log_space_that_holds_what_it_opened() {
+        let local = |p: &str| SourceSpec::Local(p.into());
+        let followed = SourceSpec::RemoteFile { device: LOCAL_DEVICE.into(), path: "/l/a.log".into(), starting_time: None };
+        let copy = SourceSpec::RemoteCopy { device: "prod".into(), path: "/var/a.log".into(), data_path: "/data/a.log".into() };
+        let glob = SourceSpec::LiveGlob { device: "prod".into(), dir: "/var/".into(), pattern: "*.log".into(), stopped: false, files: None };
+        let recent = |verb, device: Option<&str>, glob: Option<&str>, paths: &[&str]| Recent { name: "bundle".into(), paths: paths.iter().map(PathBuf::from).collect(), device: device.map(Into::into), verb, glob: glob.map(Into::into), at: 0 };
+        let open = |paths: &[&str]| recent(Verb::Open, None, None, paths);
+        let zip = open(&["/d/bundle.zip"]);
+        let known: UnpackedFrom = [(PathBuf::from("/d/bundle.zip"), vec![PathBuf::from("/d/bundle/a.log"), PathBuf::from("/d/bundle/b.log")])].into();
+        let none = UnpackedFrom::new();
+        use SpaceKind::{Live, Static};
+        let cases = [
+            ("a file", open(&["/l/a.log"]), Static, "x", vec![local("/l/a.log")], &none, true),
+            ("another file", open(&["/l/b.log"]), Static, "x", vec![local("/l/a.log")], &none, false),
+            ("another kind", open(&["/l/a.log"]), Live, "x", vec![local("/l/a.log")], &none, false),
+            ("several files", open(&["/l/a.log", "/l/b.log"]), Static, "x", vec![local("/l/b.log"), local("/l/a.log")], &none, true),
+            ("one of them missing", open(&["/l/a.log", "/l/b.log"]), Static, "x", vec![local("/l/a.log")], &none, false),
+            ("a glob", recent(Verb::Follow, Some("prod"), Some("/var/*.log"), &["/var/a.log"]), Live, "x", vec![glob], &none, true),
+            ("followed on This Computer", recent(Verb::Follow, None, None, &["/l/a.log"]), Live, "x", vec![followed], &none, true),
+            ("a Remote Copy", recent(Verb::Copy, Some("prod"), None, &["/var/a.log"]), Static, "x", vec![copy], &none, true),
+            ("an Archive, renamed", zip.clone(), Static, "bundle prod", vec![local("/d/bundle/a.log")], &known, true),
+            ("an Archive's name, other files", zip.clone(), Static, "bundle", vec![local("/l/a.log")], &known, false),
+            ("an Archive the register forgot", zip.clone(), Static, "bundle", vec![local("/d/bundle/a.log")], &none, true),
+            ("forgot, renamed", zip, Static, "bundle prod", vec![local("/d/bundle/a.log")], &none, false),
+        ];
+        for (what, r, kind, name, sources, unpacked, want) in cases {
+            let mut e = SpaceEntry::new(1, name.into(), kind, ViewState::default());
+            e.sources = sources;
+            assert_eq!(went_into(&r, &e, unpacked), want, "{what}");
+        }
+    }
 }

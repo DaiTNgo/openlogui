@@ -15,10 +15,9 @@
 //!
 //! Each folder's `mod.rs` says what belongs there. `App` below is the root component.
 
-/// The app's name: the window's title (`main.rs`) and the title bar's
-/// first crumb when no `.logviewer/` names a Project (`title`). It is the
-/// display name only: the crate, the binary and `name` in `nsh.json` stay
-/// `log_nsh`.
+/// The app's name: the window's title (`main.rs`: the Dock, the window
+/// list). It is the display name only: the crate, the binary and `name` in
+/// `nsh.json` stay `log_nsh`.
 pub const APP_NAME: &str = "openlogui";
 
 // L4
@@ -312,6 +311,9 @@ pub fn App() -> impl IntoElement {
             .child(compare::picker::overlay(w))
             .child(devices::add_dialog::overlay(w))
             .child(devices::name_dialog::overlay(w))
+            .child(commands::new_dialog::overlay(w))
+            .child(commands::set_dialog::overlay(w))
+            .child(commands::cmd_menu::overlay(w))
             .child(devices::test_questions(w))
             .child(live::follow_browser::overlay(w))
             .child(spaces::ask::overlay(w, shell::space_menu::ASKS))

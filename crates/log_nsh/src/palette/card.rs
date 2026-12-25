@@ -12,34 +12,42 @@ use nsh_core::keymap::When;
 use nsh_icon_lucide::Lucide;
 use super::actions::close;
 use super::actions::run;
+use super::actions::run_place;
 use super::actions::run_selected;
 use super::actions::to_settings;
+use super::places::Found;
+use super::places::Place;
+use super::places::Places;
 use super::rank::hits;
 use super::rank::words_of;
+use super::state::MAX_PLACES;
 use super::state::SETTINGS;
 use super::state::Setting;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
-/// A row of the list: a heading, a command, or a setting.
+/// A row of the list: a heading, a command, a setting, or a place.
 #[derive(Clone)]
 pub(super) enum Row {
     Head(&'static str),
     Cmd(Command, Vec<bool>),
     Set(Setting, Vec<bool>),
+    Place(Found, Vec<bool>),
 }
 
 
 /// What the list shows for what is typed, in the tab shown; and how many commands.
 pub(super) fn rows(w: Ws) -> (Vec<Row>, usize, usize) {
-    rows_in(w, super::here::here(w, w.shown.get()))
+    rows_in(w, super::here::here(w, w.shown.get()), super::places::now(w))
 }
 
 /// [`rows`] for the tab `here` says. The list and the count read `here` from
 /// a memo: `Here::of` reads the shown file and the Live info, which every Live
-/// batch writes, while `Here` itself changes only with the tab.
-pub(super) fn rows_in(w: Ws, here: Here) -> (Vec<Row>, usize, usize) {
+/// batch writes, while `Here` itself changes only with the tab. `places` comes
+/// from a memo for the same reason: a Live batch changes the Log Spaces list.
+/// The two counts are of commands and settings, not of places.
+pub(super) fn rows_in(w: Ws, here: Here, places: Places) -> (Vec<Row>, usize, usize) {
     let p = w.palette;
     let in_log = here.in_log;
     let avail: Vec<Command> = p.commands.with(|v| v.iter().filter(|c| c.palette && here.allows(c).is_ok()).cloned().collect());
@@ -60,15 +68,38 @@ pub(super) fn rows_in(w: Ws, here: Here) -> (Vec<Row>, usize, usize) {
     let mut sets: Vec<(Setting, Vec<bool>, usize)> = SETTINGS.iter().filter_map(|s| hits(s.label, &words).map(|(m, f)| (*s, m, f))).collect();
     sets.sort_by_key(|x| x.2);
     let (nc, ns) = (cmds.len(), sets.len());
-    let cmd_rows: Vec<Row> = cmds.into_iter().map(|(c, m, _)| Row::Cmd(c, m)).collect();
+    let spaces = matching(places.spaces, &words);
+    let listed = |id: &u64| spaces.iter().any(|(f, _)| f.place == Place::Space(*id));
+    let recent = matching(places.recent.into_iter().filter(|f| !f.went_into.iter().any(listed)).collect(), &words);
+    let mut cmd_rows: Vec<Row> = cmds.into_iter().map(|(c, m, _)| Row::Cmd(c, m)).collect();
+    // Under the Log Spaces the commands need a heading of their own.
+    if !spaces.is_empty() && !cmd_rows.is_empty() {
+        cmd_rows.insert(0, Row::Head("Commands"));
+    }
     let mut set_rows: Vec<Row> = Vec::new();
     if ns > 0 {
         set_rows.push(Row::Head("Settings"));
         set_rows.extend(sets.into_iter().map(|(s, m, _)| Row::Set(s, m)));
     }
     // In Settings, the settings come first.
-    let out = if in_log { [cmd_rows, set_rows].concat() } else { [set_rows, cmd_rows].concat() };
+    let middle = if in_log { [cmd_rows, set_rows].concat() } else { [set_rows, cmd_rows].concat() };
+    let out = [group("Log Spaces", spaces), middle, group("Recent", recent)].concat();
     (out, nc, ns)
+}
+
+/// The [`MAX_PLACES`] places whose name has every word, ranked as commands are.
+fn matching(places: Vec<Found>, words: &[String]) -> Vec<(Found, Vec<bool>)> {
+    let mut found: Vec<(Found, Vec<bool>, usize)> = places.into_iter().filter_map(|p| hits(&p.name, words).map(|(m, f)| (p, m, f))).collect();
+    found.sort_by_key(|x| x.2);
+    found.into_iter().take(MAX_PLACES).map(|(p, m, _)| (p, m)).collect()
+}
+
+/// `places` under the heading `head`; nothing when there are none.
+fn group(head: &'static str, places: Vec<(Found, Vec<bool>)>) -> Vec<Row> {
+    if places.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once(Row::Head(head)).chain(places.into_iter().map(|(p, m)| Row::Place(p, m))).collect()
 }
 
 /// The rows that can be picked (no headings).
@@ -167,7 +198,8 @@ fn field_bar(w: Ws) -> View {
 fn foot(w: Ws) -> View {
     let here = computed(move || super::here::here(w, w.shown.get()));
     let count = move || {
-        let (_, nc, ns) = rows_in(w, here.get());
+        // Places are not counted: the foot needs none.
+        let (_, nc, ns) = rows_in(w, here.get(), Places::default());
         let mut t = format!("{}", plural(nc, "command"));
         if ns > 0 {
             t.push_str(&format!(" · {}", plural(ns, "setting")));
@@ -184,8 +216,9 @@ fn foot(w: Ws) -> View {
 fn list(w: Ws) -> impl IntoElement {
     let p = w.palette;
     let here = computed(move || super::here::here(w, w.shown.get()));
+    let places = computed(move || super::places::now(w));
     dynamic(move || {
-        let (rows, nc, _) = rows_in(w, here.get());
+        let (rows, nc, _) = rows_in(w, here.get(), places.get());
         let sel = p.sel.get();
         let q = p.q.get();
         let refused = p.refused.get();
@@ -203,6 +236,10 @@ fn list(w: Ws) -> impl IntoElement {
                 }
                 Row::Set(s, mask) => {
                     v = v.child(set_row(w, s, mask, k == sel));
+                    k += 1;
+                }
+                Row::Place(pl, mask) => {
+                    v = v.child(place_row(w, pl, &mask, k == sel));
                     k += 1;
                 }
             }
@@ -234,7 +271,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         let c = c.clone();
         move || run(w, &c)
     };
-    let mut row = overlay_row(format!("pal-{}", c.id.replace('.', "-")), name_text(&name, cut, mask), false, move || on_row, press).label(name.clone());
+    let mut row = overlay_row(format!("pal-{}", c.id.replace('.', "-")), name_text(&name, cut, mask), RowLead::Nothing, move || on_row, press).label(name.clone());
     if let Some(on) = c.on {
         row = row.child(if on(w) { chip("On", theme().ok_text(), theme().ok_soft()) } else { chip("Off", theme().hint(), theme().muted) });
     }
@@ -265,7 +302,15 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
     m.extend(mask);
     let name_line = name_text(&name, "Settings: ".len(), &m);
     let press = move || to_settings(w, SettingsJump::Setting(s.key));
-    overlay_row(format!("pal-setting-{}", s.key), name_line, false, move || on_row, press).label(name).child(overlay_tag(s.page))
+    overlay_row(format!("pal-setting-{}", s.key), name_line, RowLead::Nothing, move || on_row, press).label(name).child(overlay_tag(s.page))
+}
+
+/// A Log Space or a Recent Open: its icon (if it has one), name and detail.
+fn place_row(w: Ws, f: Found, mask: &[bool], on_row: bool) -> View {
+    let lead = f.glyph.map_or(RowLead::Nothing, RowLead::Icon);
+    let place = f.place;
+    let press = move || run_place(w, &place);
+    overlay_row(format!("pal-{}", f.key), name_text(&f.name, 0, mask), lead, move || on_row, press).label(f.name.clone()).child(overlay_detail(f.detail))
 }
 
 /// No command has what is typed: offer to search the settings for it.
