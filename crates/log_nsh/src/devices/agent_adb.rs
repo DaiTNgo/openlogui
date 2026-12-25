@@ -47,7 +47,7 @@ fn move_to(w: Ws, name: &str, host: String, port: u16, serial: Option<String>) -
 pub(super) fn wifi(cx: &Ctx) -> Result<Value, String> {
     let d = adb_device(cx, "Switch to Wi-Fi")?;
     connected(cx, &d)?;
-    if !log_core::device::remote().adb_info(&d).is_some_and(|i| i.reach == "USB") {
+    if !log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d)).is_some_and(|i| i.reach == "USB") {
         return Err(format!("{} is not connected over USB: Switch to Wi-Fi needs the cable", d.name));
     }
     cx.shared_note(format!("Switching {} to Wi-Fi", d.name));
@@ -55,7 +55,7 @@ pub(super) fn wifi(cx: &Ctx) -> Result<Value, String> {
     let (w, name) = (cx.w, d.name.clone());
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().switch_to_wifi(&d, &|_| {})).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "cannot switch to Wi-Fi")?.switch_to_wifi(&d, &|_| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             answer(
                 slot,
                 r.and_then(|sw| {

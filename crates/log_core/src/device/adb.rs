@@ -615,24 +615,6 @@ impl Remote for AdbRemote {
         let s = self.session(d)?;
         self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
     }
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
-    }
-
-    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        use adb::bugreport::Failure;
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
-            Failure::Cancelled => crate::device::CANCELLED.to_string(),
-            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
-            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
-            Failure::Device(reason) => reason,
-        })
-    }
 
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
     /// is a window size packet. Its output is one stream (the terminal's).
@@ -750,6 +732,27 @@ impl Remote for AdbRemote {
                 std::future::pending::<()>().await;
             }
         }))
+    }
+}
+
+impl Android for AdbRemote {
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
+    }
+
+    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        use adb::bugreport::Failure;
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
+            Failure::Cancelled => crate::device::CANCELLED.to_string(),
+            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
+            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
+            Failure::Device(reason) => reason,
+        })
     }
 
     fn adb_info(&self, d: &Device) -> Option<AdbInfo> {

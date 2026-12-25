@@ -41,7 +41,7 @@ const BAR_MIN: u8 = 2;
 /// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
 fn address_with_phone(d: &Device, conn: Conn) -> String {
     let phone = match (d.adb_any, conn) {
-        (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
+        (Some(any), Conn::On) => log_core::device::remote().android(d).and_then(|a| a.adb_info(d)).and_then(|i| i.phone).map(|p| (any, p)),
         _ => None,
     };
     match phone {

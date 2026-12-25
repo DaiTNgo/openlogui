@@ -93,7 +93,7 @@ pub fn take(w: Ws, name: &str) {
             }
         });
         spawn(async move {
-            let r = blocking(move || device::remote().bug_report(&d, &move |p| {
+            let r = blocking(move || device::remote().need_android(&d, "cannot take a bug report")?.bug_report(&d, &move |p| {
                 let _ = ptx.send(p);
             }, &stop)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {

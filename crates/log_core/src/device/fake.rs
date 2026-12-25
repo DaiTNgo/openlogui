@@ -824,14 +824,14 @@ impl FakeRemote {
         Ok(format!("{model} · device"))
     }
 
-    /// What [`Remote::install`] answers on the Device `device` from now on:
+    /// What [`Android::install`] answers on the Device `device` from now on:
     /// `Ok("Installed")` (the default) or `Err` with the device's reason
     /// (`INSTALL_FAILED_VERSION_DOWNGRADE: …`).
     pub fn set_install(&self, device: &str, answer: Result<String, String>) {
         self.adb.install_answers.lock().unwrap().insert(device.to_string(), answer);
     }
 
-    /// What [`Remote::bug_report`] answers on `device` from now on: the path
+    /// What [`Android::bug_report`] answers on `device` from now on: the path
     /// of the zip on the Device (the default is `/bugreports/bugreport-<device>.zip`)
     /// or the words of a failure.
     pub fn set_bug_report(&self, device: &str, answer: Result<String, String>) {
@@ -843,7 +843,7 @@ impl FakeRemote {
         self.adb.bug_reports.lock().unwrap().clone()
     }
 
-    /// Every [`Remote::install`] asked so far, oldest first: the Device's
+    /// Every [`Android::install`] asked so far, oldest first: the Device's
     /// name and the name of the local file (not its folder).
     pub fn installs(&self) -> Vec<(String, String)> {
         self.adb.installs.lock().unwrap().clone()
@@ -930,37 +930,6 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        step(format!("Reading the Wi-Fi address of {}", d.name));
-        let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
-        let ip = match answer {
-            Ok(ip) => ip,
-            Err(_) => return Err(crate::adb::tcpip::no_wifi_words(&d.name)),
-        };
-        step(format!("Putting {} on TCP port 5555", d.name));
-        step(format!("Connecting to {ip}:5555"));
-        self.adb.switched.lock().unwrap().push(d.name.clone());
-        let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
-        let done = crate::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
-        Ok(WifiSwitch { host: ip, port: 5555, serial, said: crate::adb::tcpip::result_words(&d.name, &done) })
-    }
-
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        if d.kind != Kind::Adb {
-            return Err(format!("{} has no apps to list", d.name));
-        }
-        Ok(self.adb.apps.lock().unwrap().clone())
-    }
-
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        self.adb.info.lock().unwrap().get(&d.name).cloned()
-    }
-
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<SourceCommand, String> {
-        self.adb.replaced.lock().unwrap().push(spec.clone());
-        Ok(super::adb::replace_with(d, spec, window))
-    }
-
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         if d.kind == Kind::Adb {
             return self.connect_adb(d.clone(), events);
@@ -1309,69 +1278,6 @@ impl Remote for FakeRemote {
         Ok(if self.in_place.lock().unwrap().contains(remote) { Wrote::InPlace } else { Wrote::Whole })
     }
 
-    /// Notes the call ([`FakeRemote::installs`]), then calls `progress` with
-    /// 0, half and all of the local file's size (at least 1), a pause
-    /// between (as long as an upload takes, split in two; a Cancel ends it
-    /// soon with "Cancelled"), and answers what [`FakeRemote::set_install`]
-    /// said (`Ok("Installed")` when nothing was).
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        if self.down.load(Ordering::SeqCst) {
-            return Err("Connection lost".into());
-        }
-        let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.adb.installs.lock().unwrap().push((d.name.clone(), name));
-        let total = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0).max(1);
-        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 2);
-        for (i, done) in [0, total / 2, total].into_iter().enumerate() {
-            if stop.load(Ordering::SeqCst) {
-                return Err(CANCELLED.into());
-            }
-            progress(done, total);
-            if i < 2 {
-                let until = std::time::Instant::now() + pause;
-                while std::time::Instant::now() < until {
-                    if stop.load(Ordering::SeqCst) {
-                        return Err(CANCELLED.into());
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-            }
-        }
-        self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
-    }
-
-    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
-    /// and 100 percent with a pause between (as long as an upload takes, in
-    /// three; a Cancel ends it soon with "Cancelled"), and answers what
-    /// [`FakeRemote::set_bug_report`] said.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        if self.down.load(Ordering::SeqCst) {
-            return Err(format!("{} was lost while taking the bug report", d.name));
-        }
-        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
-        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
-        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
-        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
-            if stop.load(Ordering::SeqCst) {
-                return Err(CANCELLED.into());
-            }
-            if i == 3 && answer.is_err() {
-                break;
-            }
-            progress(pct);
-            if i < 3 {
-                let until = std::time::Instant::now() + pause;
-                while std::time::Instant::now() < until {
-                    if stop.load(Ordering::SeqCst) {
-                        return Err(CANCELLED.into());
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-            }
-        }
-        answer
-    }
-
     /// Half of the file, then (unless [`FakeRemote::cut_reads`] drops the
     /// connection there) the rest.
     fn read_file(&self, _d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
@@ -1568,6 +1474,106 @@ impl Remote for FakeRemote {
 
     fn adb_servers(&self) -> Option<&dyn AdbServers> {
         Some(self)
+    }
+
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        (d.kind == Kind::Adb).then_some(self as &dyn Android)
+    }
+}
+
+impl Android for FakeRemote {
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        step(format!("Reading the Wi-Fi address of {}", d.name));
+        let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
+        let ip = match answer {
+            Ok(ip) => ip,
+            Err(_) => return Err(crate::adb::tcpip::no_wifi_words(&d.name)),
+        };
+        step(format!("Putting {} on TCP port 5555", d.name));
+        step(format!("Connecting to {ip}:5555"));
+        self.adb.switched.lock().unwrap().push(d.name.clone());
+        let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
+        let done = crate::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
+        Ok(WifiSwitch { host: ip, port: 5555, serial, said: crate::adb::tcpip::result_words(&d.name, &done) })
+    }
+
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
+        if d.kind != Kind::Adb {
+            return Err(format!("{} has no apps to list", d.name));
+        }
+        Ok(self.adb.apps.lock().unwrap().clone())
+    }
+
+    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
+        self.adb.info.lock().unwrap().get(&d.name).cloned()
+    }
+
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<SourceCommand, String> {
+        self.adb.replaced.lock().unwrap().push(spec.clone());
+        Ok(super::adb::replace_with(d, spec, window))
+    }
+
+    /// Notes the call ([`FakeRemote::installs`]), then calls `progress` with
+    /// 0, half and all of the local file's size (at least 1), a pause
+    /// between (as long as an upload takes, split in two; a Cancel ends it
+    /// soon with "Cancelled"), and answers what [`FakeRemote::set_install`]
+    /// said (`Ok("Installed")` when nothing was).
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err("Connection lost".into());
+        }
+        let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.adb.installs.lock().unwrap().push((d.name.clone(), name));
+        let total = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0).max(1);
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 2);
+        for (i, done) in [0, total / 2, total].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            progress(done, total);
+            if i < 2 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
+    }
+
+    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
+    /// and 100 percent with a pause between (as long as an upload takes, in
+    /// three; a Cancel ends it soon with "Cancelled"), and answers what
+    /// [`FakeRemote::set_bug_report`] said.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(format!("{} was lost while taking the bug report", d.name));
+        }
+        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
+        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
+        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            if i == 3 && answer.is_err() {
+                break;
+            }
+            progress(pct);
+            if i < 3 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        answer
     }
 }
 

@@ -159,6 +159,40 @@ pub trait AdbServers: Send + Sync {
     fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String>;
 }
 
+/// What only an ADB Device does. The calls other than `adb_info` block: call them from `blocking`.
+pub trait Android: Send + Sync {
+    /// Install APK…: installs the app `local` (an `.apk` of this computer)
+    /// on the Device, over an app already there (the data stays). The file
+    /// is streamed to the Device; `progress` gets the bytes sent and the
+    /// total. `stop` turned on (Cancel) ends it soon with "Cancelled".
+    /// Ok: the word the Transfer ends with ("Installed"); Err: the
+    /// Device's own reason (`INSTALL_FAILED_VERSION_DOWNGRADE: …`).
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String>;
+    /// Take bug report (ADB): runs `bugreportz -p` on the Device and gives
+    /// the path of the zip it made, on the Device. `progress(percent)` is
+    /// called as the Device reports it (0 first). `stop` turned on (Cancel)
+    /// closes the shell and ends it soon with "Cancelled". Err: the words to
+    /// show ("pixel-7 cannot make a bug report zip (Android 7 or newer is
+    /// needed)", "pixel-7 was lost while taking the bug report", or the
+    /// Device's own reason). Blocks.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String>;
+
+    /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
+    /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String>;
+
+    /// The apps installed on an ADB Device, third-party first.
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String>;
+
+    /// What was read of an ADB Device when it connected.
+    fn adb_info(&self, d: &Device) -> Option<AdbInfo>;
+
+    /// What tells a Logcat of `d` already followed to read `spec` from now
+    /// on, in place (the lines read stay, a Break before the new ones): the
+    /// app's uid looked up on the device. Blocks: call it from `blocking`.
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String>;
+}
+
 /// Everything the Device tab does over the network. The calls other than
 /// `connect` block: call them from `blocking`.
 pub trait Remote: Send + Sync {
@@ -244,27 +278,6 @@ pub trait Remote: Send + Sync {
         // No flush to disk: a copy that can be read again.
         crate::fs_util::write_whole_with(local, |out| self.read_file(d, remote, out, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string())
     }
-    /// Install APK…: installs the app `local` (an `.apk` of this computer)
-    /// on the Device, over an app already there (the data stays). The file
-    /// is streamed to the Device; `progress` gets the bytes sent and the
-    /// total. `stop` turned on (Cancel) ends it soon with "Cancelled".
-    /// Ok: the word the Transfer ends with ("Installed"); Err: the
-    /// Device's own reason (`INSTALL_FAILED_VERSION_DOWNGRADE: …`).
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        let _ = (local, progress, stop);
-        Err(format!("{} cannot install apps", d.name))
-    }
-    /// Take bug report (ADB): runs `bugreportz -p` on the Device and gives
-    /// the path of the zip it made, on the Device. `progress(percent)` is
-    /// called as the Device reports it (0 first). `stop` turned on (Cancel)
-    /// closes the shell and ends it soon with "Cancelled". Err: the words to
-    /// show ("pixel-7 cannot make a bug report zip (Android 7 or newer is
-    /// needed)", "pixel-7 was lost while taking the bug report", or the
-    /// Device's own reason). Blocks.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        let _ = (progress, stop);
-        Err(format!("{} cannot take a bug report", d.name))
-    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
@@ -331,38 +344,12 @@ pub trait Remote: Send + Sync {
         Err(format!("{} cannot tell the sizes of its files", d.name))
     }
 
-    /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
-    /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        let _ = step;
-        Err(format!("{} cannot switch to Wi-Fi", d.name))
-    }
-
-    /// The apps installed on an ADB Device, third-party first.
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        Err(format!("{} has no apps to list", d.name))
-    }
-
     /// Resolves when the connection of `d` is lost, for a Device whose
     /// connection is lost on its own (ADB: the device left adb's list).
     /// None: lost is seen another way (SSH: its Shell ends).
     fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
         let _ = d;
         None
-    }
-
-    /// What was read of an ADB Device when it connected.
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        let _ = d;
-        None
-    }
-
-    /// What tells a Logcat of `d` already followed to read `spec` from now
-    /// on, in place (the lines read stay, a Break before the new ones): the
-    /// app's uid looked up on the device. Blocks: call it from `blocking`.
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
-        let _ = (spec, window);
-        Err(format!("{} is not an Android device", d.name))
     }
 
     /// Sets the permission bits (`0o7777`) of the file or folder `path`.
@@ -424,12 +411,21 @@ pub trait Remote: Send + Sync {
     fn adb_servers(&self) -> Option<&dyn AdbServers> {
         None
     }
+    /// `d` as an Android device. None: it is not one.
+    fn android(&self, _d: &Device) -> Option<&dyn Android> {
+        None
+    }
 }
 
 /// A part of a Remote, or the words that say why there is none.
 impl dyn Remote + '_ {
     pub fn need_adb_servers(&self) -> Result<&dyn AdbServers, String> {
         self.adb_servers().ok_or_else(|| "This has no adb server".to_string())
+    }
+
+    /// `cannot`: what is said after the name of a Device that is not Android ("cannot install apps").
+    pub fn need_android(&self, d: &Device, cannot: &str) -> Result<&dyn Android, String> {
+        self.android(d).ok_or_else(|| format!("{} {cannot}", d.name))
     }
 }
 
@@ -747,12 +743,6 @@ impl Remote for Router {
     fn download(&self, d: &Device, remote: &str, local: &Path, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
         self.of(d).download(d, remote, local, progress)
     }
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        self.of(d).install(d, local, progress, stop)
-    }
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        self.of(d).bug_report(d, progress, stop)
-    }
     fn home_dir(&self, d: &Device) -> Result<String, String> {
         self.of(d).home_dir(d)
     }
@@ -795,23 +785,17 @@ impl Remote for Router {
     fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
         self.of(d).walk(d, dir)
     }
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        self.of(d).switch_to_wifi(d, step)
-    }
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        self.of(d).packages(d)
-    }
     fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
         self.of(d).lost_signal(d)
     }
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        self.of(d).adb_info(d)
-    }
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
-        self.of(d).logcat_replace(d, spec, window)
-    }
     fn adb_servers(&self) -> Option<&dyn AdbServers> {
         Some(&self.adb)
+    }
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        match d.kind {
+            Kind::Adb => Some(&self.adb),
+            Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
     }
 }
 

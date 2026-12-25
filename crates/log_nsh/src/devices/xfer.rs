@@ -211,7 +211,7 @@ fn start(w: Ws, name: &str, j: Job) {
                 // Ok(true): written in place (no `.part` file could be made beside it).
                 if install {
                     // The word it ends with ("Installed") is the row's own: only a refusal is kept.
-                    remote.install(&d, &l2, &progress, &stop).map(|_| false)
+                    remote.need_android(&d, "cannot install apps")?.install(&d, &l2, &progress, &stop).map(|_| false)
                 } else if up {
                     remote.upload(&d, &l2, &r2, &progress, &stop).map(|w| w == device::Wrote::InPlace)
                 } else {
