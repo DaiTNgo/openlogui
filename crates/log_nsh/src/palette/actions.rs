@@ -17,8 +17,8 @@ pub fn open(w: Ws) {
     crate::files::picker::actions::close_picker(w);
     p.q.set(String::new());
     p.sel.set(0);
-    p.unpacked.replace(places::unpacked(w));
     p.open.set(true);
+    places::ask_unpacked(w);
 }
 
 /// Closing forgets what was typed.

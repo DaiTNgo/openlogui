@@ -4,11 +4,13 @@
 use super::rank::words_of;
 use crate::files::paths::Recent;
 use crate::kit::plural;
-use crate::live::open_picker::{Unpacked, cannot_open, is_archive_name, recent_name, reopen, went_into};
+use crate::live::open_picker::{cannot_open, is_archive_name, recent_name, reopen, went_into};
 use crate::spaces::entry::SpaceEntry;
 use crate::ws::Ws;
+use nsh_core::prelude::*;
 use nsh_icon::Icon;
 use nsh_icon_lucide::Lucide;
+use log_core::files::archives::{Unpacked, unpacked_from};
 use std::path::PathBuf;
 
 /// Where Enter or a press on a row goes.
@@ -56,10 +58,20 @@ pub(super) fn now(w: Ws) -> Places {
 }
 
 /// What the register says of the Archives in Recent: it reads the disk, so it is asked
-/// once as the palette opens, not for each key typed.
-pub(super) fn unpacked(w: Ws) -> Unpacked {
+/// once as the palette opens, not for each key typed, and off the UI thread (an Archive may be
+/// on a share that does not answer). Until it answers, the last answer stands.
+pub(super) fn ask_unpacked(w: Ws) {
     let archives: Vec<PathBuf> = w.recent.with_untracked(|v| v.iter().filter(|r| r.device.is_none()).flat_map(|r| r.paths.iter()).filter(|p| is_archive_name(&p.to_string_lossy())).cloned().collect());
-    log_core::files::archives::unpacked_from(&archives)
+    if archives.is_empty() {
+        return;
+    }
+    w.root.run(|| {
+        spawn(async move {
+            if let Ok(found) = blocking(move || unpacked_from(&archives)).await {
+                w.palette.unpacked.set(found);
+            }
+        })
+    });
 }
 
 /// A Log Space.

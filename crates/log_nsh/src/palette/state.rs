@@ -3,7 +3,7 @@
 use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
-use crate::live::open_picker::Unpacked;
+use log_core::files::archives::Unpacked;
 use log_core::keymap::{self, Keymap};
 use nsh_core::prelude::*;
 
@@ -59,8 +59,8 @@ pub struct Palette {
     pub(in crate::palette) field: ElementRef,
     /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
     pub(in crate::palette) held: Signal<bool>,
-    /// The Unpacked Files of the Archives in Recent, as the register said when the palette opened.
-    pub(in crate::palette) unpacked: Stored<Unpacked>,
+    /// The Unpacked Files of the Archives in Recent, asked of the register each time the palette opens.
+    pub(in crate::palette) unpacked: Signal<Unpacked>,
 }
 
 impl Palette {
@@ -90,7 +90,7 @@ impl Palette {
             jump: signal(None),
             field: element_ref(),
             held: signal(false),
-            unpacked: stored(Unpacked::new()),
+            unpacked: signal(Unpacked::new()),
         }
     }
 

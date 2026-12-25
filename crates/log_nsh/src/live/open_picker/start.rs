@@ -18,8 +18,8 @@ use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav};
 use crate::devices::Conn;
 use crate::kit::os_words::LOCAL_DEVICE;
 use crate::spaces::entry::{SourceSpec, SpaceEntry};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use log_core::files::archives::Unpacked;
+use std::path::Path;
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
 
@@ -57,10 +57,8 @@ pub(crate) fn cannot_open(w: Ws, r: &Recent) -> Option<String> {
     }
 }
 
-/// The Unpacked Files of the Archives among the Recent Opens, by Archive (`archives::unpacked_from`).
-pub(crate) type Unpacked = HashMap<PathBuf, Vec<PathBuf>>;
-
 /// Whether `e` holds what `r` opened: the same kind, and its files (or its glob) among `e`'s sources.
+/// `unpacked`: what the register says of the Archives in Recent.
 pub(crate) fn went_into(r: &Recent, e: &SpaceEntry, unpacked: &Unpacked) -> bool {
     if e.kind.is_live() != (r.verb == Verb::Follow) || r.paths.is_empty() {
         return false;
@@ -221,6 +219,7 @@ fn server_rows(w: Ws) -> View {
 mod tests {
     use super::*;
     use crate::spaces::entry::{SpaceKind, ViewState};
+    use std::path::PathBuf;
 
     #[test]
     fn a_recent_open_went_into_the_log_space_that_holds_what_it_opened() {

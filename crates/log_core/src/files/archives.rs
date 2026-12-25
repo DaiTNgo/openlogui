@@ -223,16 +223,19 @@ pub fn unpack_entries(path: &Path, wanted: &[String], names: &[String], progress
     unpack_entries_in(&crate::files::picker::config_dir(), &crate::files::picker::cache_dir(), path, wanted, names, progress)
 }
 
+/// Unpacked Files by the Archive they came from.
+pub type Unpacked = HashMap<PathBuf, Vec<PathBuf>>;
+
 /// The Unpacked Files of each of `archives` that the register knows, by the
 /// path given. By the Archive's path alone: it may have changed, or be gone,
 /// since. A hint, as the register is. Blocking (one read of the register).
-pub fn unpacked_from(archives: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> {
+pub fn unpacked_from(archives: &[PathBuf]) -> Unpacked {
     unpacked_from_in(&crate::files::picker::config_dir(), archives)
 }
 
-fn unpacked_from_in(config: &Path, archives: &[PathBuf]) -> HashMap<PathBuf, Vec<PathBuf>> {
+fn unpacked_from_in(config: &Path, archives: &[PathBuf]) -> Unpacked {
     if archives.is_empty() {
-        return HashMap::new();
+        return Unpacked::new();
     }
     let lines = {
         let _lock = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
