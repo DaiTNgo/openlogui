@@ -181,6 +181,18 @@ pub(crate) fn select_trigger(size: FieldSize, value: impl IntoElement, id: impl 
     }
 }
 
+/// A box around a field that stands in something pressable (a list whose empty space is pressed).
+pub(crate) trait KeepsPresses: Sized {
+    /// Its presses go no further: one in the field is not one on what lies under it, which would take the keyboard.
+    fn keeps_presses(self) -> Self;
+}
+
+impl KeepsPresses for View {
+    fn keeps_presses(self) -> Self {
+        self.focusable(false).on_press(|| {})
+    }
+}
+
 /// The dropdown of a dock panel's head that picks a saved set (a Highlight Template, a Saved Scope): `title` says the
 /// one in use, cut when the head is narrow with the whole of it in a tooltip. `label` is what screen readers call it,
 /// `press` opens its menu. The title's test id is `{id}-title`.

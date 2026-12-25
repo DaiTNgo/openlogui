@@ -28,6 +28,7 @@ mod copy_one_file;
 mod device_downloads;
 mod device_files_browse;
 mod device_files_edit;
+mod device_files_keys;
 mod device_files_many;
 mod device_files_row_progress;
 mod device_files_transfer;

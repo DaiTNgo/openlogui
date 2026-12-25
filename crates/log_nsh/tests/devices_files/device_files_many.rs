@@ -60,6 +60,10 @@ fn type_ahead(app: &mut Headless, name: &str) {
 /// The app with the Device `prod-2` open on `/srv/big/` (300 folders `d000`…, 5,000 files `f0000.log`…).
 /// `/srv/logs/` holds 205 files.
 fn open(tag: &str) -> (Headless, Arc<FakeRemote>, PathBuf) {
+    open_on(tag, Os::MacOs)
+}
+
+pub(crate) fn open_on(tag: &str, os: Os) -> (Headless, Arc<FakeRemote>, PathBuf) {
     let root = std::env::temp_dir().join(format!("log_nsh_files_many_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("cfg")).unwrap();
@@ -93,7 +97,7 @@ fn open(tag: &str) -> (Headless, Arc<FakeRemote>, PathBuf) {
 
     log_nsh::set_open_path(None);
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -105,11 +109,6 @@ fn open(tag: &str) -> (Headless, Arc<FakeRemote>, PathBuf) {
     app.press("id:dev-prod-2").unwrap();
     until(&mut app, "listed", |a| shows(a, "id:dev-file-d000"));
     settle(&mut app, 300);
-    // The Shell has the keyboard once connected, and on macOS a press on a row leaves it there: a field takes it.
-    app.press("id:dev-files-filter-toggle").unwrap();
-    settle(&mut app, 200);
-    app.press("id:dev-files-filter-close").unwrap();
-    settle(&mut app, 200);
     (app, fake, root)
 }
 

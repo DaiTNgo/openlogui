@@ -402,6 +402,13 @@ pub(crate) fn set_list_focus(devs: Devs, name: &str, on: bool) {
     }
 }
 
+/// The user pressed the Files list of `name`: its keys act from now on. The keyboard leaves what had it, the Shell or
+/// a field: on macOS a press moves no focus, so what is typed next would go there, to the Device's shell.
+pub(super) fn list_pressed(devs: Devs, name: &str) {
+    set_list_focus(devs, name, true);
+    dismiss_keyboard();
+}
+
 pub(crate) fn list_focus(devs: Devs, name: &str) -> bool {
     devs.list_on.with_untracked(|o| o.as_deref() == Some(name))
 }

@@ -17,6 +17,7 @@ use crate::devices::open_files;
 use crate::devices::picked;
 use crate::devices::refresh;
 use crate::devices::set_list_focus;
+use super::state::list_pressed;
 use crate::devices::side;
 use crate::devices::start_rename;
 use nsh_core::prelude::*;
@@ -287,7 +288,7 @@ pub(super) fn run_default(w: Ws, name: &str) {
 /// takes it out; Shift-click selects from the anchor; a double click
 /// opens it ([`activate`]).
 pub fn row_pressed(w: Ws, name: &str, key: &str, e: &nsh_core::PressEvent) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     if w.dev.rt_with(name, |rt| rt.edit.is_some()) {
         edit_blur(w, name);
@@ -320,7 +321,7 @@ pub fn row_pressed(w: Ws, name: &str, key: &str, e: &nsh_core::PressEvent) {
 /// menu, for the whole selection when the row is in it; a row outside the
 /// selection is selected alone first.
 pub fn row_context(w: Ws, name: &str, key: &str, full: &str, at: Option<Point<Points>>) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     if !w.dev.rt_with(name, |rt| rt.ticks.iter().any(|t| t == key)) {
         select_only(w, name, key);
@@ -336,7 +337,7 @@ pub fn row_context(w: Ws, name: &str, key: &str, full: &str, at: Option<Point<Po
 /// A right click on the list's empty space: the menu of the folder shown,
 /// at the pointer. The selection stays.
 pub fn dir_context(w: Ws, name: &str, at: Point<Points>) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     w.dev.update(name, |rt| {
         rt.menu = None;
         rt.dir_menu = Some(at);
@@ -348,7 +349,7 @@ pub fn empty_pressed(w: Ws, name: &str) {
     if now_ms().saturating_sub(side(name, |s| s.row_press_ms)) < 100 {
         return;
     }
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     clear_selection(w, name);
     w.dev.update(name, |rt| {
         rt.menu = None;

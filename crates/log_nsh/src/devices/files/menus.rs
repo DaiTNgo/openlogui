@@ -89,7 +89,8 @@ pub(super) fn edit_row(w: Ws, name: &str, ed: &crate::devices::Edit, folder: boo
     let (na, nb, nc, nd) = (name.to_string(), name.to_string(), name.to_string(), name.to_string());
     let devs = w.dev;
     let bad = ed.error.is_some();
-    let mut v = view().pl_2p5().pr_1p5().py_1().test_id("dev-edit-row").child(
+    // Its presses are its own: one that reached the list under it would end the typing (`list_pressed`).
+    let mut v = view().pl_2p5().pr_1p5().py_1().keeps_presses().test_id("dev-edit-row").child(
         view()
             .flex_row()
             .items_center()

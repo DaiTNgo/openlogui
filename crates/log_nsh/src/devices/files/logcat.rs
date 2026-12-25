@@ -73,7 +73,8 @@ pub(super) fn logcat_row(w: Ws, name: &str, files: Memo<Rt>, app: Signal<String>
         .border_color(theme().line_soft())
         .test_id("dev-logcat-row")
         .child(line)
-        .child(view().pl(px(NAME_INSET)).pr_2().pb_1p5().child(field))
+        // A press here is not one on the list's empty space, which would take the keyboard from the field.
+        .child(view().pl(px(NAME_INSET)).pr_2().pb_1p5().keeps_presses().child(field))
 }
 
 /// The menu of the Logcat row: Follow in a Log Space (new or open), and Logcat settings…
