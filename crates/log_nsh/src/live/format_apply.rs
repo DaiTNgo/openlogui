@@ -133,7 +133,7 @@ pub fn choose_shown_format(w: Ws) {
             None => space_format_items(w, id),
         }
     } else {
-        match w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.files.first().map(|x| x.path.clone()))) {
+        match own_format_path(w, id) {
             Some(path) => file_format_items(w, &path),
             None => Vec::new(),
         }
@@ -290,6 +290,16 @@ fn file_refs(w: Ws, id: u64) -> Vec<FileRef> {
             .map(|e| e.sources.iter().enumerate().map(|(i, s)| FileRef { name: e.names.get(i).cloned().unwrap_or_default(), key: String::new(), path: s.local_path() }).collect())
             .unwrap_or_default()
     })
+}
+
+/// What the own Log Format of the one file of the Log Space `id` is kept by
+/// ([`set_file_format`]): its path, or in a Live one the name it is followed by
+/// (`LiveFile::format_key`), not the path its rows show ("prod-2:/var/log/app.log").
+/// None: the Log Space has several files, or its file is not read here.
+pub(super) fn own_format_path(w: Ws, id: u64) -> Option<std::path::PathBuf> {
+    let files = file_refs(w, id);
+    let [one] = files.as_slice() else { return None };
+    if one.key.is_empty() { one.path.clone() } else { Some(one.key.clone().into()) }
 }
 
 /// The Log Format each of `files` reads with when Shown Alone, in their
