@@ -636,7 +636,7 @@ fn after_change(w: Ws, name: &str) {
     let waiting = SESSIONS.with(|m| m.borrow().iter().any(|(k, s)| k.0 == name && (s.unsaved() || s.busy)));
     if !waiting {
         CLOSING.with(|c| c.borrow_mut().remove(name));
-        super::end_shell(w, name, super::End::CloseTab);
+        super::end_shell(w, name, super::End::CloseTab, super::EndFrom::Tab);
     }
 }
 

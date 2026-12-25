@@ -9,9 +9,11 @@
 use crate::spaces::actions::Target;
 use crate::command::ctx::Ctx;
 use crate::kit::*;
+use crate::kit::overlay::{hint_at, question_at, question_card};
 use crate::ws::*;
 use log_core::log_format::FormatChoice;
 use nsh_core::keymap::When;
+use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use serde_json::json;
 
@@ -26,6 +28,27 @@ pub enum Ask {
     EveryFile { id: u64, choice: FormatChoice, files: Vec<(String, String)> },
 }
 
+/// What renaming a file of a Log Space does not do.
+const FILE_NAME_HINT: &str = "Only its name here changes; the file on disk keeps its name.";
+
+/// Where the question shows: at what the user pressed, so the eyes stay there (ADR-0054).
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// At the row of the Log Space or file in the sidebar, which draws it ([`every_file_at_row`], [`rename_in_row`]).
+    Row,
+    /// Hung from this control, above it.
+    At(ElementRef),
+    /// A dialog in the window: asked from the Command Palette or a Shortcut.
+    Window,
+}
+
+impl PartialEq for Place {
+    /// Two controls are never the same place: a signal is told of each.
+    fn eq(&self, other: &Self) -> bool {
+        matches!((self, other), (Place::Row, Place::Row) | (Place::Window, Place::Window))
+    }
+}
+
 /// How many files the EveryFile card lists before "and N more".
 const EVERY_FILE_LISTED: usize = 3;
 
@@ -36,6 +59,11 @@ pub struct SpaceAsk {
     /// The name typed (Rename…).
     pub(in crate::spaces) text: Signal<String>,
     field: ElementRef,
+    at: Signal<Place>,
+    /// What the change already made says once an EveryFile question is answered "keep".
+    said: Signal<String>,
+    /// The row renamed last: it takes the keyboard focus back.
+    back: Signal<Option<Target>>,
 }
 
 impl Default for SpaceAsk {
@@ -46,7 +74,7 @@ impl Default for SpaceAsk {
 
 impl SpaceAsk {
     pub fn new() -> Self {
-        SpaceAsk { ask: signal(None), text: signal(String::new()), field: element_ref() }
+        SpaceAsk { ask: signal(None), text: signal(String::new()), field: element_ref(), at: signal(Place::Window), said: signal(String::new()), back: signal(None) }
     }
 }
 
@@ -64,20 +92,25 @@ fn current_name(w: Ws, t: Target) -> Option<String> {
     })
 }
 
-/// Rename…: asks for the new name of `t`.
-pub fn rename(w: Ws, t: Target) {
+/// Rename…: asks for the new name of `t`: in its row (`Place::Row`), or in a dialog.
+pub fn rename(w: Ws, t: Target, at: Place) {
     let Some(name) = current_name(w, t) else { return };
     w.ask.text.set(name);
+    w.ask.at.set(at);
+    w.ask.back.set(None);
     w.ask.ask.set(Some(Ask::Rename(t)));
 }
 
 /// "Use ‹format› for every file?": asks whether `choice`, just applied to the
 /// Log Space `id`, is also each of `files`' (name, format it reads with now)
-/// own. Nothing to ask when `files` is empty.
-pub fn every_file(w: Ws, id: u64, choice: FormatChoice, files: Vec<(String, String)>) {
+/// own. Nothing to ask when `files` is empty. `said` is the note of the change already made: it shows
+/// once the user keeps the files' formats, not while the question is open.
+pub fn every_file(w: Ws, id: u64, choice: FormatChoice, files: Vec<(String, String)>, at: Place, said: String) {
     if files.is_empty() {
         return;
     }
+    w.ask.at.set(at);
+    w.ask.said.set(said);
     w.ask.ask.set(Some(Ask::EveryFile { id, choice, files }));
 }
 
@@ -89,6 +122,13 @@ fn choice_name(choice: &FormatChoice) -> String {
 
 fn cancel(w: Ws) {
     w.ask.ask.set(None);
+}
+
+/// "Keep their formats".
+fn keep(w: Ws, runs: Runs) {
+    let Some(Ask::EveryFile { id, .. }) = w.ask.ask.get_untracked() else { return };
+    w.ask.ask.set(None);
+    (runs.kept)(w, id, w.ask.said.get_untracked());
 }
 
 /// "Use ‹format› for every file": the only way an EveryFile card writes anything.
@@ -126,16 +166,111 @@ fn confirm(w: Ws, runs: Runs) {
 pub struct Runs {
     pub rename: fn(&Ctx) -> Result<serde_json::Value, String>,
     pub every: fn(Ws, u64, FormatChoice),
+    /// The files keep their formats: says the note of the Log Space's own change.
+    pub kept: fn(Ws, u64, String),
+}
+
+/// Whether the row of `t` shows the field of its new name.
+fn renamed_here(w: Ws, t: Target) -> bool {
+    matches!(w.ask.at.get(), Place::Row) && w.ask.ask.with(|a| *a == Some(Ask::Rename(t)))
+}
+
+/// The field over the name in the row of `t` while it is renamed: the row keeps its height and what it shows. Enter
+/// keeps the name and so does a press elsewhere, as in Device Files; Esc puts the old one back. `name_at` is where
+/// the name starts in the row, `anchor` the row.
+pub fn rename_in_row(w: Ws, runs: Runs, t: Target, name_at: f32, anchor: ElementRef) -> View {
+    let done = move |keep: bool| {
+        w.ask.back.set(Some(t));
+        if keep { confirm(w, runs) } else { cancel(w) }
+    };
+    view().absolute().left(px(name_at - sp::XS)).right(px(size::BTN_XS + sp::SM)).top(px(0.0)).bottom(px(0.0)).justify_center().pointer_events(PointerEvents::BoxNone).child(when(move || renamed_here(w, t), move || {
+        on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| done(false));
+        let text = w.ask.text;
+        // The row may be made again under the field (a Live Log Space reconnects): what was typed stays, and its
+        // going is not a press elsewhere.
+        let gone = std::rc::Rc::new(std::cell::Cell::new(false));
+        cleanup({
+            let gone = gone.clone();
+            move || gone.set(true)
+        });
+        let untouched = untracked(|| current_name(w, t)) == Some(text.get_untracked());
+        let file = matches!(t, Target::File(..));
+        let input = field()
+            .words()
+            .sized(FieldSize::Small)
+            .label("New name: Enter saves, Esc cancels")
+            .auto_focus(true)
+            .select_text_on_focus(untouched)
+            .value(text)
+            .on_change(move |s: &str| text.set(s.to_string()))
+            .on_submit(move |_: &str| done(true))
+            .on_blur(move || {
+                if !gone.get() && untracked(|| renamed_here(w, t)) {
+                    confirm(w, runs);
+                }
+            })
+            .test_id("space-ask-input");
+        view().child(input).children(file.then(|| hint_at(&anchor, "space-ask-hint", FILE_NAME_HINT, move || done(false))))
+    }))
+}
+
+/// Gives the row of `t`, made under `row`, the focus it had before its name was edited.
+pub fn focus_after_rename(w: Ws, t: Target, row: ElementRef) {
+    effect(move || {
+        if w.ask.back.get() == Some(t) && w.ask.ask.with(|a| a.is_none()) {
+            set_timeout(std::time::Duration::from_millis(30), move || {
+                if w.ask.back.get_untracked() == Some(t) {
+                    row.focus();
+                }
+            });
+        }
+    });
+}
+
+/// The files of an EveryFile question, each with the format it reads with: up to three, then "and N more".
+fn every_lines(files: &[(String, String)]) -> Vec<View> {
+    let mut v: Vec<View> = files.iter().take(EVERY_FILE_LISTED).enumerate().map(|(i, (file, format))| view().child(note_line(format!("{file} — {format}"), NoteTone::Muted).test_id(&format!("space-ask-file-{i}")))).collect();
+    if files.len() > EVERY_FILE_LISTED {
+        v.push(view().child(note_line(format!("and {} more", files.len() - EVERY_FILE_LISTED), NoteTone::Hint).test_id("space-ask-more")));
+    }
+    v
+}
+
+/// "Keep their formats" (the default) and the only button that writes.
+fn every_buttons(w: Ws, runs: Runs, choice: &FormatChoice, default: &ElementRef) -> Vec<View> {
+    vec![
+        // `face()`: the focus needs a ref on the button itself.
+        btn("Keep their formats", "space-ask-keep").primary(true).face().on_press(move || keep(w, runs)).focusable(true).element_ref(default),
+        btn(format!("Use {} for every file", choice_name(choice)), "space-ask-every").on_press(move || use_every(w, runs)),
+    ]
+}
+
+/// The EveryFile question hung from `anchor`. The format is applied already, so nothing waits for the answer.
+fn every_popover(w: Ws, runs: Runs, anchor: &ElementRef, placement: Placement) -> View {
+    let Some(Ask::EveryFile { choice, files, .. }) = w.ask.ask.get_untracked() else { return view() };
+    let default = element_ref();
+    let card = question_card("space-ask", format!("Use {} for every file?", choice_name(&choice)), every_lines(&files), every_buttons(w, runs, &choice, &default));
+    view().child(question_at(anchor, placement, Align::Start, default, move |_| keep(w, runs), card))
+}
+
+/// Where the row of the Log Space `id` asks: put in the row, with `anchor` on it.
+pub fn every_file_at_row(w: Ws, runs: Runs, id: u64, anchor: ElementRef) -> View {
+    let here = move || matches!(w.ask.at.get(), Place::Row) && w.ask.ask.with(|a| matches!(a, Some(Ask::EveryFile { id: i, .. }) if *i == id));
+    view().absolute().child(when(here, move || every_popover(w, runs, &anchor, Placement::Bottom)))
 }
 
 pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
     let a = w.ask;
-    when(move || a.ask.with(|x| x.is_some()), move || {
+    let at_row = move || matches!(a.at.get(), Place::Row);
+    when(move || a.ask.with(|x| x.is_some()) && !at_row(), move || {
+        if let Place::At(anchor) = a.at.get_untracked() {
+            return every_popover(w, runs, &anchor, Placement::Top).into_element();
+        }
         let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
         let ask = a.ask.get_untracked();
         let (title, body, go, danger): (String, Option<String>, &str, bool) = match &ask {
             Some(Ask::Rename(Target::Space(_))) => ("Rename Log Space".into(), None, "Rename", false),
-            Some(Ask::Rename(Target::File(..))) => ("Rename file in this Log Space".into(), Some("Only its name here changes; the file on disk keeps its name.".into()), "Rename", false),
+            Some(Ask::Rename(Target::File(..))) => ("Rename file in this Log Space".into(), Some(FILE_NAME_HINT.into()), "Rename", false),
             Some(Ask::EveryFile { choice, .. }) => (format!("Use {} for every file?", choice_name(choice)), None, "", false),
             None => (String::new(), None, "", false),
         };
@@ -161,24 +296,11 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
             );
         }
         if let Some(Ask::EveryFile { choice, files, .. }) = &ask {
-            // Up to three files with the format each reads with, then "and N more".
-            for (i, (file, format)) in files.iter().take(EVERY_FILE_LISTED).enumerate() {
-                card = card.child(note_line(format!("{file} — {format}"), NoteTone::Muted).test_id(&format!("space-ask-file-{i}")));
-            }
-            if files.len() > EVERY_FILE_LISTED {
-                card = card.child(note_line(format!("and {} more", files.len() - EVERY_FILE_LISTED), NoteTone::Hint).test_id("space-ask-more"));
-            }
             // Enter, Esc and a click outside keep the files' formats: "Keep
             // their formats" is the default; only the other button writes.
-            on_key_with("enter", always, move |_| cancel(w));
-            card = card.child(
-                dialog_foot(vec![
-                    btn("Keep their formats", "space-ask-keep").primary(true).on_press(move || cancel(w)),
-                    btn(format!("Use {} for every file", choice_name(choice)), "space-ask-every").on_press(move || use_every(w, runs)),
-                ])
-                .flex_wrap(),
-            );
-            return dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card);
+            on_key_with("enter", always, move |_| keep(w, runs));
+            card = card.children(every_lines(files)).child(dialog_foot(every_buttons(w, runs, choice, &element_ref())).flex_wrap());
+            return dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || keep(w, runs), card).into_element();
         }
         let go_btn = btn(go, "space-ask-go")
             .primary(true)
@@ -188,6 +310,6 @@ pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
         if !renaming {
             on_key_with("enter", always, move |_| confirm(w, runs));
         }
-        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card)
+        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("space-ask-backdrop"), move || cancel(w), card).into_element()
     })
 }

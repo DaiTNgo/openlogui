@@ -589,6 +589,16 @@ pub fn bottom_view(w: Ws) -> impl IntoElement {
     })
 }
 
+/// At the top edge of the Bottom View, shown or not: why the group just asked for (⌃`) is not there. It takes no room.
+pub fn absent_note(w: Ws) -> View {
+    let (me, absent) = (element_ref(), w.bottom.absent());
+    // Its own line of the column, so it is right where the group would open.
+    view().flex_none().h(px(0.0)).element_ref(&me).child(when(move || absent.get().is_some(), move || {
+        let said = absent.get_untracked().map(absent_text).unwrap_or_default();
+        crate::kit::overlay::note_at(&me, nsh_core::overlay::Placement::Top, nsh_core::overlay::Align::Start, "bv-absent", said, None, move || absent.set(None))
+    }))
+}
+
 /// Column `c` of the Bottom View: its tab row over its open group's body.
 /// `first`: it holds the chips of the groups in a window of their own.
 /// `last`: it fills the rest of the row and has no splitter; any other is

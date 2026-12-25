@@ -144,6 +144,33 @@ fn the_bottom_view() {
     app.press_key("ctrl+`").unwrap();
     settle(&mut app, 150);
     assert!(!shows(&app, "id:terminal") && has(&app, "This Log Space has no Device to run commands on"), "{:?}", texts(&app));
+    // It is said at the Bottom View's edge, not in the status bar too; Esc takes it away.
+    let at = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds;
+    let (note, below) = (at(&app, "id:bv-absent"), at(&app, "id:focus"));
+    let end = note.origin.y.0 + note.size.height.0;
+    assert!(end <= below.origin.y.0 && below.origin.y.0 - end < 16.0, "at the edge: {note:?} {below:?}");
+    assert_eq!(texts(&app).iter().filter(|t| t.contains("has no Device to run commands on")).count(), 1, "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 150);
+    assert!(!shows(&app, "id:bv-absent"), "{:?}", texts(&app));
+    // "Show Traces" with no telemetry: the palette stays, and its row says why, with the next step.
+    app.press_key("mod+k").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:pal-input", "show traces").unwrap();
+    settle(&mut app, 150);
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 150);
+    assert!(shows(&app, "id:palette") && shows(&app, "id:pal-refused") && shows(&app, "id:pal-refused-next"), "{:?}", texts(&app));
+    // Down lets go of it; Enter says it again.
+    app.press_key("down").unwrap();
+    settle(&mut app, 150);
+    assert!(shows(&app, "id:palette") && !shows(&app, "id:pal-refused"), "{:?}", texts(&app));
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 150);
+    assert_eq!(texts(&app).iter().filter(|t| t.contains("No telemetry here") || t.contains("no telemetry")).count(), 1, "said once: {:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 150);
+    assert!(!shows(&app, "id:palette"), "{:?}", texts(&app));
     // Nor are the Terminal's commands in the Command Palette (the Inspector's are).
     app.press_key("mod+k").unwrap();
     settle(&mut app, 200);

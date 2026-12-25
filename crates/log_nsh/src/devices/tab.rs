@@ -295,7 +295,7 @@ fn shell(w: Ws, name: String) -> View {
     // The selected text as a copy gives it, and what it was as the menu opened: a press may let go of the first.
     let (selected, to_copy) = (signal(String::new()), signal(String::new()));
     let can_paste = signal(false);
-    let (n3, n4, n5, n6, n7) = (name.clone(), name.clone(), name.clone(), name.clone(), name.clone());
+    let (n3, n4, n5, n6, n7, n8) = (name.clone(), name.clone(), name.clone(), name.clone(), name.clone(), name.clone());
     let opened = move || {
         to_copy.set(selected.get_untracked());
         can_paste.set(false);
@@ -327,7 +327,7 @@ fn shell(w: Ws, name: String) -> View {
             .child(copy_all)
             .child(menu_sep())
             .child(menu_row("Clear", "", false, false, "dev-shell-clear", move || super::clear_shell(w, &d)))
-            .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell)))
+            .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell, super::EndFrom::Shell)))
     };
     let area = view()
         .flex_1()
@@ -337,16 +337,16 @@ fn shell(w: Ws, name: String) -> View {
         .py_1p5()
         .label("Shell — right-click: Copy, Paste, Copy all, Clear, New Shell")
         .test_id("dev-shell")
+        // Where New Shell asks, when a command runs.
+        .on_context_menu(move |e: &ContextMenuEvent| devs.update(&n8, |rt| rt.shell_menu_at = (e.page_position.x.0, e.page_position.y.0)))
         .child(term.flex_1());
     let menu = context_menu()
         .open(move || Some(devs.rt_with(&n4, |rt| rt.shell_menu)))
         .on_open_change(move |e: &ContextMenuEvents| {
-            if let ContextMenuEvents::OpenChange(now, _) = e {
-                if *now {
-                    opened()
-                } else {
-                    devs.update(&n5, |rt| rt.shell_menu = false)
-                }
+            match e {
+                ContextMenuEvents::OpenChange(true, _) => opened(),
+                ContextMenuEvents::OpenChange(false, _) => devs.update(&n5, |rt| rt.shell_menu = false),
+                _ => {}
             }
         })
         .popup_style(menu_popup_style(MENU_W))

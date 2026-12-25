@@ -22,7 +22,7 @@ pub fn present(w: Ws, k: FpTab) -> bool {
     }
 }
 
-/// What the status bar says when group `k` is asked for where it is not there.
+/// What is said when group `k` is asked for where it is not there.
 pub(crate) fn absent_text(k: FpTab) -> &'static str {
     if k == FpTab::Otel { crate::otel::traces::NO_TELEMETRY } else { crate::terminal::NO_DEVICE }
 }
@@ -144,13 +144,23 @@ pub fn set_open(w: Ws, on: bool) {
     w.bottom.open.set(on);
 }
 
+/// Group `k` was asked for where it is not there: says why at the edge of the Bottom View, where it would open
+/// (`shell::bottom_view::absent_note`). In the status bar when an agent asked, or a page hides that edge.
+pub(super) fn say_absent(w: Ws, k: FpTab) {
+    if crate::ws::agent_acts() || w.page.with_untracked(|p| p.is_some()) {
+        w.say(absent_text(k).to_string());
+    } else {
+        w.bottom.absent.set(Some(k));
+    }
+}
+
 /// Shows the Bottom View on group `k` (⇧⌘F, ⇧⌘B, ⌃`, ⌘I, a tab's press).
 pub fn open_on(w: Ws, k: FpTab) {
     if !present(w, k) {
         match k {
             // Why, and "Choose a Reader Plugin…" (spec `otel-viewer`).
             FpTab::Otel => crate::otel::traces::say_no_telemetry(w),
-            FpTab::Terminal => w.say(absent_text(k).to_string()),
+            FpTab::Terminal => say_absent(w, k),
             _ => {}
         }
         return;

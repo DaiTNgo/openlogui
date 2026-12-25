@@ -507,6 +507,18 @@ pub fn edit_reader(w: Ws) {
     }
 }
 
+/// Why "OpenTelemetry: Show Traces" has nothing to show in a Log Space with no telemetry, with the next step: the
+/// Reader Plugin of the Log Format that reads it (`choose_format` when none does).
+pub fn no_telemetry(w: Ws, choose_format: fn(Ws)) -> crate::command::Refusal {
+    let format = reading_format(w);
+    let next: Option<(&'static str, fn(Ws))> = match (&format, w.file.with_untracked(|f| f.is_some())) {
+        (Some(_), _) => Some((CHOOSE_READER, edit_reader)),
+        (None, true) => Some(("Choose log format…", choose_format)),
+        (None, false) => None,
+    };
+    crate::command::Refusal { why: no_telemetry_text(format.as_deref()), next }
+}
+
 /// "OpenTelemetry: Show Traces" on a Log Space with no telemetry: says why, with
 /// "Choose a Reader Plugin…" when a Log Format reads it.
 pub fn say_no_telemetry(w: Ws) {

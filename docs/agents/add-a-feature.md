@@ -131,6 +131,10 @@ On a kit component write only props and placement (margins, `flex_1`, `w_full`, 
 
 Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 
+### The next step
+
+What needs the user next shows where they acted, not in the status bar or a dialog (ADR 0054): `kit/overlay.rs` has `question_at` for a short question at a control, `note_at` for why a press did nothing (with the button that goes on), `hint_at` under a field. A Command with nothing to do now says why through `Command::refuses`.
+
 ### Hints
 
 A grey line is added only where it tells the user something they would otherwise get wrong. It stays only if it says one of:

@@ -18,7 +18,7 @@ pub(crate) struct Up {
     /// The Log Format the shown Log Space reads with (None: Auto-detect).
     pub format: fn(Ws) -> Option<String>,
     /// The menu of formats to read it with.
-    pub choose_format: fn(Ws),
+    pub choose_format: fn(Ws, ElementRef),
 }
 
 /// The most a width is set to from the panel.
@@ -54,6 +54,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         view().child(panel_head(Panel::Columns.label(), "", None, Some(actions)))
     });
     let Up { format, choose_format } = up;
+    let change = element_ref();
     let format_row = list_row("cols-format")
         .passive()
         .rounded()
@@ -61,7 +62,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         .in_dock()
         .child(ui("Log Format").text_xs().text_color(theme().faint()))
         .child(mono(move || SharedString::from(format(w).unwrap_or_else(|| "Auto-detect".to_string()))).flex_1().truncate().text_color(theme().foreground).test_id("cols-format-name"))
-        .child(link_btn("Change…", "cols-format-change").name("Choose the Log Format this Log Space reads with").flush().on_press(move || choose_format(w)));
+        .child(link_btn("Change…", "cols-format-change").name("Choose the Log Format this Log Space reads with").flush().on_press(move || choose_format(w, change)).element_ref(&change));
     // The columns of the Log Format the Log Space reads with (ADR-0022), in its order.
     let fixed = dynamic(move || {
         let _ = shape.get();

@@ -111,10 +111,16 @@ pub fn palette_overlay(w: Ws) -> impl IntoElement {
         on_key_with("down", always, move |_| {
             let n = pickable(&rows(w).0).len();
             if n > 0 {
+                p.refused.set(None);
                 p.sel.set((p.sel.get() + 1).min(n - 1));
             }
         });
-        on_key_with("up", always, move |_| p.sel.set(p.sel.get().saturating_sub(1)));
+        // With the focus on a refusal's button, the app's own Esc (`lib.rs`) would hear the key.
+        on_key_with("escape", always, move |_| close(w));
+        on_key_with("up", always, move |_| {
+            p.refused.set(None);
+            p.sel.set(p.sel.get().saturating_sub(1));
+        });
         dialog(OVERLAY_TOP, Scrim::new().overlay_id("palette-overlay").backdrop_id("palette-backdrop"), move || close(w), card(w))
     })
 }
@@ -146,8 +152,11 @@ fn field_bar(w: Ws) -> View {
         .on_change(move |s: &str| {
             p.q.set(s.to_string());
             p.sel.set(0);
+            p.refused.set(None);
         })
         .on_submit(move |_: &str| run_selected(w))
+        // The focus stays, for a command that has nothing to do.
+        .submit_behavior(nsh_core::SubmitBehavior::Submit)
         .auto_focus(true)
         .element_ref(&p.field)
         .test_id("pal-input");
@@ -179,6 +188,7 @@ fn list(w: Ws) -> impl IntoElement {
         let (rows, nc, _) = rows_in(w, here.get());
         let sel = p.sel.get();
         let q = p.q.get();
+        let refused = p.refused.get();
         let mut v = view().p_1();
         let mut k = 0usize;
         for r in rows {
@@ -187,7 +197,8 @@ fn list(w: Ws) -> impl IntoElement {
                     v = v.child(overlay_head(h.to_uppercase()));
                 }
                 Row::Cmd(c, mask) => {
-                    v = v.child(cmd_row(w, c, &mask, k == sel));
+                    let refusal = c.refuses.filter(|_| refused.as_ref() == Some(&c)).and_then(|f| untracked(|| f(w)));
+                    v = v.child(cmd_row(w, c, &mask, k == sel)).children(refusal.map(|r| refusal_bar(w, r)));
                     k += 1;
                 }
                 Row::Set(s, mask) => {
@@ -201,6 +212,17 @@ fn list(w: Ws) -> impl IntoElement {
         }
         v
     })
+}
+
+/// Under the row chosen: why the command has nothing to do now, and its next step.
+fn refusal_bar(w: Ws, r: crate::command::Refusal) -> View {
+    let next = r.next.map(|(label, go)| {
+        btn(label, "pal-refused-next").on_press(move || {
+            close(w);
+            go(w)
+        })
+    });
+    view().px_2().py_1().accessibility_live_region(|| nsh_core::LiveRegion::Polite).child(message_bar(MessageIntent::Info, r.why, "pal-refused", next.into_iter().collect()))
 }
 
 /// A command: its name, On/Off, Changed, its shortcut and the keyboard button.

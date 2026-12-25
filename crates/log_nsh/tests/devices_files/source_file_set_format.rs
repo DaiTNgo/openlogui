@@ -49,6 +49,10 @@ fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
 
+fn says(app: &Headless, t: &str) -> bool {
+    texts(app).iter().any(|x| x.contains(t))
+}
+
 fn has(app: &Headless, t: &str) -> bool {
     texts(app).iter().any(|x| x == t)
 }
@@ -124,6 +128,12 @@ fn whole(app: &mut Headless) {
     until(app, "the whole Log Space", |a| shows(a, "columns-head-source"));
 }
 
+/// Where `id` is in the window: left, top, right, bottom.
+fn frame(app: &Headless, id: &str) -> (f32, f32, f32, f32) {
+    let b = app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
+    (b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0)
+}
+
 #[test]
 fn a_source_files_log_format_and_every_file() {
     let _serial = crate::serial();
@@ -193,7 +203,12 @@ fn a_source_files_log_format_and_every_file() {
     pick(&mut app, "space-1", "worker");
     until(&mut app, "the card", |a| shows(a, "space-ask"));
     assert!(has(&app, "api.log — api") && has(&app, "worker.log — plain"), "{:?}", texts(&app));
+    // It is asked at the row, and the status bar waits for the answer.
+    let (card, row) = (frame(&app, "space-ask"), frame(&app, "space-1"));
+    assert!(card.1 >= row.1 && card.1 - row.3 < 16.0 && card.0 < row.2, "under the row: {card:?} {row:?}");
+    assert!(!says(&app, "reads its 2 files with worker"), "{:?}", texts(&app));
     app.press("id:space-ask-keep").unwrap();
+    until(&mut app, "the note of the change", |a| says(a, "reads its 2 files with worker") && shows(a, "undo"));
     until(&mut app, "worker for the whole Log Space", |a| !shows(a, "space-ask") && shows(a, "columns-head-thread"));
     alone(&mut app, 1, "plain");
     alone(&mut app, 0, "api");
@@ -231,6 +246,31 @@ fn a_source_files_log_format_and_every_file() {
     alone(&mut app, 1, "Auto-detect");
     assert!(!chip(&app, "worker"));
     whole(&mut app);
+
+    // From the status bar's button: asked right above it. Esc keeps the files' formats.
+    app.press("id:log-format").unwrap();
+    settle(&mut app, 200);
+    app.choose_menu_item("worker").unwrap();
+    until(&mut app, "the card at the button", |a| shows(a, "space-ask"));
+    let (card, chip_at) = (frame(&app, "space-ask"), frame(&app, "log-format"));
+    assert!(card.3 <= chip_at.1 && chip_at.1 - card.3 < 16.0 && card.0 < chip_at.2 && card.2 > chip_at.0, "above the button: {card:?} {chip_at:?}");
+    settle(&mut app, 100);
+    app.press_key("escape").unwrap();
+    until(&mut app, "kept", |a| !shows(a, "space-ask") && shows(a, "columns-head-thread"));
+    alone(&mut app, 1, "Auto-detect");
+    whole(&mut app);
+    // Enter keeps them too: the default button has the focus.
+    pick(&mut app, "space-1", "Auto-detect");
+    settle(&mut app, 500);
+    pick(&mut app, "space-1", "worker");
+    until(&mut app, "the card", |a| shows(a, "space-ask"));
+    settle(&mut app, 100);
+    app.press_key("enter").unwrap();
+    until(&mut app, "kept", |a| !shows(a, "space-ask"));
+    alone(&mut app, 1, "Auto-detect");
+    whole(&mut app);
+    pick(&mut app, "space-1", "Auto-detect");
+    settle(&mut app, 500);
 
     // A file added later gets nothing: cron.log reads alone with its own "cron".
     app.right_click("id:space-1").unwrap();

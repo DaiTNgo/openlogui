@@ -17,6 +17,8 @@ use nsh_icon_lucide::Lucide;
 use super::terminal as logic;
 use super::terminal_place::{self as place, Grip, Place, Rect};
 use crate::kit::*;
+use crate::kit::overlay::{question_at, question_card};
+use nsh_core::overlay::{Align, Placement};
 use nsh_base::theme;
 use crate::ws::*;
 use log_core::terminal::keys::SshTarget;
@@ -24,7 +26,6 @@ use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
 use nsh_core::prelude::*;
 use nsh_core::Cursor;
-use nsh_core::keymap::When;
 use crate::kit::tokens::AppTheme;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -188,28 +189,25 @@ pub(crate) fn button(w: Ws) -> View {
     .child(close_ask(w))
 }
 
-/// "End the shell and `command`?", asked by Close while a command runs. A
-/// dialog of its own layer, so it is above the panel; Enter closes, Esc and a
-/// press outside keep the shell.
+/// "End the shell and `command`?", asked by Close while a command runs, under the Terminal button and above the
+/// panel. Cancel has the focus, so Enter, Esc and a press outside keep the shell.
 fn close_ask(w: Ws) -> View {
-    let asking = w.live.terminal.asking;
+    let (asking, anchor) = (w.live.terminal.asking, w.live.terminal.anchor);
     view().absolute().child(when(move || asking.with(|a| a.is_some()), move || {
-        let Some((id, command)) = asking.get_untracked() else { return view().into_element() };
-        let keep = move || asking.set(None);
+        let Some((id, command)) = asking.get_untracked() else { return view() };
+        let cancel = move || asking.set(None);
         let end = move || {
             asking.set(None);
             logic::close_now(w, id);
         };
-        on_key_with("enter", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| end());
-        let card = dialog_card(size::DIALOG_MD)
-            .test_id("log-terminal-ask")
-            .on_press(|| {})
-            .child(dialog_title(format!("End the shell and `{command}`?")))
-            .child(dialog_foot(vec![
-                btn("Cancel", "log-terminal-ask-cancel").on_press(keep),
-                btn("Close", "log-terminal-ask-go").primary(true).tone(BtnTone::Danger).on_press(end),
-            ]));
-        dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("log-terminal-ask-backdrop"), keep, card).into_element()
+        let keep = element_ref();
+        let buttons = vec![
+            // `face()`: the focus needs a ref on the button itself.
+            btn("Cancel", "log-terminal-ask-cancel").face().on_press(cancel).focusable(true).element_ref(&keep),
+            btn("Close", "log-terminal-ask-go").primary(true).tone(BtnTone::Danger).on_press(end),
+        ];
+        let card = question_card("log-terminal-ask", format!("End the shell and `{command}`?"), Vec::new(), buttons);
+        view().child(question_at(&anchor, Placement::Bottom, Align::End, keep, move |_| cancel(), card))
     }))
 }
 
@@ -304,7 +302,6 @@ fn measure_top(w: Ws) {
 /// so it keeps the keyboard focus while the shell draws), what changes with
 /// the shell's state, and the two corners that resize it.
 fn panel(w: Ws, rect: Memo<Rect>) -> View {
-    let t = w.live.terminal;
     let shown_id = computed(move || logic::shown(w).map(|(id, _)| id));
     floating_card(move || rect.get().w, move || rect.get().h)
         .test_id("log-terminal")

@@ -241,7 +241,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> Vie
                 })
                 .child(
                     tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
-                        .child(close_box("Close", format!("close-tab-{}", p.test_id()), move || crate::shell::page::close_page(w, &close))),
+                        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{}", p.test_id()), move || crate::shell::page::close_page(w, &close)))),
                 ),
         );
     }
@@ -284,6 +284,13 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> Vie
         );
     }
     bar
+}
+
+/// The × of the tab of `p`, and what closing it asks: whether to cut the command a Device's Shell runs.
+fn close_and_ask(w: Ws, p: &Page, close: View) -> View {
+    let Page::Device(name) = p else { return close };
+    let me = element_ref();
+    view().flex_none().element_ref(&me).child(close).child(crate::devices::ending_at(w, name, crate::devices::EndFrom::Tab, me))
 }
 
 /// A tab's × box (`label` for screen readers), always there.

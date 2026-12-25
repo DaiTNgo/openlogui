@@ -9,6 +9,7 @@ use crate::command::ctx::Ctx;
 use crate::formats;
 use crate::formats::editor::{Apply, Origin, open_from};
 use crate::spaces::SharedSpace;
+use crate::spaces::ask::Place;
 use crate::ws::*;
 use log_core::log_format::{FormatChoice, LogFormat, alone_format};
 use log_core::prefs::SetPage;
@@ -126,11 +127,20 @@ pub fn open_space_log_format(w: Ws, id: u64) {
 /// shown Log Space (or file) reads with, the current one checked, and the way to
 /// the editor of that format (the Log Formats page of Settings for Auto-detect) at its end.
 pub fn choose_shown_format(w: Ws) {
+    choose_shown_format_at(w, Place::Window)
+}
+
+/// [`choose_shown_format`] from the button `from`: what the pick asks next opens there.
+pub fn choose_shown_format_from(w: Ws, from: ElementRef) {
+    choose_shown_format_at(w, Place::At(from))
+}
+
+fn choose_shown_format_at(w: Ws, at: Place) {
     let Some((id, part)) = w.file.with_untracked(|f| f.as_ref().map(|f| (f.id, f.part))) else { return };
     let mut items = if merged_space(w, id).is_some() {
         match part {
             Some(i) => source_format_items(w, id, i),
-            None => space_format_items(w, id),
+            None => space_format_items(w, id, at),
         }
     } else {
         match own_format_path(w, id) {
@@ -145,7 +155,7 @@ pub fn choose_shown_format(w: Ws) {
 
 /// The formats a Log Space of several files can read with, the one it reads with checked.
 pub fn choose_space_format(w: Ws, id: u64) {
-    let _ = nsh_core::element::desktop::popup_menu(space_format_items(w, id));
+    let _ = nsh_core::element::desktop::popup_menu(space_format_items(w, id, Place::Window));
 }
 
 /// Auto-detect and every Log Format, `now` (a format's id; None: Auto-detect) checked; `pick` sets one.
@@ -165,10 +175,11 @@ fn format_items(now: Option<String>, pick: impl Fn(log_core::log_format::FormatC
 }
 
 /// The Log Format submenu of a Log Space of several files: the format it reads every file with.
-pub fn space_format_items(w: Ws, id: u64) -> Vec<nsh_core::element::desktop::MenuItem> {
+/// `at` is where the menu was opened: "Use ‹format› for every file?" is asked there.
+pub fn space_format_items(w: Ws, id: u64, at: Place) -> Vec<nsh_core::element::desktop::MenuItem> {
     // A Live Log Space says what it reads with itself, tab or not.
     let now = crate::live::reading_format_id(id).unwrap_or_else(|| merged_space(w, id).and_then(|s| s.space.reading.format.as_ref().map(|f| f.id.clone())));
-    format_items(now, move |c| set_space_format(w, id, c, Every::Ask))
+    format_items(now, move |c| set_space_format(w, id, c, Every::Ask(at)))
 }
 
 /// The formats file `i` of a Log Space of several files can read alone with,
@@ -220,10 +231,10 @@ pub fn set_file_format(w: Ws, path: &std::path::Path, choice: log_core::log_form
 
 /// Whether choosing a Log Format for a Log Space of several files asks "Use
 /// ‹format› for every file?" when some files read alone with another one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy)]
 pub enum Every {
-    /// Asks (the card of `space_ask`) when some file reads alone with another format: what the menus do.
-    Ask,
+    /// Asks, there, when some file reads alone with another format: what the menus do.
+    Ask(Place),
     /// Writes the format for every file too, with no card.
     Yes,
     /// Writes nothing for the files, and does not ask.
@@ -401,7 +412,7 @@ pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
         .map(|(f, file)| (file.name.clone(), f.map_or("Auto-detect".to_string(), |f| f.name)))
         .collect();
     let before = snapshot(w, id);
-    let all = every == Every::Yes;
+    let all = matches!(every, Every::Yes);
     if crate::live::source_formats(id).is_some() {
         crate::live::set_format(w, id, choice.clone());
         if all {
@@ -412,9 +423,23 @@ pub fn set_space_format(w: Ws, id: u64, choice: FormatChoice, every: Every) {
         write_static(w, id, Edit { space: Some(Some(choice.clone())), files: all.then(|| Files::All(choice.clone())) });
     }
     let n = files.len();
-    w.did(if all { format!("{name} and each of its {n} files read with {what}") } else { format!("{name} reads its {n} files with {what}") }, before.undo(id));
-    if every == Every::Ask && n > 1 && !differ.is_empty() {
-        crate::spaces::ask::every_file(w, id, choice, differ);
+    let said = if all { format!("{name} and each of its {n} files read with {what}") } else { format!("{name} reads its {n} files with {what}") };
+    match every {
+        Every::Ask(at) if n > 1 && !differ.is_empty() => {
+            // ⌘Z takes it back already; the note waits for the answer.
+            w.undo_stack.update(|v| v.push(before.undo(id).into()));
+            crate::spaces::ask::every_file(w, id, choice, differ, at, said);
+        }
+        _ => w.did(said, before.undo(id)),
+    }
+}
+
+/// "Keep their formats": the note of the Log Space's own change (`said`), with its Undo. Nothing when that change was
+/// taken back, or another made, while the question was open.
+pub fn every_kept(w: Ws, id: u64, said: String) {
+    let same = |u: &crate::ws::Undo| matches!(u, crate::ws::Undo::Live(crate::live::Undo::Format { id: i, .. }) if *i == id);
+    if w.undo_stack.with_untracked(|v| v.last().is_some_and(same)) {
+        w.did_joined(said, snapshot(w, id).undo(id), same);
     }
 }
 
