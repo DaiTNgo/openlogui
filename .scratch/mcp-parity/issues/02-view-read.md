@@ -1,6 +1,6 @@
 # 02: Read what the user sees on a view
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 `get_state.view` and `read_rows` leave out much of what the Main View, status bar and Inspector show. Add to `get_state.view` (or `include` keys) and to `read_rows` rows:
 

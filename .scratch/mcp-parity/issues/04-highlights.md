@@ -1,6 +1,6 @@
 # 04: Highlights, Text Highlights, Highlight Templates
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 - [x] Selection-based commands need a selection no Command makes: give `marker.add`, `highlight.add_everywhere`, `highlight.color` args `{row, text}` or `{row, start, end}` so an agent can use them (today only `marker.paint` works).
 - [x] Text Highlight (Everywhere): `highlight.text_on {text, on}`, `highlight.text_remove {text}` (right_dock.rs:1056/:1061, marks.rs:1026).

@@ -1,6 +1,6 @@
 # 13: Device Files, Port Forwards, ADB
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** 07 (`devices.list_dir`).
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** 07 (`devices.list_dir`).
 
 All need Allow devices + the Device's box.
 

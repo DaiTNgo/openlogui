@@ -56,6 +56,6 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 
 Order: 16 last (it needs the others or an allow-list). 01, 02, 03 first: smallest and most used.
 
-17–19 were added on 2026-12-25 from reading the code again. Most Commands asked for in 01–15 are in the code by then, though their tickets still say `ready-for-agent` and their boxes are not ticked: check the code before starting one.
+17–19 were added on 2026-12-25 from reading the code again. 01–15 were checked box by box and finished the same day; two boxes stay open on purpose (10 `otel.set_reader`, replaced by `log_format.set_reader`; 12 `log_format.delete`, which the app has for nobody).
 
 20 and 21 were found on 2026-12-25 by the guard test of 16. A new menu item needs a line in `crates/log_nsh/tests/menu_items.txt`.

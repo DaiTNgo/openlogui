@@ -1,6 +1,6 @@
 # 12: Log Formats and Plugins
 
-**Type:** AFK. **Status:** partly done (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done but for the box left open, in local main (2026-12-25). **Blocked by:** None.
 
 Only `log_format.edit_this` (opens the page) and `log_space.set_format` exist.
 

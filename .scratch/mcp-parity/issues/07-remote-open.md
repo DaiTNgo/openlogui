@@ -1,6 +1,6 @@
 # 07: Open remote files from a Device
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 `workspace.open` and `open_tab` take local paths; the picker's Device side has no Command. Needs Allow devices + the Device's box.
 

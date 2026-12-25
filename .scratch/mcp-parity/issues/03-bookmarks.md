@@ -1,6 +1,6 @@
 # 03: Bookmarks: remove, edit, move, export
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 Agents can make Bookmarks but not change or remove them.
 

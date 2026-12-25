@@ -1,6 +1,6 @@
 # 15: Settings lists an agent needs to pick from
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 `theme.select` and `settings.set` take names the agent cannot list.
 

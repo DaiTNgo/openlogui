@@ -1,6 +1,6 @@
 # 06: Live Log Space menu and Sources
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 Device-touching items need Allow devices + the Device's box (as `live.follow_other`).
 

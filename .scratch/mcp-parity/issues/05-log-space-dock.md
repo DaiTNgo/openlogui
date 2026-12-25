@@ -1,6 +1,6 @@
 # 05: Log Space dock and menu, the user's tab
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None. (Parts touch `.scratch/agent-group-mcp/issues/01`.)
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None. (Parts touch `.scratch/agent-group-mcp/issues/01`.)
 
 - [x] `workspace.show {space, file?}`: open an existing Log Space or file in the user's tab (left_dock.rs:332/:394 `open_entry`), `workspace.switch_tab {index|space}` (tab_bar.rs:329). Target `user` only.
 - [x] `log_space.move {space, index}` (left_dock.rs:368), `log_space.move_file {space, file, index}` (actions.rs:389).

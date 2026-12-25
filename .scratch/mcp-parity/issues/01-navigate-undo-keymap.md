@@ -1,6 +1,6 @@
 # 01: Navigate steps, Undo, Keymap ids with no Command
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 The user steps through matches, undoes, and has Keymap actions an agent cannot reach.
 

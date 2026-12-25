@@ -1,6 +1,6 @@
 # 08: Bottom View groups and Focus Tab rows
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 - [x] `bottom_view.move {tab: bookmarks|focus|patterns|traces, to: left|right|split|window|bottom, group?}` (bottom/mod.rs:497, bottom/view.rs:124/:448/:529/:586/:592). Today `bottom_view.*` covers Inspector and Terminal only.
 - [x] `focus_tab.duplicate {number}` (focus_pane.rs:816/:669).

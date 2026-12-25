@@ -1,6 +1,6 @@
 # 10: OpenTelemetry tab
 
-**Type:** AFK. **Status:** partly done (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done but for the box left open, in local main (2026-12-25). **Blocked by:** None.
 
 Only `otel.show_traces` exists and it returns nothing.
 

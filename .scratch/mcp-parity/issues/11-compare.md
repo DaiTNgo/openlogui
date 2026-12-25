@@ -1,6 +1,6 @@
 # 11: Compare page
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 `compare.new` returns `{compare: id}` but nothing reads the result; an agent cannot list Runs before `compare.new`.
 

@@ -1,6 +1,6 @@
 # 14: Terminal Command editing
 
-**Type:** AFK. **Status:** done on a branch, not tested (2026-12-25). **Blocked by:** None.
+**Type:** AFK. **Status:** done, in local main (2026-12-25). **Blocked by:** None.
 
 Agents run `terminal./name` but cannot see or change a Command's steps, Sets, pins.
 
