@@ -2,7 +2,7 @@
 //! beside what was pressed.
 
 use crate::kit::Appearance;
-use crate::kit::overlay::popover_at;
+use crate::kit::overlay::{CONFIRM_CARD_W, popover_at};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_base::{PopoverElement, theme};
@@ -13,8 +13,6 @@ use std::time::Duration;
 
 /// Until the popover is laid out: a button not on screen takes no focus.
 const FOCUS_WAIT: Duration = Duration::from_millis(30);
-/// The card's width: room for the sentence on three lines.
-const CARD_W: f32 = 260.0; // token-ok: a reading width for a popover
 
 /// "Delete prod-2?" under `anchor`. It floats, so no row or form moves. Cancel has the focus, so
 /// Enter keeps the Device; so do Esc and a press outside. `close` takes the question away.
@@ -30,7 +28,7 @@ pub(crate) fn delete_popover(w: Ws, name: &str, anchor: &ElementRef, close: impl
         .child(ui("Delete ").flex_none())
         .child(ui(name.to_string()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).font_weight(FontWeight::MEDIUM))
         .child(ui("?").flex_none());
-    let card = popover_card(CARD_W)
+    let card = popover_card(CONFIRM_CARD_W)
         .test_id(&format!("dev-ask-delete-{name}"))
         .on_press(|| {})
         .child(

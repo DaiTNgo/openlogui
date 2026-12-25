@@ -79,6 +79,9 @@ pub(crate) fn menu_popup_style(w: f32) -> impl Fn(StyleRefinement) -> StyleRefin
 /// longest item ("Import from ~/.ssh/config…") and its hint.
 pub(crate) const MENU_CARD_W: f32 = 234.0;
 
+/// The width of a popover that asks to confirm: room for a sentence on three lines.
+pub(crate) const CONFIRM_CARD_W: f32 = 260.0; // token-ok: a reading width for a popover
+
 /// The column the items of a menu stand in: no padding (the rows meet the border), and the id tests look for.
 pub(crate) fn menu_list(id: &str) -> View {
     view().test_id(id)
