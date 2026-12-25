@@ -131,7 +131,6 @@ pub fn edit(w: Ws, c: &TermCmd) {
     let d = Draft {
         file: c.from.file().map(Path::to_path_buf),
         name: c.name.clone(),
-        name_q: c.name.clone(),
         about: c.about.clone(),
         script: c.run.join("\n"),
         args: c.args.clone(),
@@ -213,30 +212,42 @@ pub(crate) fn try_move_into(w: Ws, c: &TermCmd, to: &Path) -> Result<(), String>
         store::remove(&from, &name).map(|_| ())
     })?;
     w.cmds.drafts.update(|m| {
-        if let Some(d) = m.get_mut(&name) {
+        if let Some(d) = m.get_mut(&name).filter(|d| d.file.as_ref() == Some(&from)) {
             d.file = Some(to.to_path_buf());
-            d.set_open = false;
         }
     });
     Ok(())
 }
 
-/// "Make a copy" of a command that cannot change (a built-in): into My commands.
+/// Duplicate: a copy in the same Set (a built-in's in My commands), opened in its tab.
 pub fn copy(w: Ws, c: &TermCmd) {
-    match try_copy(w, c) {
+    let to = match &c.from {
+        Source::Built => Source::User(mine(w)),
+        from => from.clone(),
+    };
+    match copy_into(w, c, to) {
         Ok(copy) => edit(w, &copy),
         Err(e) => w.say(e),
     }
 }
 
-/// [`copy`] without opening its tab: the copy made, or why not.
+/// An agent's copy, always into My commands and without opening its tab: the copy made, or why not.
 pub(crate) fn try_copy(w: Ws, c: &TermCmd) -> Result<TermCmd, String> {
-    let f = mine(w);
+    copy_into(w, c, Source::User(mine(w)))
+}
+
+/// A copy of `c` under a free name, in the Set file `to` holds.
+fn copy_into(w: Ws, c: &TermCmd, to: Source) -> Result<TermCmd, String> {
+    let Some(f) = to.file().map(Path::to_path_buf) else { return Err(format!("/{} cannot be copied there", c.name)) };
+    let label = match &to {
+        Source::User(_) => "My commands".to_string(),
+        _ => sets(w).into_iter().find(|s| s.file == f).map(|s| s.label()).unwrap_or_default(),
+    };
     let name = free_name(w, &format!("{}-copy", c.name));
     let text = CmdText { name: name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask };
     let f2 = f.clone();
-    try_change(w, &[&f], format!("Made /{name} in My commands: change it there"), || store::put(&f2, None, &text))?;
-    Ok(TermCmd { name, args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask, from: Source::User(f) })
+    try_change(w, &[&f], format!("Made /{name} in {label}: change it there"), || store::put(&f2, None, &text))?;
+    Ok(TermCmd { name, args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask, from: to })
 }
 
 // ----- Sets --------------------------------------------------------------------
