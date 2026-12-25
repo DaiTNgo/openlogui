@@ -8,6 +8,7 @@
 //! Keys ([`Shortcut::is_fixed`]) cannot be taken: Escape, the arrow keys, the
 //! editing keys (copy, paste, undo…), the tab numbers and what the system keeps.
 
+use crate::files::config_file::{ConfigFile, Read};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -374,21 +375,11 @@ impl Keymap {
     /// a keymap at all is an error, and the defaults are used; the next save
     /// keeps it ([`crate::damaged`]).
     pub fn load(path: &Path) -> Result<Keymap, String> {
-        let read = Self::read(path);
-        match &read {
-            Ok(_) => crate::damaged::reads(path),
-            Err(e) => crate::damaged::found(path, e.clone()),
-        }
-        read
-    }
-
-    fn read(path: &Path) -> Result<Keymap, String> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Keymap::default()),
-            Err(e) => return Err(e.to_string()),
+        let file: KeymapFile = match ConfigFile::at(path, "keymap").read_json() {
+            Read::Held(file) => file,
+            Read::Absent => return Ok(Keymap::default()),
+            Read::Damaged(why) => return Err(why),
         };
-        let file: KeymapFile = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         let mut keymap = Keymap::default();
         for (id, shortcuts) in file.shortcuts {
             let Some(command) = Command::from_id(&id) else { continue };
@@ -410,10 +401,7 @@ impl Keymap {
                 .map(|(id, list)| (id.to_string(), list.iter().map(Shortcut::text).collect()))
                 .collect(),
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        crate::fs_util::write_atomic(path, serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?.as_bytes())
+        ConfigFile::at(path, "keymap").write_json(&file)
     }
 
     pub fn shortcuts(&self, command: Command) -> Vec<Shortcut> {

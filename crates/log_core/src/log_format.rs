@@ -5,6 +5,7 @@
 //! read by Auto-detect (rule 39). Log Formats are a library of the app, like
 //! Servers; which one a Log Space or Source File uses belongs to the Project.
 
+use crate::files::config_file::ConfigFile;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -575,14 +576,11 @@ pub struct LogFormatStore {
 impl LogFormatStore {
     /// The library at `path`; empty when there is none yet or it cannot be read.
     pub fn load(path: &Path) -> Self {
-        crate::fail::read_json(path, "log formats")
+        ConfigFile::at(path, "log formats").read_json().unwrap_or_default()
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        crate::fs_util::write_atomic(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?.as_bytes())
+        ConfigFile::at(path, "log formats").save_json(self)
     }
 
     pub fn get(&self, id: &str) -> Option<&LogFormat> {
