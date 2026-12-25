@@ -110,7 +110,8 @@ fn a_live_batch_runs_none_of_the_small_ui_work() {
         assert_eq!(c.top_break_builds, 0, "batch {batch}: the Breaks above the rows");
         assert_eq!(c.list_sets, 0, "batch {batch}: the whole list of Log Spaces");
         assert_eq!(c.saves_made, 0, "batch {batch}: spaces.json made");
-        assert_eq!(c.time_band_builds, 0, "batch {batch}: the Time band");
+        // Line 20 is the newest line: the first batch brings its "Next line", once.
+        assert_eq!(c.time_band_builds, usize::from(batch == 0), "batch {batch}: the Time band");
         assert_eq!(c.process_band_builds, 0, "batch {batch}: the process band");
     }
 
