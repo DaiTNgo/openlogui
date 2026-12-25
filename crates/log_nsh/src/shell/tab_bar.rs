@@ -54,6 +54,9 @@ const TAB_CLOSE_ICON: f32 = 8.0;
 /// Agent Tabs, drawing them together. One of a kind.
 const GROUP_BAND_H: f32 = 2.0;
 
+/// The group a tab's box follows: `nsh_base::Tab` around it has the focus and the press, the box has the look.
+const TAB: &str = "tab-bar-tab";
+
 /// The Agent Tab the pointer is on, by its View. Made outside the `dynamic` that
 /// draws the tabs: drawn anew under a pointer at rest, a tab keeps its ×.
 type Over = Signal<Option<ViewId>>;
@@ -282,6 +285,7 @@ fn apply_note(w: Ws, shown: Memo<Option<usize>>) -> View {
 
 /// The box every tab is drawn in (`on`: it shows). `reveal`: brings it into sight.
 fn tab_box(on: bool, key: &str, reveal: Option<ElementRef>) -> View {
+    let ground = if on { theme().background } else { theme().muted };
     let tab = view()
         .flex_row()
         .items_center()
@@ -291,7 +295,9 @@ fn tab_box(on: bool, key: &str, reveal: Option<ElementRef>) -> View {
         .flex_none()
         .relative()
         .cursor_pointer()
-        .bg(if on { theme().background } else { theme().muted })
+        .bg(ground)
+        .group_active_named(TAB, move |s| s.bg(colors::pressed(ground)))
+        .group_focus_visible_named(TAB, focus_ring_inside)
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id(&format!("tab-{key}"));
@@ -325,6 +331,7 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
         .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
+        .group_named(TAB)
         .selected(on)
         .flex_row()
         .items_stretch()
@@ -428,6 +435,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     // selected state; `nsh_base::Tab` forwards no context menu, tooltip, element ref or test id,
     // so the view inside keeps them, with the look.
     base_tab()
+        .group_named(TAB)
         .selected(on)
         .flex_row()
         .items_stretch()
@@ -589,6 +597,7 @@ fn band(color: AdaptiveColor) -> View {
 fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> View {
     let (id, n) = (g.id, g.id.0);
     let busy = g.busy > 0;
+    let ground = if lit { theme().background } else { theme().muted };
     let says = format!("Agent Group {} · {} · {}", g.name, plural(count, "Agent Tab"), if busy { "working" } else { "idle" });
     view()
         .flex_row()
@@ -599,8 +608,10 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .flex_none()
         .relative()
         .cursor_pointer()
-        .bg(if lit { theme().background } else { theme().muted })
-        .hover(move |s| s.bg(colors::hovered(if lit { theme().background } else { theme().muted })))
+        .bg(ground)
+        .hover(move |s| s.bg(colors::hovered(ground)))
+        .active(move |s| s.bg(colors::pressed(ground)))
+        .focus_visible(focus_ring_inside)
         .border_r(px(1.0))
         .border_color(theme().border)
         .label(says.clone())
