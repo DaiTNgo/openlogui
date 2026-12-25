@@ -138,7 +138,7 @@ pub(crate) fn sort_title<S: Copy + PartialEq + 'static>(sort: Signal<S>, label: 
             .test_id(id)
             .on_press(move || sort.set(by))
             .child(ui(label).text_xs().text_color(move || if sort.get() == by { theme().primary } else { theme().muted_foreground })),
-        None => view().test_id(id).child(ui(label).text_xs().text_color(theme().muted_foreground)),
+        None => view().child(ui(label).text_xs().text_color(theme().muted_foreground)),
     };
     match width {
         Some(wd) => v.w(px(wd)).flex_none(),

@@ -143,7 +143,7 @@ fn titles(tab: Tab, c: Columns) -> View {
             .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"));
     }
     // Without times the columns of the chart are by line number, and say so.
-    row.child(sort_title(tab.sort, if c.time { "When" } else { "When, by line" }, None, Some(WHEN_W), "patterns-col-when"))
+    row.child(sort_title(tab.sort, if c.time { "When" } else { "When, by line" }, None, Some(WHEN_W), "patterns-col-when").test_id("patterns-col-when"))
 }
 
 /// Why no row shows: what was typed, the level, or New since.
