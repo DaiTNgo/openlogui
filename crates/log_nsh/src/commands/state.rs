@@ -37,8 +37,8 @@ pub enum CmdView {
 }
 
 /// What a Commands tab is editing: the command's file and saved name, and the
-/// fields as typed. The file is the truth: only while `bad` says that it could
-/// not be written does this hold text that is in no file.
+/// fields as typed. The file is the truth: only while `waits` (typed a moment ago)
+/// or `bad` (it could not be written) does this hold text that is in no file.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Draft {
     pub file: Option<PathBuf>,
@@ -51,6 +51,8 @@ pub struct Draft {
     pub types: Vec<log_core::device::Kind>,
     /// "Ask before running" is ticked.
     pub ask: bool,
+    /// Typed since the file was written: written soon ([`write_waiting`](super::write_waiting)).
+    pub waits: bool,
     /// Why the file could not be written.
     pub bad: String,
     /// Goes up when the fields are taken from the file again: the form is made anew.
@@ -155,6 +157,8 @@ pub struct Cmds {
     pub(in crate::commands) pins: Signal<Vec<String>>,
     /// The Commands tabs, by the name in their page.
     pub(in crate::commands) drafts: Signal<BTreeMap<String, Draft>>,
+    /// Goes up at each key typed in a form, so that only the last one's timer writes.
+    pub(in crate::commands) keys: Signal<u64>,
     /// The Terminal line whose row "Save as command" is open, the name typed there and why it was refused.
     pub(in crate::commands) saving: Signal<Option<Saving>>,
     pub(in crate::commands) saving_name: Signal<String>,
@@ -218,6 +222,7 @@ impl Cmds {
             set_bad: signal(None),
             pins: signal(load_pins()),
             drafts: signal(BTreeMap::new()),
+            keys: signal(0),
             saving: signal(None),
             saving_name: signal(String::new()),
             saving_bad: signal(None),

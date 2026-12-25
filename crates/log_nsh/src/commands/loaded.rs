@@ -83,16 +83,20 @@ pub fn reload(w: Ws) {
     refresh(w, false);
 }
 
-/// Reads the files again now (before the app changes one, and after).
+/// Reads the files again now (before the app changes one, and after). What is
+/// typed and not written yet is written first.
 pub fn reload_now(w: Ws) {
-    refresh(w, true);
+    // It reads them again itself once it wrote.
+    if !super::actions::write_waiting(w) {
+        refresh(w, true);
+    }
 }
 
 /// Reads the files (`force`: even when none changed) and writes `loaded` only
 /// when what was read differs, so a read that finds the same does not wake
 /// every reader (the Terminal binds the shortcuts again when a name or a key moved:
 /// a keystroke in a Script changes neither). The open tabs follow what differs.
-fn refresh(w: Ws, force: bool) {
+pub(super) fn refresh(w: Ws, force: bool) {
     let (root, project) = project_of(w);
     if !force {
         let user = user_file();

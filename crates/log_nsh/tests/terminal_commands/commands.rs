@@ -214,7 +214,8 @@ fn commands_run_from_where_they_are_managed() {
     };
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Free space").unwrap();
-    settle(&mut app, 300);
+    // Written a moment after the last key.
+    settle(&mut app, 500);
     assert!(!shows(&app, "id:cmd-bad") && shows(&app, "id:cmd-saved") && shows(&app, "id:cmds-row-disk"), "{:?}", texts(&app));
 
     // ---- A double click with three Devices: "Run on" lists them, nothing runs; Esc cancels.
@@ -266,7 +267,7 @@ fn commands_run_from_where_they_are_managed() {
     click(&mut app, "cmd-view-edit");
     app.clear("id:cmd-script").unwrap();
     app.type_text("id:cmd-script", "echo edited").unwrap();
-    settle(&mut app, 200);
+    // At once: what was typed runs, though its file was not written yet.
     click(&mut app, "cmd-try");
     until(&mut app, "edited ran", |a| has(a, "edited") && status(a) == "Done on prod-1");
     assert!(!has(&app, "disk ok"), "the run before is replaced");

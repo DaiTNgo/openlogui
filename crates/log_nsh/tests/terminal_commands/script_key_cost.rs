@@ -1,5 +1,5 @@
-//! What a key typed in a command's Script costs on the UI thread (ticket 05 of
-//! `.scratch/effect-listeners`): the file written with a full disk flush, and every commands file
+//! What typing in a command's Script costs on the UI thread (ticket 05 of
+//! `.scratch/effect-listeners`), once a moment after the last key: the file written with a full disk flush, and every commands file
 //! read again (`diagnostics::probe::take_spans`). Per number of Sets, each of 20 commands.
 //!
 //! A probe, not a check: ignored, run by hand from `crates/log_nsh`:
@@ -24,6 +24,8 @@ fn script_key_cost() {
         }
         settle(&mut app, 2500);
         type_in(&mut app, "cmd-script", "x");
+        // Its own write is over before the count starts.
+        settle(&mut app, 500);
         take_spans();
         let typed = "journalctl -u api -n 50 --no-pager";
         app.type_text("id:cmd-script", typed).unwrap();

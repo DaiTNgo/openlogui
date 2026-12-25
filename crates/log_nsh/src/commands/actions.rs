@@ -4,6 +4,7 @@ use crate::ws::{Page, StripTab, Ws};
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use super::run::Run;
 use super::store::CmdText;
 use crate::commands::Draft;
@@ -92,8 +93,10 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
 }
 
 /// Runs `change` on files `fs` and reads them again: the files as they were.
-/// When it fails they are put back, and why is given.
+/// When it fails they are put back, and why is given. What is typed and waits
+/// is written first, so that the files as they were hold it.
 fn written(w: Ws, fs: &[&Path], change: impl FnOnce() -> Result<(), String>) -> Result<Files, String> {
+    write_waiting(w);
     let before = snapshot(fs);
     match change() {
         Ok(()) => {
@@ -215,11 +218,12 @@ pub(super) fn open_tab(w: Ws, c: &TermCmd) -> bool {
 }
 
 /// The open tabs take the text of their files again where it changed outside
-/// them (another program, ⌘Z). One whose text could not be written keeps it.
+/// them (another program, ⌘Z). One whose text is not written yet, or could not
+/// be, keeps it.
 pub(super) fn follow_files(w: Ws) {
     let now: Vec<(String, Draft)> = w.cmds.drafts.with_untracked(|m| {
         m.iter()
-            .filter(|(name, d)| d.bad.is_empty() && d.file.is_some() && is_open(w, name))
+            .filter(|(name, d)| d.bad.is_empty() && !d.waits && d.file.is_some() && is_open(w, name))
             .filter_map(|(name, d)| {
                 let now = Draft::of(&untracked(|| command_at(w, d.file.as_deref(), &d.name))?);
                 (!d.same_text(&now)).then(|| (name.clone(), now))
@@ -240,22 +244,82 @@ pub(super) fn follow_files(w: Ws) {
 
 // ----- writing one command -------------------------------------------------------
 
-/// What is typed in the form of tab `page`: kept, and written to its file at
-/// once. Why it could not be written is said in the tab's head.
+/// How long after the last key a command's file is written: the write waits for
+/// the disk, on the UI thread, so it is not made at each key.
+const WRITE_AFTER: Duration = Duration::from_millis(300);
+
+/// What is typed in the form of tab `page`: kept in its draft, and written to
+/// its file [`WRITE_AFTER`] the last key, or before that by [`write_waiting`].
 pub(super) fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
-    let Some(mut d) = w.cmds.drafts.with_untracked(|m| m.get(page).cloned()) else { return };
-    f(&mut d);
-    if let Some(file) = d.file.clone() {
-        let text = d.text();
-        let _t = crate::diagnostics::probe::timed("commands.key_put");
-        d.bad = store::put(&file, Some(&d.name), &text).err().unwrap_or_default();
-        d.args = text.args;
+    if !w.cmds.drafts.with_untracked(|m| m.contains_key(page)) {
+        return;
     }
     w.cmds.drafts.update(|m| {
-        m.insert(page.to_string(), d);
+        if let Some(d) = m.get_mut(page) {
+            f(d);
+            if d.file.is_some() {
+                d.args = d.text().args;
+                d.waits = true;
+            }
+        }
+    });
+    w.cmds.keys.update(|n| *n += 1);
+    let key = w.cmds.keys.get_untracked();
+    // Under the window: the tab may close before.
+    w.root.run(|| {
+        set_timeout(WRITE_AFTER, move || {
+            // A later key has its own timer.
+            if w.cmds.keys.get_untracked() == key {
+                write_waiting(w);
+            }
+        })
+    });
+}
+
+/// Writes what was typed and is in no file yet, then reads the files again;
+/// `false` when nothing waited. Called before anything reads a command from its
+/// file, changes that file or closes its tab. The draft that waits holds its own
+/// file and name, so a rename or a move, which write first, never part them. Why
+/// one could not be written is said in its tab's head, and it no longer waits:
+/// the next key, or an option, writes it again. Not for a memo or a view: it
+/// writes signals.
+pub(crate) fn write_waiting(w: Ws) -> bool {
+    let waiting: Vec<(String, PathBuf, CmdText)> =
+        w.cmds.drafts.with_untracked(|m| m.iter().filter(|(_, d)| d.waits).filter_map(|(page, d)| Some((page.clone(), d.file.clone()?, d.text()))).collect());
+    if waiting.is_empty() {
+        return false;
+    }
+    let wrote: Vec<(String, String)> = waiting
+        .into_iter()
+        .map(|(page, file, text)| {
+            let _t = crate::diagnostics::probe::timed("commands.key_put");
+            let bad = store::put(&file, Some(&text.name), &text).err().unwrap_or_default();
+            (page, bad)
+        })
+        .collect();
+    w.cmds.drafts.update(|m| {
+        for (page, bad) in wrote {
+            if let Some(d) = m.get_mut(&page) {
+                d.waits = false;
+                d.bad = bad;
+            }
+        }
     });
     let _t = crate::diagnostics::probe::timed("commands.key_reload");
-    crate::commands::reload_now(w);
+    untracked(|| crate::commands::loaded::refresh(w, true));
+    true
+}
+
+/// The Commands tabs `pages` closed: what was typed there last is written, and
+/// said on the status bar when it could not be, as their heads are gone.
+pub(super) fn write_closed(w: Ws, pages: &[String]) {
+    if !write_waiting(w) {
+        return;
+    }
+    let bad = w.cmds.drafts.with_untracked(|m| pages.iter().filter_map(|n| m.get(n)).map(|d| d.bad.clone()).find(|b| !b.is_empty()));
+    if let Some(bad) = bad {
+        w.say(bad);
+    }
 }
 
 /// The command `name` of `file` to change and write: the file's, or what its
@@ -630,6 +694,7 @@ pub fn delete_set(w: Ws, set: &CmdSet) {
 
 /// Export file…: the Set's file, copied to Downloads.
 pub fn export_set(w: Ws, set: &CmdSet) {
+    write_waiting(w);
     let to = crate::files::paths::downloads_dir().join(format!("{}.toml", set.name));
     match std::fs::read_to_string(&set.file).and_then(|t| std::fs::write(&to, t)) {
         Ok(()) => w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name)),
@@ -642,6 +707,7 @@ pub fn export_set(w: Ws, set: &CmdSet) {
 
 /// Copy as text: the Set's file on the clipboard.
 pub fn copy_set(w: Ws, set: &CmdSet) {
+    write_waiting(w);
     let _ = set_clipboard_text(std::fs::read_to_string(&set.file).unwrap_or_default());
     w.say(format!("Copied {}", set.name));
 }

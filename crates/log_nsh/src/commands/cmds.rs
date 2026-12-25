@@ -6,7 +6,7 @@ use crate::command::Command;
 use crate::ws::{Page, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
-use super::actions::create_set;
+use super::actions::{create_set, write_closed, write_waiting};
 use crate::commands::agent;
 use crate::commands::import_file;
 use crate::commands::new_command;
@@ -81,13 +81,23 @@ pub fn import_dialog(w: Ws) {
 /// The Command Palette's commands for the Commands dock. The dock and the
 /// Sets are the window's and the app's, not a View's: whatever the View.
 pub fn install(w: Ws) {
-    // A Commands tab closed: its run stops, the Devices it connected are let go.
+    // What was typed last is written before the app is gone.
+    nsh_core::element::desktop::on_app_quit(move || {
+        write_waiting(w);
+        async {}
+    });
+    // A Commands tab closed: what was typed there is written, its run stops, the Devices it connected are let go.
     let open = std::cell::RefCell::new(w.pages.get_untracked());
     effect(move || {
         let now = w.pages.get();
         let gone: Vec<String> = open.borrow().iter().filter(|p| !now.contains(p)).filter_map(|p| if let Page::Command(n) = p { Some(n.clone()) } else { None }).collect();
         *open.borrow_mut() = now;
-        untracked(|| gone.iter().for_each(|n| super::run::closed(w, n)));
+        if !gone.is_empty() {
+            untracked(|| {
+                write_closed(w, &gone);
+                gone.iter().for_each(|n| super::run::closed(w, n));
+            });
+        }
     });
     w.palette.add(Command::shared("commands.new", "Commands", "New Command…", new_command));
     w.palette.add(Command { asks: true, args: ADD_SET_ARGS, ..Command::view("commands.add_set", "Commands", "Add Set…", add_set) });

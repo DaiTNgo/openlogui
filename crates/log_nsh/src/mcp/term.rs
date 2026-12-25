@@ -162,6 +162,7 @@ pub fn start(w: Ws, view: ViewId, id: &str, args: &Value, out: Outcome) -> Resul
     let Some(name) = name_of(id) else { return Err(format!("\"{id}\" is not a Terminal Command")) };
     // The switch first: an agent learns nothing of Devices it may not use.
     gate(w, Level::Devices, None)?;
+    crate::commands::write_waiting(w);
     let Some(cmd) = untracked(|| crate::commands::all(w)).into_iter().find(|c| c.name == name) else {
         return Err(format!("there is no Terminal Command /{name} now (list_commands gives them)"));
     };
