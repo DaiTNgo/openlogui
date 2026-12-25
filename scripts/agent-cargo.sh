@@ -10,6 +10,12 @@
 # With every slot taken, the command waits for one. A new slot starts as an APFS
 # clone of the shared target dir, so third-party crates are not built again.
 #
+# Cargo never deletes old builds, and every worktree builds this repo's crates
+# anew. So a slot that changes worktree first drops its incremental data and this
+# repo's builds (third-party crates stay), and so do all idle slots when the disk
+# runs low.
+#
+#   AGENT_CARGO_MIN_FREE_GB  free disk under which idle slots are cleaned (50)
 #   AGENT_CARGO_SLOTS  number of slots (3)
 #   AGENT_CARGO_ROOT   where the slots are (~/.cargo-targets.noindex/slots)
 #   AGENT_CARGO_SEED   target dir a new slot is cloned from
@@ -74,7 +80,30 @@ while [ -z "$slot" ]; do
 done
 
 dir="$root/slot-$slot"
+
+# Only for a slot whose lock is held: deletes what Cargo can build again from
+# this repo alone.
+clean_slot() { rm -rf "$1"/debug/incremental "$1"/debug/build/log_* || true; }
+
+prev="$(owner "$slot")"
+if [ -n "$prev" ] && [ "$prev" != "$tree" ] && [ -d "$dir" ]; then
+  echo "agent-cargo: slot $slot was ${prev##*/}'s, dropping its builds of this repo..." >&2
+  clean_slot "$dir"
+fi
 echo "$tree" >"$root/slot-$slot.owner"
+
+min_free="${AGENT_CARGO_MIN_FREE_GB:-50}"
+free="$(df -Pk "$root" | awk 'NR==2 {print int($4 / 1048576)}')"
+if [ "$free" -lt "$min_free" ]; then
+  echo "agent-cargo: only $free GB free, cleaning idle slots..." >&2
+  clean_slot "$dir"
+  for n in $(seq 1 "$slots"); do
+    [ "$n" != "$slot" ] || continue
+    exec 8>>"$root/slot-$n.lock"
+    if lockf -s -t 0 8; then clean_slot "$root/slot-$n"; fi
+    exec 8>&-
+  done
+fi
 
 # Clone the seed's compiled third-party crates. Not `incremental` (a third of its
 # size) and not this repo's crates: builds in the seed rewrite those all the time,
