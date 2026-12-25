@@ -273,7 +273,7 @@ pub fn prefs_file() -> PathBuf {
 
 impl Prefs {
     pub fn load() -> Self {
-        std::fs::read_to_string(prefs_file()).map(|text| Self::from_text(&text)).unwrap_or_default()
+        crate::fail::read_config(&prefs_file(), "settings").map(|text| Self::from_text(&text)).unwrap_or_default()
     }
 
     /// The settings file's text: a key that is no setting (one a past version

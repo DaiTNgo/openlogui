@@ -50,6 +50,8 @@ python3 scripts/feature_graph.py | sed -n '/^$/,$p' || true
 python3 scripts/feature_graph.py >/dev/null || fail=1
 echo "--- check_charters.py"
 python3 scripts/check_charters.py || fail=1
+echo "--- check_key_signs.py"
+python3 scripts/check_key_signs.py || fail=1
 
 if [ "$fail" = 0 ]; then echo "check_layout: ok"; else echo "check_layout: FAIL"; fi
 exit "$fail"

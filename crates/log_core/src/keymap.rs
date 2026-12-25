@@ -390,8 +390,18 @@ struct KeymapFile {
 impl Keymap {
     /// The Keymap at `path`: the defaults when there is no file yet. Unknown
     /// Commands and unreadable Shortcuts in it are skipped; a file that is not
-    /// a keymap at all is an error, and the defaults are used.
+    /// a keymap at all is an error, and the defaults are used; the next save
+    /// keeps it ([`crate::damaged`]).
     pub fn load(path: &Path) -> Result<Keymap, String> {
+        let read = Self::read(path);
+        match &read {
+            Ok(_) => crate::damaged::reads(path),
+            Err(e) => crate::damaged::found(path, e.clone()),
+        }
+        read
+    }
+
+    fn read(path: &Path) -> Result<Keymap, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Keymap::default()),

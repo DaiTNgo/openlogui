@@ -356,6 +356,51 @@ pub fn editor_command(editor: &str, file: &Path) -> Option<(String, Vec<String>)
     Some((program, words))
 }
 
+/// The file a program called `name` is on Windows: `code` is `code.cmd` in one
+/// of `dirs` (the PATH), which `Command` does not find itself (it only adds
+/// `.exe`). `exts`: `%PATHEXT%`. None: leave `name` as it is.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_program(name: &str, dirs: &[PathBuf], exts: &str) -> Option<PathBuf> {
+    /// What can be started without a program of its own (`.js` cannot).
+    const RUNS: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
+    let lower = name.to_ascii_lowercase();
+    let mut tried: Vec<String> = Vec::new();
+    if RUNS.iter().any(|e| lower.ends_with(e)) {
+        tried.push(name.to_string());
+    } else {
+        let mut exts: Vec<String> = exts.split(';').map(|e| e.trim().to_ascii_lowercase()).filter(|e| RUNS.contains(&e.as_str())).collect();
+        if exts.is_empty() {
+            exts = RUNS.map(String::from).to_vec();
+        }
+        // Never the bare name: next to `code.cmd` is `code`, a script for other systems.
+        tried.extend(exts.iter().map(|e| format!("{name}{e}")));
+    }
+    if name.contains(['/', '\\']) {
+        return tried.into_iter().map(PathBuf::from).find(|p| p.is_file());
+    }
+    dirs.iter().filter(|d| !d.as_os_str().is_empty()).flat_map(|d| tried.iter().map(move |t| d.join(t))).find(|p| p.is_file())
+}
+
+/// The command that starts the Editor `program`.
+fn editor_process(program: &str) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 1 << 27; // 0x0800_0000
+        let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        if let Some(found) = windows_program(program, &dirs, &std::env::var("PATHEXT").unwrap_or_default()) {
+            let script = found.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+            let mut c = std::process::Command::new(found);
+            if script {
+                // Only a script's console is hidden: an editor that runs in one (vim.exe) needs it.
+                c.creation_flags(CREATE_NO_WINDOW);
+            }
+            return c;
+        }
+    }
+    std::process::Command::new(program)
+}
+
 async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
     let opener = OPENER.lock().unwrap().clone();
     if let Some(f) = opener {
@@ -364,7 +409,7 @@ async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
     match editor_command(editor, file) {
         None => nsh_core::element::open_path(file.to_path_buf()).await,
         Some((program, args)) => {
-            let mut child = std::process::Command::new(&program).args(&args).spawn().map_err(|e| format!("{program}: {e}"))?;
+            let mut child = editor_process(&program).args(&args).spawn().map_err(|e| format!("{program}: {e}"))?;
             // The editor runs on its own; its end is only waited for, so it is not left a zombie.
             std::thread::spawn(move || {
                 let _ = child.wait();
@@ -892,6 +937,27 @@ mod tests {
         assert_eq!(editor_command("code", f), Some(("code".to_string(), vec!["/tmp/my dir/config.yaml".to_string()])));
         assert_eq!(editor_command("subl -n", f), Some(("subl".to_string(), vec!["-n".to_string(), "/tmp/my dir/config.yaml".to_string()])));
         assert_eq!(editor_command("", f), None);
+    }
+
+    #[test]
+    fn a_windows_editor_is_found_by_its_name_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a"), d.path().join("my bin"));
+        for f in [a.join("notes.js"), b.join("code"), b.join("code.cmd"), b.join("subl.exe"), b.join("x.y.exe")] {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "").unwrap();
+        }
+        let dirs = [PathBuf::new(), a, b.clone()];
+        let find = |name: &str| windows_program(name, &dirs, ".COM;.EXE;.BAT;.CMD;.JS");
+        assert_eq!(find("code"), Some(b.join("code.cmd")), "not the script for other systems beside it");
+        assert_eq!(find("subl"), Some(b.join("subl.exe")));
+        assert_eq!(find("subl.exe"), Some(b.join("subl.exe")));
+        assert_eq!(find("x.y"), Some(b.join("x.y.exe")));
+        assert_eq!(find("notes"), None);
+        assert_eq!(find("nope"), None);
+        assert_eq!(windows_program("code", &dirs, ""), Some(b.join("code.cmd")), "no PATHEXT");
+        let full = b.join("code").display().to_string();
+        assert_eq!(find(&full), Some(b.join("code.cmd")), "a full path");
     }
 
     #[test]

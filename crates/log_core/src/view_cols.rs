@@ -191,6 +191,8 @@ impl Cols {
     /// The columns both views draw, in order (ADR-0022): those of
     /// [`Cols::listed`] switched on, then the Detected Fields switched on
     /// (`det`) that are not the format's own; MESSAGE comes after them all.
+    /// A format that names no field (raw) reads none, so none shows; `det`
+    /// keeps them for another format.
     pub fn layout(&self, fields: &[String], merged: bool, det: &[String]) -> Vec<ViewCol> {
         let mut out: Vec<ViewCol> = Cols::listed(fields, merged)
             .into_iter()
@@ -201,7 +203,7 @@ impl Cols {
             })
             .collect();
         for d in det {
-            if !fields.iter().any(|f| f == d) {
+            if !fields.is_empty() && !fields.iter().any(|f| f == d) {
                 out.push(ViewCol::Detected(d.clone()));
             }
         }

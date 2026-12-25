@@ -183,6 +183,9 @@ pub struct TerminalState {
     pub full_screen: bool,
     /// Each line runs on its own (no marks).
     pub no_marks: bool,
+    /// Why there are none, when a policy of this computer keeps PowerShell
+    /// from running the app's script.
+    pub scripts_blocked: bool,
     /// Lines of the running (or last) command.
     pub run_lines: usize,
     pub process_id: Option<u32>,
@@ -218,6 +221,7 @@ impl Terminal {
             pending: String::new(),
             full_screen: false,
             no_marks: false,
+            scripts_blocked: false,
             run_lines: 0,
             process_id: None,
             note: String::new(),
@@ -286,6 +290,7 @@ struct Actor {
     bytes: Option<Receiver<Vec<u8>>>,
     filter: StreamFilter,
     marks: Marks,
+    scripts_blocked: bool,
     phase: Phase,
     folder: String,
     /// The folder before the last `cd` (Plain mode's `cd -`).
@@ -326,6 +331,7 @@ impl Actor {
             bytes: None,
             filter: StreamFilter::new(),
             marks: Marks::Unknown,
+            scripts_blocked: false,
             phase: Phase::Stopped,
             folder,
             previous_folder: None,
@@ -402,6 +408,7 @@ impl Actor {
         s.pending = self.last_pending.clone();
         s.full_screen = self.filter.full_screen();
         s.no_marks = self.marks == Marks::Plain;
+        s.scripts_blocked = self.scripts_blocked;
         s.run_lines = self.run_lines;
         s.process_id = self.pty.as_ref().and_then(|p| p.process_id());
     }
@@ -434,6 +441,7 @@ impl Actor {
                 self.typed = None;
                 self.plain_line.clear();
                 self.marks = Marks::Unknown;
+                self.scripts_blocked = false;
                 self.phase = Phase::Starting;
                 self.started_at = Instant::now();
                 self.last_bytes_at = self.started_at;
@@ -833,6 +841,10 @@ impl Actor {
                 if let Some(line) = self.queued.take() {
                     self.send_line(line);
                 }
+            }
+            FilterEvent::ScriptsBlocked => {
+                self.scripts_blocked = true;
+                self.publish();
             }
             FilterEvent::CommandLineStart => {
                 self.marks = Marks::Marked;

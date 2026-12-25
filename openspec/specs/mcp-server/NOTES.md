@@ -376,7 +376,9 @@ For the MCP tools wave (7.4, 7.5, 6.4). Every Command now runs on a `Ctx`;
   reset too.
 - **Only for agents (`palette: false`)**: `settings.set` (`key`, `value`
   scalar, `reset`), `settings.set_shortcut` (`command`: a palette id or a
-  Keymap id, `shortcut`: `cmd-shift-f`), `log_space.remove_file` (`file`,
+  Keymap id, `shortcut`: `cmd-shift-f`, `replace`), `settings.reset_shortcut`
+  (`command`, `shortcut`: only that one goes; without, the defaults
+  again), `log_space.remove_file` (`file`,
   `space`), `log_space.set_format` (`format`: name, id or "Auto-detect";
   `file`; `every`: also every file's Source File's Log Format, no card;
   `space`), `devices.edit` (`device`, `new_name`, fields),

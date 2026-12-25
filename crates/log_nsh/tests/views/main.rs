@@ -96,6 +96,7 @@ mod shell_two_phase_start;
 mod shipped_row_ids;
 mod shortcuts;
 mod smoke;
+mod spaces_from_newer;
 mod spaces_sidebar;
 mod splitters;
 mod status_bar_tiers;

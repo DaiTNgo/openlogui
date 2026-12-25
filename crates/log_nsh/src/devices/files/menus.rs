@@ -140,6 +140,7 @@ pub(super) fn dir_menu(w: Ws, name: &str) -> View {
         .child(menu_row("Upload here…", "", false, false, "dev-dm-upload", Box::new(move || upload_into(w, &c, d1.clone(), false))))
         .child(menu_row("Upload a folder here…", "", false, false, "dev-dm-upload-folder", Box::new(move || upload_into(w, &up, d4.clone(), true))))
         .child(menu_sep())
+        // key-sign-ok: chosen by platform
         .child(menu_row("Refresh", if apple_keys() { "⌘R" } else { "F5" }, false, false, "dev-dm-refresh", Box::new(move || crate::devices::refresh(w, &d))))
         .child(menu_row("Copy path", "", false, false, "dev-dm-copy-path", Box::new(move || {
             let _ = set_clipboard_text(d2.clone());
