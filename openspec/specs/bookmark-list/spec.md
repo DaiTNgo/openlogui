@@ -56,6 +56,17 @@ Khi Log Space có từ hai danh sách Bookmarks, menu chuột phải của một
 - **WHEN** Log Space chỉ có một danh sách
 - **THEN** "Close list" bị mờ
 
+### Requirement: Danh sách Bookmarks không chất đống
+Menu chuột phải của tab danh sách SHALL có "Close other lists" và "Close unused lists" cạnh "Close list"; hai lệnh SHALL có trong Command Palette và agent dùng được. "Close other lists" SHALL chuyển Bookmark của các danh sách khác vào cuối danh sách được giữ. "Close unused lists" SHALL chỉ đóng danh sách không có Bookmark ở bất cứ Log Space nào, đang mở hay đã lưu, và không có tên do người dùng đặt; khi mọi danh sách đều như vậy, danh sách đang mở SHALL ở lại. Một lần ⌘Z SHALL hoàn tác trọn mỗi lệnh. Nút + và lệnh New Bookmarks SHALL mở danh sách đang mở thay vì tạo thêm khi chính nó chưa được dùng theo nghĩa trên. Số của danh sách SHALL NOT đổi.
+
+#### Scenario: Danh sách của Log Space khác
+- **WHEN** danh sách 3 trống ở Log Space đang xem nhưng có Bookmark của một Log Space đã đóng, và người dùng chọn "Close unused lists"
+- **THEN** danh sách 3 ở lại
+
+#### Scenario: Bấm + nhiều lần
+- **WHEN** chỉ có một danh sách, trống và chưa đặt tên, và người dùng bấm + năm lần
+- **THEN** vẫn chỉ có một danh sách
+
 ### Requirement: Δt của thẻ Bookmark
 Dòng phụ của một thẻ Bookmark SHALL ghi, sau giờ của dòng đầu, khoảng thời gian từ timestamp sớm nhất tới timestamp muộn nhất của các dòng trong thẻ, khi thẻ có ít nhất hai dòng có timestamp. Continuation Line SHALL dùng timestamp của Parent Line. Thẻ có ít hơn hai dòng có timestamp SHALL NOT ghi khoảng này.
 

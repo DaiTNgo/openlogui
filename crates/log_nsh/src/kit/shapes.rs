@@ -229,6 +229,14 @@ pub(crate) fn drop_edge(after: bool) -> View {
     if after { line.right(px(0.0)) } else { line.left(px(0.0)) }
 }
 
+/// The faded edge of a row that is cut off there (`after`: its right edge), with more behind it: `ground` is what the row
+/// stands on. It lies over the row and must be a child of the row's own parent. As narrow as a tab's inset, so
+/// it covers no name.
+pub(crate) fn edge_fade(after: bool, ground: AdaptiveColor) -> View {
+    let v = view().absolute().top(px(0.0)).bottom(px(0.0)).w_2().gradient_from(ground).gradient_to(ground.opacity(0.0));
+    if after { v.right(px(0.0)).bg_linear_to_l() } else { v.left(px(0.0)).bg_linear_to_r() }
+}
+
 /// What follows the pointer while something is dragged: `content`, and any more children, in a row.
 pub(crate) fn drag_card(content: impl IntoElement) -> View {
     view()

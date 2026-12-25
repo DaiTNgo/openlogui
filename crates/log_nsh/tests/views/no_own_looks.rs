@@ -61,6 +61,8 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("shell/start.rs", [1, 0, 0, 1, 0]),
     ("shell/status_bar.rs", [0, 0, 0, 0, 1]),
     ("shell/tab_bar.rs", [1, 2, 0, 0, 0]),
+    // The bare spot that takes the second click of a double click: nothing to see.
+    ("shell/tab_strip.rs", [1, 0, 0, 0, 0]),
     ("view/bar.rs", [0, 1, 0, 0, 0]),
     ("view/grid/gutter.rs", [2, 1, 0, 0, 0]),
     ("view/grid/header.rs", [0, 0, 0, 1, 0]),

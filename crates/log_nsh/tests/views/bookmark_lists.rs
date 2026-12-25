@@ -213,7 +213,9 @@ fn bookmark_lists_and_cards() {
     settle(&mut app, 150);
     assert!(shows(&app, "id:bm-empty"), "{:?}", texts(&app));
 
-    // An empty list closes at once.
+    // An empty list closes at once (made from the named list: + on an unused one makes no other).
+    app.press("id:fp-bookmarks-2").unwrap();
+    settle(&mut app, 150);
     app.press("id:new-bookmarks").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:fp-bookmarks-3"), "{:?}", texts(&app));

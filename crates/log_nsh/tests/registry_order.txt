@@ -60,6 +60,8 @@ bookmark.create|Bookmark|Create||None|true|false|false|View|3
 bookmark.add_rows|Bookmark|Add Rows||None|true|false|false|View|2
 bookmark.rename_list|Bookmark|Rename List||None|true|false|false|View|2
 bookmark.close_list|Bookmark|Close List||None|true|false|false|View|1
+bookmark.close_other_lists|Bookmark|Close Other Lists||None|true|false|true|View|1
+bookmark.close_unused_lists|Bookmark|Close Unused Lists||None|true|false|true|View|0
 bookmark.switch_list|Bookmark|Switch List||None|true|false|false|View|1
 bookmark.remove|Bookmark|Remove||None|true|false|false|View|1
 bookmark.remove_line|Bookmark|Remove Line||None|true|false|false|View|4

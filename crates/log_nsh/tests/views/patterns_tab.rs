@@ -191,7 +191,7 @@ fn the_patterns_group() {
     settle(&mut app, 800);
     // From the details, the Focus Tab does not come in front of them.
     assert!(shows(&app, "id:patterns-details"), "{:?}", texts(&app));
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 600);
     assert!(has(&app, "2 lines"), "{:?}", texts(&app));
 
@@ -278,7 +278,7 @@ fn the_patterns_group() {
     app.press("id:patterns-over-focus").unwrap();
     settle(&mut app, 800);
     assert!(summary(&app).starts_with("3 patterns in 2 lines"), "Focus counts the lines the Filter passes: {:?}", texts(&app));
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 600);
     assert!(shows(&app, "id:focus") && !shows(&app, "id:patterns"), "the Focus Tab is in front: {:?}", texts(&app));
     app.press("id:bv-tab-pat").unwrap();
@@ -287,14 +287,14 @@ fn the_patterns_group() {
     app.press("id:patterns-over-main").unwrap();
     settle(&mut app, 800);
     assert!(summary(&app).starts_with("3 patterns in 9 lines"), "{:?}", texts(&app));
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 600);
     app.press("id:bv-tab-pat").unwrap();
     settle(&mut app, 800);
     assert!(summary(&app).starts_with("3 patterns in 9 lines"), "Main View is kept as well: {:?}", texts(&app));
 
     // The palette's "Patterns: Show" (task 4.6) brings the tab to the front of its column, and shows the Bottom View.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 600);
     assert!(!shows(&app, "id:patterns"), "{:?}", texts(&app));
     palette(&mut app, "patterns", "patterns.show");
