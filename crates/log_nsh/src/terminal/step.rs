@@ -72,18 +72,19 @@ fn cd_to(place: Option<&Place>) -> Option<String> {
 /// `line` in `{ …; }` when it is several commands that ` && ` would take apart.
 fn grouped(line: &str) -> String {
     let s = scan(line);
+    // What is after the last command: a `;`, or a comment, which would hide the `}`.
+    let whole = |at: Option<usize>| at.map_or(line, |at| &line[..at]).trim_end();
     if !s.several {
-        return line.trim_end_matches([' ', ';']).to_string();
+        return whole(s.ended).to_string();
     }
-    // The comment of the last line would hide the `}`.
-    let line = s.comment.map_or(line, |at| &line[..at]).trim_end();
-    if line.ends_with('&') {
+    let line = whole(s.ended.or(s.comment));
+    if s.background {
         return format!("{{ {line} }}");
     }
     if s.open {
         return line.to_string();
     }
-    format!("{{ {}; }}", line.trim_end_matches([' ', ';']))
+    format!("{{ {line}; }}")
 }
 
 /// What [`scan`] finds in a line, outside its quotes.
@@ -91,6 +92,10 @@ fn grouped(line: &str) -> String {
 struct Scan {
     /// A `;`, `||` or `&` with more after it.
     several: bool,
+    /// Where the `;` starts that nothing but a comment comes after (not an escaped one).
+    ended: Option<usize>,
+    /// The last command is sent to the background: it ends with `&`.
+    background: bool,
     /// Where a `#` comment starts.
     comment: Option<usize>,
     /// The line goes on after its end: it ends with an operator or `\`, or has a here-document or a
@@ -130,12 +135,19 @@ fn scan(line: &str) -> Scan {
         }
         s.several |= parted;
         parted = false;
+        s.background = false;
+        if c != b';' {
+            s.ended = None;
+        }
         s.open = false;
         match (c, next) {
             (b'\\', None) => s.open = true,
             (b'\\', _) => i += 1,
             (b'\'' | b'"' | b'`', _) => quote = Some(c),
-            (b';', _) => parted = true,
+            (b';', _) => {
+                parted = true;
+                s.ended = s.ended.or(Some(i));
+            }
             (b'|', Some(b'|')) => {
                 (parted, s.open) = (true, true);
                 i += 1;
@@ -151,7 +163,7 @@ fn scan(line: &str) -> Scan {
             }
             // `2>&1`, `<&3`, `&>out` send output, and part nothing.
             (b'&', n) if b"<>".contains(&last) || n == Some(b'>') => {}
-            (b'&', _) => (parted, s.open) = (true, true),
+            (b'&', _) => (parted, s.open, s.background) = (true, true, true),
             (b'<', Some(b'<')) if b.get(i + 2) == Some(&b'<') => i += 2,
             (b'<', Some(b'<')) => {
                 s.open = true;
@@ -228,6 +240,12 @@ mod tests {
         assert_eq!(after("a;"), "cd /srv && a");
         assert_eq!(after("a && b | c 2>&1"), "cd /srv && a && b | c 2>&1");
         assert_eq!(after("echo 'a; b' \"c || d\" e\\;f"), "cd /srv && echo 'a; b' \"c || d\" e\\;f");
+        // An escaped `;` or `&` is a word of the command.
+        assert_eq!(after("find . -exec ls {} \\;"), "cd /srv && find . -exec ls {} \\;");
+        assert_eq!(after("find . -exec ls {} \\; ;"), "cd /srv && find . -exec ls {} \\;");
+        assert_eq!(after("a; find . -exec ls {} \\;"), "cd /srv && { a; find . -exec ls {} \\;; }");
+        assert_eq!(after("ls; echo \\&"), "cd /srv && { ls; echo \\&; }");
+        assert_eq!(joined(&[("/home/u", "find . -exec ls {} \\;"), ("/home/u", "b")]), "find . -exec ls {} \\; && b");
         // The last line, as it was typed.
         assert_eq!(after("serve &"), "cd /srv && serve &");
         assert_eq!(joined(&[("/home/u", "a; b # why")]), "a; b # why");

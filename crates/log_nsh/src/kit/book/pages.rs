@@ -129,6 +129,21 @@ fn button() -> Group {
                     .child(ibtn(Lucide::Funnel, "Checked", "o6").checked(true).disabled(true).on_press(|| {}))
             }),
             item(&["note_btn"], "Undo in the status bar's note: tells the note while it holds the keyboard focus.", "", || line().child(note_btn("l6", |_| {}, || {}, ui("Undo").font_weight(FontWeight::SEMIBOLD)))),
+            item(&["focus_ring", "focus_ring_inside"], "The keyboard focus, as Tab shows it: around a control, along the inside of a list's row. A field's own edge turns primary.", "", || {
+                line()
+                    .child(focus_ring(ibtn(Lucide::Settings, "Settings", "fr1").on_press(|| {})))
+                    .child(focus_ring(btn("Open", "fr2").on_press(|| {})))
+                    .child(focus_ring(btn("Open", "fr3").primary(true).on_press(|| {})))
+                    .child(wide().child(focus_ring_inside(list_row("fr4").on_press(|| {}).child(ui("A row")))).child(focus_ring_inside(list_row("fr5").selected(true).on_press(|| {}).child(ui("The chosen row")))))
+            }),
+            item(&["HoverBg"], "Pressed, as while the button is held: the hover ground, stronger, over a chosen row's own.", "", || {
+                let held = || colors::fg_over(alpha::PRESSED_OVERLAY);
+                line()
+                    .child(ibtn(Lucide::Settings, "Settings", "pr1").on_press(|| {}).bg(held()))
+                    .child(btn("Open", "pr2").appearance(Appearance::Subtle).on_press(|| {}).bg(held()))
+                    .child(btn("Open", "pr3").primary(true).on_press(|| {}).bg(colors::pressed(theme().primary)))
+                    .child(wide().child(list_row("pr4").on_press(|| {}).bg(held()).child(ui("A row"))).child(list_row("pr5").selected(true).on_press(|| {}).bg(colors::pressed(theme().primary_row())).child(ui("The chosen row"))))
+            }),
             item(&["btn_face"], "The face inside a button nsh-base makes itself (a Menu's trigger).", "", || {
                 line().child(btn_face(size::BTN_SM, size::BTN_XS).rounded_md().child(icon(Lucide::Columns3, size::ICON_SM).text_color(theme().muted_foreground)))
             }),
@@ -309,7 +324,7 @@ fn fields() -> Group {
                     .child(link_btn("Flip the error", "f2").on_press(flip))
             }),
             item(&["text_input"], "Under every field: no corrections by the system, no look. For a field that paints its own.", "", || wide().child(text_input().label("Plain").placeholder("timeout|refused"))),
-            item(&["field_box", "bare_field"], "A box around several things, and the field without an edge inside it; ringed while the focus is inside.", "", || {
+            item(&["field_box", "bare_field"], "A box around several things, and the field without an edge inside it; its edge is primary while the focus is inside.", "", || {
                 wide()
                     .gap_2()
                     .child(field_box(FieldSize::Medium).child(icon(Lucide::Search, size::ICON_SM)).child(bare_field().label("Search").placeholder("Search")))

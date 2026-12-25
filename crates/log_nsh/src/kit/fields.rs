@@ -78,7 +78,7 @@ pub(crate) fn text_area(rows: u32) -> Input {
     framed(text_input()).multiline(true).min_h(px(min)).py_1p5().line_height(px(size::LINE_MONO))
 }
 
-/// The edge, ground, type and ring of a field.
+/// The ground and type of a field, and its edge: `primary` while it has the focus.
 fn framed(field: Input) -> Input {
     field
         .px_2()
@@ -88,7 +88,7 @@ fn framed(field: Input) -> Input {
         .bg(theme().background)
         .font_family(mono_family())
         .text_xs()
-        .focus(|s| s.border_color(theme().ring))
+        .focus(|s| s.border_color(theme().primary))
 }
 
 /// A field inside a box that draws the edge.
@@ -129,7 +129,7 @@ impl FieldLook for Input {
         let bad = Rc::new(bad);
         let focused = bad.clone();
         self.border_color(move || if bad() { theme().error_edge() } else { theme().border })
-            .focus(move |s| s.border_color(move || if focused() { theme().error_edge() } else { theme().ring }))
+            .focus(move |s| s.border_color(move || if focused() { theme().error_edge() } else { theme().primary }))
     }
 
     fn words(self) -> Self {
@@ -141,7 +141,7 @@ impl FieldLook for Input {
     }
 }
 
-/// The box around an icon, a [`bare_field`] and buttons; ringed while the focus is inside it.
+/// The box around an icon, a [`bare_field`] and buttons; its edge is `primary` while the focus is inside it.
 pub(crate) fn field_box(size: FieldSize) -> View {
     view()
         .h(px(size.height()))
@@ -152,7 +152,7 @@ pub(crate) fn field_box(size: FieldSize) -> View {
         .rounded_md()
         .border_1()
         .border_color(theme().border)
-        .focus_within(|s| s.border_color(theme().ring))
+        .focus_within(|s| s.border_color(theme().primary))
         .bg(theme().background)
 }
 
@@ -170,7 +170,7 @@ pub(crate) fn select_trigger(size: FieldSize, value: impl IntoElement, id: impl 
         .rounded_md()
         .border_1()
         .border_color(move || if bad() { theme().error_edge() } else { theme().border })
-        .focus_visible(move |s| s.border_color(move || if focused() { theme().error_edge() } else { theme().ring }))
+        .focus_visible(move |s| s.border_color(move || if focused() { theme().error_edge() } else { theme().primary }))
         .bg(theme().background)
         .cursor_pointer()
         .test_id(id.as_ref())
@@ -278,8 +278,8 @@ impl SpinButton {
             .accessibility_label(Some(name))
             .decrement_button(face(false))
             .increment_button(face(true))
-            // `focus:` is a class here: the typed style of a part has no states, and an edge set there would hide the ring.
-            .input_class("border-border bg-background focus:border-ring")
+            // `focus:` is a class here: the typed style of a part has no states, and an edge set there would hide the focused one.
+            .input_class("border-border bg-background focus:border-primary")
             .input_style(move |st| st.w(px(width)).h(px(FieldSize::Medium.height())).px_2().rounded_md().border_1().font_family(mono_family()).text_xs())
             // Typing reports numbers on the way (`1` on the way to `16`); only one in range is a value.
             .on_change(move |v: &Option<f64>| {

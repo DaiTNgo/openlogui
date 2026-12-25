@@ -12,6 +12,10 @@ There is no Record button (as in MobaXterm): it must be pressed before one knows
 | 01 | A saved line runs in the folder it was typed in (bug) | none |
 | 02 | One row under the line: name, Save, and what was saved said there | 01 |
 | 03 | Add line above | 02 |
+| 04 | Some lines are saved as other text than was typed (bug) | none |
+| 05 | `{…}` in a typed line is taken for a value (bug) | none |
+| 06 | Saving can replace a command (bug) | none |
+| 07 | Small gaps of the saved row | none |
 
 ## Before starting
 

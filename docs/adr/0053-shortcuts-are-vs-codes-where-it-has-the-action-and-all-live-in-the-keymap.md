@@ -10,7 +10,7 @@ The app's users work in VS Code. Several shortcuts did something else here than 
 - **⌘F and ⇧⌘F take the text selected in a line**, and ⌘G goes through the field used last, Search or Focus Find.
 - **⌘K still opens the Command Palette**, for those who know it.
 - **Single letters are only for what VS Code does not have**, under the left hand while the right one has the mouse: E, W, R and V jump (⇧ goes back), Q is the Inspector, B adds a Bookmark. M, H and U stay. A letter for a sidebar or Search was turned down: VS Code's own key is known already.
-- **The Keymap is the only place** a Command's default Shortcut is written. The key binding, the palette, the tooltips and the Keymap page all read it. Every Command of the Keymap has one in the palette; a test holds that. Terminal Commands keep their key in `commands.toml`.
+- **The Keymap is the only place** a Command's default Shortcut is written. The key binding, the palette, the tooltips, the Keymap page and the macOS menu bar all read it. Every Command of the Keymap has one in the palette; a test holds that. Terminal Commands keep their key in `commands.toml`.
 - **All Shortcuts of a Command work**, the first is the one shown.
 - **Each system keeps its own keys** (`mod` is ⌘ or Ctrl). Off macOS: tabs are Alt+1–9 and Ctrl+PageUp/PageDown, and Ctrl+G is Go to Time only, so Next Match is F3 alone.
 - **A page in front takes the keys.** While Settings or another page covers the log, a Shortcut that acts on the log does nothing, and ⌘W closes the page.

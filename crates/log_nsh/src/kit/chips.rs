@@ -4,6 +4,9 @@ use nsh_base::{button, theme};
 use nsh_core::element::ComponentBuilder;
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
+use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::focus_ring;
 use crate::kit::icon;
 use crate::kit::ui;
 use crate::size;
@@ -61,7 +64,8 @@ pub(crate) fn removable_chip(content: impl IntoElement, remove_label: impl Into<
             .justify_center()
             .rounded_full()
             .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent)),
+            .active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)))
+            .focus_visible(focus_ring),
         remove_label.into(),
     )
     .test_id(remove_id.as_ref())

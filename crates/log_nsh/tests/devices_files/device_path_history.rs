@@ -137,5 +137,24 @@ fn device_path_history() {
     settle(&mut app, 300);
     assert!(history().is_empty(), "{:?}", history());
 
+    // Going to the field selects the whole path: a key takes its place. So with a path too long for
+    // the field, which shows only its end until then.
+    let long = format!("/srv/{}", "a-long-folder/".repeat(12));
+    fake.put(&format!("{long}z.log"), "z\n");
+    for path in ["/srv/data/", long.as_str()] {
+        enter(&mut app, path);
+        let shown = app.screen().input_text("id:dev-path").unwrap().unwrap_or_default().to_string();
+        assert_eq!(shown == path, path != long, "cut only when long: {shown}");
+        // Only the focus: nothing is typed.
+        app.type_text("id:dev-path", "").unwrap();
+        settle(&mut app, 300);
+        assert_eq!(app.screen().input_text("id:dev-path"), Ok(Some(path)));
+        app.press_key("x").unwrap();
+        settle(&mut app, 100);
+        assert_eq!(app.screen().input_text("id:dev-path"), Ok(Some("x")));
+        app.press_key("escape").unwrap();
+        settle(&mut app, 300);
+    }
+
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -298,6 +298,13 @@ impl Sink for TermSink {
             }
         }
     }
+    fn folder_gone(&self, device: &str) {
+        if let Some(space) = self.space {
+            self.w.term.cwd.update(|m| {
+                m.remove(&(space, device.to_string()));
+            });
+        }
+    }
     // The shell's folder is its state, not output: kept after a Stop too.
     fn cwd(&self, device: &str, dir: &str, home: &str) {
         if let Some(id) = self.typed {
@@ -389,7 +396,7 @@ pub(super) fn builtin(w: Ws, name: &str, args: &str) {
     match name {
         "clear" => {
             t.lines.set(Vec::new());
-            super::save_row::cleared(w);
+            super::save_row::emptied(w);
         }
         "help" => {
             let dev = untracked(|| server(w));

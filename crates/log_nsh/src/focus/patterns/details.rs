@@ -531,7 +531,7 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
                 .cursor_pointer()
                 .hover_bg()
                 .focusable(true)
-                .focus_visible(|s| s.bg(theme().accent))
+                .focus_visible(crate::kit::focus_ring_inside)
                 .role(AccessibilityRole::Button)
                 .label(label)
                 .on_press(move || {

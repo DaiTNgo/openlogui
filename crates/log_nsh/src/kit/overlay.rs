@@ -171,7 +171,7 @@ pub(crate) fn menu_sep() -> MenuSeparatorElement {
 }
 
 /// The row every kind of item stands on: its height and padding, the ground of the one with the keyboard focus (the pointer
-/// gives the focus to the row it moves over, so one row is lit, never two),
+/// gives the focus to the row it moves over, so one row is lit, never two) and its ring while the keyboard moves it,
 /// what screen readers call it, and what choosing it runs. Each kind adds its own children.
 fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> MenuItemElement {
     let ground = |s: StyleRefinement| s.bg(crate::kit::colors::fg_over(alpha::HOVER_OVERLAY));
@@ -183,6 +183,9 @@ fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> Men
         .px_2p5()
         .cursor_pointer()
         .focus(ground)
+        .focus_visible(crate::kit::focus_ring_inside)
+        .active(|s| s.bg(crate::kit::colors::fg_over(alpha::PRESSED_OVERLAY)))
+        .disabled_style(|s| s.bg(crate::kit::no_ground()))
         .accessibility_label(label)
         .test_id(id)
         .on_select(go)
