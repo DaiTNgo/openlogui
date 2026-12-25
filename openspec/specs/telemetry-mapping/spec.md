@@ -43,6 +43,17 @@ Bộ đọc SHALL giữ trong bản ghi đầy đủ: `droppedAttributesCount`, 
 - **WHEN** file `mixed.jsonl` có dòng đầu `{"resourceSpans":[…]}` và Log Format của nó chỉ định Reader Plugin `json-trace`
 - **THEN** `json-trace` đọc file đó, không phải bộ đọc OTLP
 
+### Requirement: Dòng OTLP có time và level của bản ghi bên trong
+Một dòng OTLP JSON đọc bằng Auto-detect hoặc bằng Log Format dựng sẵn "OTLP JSON Lines" (khi template của nó chưa bị sửa) SHALL có time và level, để Main View, Filter, Time Range và Patterns dùng được. Time SHALL là thời điểm sớm nhất trong các bản ghi của dòng: `timeUnixNano` của Log Record (không có hoặc bằng 0 thì `observedTimeUnixNano`), `startTimeUnixNano` của span, `timeUnixNano` của điểm đo metrics; đọc theo UTC. Level SHALL là mức nặng nhất trong các Log Record của dòng: `severityText`, để trống thì tên của `severityNumber` (1–4 TRACE, 5–8 DEBUG, 9–12 INFO, 13–16 WARN, 17–20 ERROR, 21–24 FATAL). Dòng span và metrics SHALL NOT có level. Ô TIMESTAMP SHALL hiện số như dòng ghi, và MESSAGE SHALL vẫn là cả dòng.
+
+#### Scenario: Một dòng nhiều Log Record
+- **WHEN** một dòng `resourceLogs` có một bản ghi INFO lúc 10:00:01 và một bản ghi ERROR lúc 10:00:02
+- **THEN** dòng có time 10:00:01 và level ERROR
+
+#### Scenario: Chỉ có severityNumber
+- **WHEN** một Log Record có `severityNumber` là 13 và không có `severityText`
+- **THEN** level của dòng là WARN
+
 ### Requirement: Ghép phần bắt đầu và kết thúc của span
 Span Start và Span End có cùng trace id và span id SHALL được ghép thành một Span, bất kể dòng nào đứng trước. Các field gán ở cả hai phần SHALL lấy giá trị của Span End; attributes của hai phần SHALL được gộp. Span Start chưa có Span End SHALL hiện là span đang mở, với end tạm bằng thời điểm của dòng mới nhất trong Log Space. Span End không có Span Start SHALL hiện là span có end mà không có start, và SHALL được đếm vào chẩn đoán.
 

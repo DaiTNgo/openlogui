@@ -4,14 +4,18 @@
 
 **Blocked by:** none.
 
-**Status:** needs-triage
+**Status:** done 2026-12-25 in `claude/otlp-time-level`, not merged
 
-- [ ] Say which time and level a line with several records takes (one line is one request), and a line of spans or metrics
-- [ ] `timeUnixNano`, else `observedTimeUnixNano`, is the line's time
-- [ ] `severityText`, else `severityNumber`, is the line's level
-- [ ] Patterns of such a file have Level, First and Last
-- [ ] Headless tests: a log record with both, with `severityNumber` only, with `observedTimeUnixNano` only; a trace line; a metrics line
+- [x] Say which time and level a line with several records takes (one line is one request), and a line of spans or metrics
+- [x] `timeUnixNano`, else `observedTimeUnixNano`, is the line's time
+- [x] `severityText`, else `severityNumber`, is the line's level
+- [x] Patterns of such a file have Level, First and Last
+- [x] Headless tests: a log record with both, with `severityNumber` only, with `observedTimeUnixNano` only; a trace line; a metrics line
 
 ## Comments
 
 2026-12-25. Found while doing ticket 08 (see its first box). Read from the code, not run: the built-in "OTLP JSON Lines" format is `%{GREEDY:message}`, and Auto-detect reads only top-level JSON keys, so neither gives an OTLP line a time or a level. Only the telemetry reader (`log_core/src/telemetry/otlp.rs`) reads them, for the OpenTelemetry tab. What a Pattern of such lines should say (the whole JSON today, not the record's body) is a related choice.
+
+2026-12-25. Done: `log_core/src/parser/otlp_line.rs`, used by Auto-detect; the built-in "OTLP JSON Lines" format reads by Auto-detect while its template is the shipped one. A line with several records takes the earliest time and the highest level; spans give their start, metrics their data points' time, neither a level. Index Cache version 3. Seen in the app with a made-up file (light theme), not with the user's own.
+
+Left as they are: the TIMESTAMP cell shows the nanoseconds as the line has them (what a cell shows is always a stretch of the line); a Pattern is still of the whole JSON, not of the record's body; the preview of the Log Format editor shows the shipped format with MESSAGE only. Seen on the way, not fixed: in the Patterns details a long template with no spaces runs under the ×.

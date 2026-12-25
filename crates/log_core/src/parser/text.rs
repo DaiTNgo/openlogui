@@ -1,6 +1,6 @@
 use crate::model::{LogEntry, LogLevel};
 use crate::parser::event::{LogEvent, SpanList};
-use crate::parser::time;
+use crate::parser::{otlp_line, time};
 pub use crate::parser::time::read_timestamp;
 use rayon::prelude::*;
 use regex::Regex;
@@ -405,6 +405,9 @@ fn parse_line<'a>(index: usize, raw_line: &'a str, format: Option<&CompiledForma
 
     // Try parsing JSON log line first
     if line_trimmed.starts_with('{') && line_trimmed.ends_with('}') {
+        if let Some(found) = otlp_line::read(line_trimmed) {
+            return otlp_event(index, found, raw_line);
+        }
         if let Some(event) = parse_json_log_event(index, line_trimmed, raw_line) {
             return event;
         }
@@ -649,6 +652,27 @@ fn json_value_spans(line: &str) -> SpanList {
         spans.insert(&key, range);
         i = end;
     }
+}
+
+/// An OTLP line: its time and level are its records' (`otlp_line`), its message the whole line, as of any JSON
+/// with no message key.
+fn otlp_event<'a>(index: usize, found: otlp_line::OtlpLine<'a>, raw_line: &'a str) -> LogEvent<'a> {
+    // Where `part`, a stretch of the line, is in it.
+    let range = |part: &str| {
+        let start = part.as_ptr() as usize - raw_line.as_ptr() as usize;
+        start..start + part.len()
+    };
+    let (seconds, time_str) = found.time.unwrap_or_else(|| (infer_incrementing_timestamp(index), ""));
+    let mut event = LogEvent::new(index, seconds, time_str, raw_line, raw_line);
+    event.spans = json_value_spans(raw_line);
+    event = event.with_span("timestamp", found.time.map(|(_, t)| range(t))).with_span("message", Some(0..raw_line.len()));
+    match found.level {
+        Some(otlp_line::OtlpLevel::Written(t)) => event = event.with_span("level", Some(range(t))),
+        // Not in the line: the event keeps it as a value.
+        Some(otlp_line::OtlpLevel::Named(name)) => event.level = Some(Cow::Borrowed(name)),
+        None => {}
+    }
+    if found.time.is_some() { event } else { event.without_time() }
 }
 
 fn parse_json_log_event<'a>(index: usize, json_text: &'a str, raw_line: &'a str) -> Option<LogEvent<'a>> {

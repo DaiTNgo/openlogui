@@ -1,4 +1,5 @@
 pub mod event;
+mod otlp_line;
 pub mod text;
 pub mod time;
 

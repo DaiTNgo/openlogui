@@ -1,7 +1,7 @@
 //! Which Log Format a file is read with, and reading it: the glob match, the sniffed built-in, the parsed file.
 
 use crate::index::indexing::IndexOptions;
-use crate::log_format::{FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
+use crate::log_format::{CompiledFormat, FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
 use crate::model::LogLevel;
 use crate::parser::LineParser;
 use crate::space_view::ParsedFile;
@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::formats::file_choices;
+use crate::formats::{OTLP_FORMAT_ID, file_choices};
 
 /// The format the file at `path` uses, if any (else Auto-detect): the one
 /// chosen for it from a Log Space's menu, else the first whose glob matches its name.
@@ -164,9 +164,17 @@ pub fn parsed_under_scope(
     Ok(ParsedFile::from_indexed(file))
 }
 
+/// The template of `format`; None: Auto-detect reads its lines. So it does for "OTLP JSON Lines" as it ships: no
+/// template can say which of a line's records gives its time and level (`parser::otlp_line`).
+fn compiled(format: Option<&LogFormat>) -> Option<CompiledFormat> {
+    let f = format?;
+    let ships = f.id == OTLP_FORMAT_ID && crate::formats::built_in(OTLP_FORMAT_ID).is_some_and(|b| b.template == f.template);
+    if ships { None } else { compile_template(&f.template).ok() }
+}
+
 /// How lines are indexed with `format` (None: Auto-detect).
 pub fn options_of(format: Option<&LogFormat>) -> IndexOptions {
-    IndexOptions { format: format.and_then(|f| compile_template(&f.template).ok()).map(Arc::new), ..IndexOptions::default() }
+    IndexOptions { format: compiled(format).map(Arc::new), ..IndexOptions::default() }
 }
 
 /// The columns of `format` as the views show them, by field name in its
@@ -174,7 +182,7 @@ pub fn options_of(format: Option<&LogFormat>) -> IndexOptions {
 /// TIMESTAMP, LEVEL, MODULE, MESSAGE. A format that cannot be compiled
 /// reads by Auto-detect, so it has Auto-detect's.
 pub fn fields_of(format: Option<&LogFormat>) -> Vec<String> {
-    match format.and_then(|f| compile_template(&f.template).ok()) {
+    match compiled(format) {
         Some(c) => c.fields,
         None => ["timestamp", "level", "module", "message"].iter().map(|s| s.to_string()).collect(),
     }
@@ -204,7 +212,7 @@ pub fn mismatches(file: &ParsedFile, format: &LogFormat) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::{BUILT_IN, OTLP_FORMAT_ID, built_in, is_built_in, merge};
+    use crate::formats::{BUILT_IN, built_in, is_built_in, merge};
     use crate::log_format::LogFormatStore;
     use crate::telemetry::ReaderRef;
 
@@ -386,6 +394,25 @@ mod tests {
         edited.reader = None;
         let lib = merge(&LogFormatStore { formats: vec![edited] });
         assert_eq!(lib.iter().find(|f| f.id == OTLP_FORMAT_ID).unwrap().reader, Some(ReaderRef::Otlp));
+    }
+
+    #[test]
+    fn the_built_in_otlp_format_shows_the_time_and_level_of_a_line() {
+        let otlp = built_in(OTLP_FORMAT_ID).unwrap();
+        assert_eq!(fields_of(Some(&otlp)), fields_of(None));
+        let d = std::env::temp_dir().join(format!("log_core_otlp_format_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("otel.json");
+        std::fs::write(&path, "{\"resourceLogs\":[{\"scopeLogs\":[{\"logRecords\":[{\"timeUnixNano\":\"1765900000000000000\",\"severityText\":\"WARN\"}]}]}]}\n").unwrap();
+        for format in [Some(&otlp), None] {
+            let e = parsed_as(&path, format).unwrap().entry(0).unwrap();
+            assert_eq!((e.has_time, e.timestamp, e.level), (true, 1765900000.0, LogLevel::Warn), "{format:?}");
+        }
+        // An edited template is the user's: it says what the columns are.
+        let mine = LogFormat { template: "{%{GREEDY:message}".into(), ..otlp };
+        assert_eq!(fields_of(Some(&mine)), ["message"]);
+        assert!(!parsed_as(&path, Some(&mine)).unwrap().entry(0).unwrap().has_time);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

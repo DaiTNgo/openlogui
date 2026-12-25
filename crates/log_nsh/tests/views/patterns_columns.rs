@@ -126,3 +126,21 @@ fn a_log_with_levels_only_keeps_the_level_column() {
     assert!(has(&app, "These lines have no time of their own."), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Ticket patterns-ux/10: an OTLP line has the time and level of its records.
+#[test]
+fn an_otlp_file_has_levels_and_times() {
+    let _serial = crate::serial();
+    let line = |second: u32, severity: &str| {
+        format!(r#"{{"resourceLogs":[{{"scopeLogs":[{{"logRecords":[{{"timeUnixNano":"17659000{second:02}000000000",{severity},"body":{{"stringValue":"heartbeat"}}}}]}}]}}]}}"#)
+    };
+    let lines = [line(1, r#""severityText":"ERROR""#), line(2, r#""severityText":"ERROR""#), line(3, r#""severityNumber":17"#)];
+    let (app, root) = open("otlp", &lines.each_ref().map(String::as_str));
+    for id in ["patterns-sort-level", "patterns-sort-first", "patterns-sort-last", "patterns-level", "patterns-since-menu"] {
+        assert!(shows(&app, id), "{id}: {:?}", texts(&app));
+    }
+    assert!(!shows(&app, "patterns-missing") && has(&app, "ERROR") && has(&app, "When"), "{:?}", texts(&app));
+    // 1765900001 is 15:46:41 UTC.
+    assert!(texts(&app).iter().any(|t| t.contains("15:46:41")), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(&root);
+}

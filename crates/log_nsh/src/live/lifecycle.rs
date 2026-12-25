@@ -12,7 +12,6 @@ use crate::spaces::entry::SpaceKind;
 use crate::spaces::entry::ViewState;
 use log_core::device::Follow;
 use log_core::device;
-use std::sync::Arc;
 use super::anchors::anchor_bookmarks;
 use super::anchors::follow_bookmarks;
 use super::cache::remove_space_caches;
@@ -400,8 +399,5 @@ pub(super) use log_core::live_space::own_format;
 
 /// How a Live file is read: by the Log Format its name picks, else Auto-detect.
 pub(super) fn options_for(lib: &[log_core::log_format::LogFormat], name: &str) -> log_core::index::indexing::IndexOptions {
-    let format = crate::formats::format_for(lib, std::path::Path::new(name))
-        .and_then(|f| log_core::log_format::compile_template(&f.template).ok())
-        .map(Arc::new);
-    log_core::index::indexing::IndexOptions { format, ..Default::default() }
+    crate::formats::options_of(crate::formats::format_for(lib, std::path::Path::new(name)).as_ref())
 }
