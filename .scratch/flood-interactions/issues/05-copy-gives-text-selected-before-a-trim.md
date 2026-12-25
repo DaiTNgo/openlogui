@@ -1,6 +1,6 @@
 # 05: After a trim, ⌘C can copy text selected earlier instead of the lines selected now
 
-Status: done on branch `claude/flood-interactions` (2026-12-25), not merged
+Status: done, in local main (2026-12-25)
 
 **Blocked by:** none
 

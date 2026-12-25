@@ -1,6 +1,6 @@
 # 04: At a trim the Focus is empty for a moment and loses its place
 
-Status: done on branch `claude/flood-interactions` (2026-12-25), not merged
+Status: done, in local main (2026-12-25)
 
 **Blocked by:** none; `rebuild-on-change/13` step c would remove the first half
 

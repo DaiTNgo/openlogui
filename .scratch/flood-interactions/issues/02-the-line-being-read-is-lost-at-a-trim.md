@@ -1,6 +1,6 @@
 # 02: Above about 1,700 lines a second the line being read is lost at each trim
 
-Status: done on branch `claude/flood-interactions` (2026-12-25), not merged
+Status: done, in local main (2026-12-25)
 
 **Blocked by:** none. Same place as 01.
 

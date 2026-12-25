@@ -28,7 +28,7 @@ The two wrong clicks: the row under the pointer changed between looking and pres
 
 Order: 01, 02 (one change in `keep_place` may do both), 03, 05, 04. `rebuild-on-change/13` step c (the answer "shifted") would remove the cause of the empty Focus in 04.
 
-## After the fixes (2026-12-25, branch `claude/flood-interactions`, not merged)
+## After the fixes (2026-12-25, in local main)
 
 All five are done; each ticket has its numbers. Same probe, same rates: Follow stays on, the line read stays, the Follow button takes every press, the Focus is neither empty nor moved, ⌘C gives the lines selected.
 

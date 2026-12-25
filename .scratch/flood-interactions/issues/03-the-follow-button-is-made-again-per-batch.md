@@ -1,6 +1,6 @@
 # 03: A press on "Follow ↓ N new" is lost when a batch lands during it
 
-Status: done on branch `claude/flood-interactions` (2026-12-25), not merged
+Status: done, in local main (2026-12-25)
 
 **Blocked by:** none
 
