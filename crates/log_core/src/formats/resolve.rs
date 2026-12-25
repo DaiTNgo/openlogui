@@ -4,7 +4,7 @@ use crate::index::indexing::IndexOptions;
 use crate::log_format::{CompiledFormat, FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
 use crate::model::LogLevel;
 use crate::parser::LineParser;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};

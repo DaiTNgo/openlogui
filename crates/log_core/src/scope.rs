@@ -910,7 +910,7 @@ mod tests {
         let text = stream().join("\n") + "\n";
         let mut scope = Scope::default();
         scope.set_value("module", "chatty", ValueState::Hide);
-        let rows = crate::space_view::ParsedFile::from_text(&text);
+        let rows = crate::parsed_file::ParsedFile::from_text(&text);
         let entries: Vec<LogEntry> = (0..rows.len()).map(|r| (*rows.entry(r).unwrap()).clone()).collect();
         let index = crate::filter_index::FilterIndex::build(&entries);
         let narrowed: Vec<usize> = scope.kept_rows(&index.read(), &entries).iter().collect();

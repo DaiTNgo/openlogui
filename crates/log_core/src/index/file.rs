@@ -891,7 +891,7 @@ pub(crate) fn fingerprint_of(source: &dyn ByteSource, end: u64) -> Fingerprint {
 mod tests {
     use super::*;
     use crate::index::{DiskSource, HandleBudget};
-    use crate::space_view::ParsedFile;
+    use crate::parsed_file::ParsedFile;
     use std::io::Write;
 
     fn open(path: &std::path::Path) -> IndexedFile {

@@ -3,7 +3,7 @@ use super::levels::Levels;
 use crate::space::reading::{GoTo, clock_ms};
 use crate::log_format::{FormatChoice, LogFormat};
 use crate::row_order::{RotationNumbering, RowOrder};
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use crate::text_metrics::text_cells;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

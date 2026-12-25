@@ -8,7 +8,7 @@
 //! there, and a Live Log Space in Received or File gives its files none,
 //! `LiveSpace::offset_for_row`).
 
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use log_nsh::files::clock_ms;
 use log_nsh::spaces::{Reading, Space, SpaceFile};
 

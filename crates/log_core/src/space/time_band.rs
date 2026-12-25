@@ -193,7 +193,7 @@ pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Back>, proce
 mod tests {
     use super::*;
     use crate::space::SpaceFile;
-    use crate::space_view::ParsedFile;
+    use crate::parsed_file::ParsedFile;
 
     fn space(files: &[(&str, &str)]) -> Space {
         let files = files.iter().map(|(name, text)| SpaceFile::read(name.to_string(), name.into(), ParsedFile::from_text(text))).collect();

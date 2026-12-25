@@ -9,7 +9,7 @@ use super::space::LiveSpace;
 use crate::index::file::Extended;
 use crate::index::indexing::IndexOptions;
 use crate::index::source::ByteSource as Bytes;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 

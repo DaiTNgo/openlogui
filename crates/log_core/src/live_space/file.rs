@@ -19,7 +19,7 @@ use crate::remote::cache::RemoteCache;
 use crate::scope::LineKeeper;
 use crate::scope::ScopeTest;
 use crate::scope::SourceKind;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

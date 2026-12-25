@@ -10,7 +10,7 @@
 //! without losing it.
 
 use log_core::log_format::{FormatChoice, LogFormat};
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use log_core::telemetry::assemble::NodeKind;
 use log_core::telemetry::{ReaderRef, Src, TraceId};
 use log_nsh::otel::{self, ListFilter, ListView, Model, Phase, Snapshot, SortBy};

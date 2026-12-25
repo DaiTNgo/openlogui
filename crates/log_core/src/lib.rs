@@ -52,6 +52,7 @@ pub mod model;
 pub mod palette;
 pub mod prefs;
 pub mod par;
+pub mod parsed_file;
 pub mod parser;
 pub mod pattern;
 pub mod plugin;

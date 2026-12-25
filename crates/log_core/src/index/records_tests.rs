@@ -279,7 +279,7 @@ fn lines_written_to_the_file_are_split_too() {
 fn go_to_time_reads_records_out_of_order_from_the_top() {
     use crate::space::reading::clock_ms;
     let space = |records: &[String]| {
-        let f = crate::space_view::ParsedFile::from_text(&format!("{}\n", logs(records)));
+        let f = crate::parsed_file::ParsedFile::from_text(&format!("{}\n", logs(records)));
         crate::space::Space::of_read("t".into(), vec![crate::space::SpaceFile::read("a.json".into(), "/a".into(), f)], Default::default(), 4, 2)
     };
     let s = space(&[log(5, "INFO", "a"), log(1, "INFO", "b"), log(3, "INFO", "c")]);
@@ -363,7 +363,7 @@ fn a_record_gives_its_line_resource_and_scope() {
 /// The rows of `text` the Search matches, by every way of scanning, which agree.
 fn found(f: IndexedFile, search: &str, regex: bool) -> Vec<usize> {
     let c = crate::search::Compiled::compile(search, regex, crate::palette::Tone::Light).ok().flatten().unwrap();
-    let file = crate::space_view::ParsedFile::from_indexed(f);
+    let file = crate::parsed_file::ParsedFile::from_indexed(f);
     let space = crate::space::Space::of_read("t".into(), vec![crate::space::SpaceFile::read("a.json".into(), "/a".into(), file)], Default::default(), 4, 2);
     let got = crate::search_scan::scan(&space, &c, &|| false).unwrap().to_vec();
     let all: Vec<usize> = (0..space.len()).collect();
