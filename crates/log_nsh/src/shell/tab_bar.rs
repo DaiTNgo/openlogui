@@ -29,7 +29,7 @@ use crate::kit::colors;
 use crate::spaces::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
-use crate::spaces::entry::TabRef;
+use crate::spaces::entry::{SpaceEntry, TabRef};
 use crate::kit::overlay::tip;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
@@ -67,6 +67,19 @@ struct AgentTab {
     next: Option<ViewId>,
 }
 
+/// The name of a File View of `e`'s file `p`, on its tab and in the title bar.
+pub(super) fn file_name(e: &SpaceEntry, p: usize) -> String {
+    e.loaded.as_ref().and_then(|sp| sp.files.get(p).map(|f| f.name.clone())).or_else(|| e.names.get(p).cloned()).unwrap_or_default()
+}
+
+/// The name of a page, on its tab and in the title bar: a Compare's is its two Runs. Tracked.
+pub(super) fn page_name(w: Ws, p: &Page) -> String {
+    match p {
+        Page::Compare(id) => crate::compare::label(w, *id),
+        other => other.label(),
+    }
+}
+
 /// One of the user's tabs as it is drawn.
 #[derive(Clone, PartialEq)]
 enum UserTab {
@@ -89,7 +102,7 @@ pub fn tab_bar(w: Ws) -> View {
                             .find(|e| e.id == t.space)
                             .map(|e| match t.part {
                                 None => e.name.clone(),
-                                Some(p) => e.loaded.as_ref().and_then(|sp| sp.files.get(p).map(|f| f.name.clone())).or_else(|| e.names.get(p).cloned()).unwrap_or_default(),
+                                Some(p) => file_name(e, p),
                             })
                             .unwrap_or_default()
                     })
@@ -119,10 +132,8 @@ pub fn tab_bar(w: Ws) -> View {
                 .into_iter()
                 .filter_map(|s| match s {
                     StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default())),
-                    // A Compare tab is named by its two Runs.
-                    StripTab::Page(Page::Compare(id)) => Some(UserTab::Page(Page::Compare(id), crate::compare::label(w, id))),
                     StripTab::Page(p) => {
-                        let name = p.label();
+                        let name = page_name(w, &p);
                         Some(UserTab::Page(p, name))
                     }
                 })

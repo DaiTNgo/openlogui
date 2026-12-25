@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 03.
 
-**Status:** done 2026-12-25 on claude/otlp-records, tests pass; not merged into main
+**Status:** done 2026-12-25 on claude/otlp-records, tests pass; in local main
 
 - [x] Copy, Copy as file and exports give the record's text, one line each. A Bookmark export says "12, record 3 of 8"
 - [x] Bookmarks kept with a Log Space before this change: those of a file with split lines are moved to the first record of their line, once. If the old place cannot be told, they are not put on another line in silence: say so where the Bookmarks are listed

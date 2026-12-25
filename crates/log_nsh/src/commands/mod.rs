@@ -12,7 +12,7 @@
 //! Project), and named Sets in `command-sets/` of the config folder, each used
 //! in the Projects it lists and run on the Devices it lists. Every change is
 //! written to its file at once ([`store`]) and taken back with ⌘Z (the files
-//! as they were, [`restore`]). The Terminal reads the files again.
+//! as they were, [`Undo`]). The Terminal reads the files again.
 
 mod undo;
 pub use undo::Undo;
@@ -23,6 +23,10 @@ pub(crate) mod model;
 pub(crate) mod run;
 mod loaded;
 mod store;
+pub(crate) mod cmd_menu;
+pub(crate) mod new_dialog;
+pub(crate) mod set_dialog;
+pub(crate) mod set_menu;
 pub(crate) mod tab;
 
 pub use loaded::{all, project_name, reload_now, watch};
@@ -35,6 +39,6 @@ pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 
-pub(crate) use actions::{copy, copy_set, create_set, delete, delete_set, edit, export_set, find, flip_device, flip_project, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, remove_here, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, use_here, why_not};
-pub(crate) use cmds::{add_set, import_dialog, install};
-pub(crate) use state::{Banner, CmdView, Cmds, Draft};
+pub(crate) use actions::{copy, delete, edit, import, import_file, load_pins, move_into, name_line, saved_last, edit_at, unsave, new_command, pinned, pins, save_line, sets, show_dock, toggle_pin, why_not};
+pub(crate) use cmds::{import_dialog, install};
+pub(crate) use state::{CmdView, Cmds, Draft};

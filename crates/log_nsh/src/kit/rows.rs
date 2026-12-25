@@ -246,6 +246,23 @@ impl ListRow {
     }
 }
 
+/// The end of a list row that turns into its buttons: `rest` while not `hot` (the pointer or the keyboard focus is not
+/// on the row), `actions` while it is, in one slot, so nothing in the row moves. Both are always there: the keyboard and
+/// screen readers reach the buttons of a row at rest.
+pub(crate) fn row_end(hot: impl Fn() -> bool + Clone + 'static, rest: View, actions: View) -> View {
+    let resting = hot.clone();
+    view()
+        .relative()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .justify_end()
+        .h(px(size::BTN_XS))
+        .min_w(px(size::BTN_XS * 2.0))
+        .child(rest.opacity(move || if resting() { 0.0_f32 } else { 1.0_f32 }))
+        .child(actions.absolute().top(px(0.0)).right(px(0.0)).opacity(move || if hot() { 1.0_f32 } else { 0.0_f32 }))
+}
+
 /// A value of many lines with its share of them (0 to 1) as a bar behind it; `on` while what pressing it
 /// does is in force, when it is edged and screen readers hear it chosen. It takes no press of its own: a
 /// row that can be pressed adds `on_press`. Its children stand in a row, over the bar.

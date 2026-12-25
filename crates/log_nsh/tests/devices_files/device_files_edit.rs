@@ -312,3 +312,37 @@ fn device_files_edit() {
     until(&mut app, "tab closed", |a| !shows(a, "id:tab-page-device-prod-2"));
     assert!(!hosts.exists(), "the discarded copy is deleted");
 }
+
+#[test]
+fn changes_not_uploaded_are_said_until_they_are_seen_to() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_edit_kept_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    // SAFETY: set before the engine starts, under the lock.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    seed(&root);
+    // Left by the last run: a copy with changes that were not uploaded.
+    let edit = root.join("cfg/edit");
+    std::fs::create_dir_all(&edit).unwrap();
+    std::fs::write(edit.join("app.yaml"), "new: 1\n").unwrap();
+    std::fs::write(edit.join("pending.tsv"), format!("prod-2\t/srv/app/app.yaml\t{}\t\t\n", edit.join("app.yaml").display())).unwrap();
+    device::set_remote(FakeRemote::new() as Arc<dyn device::Remote>);
+
+    log_nsh::set_open_path(None);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    let said = |a: &Headless| has_part(a, "Changes to app.yaml were not uploaded");
+    until(&mut app, "said at the start", said);
+    assert!(shows(&app, "id:toast-action") && shows(&app, "id:toast-close"), "{:?}", texts(&app));
+    // Any other note goes after six seconds; this one is about work that can be lost.
+    settle(&mut app, 7000);
+    assert!(said(&app), "it stays: {:?}", texts(&app));
+    app.press("id:toast-close").unwrap();
+    settle(&mut app, 200);
+    assert!(!said(&app), "{:?}", texts(&app));
+    assert!(edit.join("app.yaml").exists(), "the copy is kept");
+    let _ = std::fs::remove_dir_all(&root);
+}

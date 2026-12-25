@@ -18,7 +18,6 @@ const KINDS: [&str; 5] = ["press", "surface", "input", "sans", "token-ok"];
 
 /// (file under `src/`, press, surface, input, sans, token-ok)
 const CEILINGS: &[(&str, [usize; 5])] = &[
-    ("commands/dock.rs", [0, 1, 0, 0, 0]),
     ("commands/tab.rs", [1, 2, 0, 0, 0]),
     ("compare/picker.rs", [0, 1, 0, 0, 1]),
     ("compare/view.rs", [1, 0, 0, 0, 2]),
@@ -42,7 +41,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("formats/editor/telemetry.rs", [1, 0, 0, 0, 0]),
     ("highlight/format_templates.rs", [0, 1, 0, 0, 0]),
     ("highlight/panel.rs", [1, 1, 0, 0, 0]),
-    ("live/console/panel.rs", [1, 1, 0, 0, 0]),
+    ("live/console/panel.rs", [1, 0, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
     ("live/picker.rs", [1, 0, 0, 0, 0]),
     ("live/sources.rs", [0, 0, 0, 0, 4]),
@@ -58,7 +57,8 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("settings/keymap_page.rs", [1, 0, 0, 0, 0]),
     ("settings/page.rs", [0, 0, 0, 1, 1]),
     ("settings/row.rs", [0, 0, 0, 0, 1]),
-    ("shell/bottom_view.rs", [0, 4, 0, 0, 1]),
+    ("shell/bottom_tabs.rs", [0, 0, 0, 0, 1]),
+    ("shell/bottom_view.rs", [0, 4, 0, 0, 0]),
     ("shell/start.rs", [1, 0, 0, 1, 0]),
     ("shell/status_bar.rs", [0, 0, 0, 0, 1]),
     ("shell/tab_bar.rs", [1, 2, 0, 0, 0]),

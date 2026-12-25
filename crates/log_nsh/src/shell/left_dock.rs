@@ -1,4 +1,5 @@
-//! The left dock: Log Spaces, Devices or Commands, with Open Files on top.
+//! The left dock: Log Spaces, Devices or Commands, with the head of the one shown on top (Open Files, Add Device,
+//! New Command).
 //!
 //! Log Spaces is flat: every Log Space (`Ws::spaces`, with a tab or not), one row of its icon and
 //! name (no counts: the path and state are in the tooltip). A Log Space with
@@ -16,6 +17,7 @@
 
 use nsh_icon_lucide::Lucide;
 use nsh_base::theme;
+use crate::spaces::ask::Place;
 use crate::spaces::actions::Target;
 use crate::kit::*;
 use crate::kit::overlay::tip;
@@ -292,7 +294,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         // A Live one connected: its green dot, at the row's end (in the ⋯'s slot).
         let dot_id = e.connected.then(|| format!("space-{id}-connected"));
         let row_ref = element_ref();
-        crate::spaces::ask::focus_after_rename(w, Target::Space(id), row_ref);
+        crate::spaces::ask::focus_after_rename(w, Target::Space(id), Place::Row, row_ref);
         let row = row
             .flex_1()
             .min_w(px(0.0))
@@ -311,7 +313,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let me = element_ref();
         let mut outer = view().element_ref(&me).h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
-        outer = outer.child(crate::spaces::ask::every_file_at_row(w, crate::shell::space_menu::ASKS, id, me)).child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::Space(id), sp::XXS + size::ICON_LG + NAME_IN, me));
+        outer = outer.child(crate::spaces::ask::every_file_at(w, crate::shell::space_menu::ASKS, id, Place::Row, me)).child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::Space(id), sp::XXS + size::ICON_LG + NAME_IN, me));
         // Made by an agent: its mark, always there (hover moves nothing).
         if let Some(agent) = &e.made_by {
             outer = outer.child(agent_mark(id, agent));
@@ -358,7 +360,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
                 let (me, row_ref) = (element_ref(), element_ref());
-                crate::spaces::ask::focus_after_rename(w, Target::File(id, i), row_ref);
+                crate::spaces::ask::focus_after_rename(w, Target::File(id, i), Place::Row, row_ref);
                 let file_row = row_ground(view().element_ref(&me).h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
                     row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))), true)
                         .flex_1()
@@ -535,7 +537,7 @@ fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: O
 }
 
 /// The folder the paths share (`~/logs/payments`), or `several folders`.
-fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> String {
+pub(super) fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> String {
     let Some(first) = paths.next().and_then(|p| p.parent()) else { return String::new() };
     if paths.all(|p| p.parent() == Some(first)) { crate::files::paths::tilde(first) } else { "several folders".to_string() }
 }
@@ -543,13 +545,21 @@ fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> Strin
 pub fn left_dock(w: Ws) -> View {
     let Ws { open_menu, left, .. } = w;
     let open_picker = move || crate::files::picker::actions::open_picker(w);
-    let devices = move || left.get() == Some(LeftPanel::Devices);
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
-        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
+        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).test_id("left-head").child(
             dynamic(move || {
-                if !devices() {
+                let panel = left.get();
+                if panel == Some(LeftPanel::Commands) {
+                    // ▾: New Set, a Set of another Project, a Set from a file.
+                    let main = btn("New Command…", "cmds-new").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus);
+                    return split_btn(main, "More ways to add commands", "cmds-add-more").on_press(
+                        move || crate::commands::new_command(w),
+                        move |arrow| arrow.on_press_at(move |at| crate::commands::dock::add_menu(w, at)),
+                    );
+                }
+                if panel != Some(LeftPanel::Devices) {
                     // ▾: the quick ways to open, each straight to its step. The button itself
                     // opens the picker with everything.
                     let more = more.clone();
@@ -587,8 +597,7 @@ pub fn left_dock(w: Ws) -> View {
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id("left-dock")
-        // The Commands dock has its own head (filter, + New command).
-        .child(when(move || left.get() != Some(LeftPanel::Commands), head))
+        .child(head())
         .child(view().flex_1().child(body))
         .child(crate::bottom::dock_splitter(w, true))
 }

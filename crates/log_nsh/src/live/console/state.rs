@@ -17,11 +17,25 @@ pub struct Line {
     /// A command's result line: the part of `text` saying "12 new lines in
     /// api-prod" (when more than 0), and the lines it means.
     pub link: Option<(std::ops::Range<usize>, Caused)>,
+    /// A `!` line typed: what is known of its run.
+    pub typed: Option<Typed>,
+}
+
+/// A `!` line typed in the Terminal: what saving it as a command needs.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Typed {
+    /// Its number: it stays the same while the console drops older lines.
+    pub id: u64,
+    /// The folder and home of the Terminal's own shell when the line was sent
+    /// to it; `None`: the login folder, or it ran in no such shell.
+    pub folder: Option<(String, String)>,
+    /// The shell could not run it: no such command, or not one that runs.
+    pub no_command: bool,
 }
 
 impl Said for Line {
     fn said(kind: Kind, text: String) -> Self {
-        Line { kind, text, link: None }
+        Line { kind, text, link: None, typed: None }
     }
     fn text(&self) -> &str {
         &self.text
@@ -52,6 +66,11 @@ pub struct Term {
     /// How many places the lines moved up since the start, as old ones went
     /// ([`crate::terminal::keep`]): a line's place plus this never changes.
     pub(super) moved: Signal<usize>,
+    /// The name field under a line being saved, and whether it has the keyboard focus.
+    pub(super) save_field: ElementRef,
+    pub(super) save_focused: Signal<bool>,
+    /// The number of the `!` line typed last ([`Typed::id`]).
+    typed_last: Signal<u64>,
     pub(in crate::live::console) caused: Signal<Option<Caused>>,
     /// Lines typed before (oldest first), and where ↑ is among them: in
     /// memory for this run of the app only, never written to a file.
@@ -123,6 +142,28 @@ impl Term {
         }
     }
 
+    /// Adds the `!` line `line` as it was typed; gives its [`Typed::id`].
+    pub(super) fn add_typed(self, line: String) -> u64 {
+        let id = self.typed_last.get_untracked() + 1;
+        self.typed_last.set(id);
+        self.add(Kind::You, [line]);
+        self.lines.update(|v| {
+            if let Some(l) = v.last_mut() {
+                l.typed = Some(Typed { id, ..Typed::default() });
+            }
+        });
+        id
+    }
+
+    /// The `!` line `id` changes, if the console still has it.
+    pub(super) fn update_typed(self, id: u64, f: impl FnOnce(&mut Typed)) {
+        self.lines.update(|v| {
+            if let Some(t) = v.iter_mut().rev().filter_map(|l| l.typed.as_mut()).find(|t| t.id == id) {
+                f(t);
+            }
+        });
+    }
+
     /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten,
     /// and a `!` line running there is stopped, so the prompt takes a line again at once.
     pub fn forget_shells(self, id: u64) {
@@ -149,6 +190,9 @@ impl Term {
             sel: signal(0),
             lines: signal(Vec::new()),
             moved: signal(0),
+            save_field: element_ref(),
+            save_focused: signal(false),
+            typed_last: signal(0),
             caused: signal(None),
             history: signal(Vec::new()),
             hist_at: signal(None),

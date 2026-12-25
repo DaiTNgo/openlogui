@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** done 2026-12-25 on claude/otlp-records, tests pass; not merged into main
+**Status:** done 2026-12-25 on claude/otlp-records, tests pass; in local main
 
 - [x] `read_otlp` reads whole lines through the table of split lines, never a record as if it were a request
 - [x] `Src.line` of a record is its row in the file, so "Go to Line" and the way from a row to its span are of the record

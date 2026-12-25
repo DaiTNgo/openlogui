@@ -17,7 +17,7 @@ impl Undo {
     pub fn put_back(self, w: Ws) {
         match self {
             Undo::Marks(kept) => w.marks.kept.set(kept),
-            Undo::Lists { kept, lists, list, names } => crate::marks::bookmarks::put_lists_back(w, kept, lists, list, names),
+            Undo::Lists { kept, lists, list, names } => crate::marks::actions::put_lists_back(w, kept, lists, list, names),
         }
     }
 }

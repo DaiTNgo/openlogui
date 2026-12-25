@@ -259,6 +259,15 @@ fn a_source_files_log_format_and_every_file() {
     until(&mut app, "kept", |a| !shows(a, "space-ask") && shows(a, "columns-head-thread"));
     alone(&mut app, 1, "Auto-detect");
     whole(&mut app);
+    // From the title bar's menu: asked under the name there.
+    app.press("id:title-space").unwrap();
+    settle(&mut app, 200);
+    app.choose_menu_item("Log Format > plain").unwrap();
+    until(&mut app, "the card in the title bar", |a| shows(a, "space-ask"));
+    let (card, name) = (frame(&app, "space-ask"), frame(&app, "title-space"));
+    assert!(card.1 >= name.3 && card.1 - name.3 < 16.0 && card.0 < name.2 && card.2 > name.0, "under the name: {card:?} {name:?}");
+    app.press("id:space-ask-keep").unwrap();
+    until(&mut app, "kept", |a| !shows(a, "space-ask") && !shows(a, "columns-head-thread"));
     // Enter keeps them too: the default button has the focus.
     pick(&mut app, "space-1", "Auto-detect");
     settle(&mut app, 500);

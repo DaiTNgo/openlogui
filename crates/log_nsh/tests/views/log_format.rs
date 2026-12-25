@@ -204,6 +204,13 @@ fn a_log_space_reads_with_one_log_format_and_its_columns_follow_it() {
     let files = texts(&app);
     assert!(files.iter().any(|t| t == "api"), "the status bar: {files:?}");
 
+    // worker.log reads alone with another format: the question about it hangs from the Log Space's row, over the
+    // files. Kept, worker.log still reads with its own.
+    assert!(shows(&app, "space-ask"), "{:?}", texts(&app));
+    app.press("id:space-ask-keep").unwrap();
+    settle(&mut app, 200);
+    assert!(!shows(&app, "space-ask"), "{:?}", texts(&app));
+
     // Open in new Log Space on worker.log: it reads with its own format.
     let worker_row = if shows(&app, "mismatch-1-0") { 0 } else { 1 };
     app.right_click(&format!("id:space-1-file-{worker_row}")).unwrap();

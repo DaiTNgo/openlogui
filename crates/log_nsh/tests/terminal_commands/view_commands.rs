@@ -247,6 +247,24 @@ fn view_commands_run_on_the_view_they_are_given() {
     assert_eq!((out["moved"].as_u64(), out["to"].as_u64()), (Some(1), Some(1)), "{out}");
     assert_eq!(off_ui(&mut app, vt::bookmark_lists()).0, vec![1]);
     assert!(off_ui(&mut app, vt::bookmarks()).iter().all(|b| b.list == 1));
+    // Three more, 2 with a Bookmark, 3 with a name: the unused one closes, then all but 3.
+    for (n, row) in [(2, Some(0)), (3, None), (4, None)] {
+        ok(&mut app, None, "bottom_view.new_bookmarks", Value::Null);
+        match row {
+            Some(row) => ok(&mut app, agent, "bookmark.create", json!({ "rows": [row], "list": n })),
+            None if n == 3 => ok(&mut app, agent, "bookmark.rename_list", json!({ "list": n, "name": "keep" })),
+            None => Value::Null,
+        };
+    }
+    let all = off_ui(&mut app, vt::bookmarks()).len();
+    assert_eq!(ok(&mut app, agent, "bookmark.close_unused_lists", Value::Null)["closed"], json!([4]));
+    assert_eq!(ok(&mut app, agent, "bookmark.close_unused_lists", Value::Null)["closed"], json!([]), "nothing more to close");
+    let out = ok(&mut app, agent, "bookmark.close_other_lists", json!({ "list": 3 }));
+    assert_eq!((&out["closed"], &out["to"]), (&json!([1, 2]), &json!(3)), "{out}");
+    assert!(out["moved"].as_u64().unwrap() >= 2, "{out}");
+    assert_eq!(off_ui(&mut app, vt::bookmark_lists()).0, vec![3]);
+    let after = off_ui(&mut app, vt::bookmarks());
+    assert!(after.len() == all && after.iter().all(|b| b.list == 3), "{after:?}");
 
     // Remove, edit, move and target a Bookmark (mcp-parity 03).
     let out = ok(&mut app, agent, "bookmark.create", json!({ "rows": [0, 2, 5], "note": "first" }));

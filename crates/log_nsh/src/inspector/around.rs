@@ -88,7 +88,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
     });
     view().flex_none().child(dynamic(move || {
         let Some(a) = shown.get() else { return view() };
-        let mut out = view().pr_3p5().pb_2p5().gap_2().test_id("inspector-around");
+        let mut out = view().px_3p5().pb_2p5().gap_2().test_id("inspector-around");
         let mut hits = 0usize;
         if let Some(json) = a.resource {
             out = out.child(part(w, head, "resource", "Resource", json, &mut hits));
@@ -110,7 +110,7 @@ fn part(w: Ws, head: Memo<Option<(usize, Under)>>, name: &'static str, title: &'
     let look = Look::of(&pal, &json, syntax, hl.as_deref(), Vec::new());
     let shown = if pretty { pretty_json::rows(&json) } else { vec![PrettyRow { range: 0..json.len(), depth: 0 }] };
     let mut pieces = Vec::new();
-    let mut texts = view().pl(px(super::panel::GUTTER_W));
+    let mut texts = view();
     for (k, p) in shown.iter().enumerate() {
         pieces.push(Piece { line: 0, range: p.range.clone() });
         let t = piece(&json, p.range.clone(), &look, "inspector-around-hit", hits).continues_text(k > 0).whitespace_normal().test_id(&format!("inspector-{name}-{k}"));
@@ -127,5 +127,5 @@ fn part(w: Ws, head: Memo<Option<(usize, Under)>>, name: &'static str, title: &'
             crate::marks::markers::text_selected(w, row, cell, "", CellAt::Outside, &text, None);
         })
         .test_id(&format!("inspector-{name}-text"));
-    view().gap_1().child(heading(title).select_none().pl(px(super::panel::GUTTER_W)).test_id(&format!("inspector-{name}-head"))).child(texts)
+    view().gap_1().child(heading(title).select_none().test_id(&format!("inspector-{name}-head"))).child(texts)
 }

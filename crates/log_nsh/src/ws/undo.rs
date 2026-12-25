@@ -24,12 +24,12 @@ pub enum Undo {
 impl Ws {
     /// Takes back the newest change (⌘Z, or the note's Undo).
     pub fn undo(self) {
-        let Ws { undo_stack, toast, .. } = self;
+        let Ws { undo_stack, .. } = self;
         let mut v = undo_stack.get();
         let Some(last) = v.pop() else { return };
         undo_stack.set(v);
         self.put_back_step(last);
-        toast.set(None);
+        self.toast_gone();
     }
 
     /// Puts one step back (a `Group`: its steps, last first).

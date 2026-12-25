@@ -100,6 +100,7 @@ mod tab_strip_reveal;
 mod text_fits;
 mod themes;
 mod time_deltas;
+mod title_bar;
 mod value_lists;
 mod view_bar_tiers;
 mod view_navigation;

@@ -18,16 +18,8 @@ use super::band::{process_band, time_band};
 pub const PRETTY: &str = log_core::prefs::INSPECTOR_PRETTY;
 /// The most lines of a block the Inspector shows.
 const MAX_BLOCK: usize = 2000;
-/// After a line number: no selection takes it for a list marker of the
-/// line's text, as it takes a short text beside a text (four word joiners).
-const NOT_A_MARKER: &str = "\u{2060}\u{2060}\u{2060}\u{2060}";
 /// One level of Pretty's indent: two characters of the Inspector's text.
 pub(super) const INDENT: f32 = font::TREE_INDENT;
-/// The line-number gutter on the left of the text (and the empty notice's
-/// inset, so it lines up with the text): one of a kind, room for
-/// "1 284 902" in `text_xs()` plus its right padding.
-pub(super) const GUTTER_W: f32 = 64.0;
-
 pub fn pretty_on(w: Ws) -> bool {
     w.set.prefs().with(|p| p.switch(PRETTY))
 }
@@ -91,10 +83,10 @@ pub fn body(w: Ws) -> View {
         }
     });
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(view().child(dynamic(move || {
-        let body = view().pt_2p5().pb_2p5().pr_3p5();
+        let body = view().pt_2p5().pb_2p5().px_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
-            return body.pl(px(GUTTER_W)).child(note("Click a line to see all of its text here.", NoteTone::Hint));
+            return body.child(note("Click a line to see all of its text here.", NoteTone::Hint));
         };
         // The lines of the rows, which are the same in every space of one build.
         let Some(sp) = w.file.get_untracked() else { return body };
@@ -106,7 +98,7 @@ pub fn body(w: Ws) -> View {
         let mut pieces: Vec<crate::inspector::pretty::Piece> = Vec::new();
         let mut refs = Vec::new();
         let multi = rows.len() > 1;
-        // The number beside a row is the Gutter's: its line's in the file when rows are not one a line.
+        // The line's number as the Gutter gives it: in the file when rows are not one a line.
         let numbered = sp.space.file_numbered();
         let number = |row: usize| if numbered { sp.space.numbering(row).map(|(line, _)| line) } else { None }.unwrap_or(row + 1);
         // A record says which of its line's it is (only the head of a block can be one).
@@ -132,27 +124,13 @@ pub fn body(w: Ws) -> View {
                     .element_ref(&r)
                     .bg(move || if current() { theme().accent } else { rgba(0).into() })
                     .test_id(&format!("inspector-row-{}", row + 1))
-                    // Rows a Pretty line adds have no number: it is on its first row only.
-                    // It is no list marker to a copy (a short text beside the text is):
-                    // word joiners, which show nothing, make it longer.
-                    .child(
-                        mono(format!("{}{NOT_A_MARKER}", grouped(number(row))))
-                            .select_none()
-                            .flex_none()
-                            .w(px(GUTTER_W))
-                            .pr_2p5()
-                            .text_right()
-                            .text_xs()
-                            // Darker on the current line's row.
-                            .text_color(move || if current() { theme().foreground } else { theme().ghost() }),
-                    )
                     .child(texts),
             );
         }
         *rows_shown.borrow_mut() = refs;
         let (rows, lines, pieces) = (std::rc::Rc::new(rows), std::rc::Rc::new(lines), std::rc::Rc::new(pieces));
         let body = match record {
-            Some(said) => body.child(ui(said).select_none().pl(px(GUTTER_W)).pb_1().text_color(theme().muted_foreground).test_id("inspector-record")),
+            Some(said) => body.child(ui(said).select_none().pb_1().text_color(theme().muted_foreground).test_id("inspector-record")),
             None => body,
         };
         body.child(

@@ -23,7 +23,7 @@ use log_core::hl_template::{FormatKey, HlRule, Source, SpaceHighlights, same_lis
 use log_core::hl_template_store::HighlightTemplateStore;
 use log_core::bookmarks::Saved;
 use crate::spaces::timeline::Space;
-use crate::ws::{GroupId, ViewId, Ws};
+use crate::ws::{GroupId, Page, StripTab, ViewId, Ws};
 use log_core::filter::FilterState;
 use log_core::workspace::ViewMode;
 use serde::{Deserialize, Serialize};
@@ -823,6 +823,33 @@ impl TabRef {
     }
 }
 
+/// A tab of the user's that comes back after a restart, as the order of the tabs names it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum KeptTab {
+    /// Of a Log Space, or of its file shown alone.
+    Log(u64, Option<usize>),
+    /// Of the Compare with this id.
+    Compare(u64),
+}
+
+impl KeptTab {
+    /// None: the tab of a page that does not come back (Settings, a Device, ...).
+    fn of(t: &StripTab) -> Option<Self> {
+        match t {
+            StripTab::Log(space, part) => Some(KeptTab::Log(*space, *part)),
+            StripTab::Page(Page::Compare(id)) => Some(KeptTab::Compare(*id)),
+            StripTab::Page(_) => None,
+        }
+    }
+
+    pub fn strip_tab(self) -> StripTab {
+        match self {
+            KeptTab::Log(space, part) => StripTab::Log(space, part),
+            KeptTab::Compare(id) => StripTab::Page(Page::Compare(id)),
+        }
+    }
+}
+
 /// What `spaces.json` holds: every Log Space (without its lines), the tabs
 /// in tab order, and the tab shown (its place in `tabs`). Each Log Space
 /// keeps its own Highlight Rules ([`SpaceEntry::highlights`]).
@@ -836,6 +863,10 @@ pub struct SpacesFile {
     /// The Compare tabs open (`compare-runs`): they have no row on the sidebar.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compares: Vec<CompareSpec>,
+    /// The order of `tabs` and `compares` together, once the user dragged a tab. Empty: the
+    /// Compare tabs come after the others (also a file written before it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tab_order: Vec<KeptTab>,
     /// What a version 1 file held: the Project's Highlight Rules, one list
     /// for every Log Space. Read to be moved ([`SpacesFile::migrate_highlights`],
     /// which leaves this empty), never written.
@@ -859,7 +890,7 @@ thread_local! {
 
 impl SpacesFile {
     pub fn empty() -> Self {
-        SpacesFile { version: SPACES_VERSION, spaces: Vec::new(), tabs: Vec::new(), active: None, compares: Vec::new(), rules: Vec::new() }
+        SpacesFile { version: SPACES_VERSION, spaces: Vec::new(), tabs: Vec::new(), active: None, compares: Vec::new(), tab_order: Vec::new(), rules: Vec::new() }
     }
 
     /// The biggest Highlight Rule id any Log Space holds in a list of its own
@@ -896,7 +927,10 @@ impl SpacesFile {
         let tabs: Vec<TabRef> = w.tabs.with_untracked(|v| v.iter().filter(|t| t.is_user()).copied().collect());
         let key = if user { crate::spaces::show::view_key(w) } else { w.user_key.get() };
         let active = key.and_then(|(id, part)| tabs.iter().position(|t| t.space == id && t.part == part));
-        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares: w.cmp.specs().get_untracked(), rules: Vec::new() }
+        let compares = w.cmp.specs().get_untracked();
+        // `tabs` alone says the order of the Log Spaces' tabs.
+        let tab_order = if compares.is_empty() { Vec::new() } else { w.tab_order.with_untracked(|v| v.iter().filter_map(KeptTab::of).collect()) };
+        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares, tab_order, rules: Vec::new() }
     }
 
     pub fn to_json(&self) -> String {
@@ -1349,7 +1383,7 @@ mod tests {
         let mut e = SpaceEntry::new(3, "auth".into(), SpaceKind::Static, ViewState::default());
         e.sources = vec![SourceSpec::Local("/x/auth.log".into())];
         e.names = vec!["auth.log".into()];
-        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: vec![TabRef::user(3, None)], active: Some(0), compares: Vec::new(), rules: Vec::new() };
+        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: vec![TabRef::user(3, None)], active: Some(0), compares: Vec::new(), tab_order: Vec::new(), rules: Vec::new() };
         let v: serde_json::Value = serde_json::from_str(&f.to_json()).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort();
@@ -1371,7 +1405,7 @@ mod tests {
         e.compare_start = Some(StartKeyword { text: "START checkout".into(), regex: false });
         let side = |run| CompareSide { space: 3, keyword: StartKeyword { text: "START checkout".into(), regex: true }, run };
         let spec = CompareSpec { id: 7, left: side(1), right: side(2) };
-        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: Vec::new(), active: None, compares: vec![spec.clone()], rules: Vec::new() };
+        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: Vec::new(), active: None, compares: vec![spec.clone()], tab_order: vec![KeptTab::Compare(7), KeptTab::Log(3, None)], rules: Vec::new() };
         let back = SpacesFile::from_json(&f.to_json()).unwrap();
         assert_eq!(back, f);
         assert_eq!(back.compares[0].right.run, 2);
@@ -1379,7 +1413,7 @@ mod tests {
         assert_eq!(back.spaces[0].compare_start.as_ref().map(|k| k.text.as_str()), Some("START checkout"));
         // A file written before Compare has neither: it loads with none.
         let old = SpacesFile::from_json(&SpacesFile::empty().to_json()).unwrap();
-        assert!(old.compares.is_empty());
+        assert!(old.compares.is_empty() && old.tab_order.is_empty());
     }
 
     /// A version 1 file: `n` Log Spaces and the Project's `rules` (what that version wrote).

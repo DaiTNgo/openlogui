@@ -84,11 +84,20 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
     let closed = computed(move || compact.get() && !focused.get());
     // Whether what was typed was sent, and not edited since.
     let sent = signal(false);
+    // Why Enter went nowhere: under the field until the text changes.
+    let refused = signal(None::<String>);
+    let frame_ref = element_ref();
     // Enter, or ↵: Go to Time's Command with what was typed (one way to go there).
     let go_to_time = move || {
         let cx = crate::command::ctx::Ctx::shown(w).with_args(serde_json::json!({ "time": gt_q.get_untracked() }));
         sent.set(true);
-        let _ = super::nav::go_to_time(&cx);
+        match super::nav::go_to_time(&cx) {
+            Err(why) if !gt_q.with_untracked(|q| q.trim().is_empty()) => {
+                refused.set(Some(why));
+                gt_field.focus();
+            }
+            _ => gt_field.blur(),
+        }
     };
     // A jump empties the field, later: the compact one then closes.
     effect(move || {
@@ -150,6 +159,7 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
             }
         })
         .test_id("go-to-time")
+        .element_ref(&frame_ref)
         .tooltip(crate::kit::overlay::tip_live(tip))
         .child(lead_slot(icon(Lucide::Clock, size::ICON).text_color(
             move || {
@@ -170,9 +180,12 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
                 .value(gt_q)
                 .on_change(move |s: &str| {
                     sent.set(false);
+                    refused.set(None);
                     gt_q.set(s.to_string());
                 })
                 .on_submit(move |_: &str| go_to_time())
+                // Refused, the focus stays; gone there, `go_to_time` lets it go.
+                .submit_behavior(nsh_core::SubmitBehavior::Submit)
                 .on_focus(move || focused.set(true))
                 .on_blur(move || focused.set(false))
                 .element_ref(&gt_field)
@@ -233,6 +246,9 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
         .on_layout(move |b: &Bounds<Points>| slot_x.set(b.origin.x.0))
         .test_id("go-to-time-slot")
         .child(icon_btn)
+        .child(when(move || focused.get() && refused.with(|r| r.is_some()), move || {
+            crate::kit::overlay::hint_at(&frame_ref, "go-to-time-refused", refused.get_untracked().unwrap_or_default(), move || refused.set(None))
+        }))
         .child(field)
 }
 

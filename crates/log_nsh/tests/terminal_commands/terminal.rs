@@ -292,6 +292,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press("id:term-save-do").unwrap();
     settle(&mut app, 200);
     assert!(!shows(&app, "id:term-save-form"));
+    assert!(has(&app, "Saved. Type /echo to run it."), "{:?}", texts(&app));
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("name = \"echo\"") && mine.contains("run = \"echo saved\""), "{mine}");
     std::fs::write(cfg.join("commands.toml"), MINE).unwrap();
@@ -483,30 +484,40 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press("id:cmds-row-login").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:page-command"), "{:?}", texts(&app));
-    assert!(has(&app, "in every Project · saved as you type"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:cmd-saved") && has(&app, "My commands"), "{:?}", texts(&app));
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Sign in").unwrap();
     settle(&mut app, 200);
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("about = \"Sign in\"") && mine.contains("name = \"deploy\""), "{mine}");
 
-    // + New command lands in My commands, opened in its tab, with Undo in the banner.
+    // New Command… asks first; Create writes it in My commands, opens its tab, and the note takes it back.
     app.press("id:cmds-new").unwrap();
     settle(&mut app, 200);
-    assert!(shows(&app, "id:cmds-banner") && shows(&app, "id:page-command"), "{:?}", texts(&app));
-    assert!(std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-command"));
-    app.press("id:cmds-banner-undo").unwrap();
-    settle(&mut app, 200);
-    assert!(!std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-command"));
-
-    // + Add Set makes a named Set used in this Project.
-    app.press("id:cmds-add-set").unwrap();
+    assert!(shows(&app, "id:cmds-new-dialog"), "{:?}", texts(&app));
+    assert!(!std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-tool"), "nothing written before Create");
+    app.type_text("id:cmds-new-script", "my-tool --now").unwrap();
     settle(&mut app, 150);
-    app.type_text("id:cmds-add-name", "ops").unwrap();
-    settle(&mut app, 150);
-    app.press("id:cmds-add-create").unwrap();
+    app.press("id:cmds-new-create").unwrap();
     settle(&mut app, 300);
-    let set = std::fs::read_to_string(cfg.join("command-sets/ops.toml")).unwrap_or_else(|e| panic!("{e}: {:?} {:?}", app.screen().input_text("id:cmds-add-name"), texts(&app)));
+    assert!(!shows(&app, "id:cmds-new-dialog") && shows(&app, "id:page-command"), "{:?}", texts(&app));
+    assert!(std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-tool"));
+    app.press("id:undo").unwrap();
+    settle(&mut app, 200);
+    assert!(!std::fs::read_to_string(cfg.join("commands.toml")).unwrap().contains("my-tool"));
+
+    // "Commands: Add Set…" opens New Set; Create Set makes a named Set used in this Project.
+    app.press_key("mod+k").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:pal-input", "add set").unwrap();
+    settle(&mut app, 200);
+    app.press("id:pal-commands-add_set").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:cmds-set-name", "ops").unwrap();
+    settle(&mut app, 150);
+    app.press("id:cmds-set-create").unwrap();
+    settle(&mut app, 300);
+    let set = std::fs::read_to_string(cfg.join("command-sets/ops.toml")).unwrap_or_else(|e| panic!("{e}: {:?}", texts(&app)));
     assert!(set.contains(&proj.display().to_string()), "{set}");
     until(&mut app, "the Set shows", |a| shows(a, "id:cmds-set-ops"));
 

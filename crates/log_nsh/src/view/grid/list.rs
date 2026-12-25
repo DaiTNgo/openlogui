@@ -305,6 +305,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                         None => (view().h(px(row_h)), None),
                     });
                     let row = with_ground(row, paint, g.current).row_id(|| kind.row_id(n));
+                    let row = if g.current { row.element_ref(&w.current_row[usize::from(!main)]) } else { row };
                     // The Time Gap: over the row's top edge, not a row of its own.
                     let row = match gap {
                         Some(label) => row.relative().child(crate::view::nav::gap_mark(label, n, w.widths.with(|wd| wd.gutter))),

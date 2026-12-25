@@ -582,22 +582,15 @@ pub fn add_rows(cx: &Ctx) -> Result<Value, String> {
 /// Bookmark: Rename List: a Bookmarks list's name, as typed on its tab.
 pub fn rename_list(cx: &Ctx) -> Result<Value, String> {
     let n = list_arg(cx, "list")?;
-    let name = crate::marks::bookmarks::rename_list(cx.w, n, cx.text("name").unwrap_or_default());
+    let name = crate::marks::actions::rename_list(cx.w, n, cx.text("name").unwrap_or_default());
     Ok(json!({ "list": n, "name": name }))
 }
 
 /// Bookmark: Close List: its Bookmarks move to the first list left (its ×), with an Undo.
 pub fn close_list(cx: &Ctx) -> Result<Value, String> {
-    let w = cx.w;
     let n = list_arg(cx, "list")?;
-    let lists = w.marks.lists().get_untracked();
-    if lists.len() < 2 {
-        return Err("the last Bookmarks list stays".into());
-    }
-    let to = lists.iter().copied().find(|&x| x != n).unwrap_or(1);
-    let moved = w.marks.kept().with_untracked(|k| k.bookmarks.iter().filter(|b| b.list == n).count());
-    crate::marks::bookmarks::close_list(w, n);
-    Ok(json!({ "closed": n, "moved": moved, "to": to }))
+    let done = crate::marks::actions::close_list(cx.w, n).ok_or("the last Bookmarks list stays")?;
+    Ok(json!({ "closed": n, "moved": done.moved, "to": done.to }))
 }
 
 /// What Bookmark: Close Other Lists takes.
@@ -607,14 +600,13 @@ pub const KEEP_LIST: &[Arg] = &[Arg::optional("list", ArgKind::Int, "The Bookmar
 pub fn close_other_lists(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let n = if cx.arg("list").is_some() { list_arg(cx, "list")? } else { w.marks.list().get_untracked() };
-    let closed = crate::marks::bookmarks::others_of(w, n);
-    let moved = crate::marks::bookmarks::close_other_lists(w, n);
-    Ok(json!({ "closed": closed, "moved": moved, "to": n }))
+    let done = crate::marks::actions::close_other_lists(w, n);
+    Ok(json!({ "closed": done.closed, "moved": done.moved, "to": done.to }))
 }
 
 /// Bookmark: Close Unused Lists: those without a name of their own and without a Bookmark in any Log Space, with one Undo.
 pub fn close_unused_lists(cx: &Ctx) -> Result<Value, String> {
-    Ok(json!({ "closed": crate::marks::bookmarks::close_unused_lists(cx.w) }))
+    Ok(json!({ "closed": crate::marks::actions::close_unused_lists(cx.w) }))
 }
 
 /// Bookmark: Switch List: the Bookmarks list that is open (and that a new
@@ -622,11 +614,11 @@ pub fn close_unused_lists(cx: &Ctx) -> Result<Value, String> {
 pub fn switch_list(cx: &Ctx) -> Result<Value, String> {
     let n = list_arg(cx, "list")?;
     if cx.on_screen() {
-        crate::marks::bookmarks::open_list(cx.w, n);
+        crate::marks::actions::open_list(cx.w, n);
     } else {
-        crate::marks::bookmarks::select_list(cx.w, n);
+        crate::marks::actions::select_list(cx.w, n);
     }
-    Ok(json!({ "list": n, "name": crate::marks::bookmarks::list_name(cx.w, n) }))
+    Ok(json!({ "list": n, "name": crate::marks::actions::list_name(cx.w, n) }))
 }
 
 /// What Bookmark: Remove and Bookmark: Set Target take (Set Target: none = off).

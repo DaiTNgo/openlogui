@@ -111,12 +111,12 @@ fn a_flood_of_a_terminal_command_is_bounded_and_hears_stop() {
         settle(app, 150);
     };
     double(&mut app, "id:cmds-row-flood");
-    until_long(&mut app, "the flood ends", |a| has(a, "done · exit 0"));
+    until_long(&mut app, "the flood ends", |a| texts(a).iter().any(|t| t.starts_with("Done on ")));
     assert_bounded(&copied(&mut app, "cmd-res-console"));
     double(&mut app, "id:cmds-row-forever");
-    until_long(&mut app, "it runs", |a| shows(a, "id:cmd-res-stop") && flooding(a));
-    app.press("id:cmd-res-stop").unwrap();
-    until(&mut app, "ended on the Device", |a| has(a, "stopped") && stopped(&r, 2));
+    until_long(&mut app, "it runs", |a| has(a, "Stop") && flooding(a));
+    app.press("id:cmd-try").unwrap();
+    until(&mut app, "ended on the Device", |a| texts(a).iter().any(|t| t.starts_with("Stopped on ")) && stopped(&r, 2));
 
     drop(app);
     let _ = std::fs::remove_dir_all(&root);

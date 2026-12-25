@@ -73,6 +73,8 @@ pub struct Ws {
     pub undo_stack: Signal<Vec<Undo>>,
     /// The short note in the status bar, if one shows.
     pub toast: Signal<Option<Toast>>,
+    /// The current line's row in the Main View and in the Bottom View, while it is drawn there.
+    pub(crate) current_row: [ElementRef; 2],
     /// What `view/` keeps: the Agent Tabs' Views, the column widths (written by `view/` only).
     pub vw: crate::view::ViewsState,
     /// How wide each column is, for the Column Headers and the rows of both views.
@@ -90,7 +92,7 @@ pub struct Ws {
     /// one shows, the center is that page instead of the Log Space in `file`.
     pub pages: Signal<Vec<Page>>,
     /// The user's tabs, of Log Spaces and pages together, as last dragged (empty: never;
-    /// `shell::tab_order`). For the session only. Written in `ws/ids.rs` only.
+    /// `shell::tab_order`). Kept across restarts for the tabs that come back (`SpacesFile::tab_order`). Written in `ws/ids.rs` only.
     pub tab_order: Signal<Vec<StripTab>>,
     pub page: Signal<Option<Page>>,
     /// The Compare tabs: their two sides, what they worked out, and the picker.
@@ -191,6 +193,7 @@ impl Ws {
             gt_field: element_ref(),
             undo_stack: signal(Vec::new()),
             toast: signal(None),
+            current_row: [element_ref(), element_ref()],
             vw,
             widths: vw.widths(),
             list: element_ref(),

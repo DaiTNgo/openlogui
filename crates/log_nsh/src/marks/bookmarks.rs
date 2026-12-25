@@ -9,7 +9,6 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use crate::bottom::FpTab;
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::kit::Appearance;
@@ -507,9 +506,6 @@ pub struct Tabs {
     pub names: Vec<(u32, String)>,
 }
 
-/// The longest name of a Bookmarks list.
-pub const LIST_NAME_MAX: usize = 40;
-
 impl Tabs {
     pub fn to_text(&self) -> String {
         let lists: Vec<String> = self.lists.iter().map(u32::to_string).collect();
@@ -572,7 +568,7 @@ fn tabs_now(w: Ws) -> Tabs {
 
 /// The Palette's New Bookmarks (the same as + in the Bookmarks group).
 pub fn add_command(w: Ws) {
-    w.palette.add(crate::command::Command { log_only: true, ..crate::command::Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", new_list) });
+    w.palette.add(crate::command::Command { log_only: true, ..crate::command::Command::window("bottom_view.new_bookmarks", "Bottom View", "New Bookmarks", super::actions::new_list) });
 }
 
 /// Puts back what `bottom_tabs.tsv` kept.
@@ -583,189 +579,18 @@ fn load_tabs(w: Ws) {
     w.marks.names.set(t.names);
 }
 
-/// The Bookmarks list `n` is the open one (the Bottom View stays as it is).
-pub fn select_list(w: Ws, n: u32) {
-    w.marks.list.set(n);
-}
-
-/// The Bookmarks list `n` opens (in its place).
-pub fn open_list(w: Ws, n: u32) {
-    w.marks.list.set(n);
-    crate::bottom::open_on(w, FpTab::Bookmarks);
-}
-
-/// + in Bookmarks: a new, empty list at the end of the group. The open list, if it is still unused, is that list:
-/// + pressed again makes no other.
-pub fn new_list(w: Ws) {
-    let open = w.marks.list().get_untracked();
-    if unused_lists(w).contains(&open) {
-        open_list(w, open);
-        return;
-    }
-    let n = w.marks.lists().with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
-    w.marks.lists.update(|v| v.push(n));
-    open_list(w, n);
-}
-
-/// The lists with no Bookmark in any Log Space, read now or kept, and no name given by the user. Not "empty
-/// here": the lists are the whole app's, and one empty in the Log Space shown can hold another's Bookmarks.
-fn unused_lists(w: Ws) -> Vec<u32> {
-    let mut used: Vec<u32> = w.marks.kept().with_untracked(|k| k.bookmarks.iter().map(|b| b.list).collect());
-    w.spaces.with_untracked(|v| used.extend(v.iter().flat_map(|e| e.bookmarks.iter().map(|b| b.list))));
-    used.extend(super::kept::waiting_lists());
-    w.marks.names().with_untracked(|v| used.extend(v.iter().map(|(n, _)| *n)));
-    w.marks.lists().with_untracked(|v| v.iter().copied().filter(|n| !used.contains(n)).collect())
-}
-
-/// Close list (× of a list, while there are two or more): its Bookmarks
-/// move, in their order, to the end of the first list left; none is
-/// removed and nothing is asked. ⌘Z opens the list again with its name and
-/// its Bookmarks.
-pub fn close_list(w: Ws, n: u32) {
-    let to = w.marks.lists().with_untracked(|v| v.iter().copied().find(|&x| x != n));
-    if let Some(to) = to {
-        close_lists(w, &[n], to);
-    }
-}
-
-/// The lists "Close other lists" of list `n` closes.
-pub fn others_of(w: Ws, n: u32) -> Vec<u32> {
-    w.marks.lists().with_untracked(|v| v.iter().copied().filter(|&x| x != n).collect())
-}
-
-/// Close other lists: list `n` alone stays, with the Bookmarks of the others after its own. How many Bookmarks moved.
-pub fn close_other_lists(w: Ws, n: u32) -> usize {
-    close_lists(w, &others_of(w, n), n)
-}
-
-/// The lists "Close unused lists" closes: every unused one ([`unused_lists`]), but for the open one when no list is used.
-pub fn to_tidy(w: Ws) -> Vec<u32> {
-    let mut unused = unused_lists(w);
-    if unused.len() == w.marks.lists().with_untracked(|v| v.len()) {
-        let open = w.marks.list().get_untracked();
-        unused.retain(|&n| n != open);
-    }
-    unused
-}
-
-/// Close unused lists: the lists closed.
-pub fn close_unused_lists(w: Ws) -> Vec<u32> {
-    let unused = to_tidy(w);
-    let left = w.marks.lists().with_untracked(|v| v.iter().copied().find(|n| !unused.contains(n)));
-    if let Some(to) = left {
-        close_lists(w, &unused, to);
-    }
-    unused
-}
-
-/// Closes the lists `gone`, their Bookmarks moved to the end of list `to`, with one Undo for all. How many moved.
-fn close_lists(w: Ws, gone: &[u32], to: u32) -> usize {
-    let lists = w.marks.lists().get_untracked();
-    let rest: Vec<u32> = lists.iter().copied().filter(|x| !gone.contains(x)).collect();
-    if rest.len() == lists.len() || !rest.contains(&to) {
-        return 0;
-    }
-    let closed = lists.len() - rest.len();
-    let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists: lists.clone(), list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
-    let to_name = list_name(w, to);
-    let mut moved = 0;
-    w.marks.kept.update(|k| {
-        let (mut theirs, others): (Vec<_>, Vec<_>) = std::mem::take(&mut k.bookmarks).into_iter().partition(|b| gone.contains(&b.list));
-        moved = theirs.len();
-        for b in &mut theirs {
-            b.list = to;
-        }
-        k.bookmarks = others;
-        k.bookmarks.extend(theirs);
-    });
-    // The open list closed: where its Bookmarks went; with none to follow, the list after it, or before.
-    let open = w.marks.list().get_untracked();
-    if gone.contains(&open) {
-        let beside = || {
-            let at = lists.iter().position(|&n| n == open).unwrap_or(0);
-            let left = |n: &&u32| !gone.contains(n);
-            lists[at..].iter().find(left).or_else(|| lists[..at].iter().rev().find(left)).copied()
-        };
-        w.marks.list.set(if moved > 0 { to } else { beside().unwrap_or(to) });
-    }
-    w.marks.lists.set(rest);
-    w.marks.names.update(|v| v.retain(|(m, _)| !gone.contains(m)));
-    if w.marks.renaming().get_untracked().is_some_and(|n| gone.contains(&n)) {
-        w.marks.renaming.set(None);
-    }
-    let what = if moved == 1 { "1 bookmark".to_string() } else { format!("{moved} bookmarks") };
-    let text = match (closed, moved) {
-        (1, 0) => "Bookmarks list closed".to_string(),
-        (1, _) => format!("Moved {what} to {to_name}"),
-        (n, 0) => format!("{n} Bookmarks lists closed"),
-        (n, _) => format!("{n} Bookmarks lists closed, {what} moved to {to_name}"),
-    };
-    w.did(text, undo);
-    moved
-}
-
-/// Undo of Close list: the lists, their names and the Bookmarks as they were.
-pub fn put_lists_back(w: Ws, kept: crate::marks::Kept, lists: Vec<u32>, list: u32, names: Vec<(u32, String)>) {
-    w.marks.kept.set(kept);
-    w.marks.lists.set(lists);
-    w.marks.names.set(names);
-    w.marks.list.set(list);
-}
-
-/// The name of Bookmarks list `n`: the one given to it, else "Bookmarks"
-/// (the first) or "Bookmarks N".
-pub fn list_name(w: Ws, n: u32) -> String {
-    w.marks.names().with_untracked(|v| v.iter().find(|(m, _)| *m == n).map(|(_, s)| s.clone())).unwrap_or_else(|| default_list_name(n))
-}
-
-pub fn default_list_name(n: u32) -> String {
-    if n == 1 { "Bookmarks".to_string() } else { format!("Bookmarks {n}") }
-}
-
-/// A name as typed, kept: trimmed, at most [`LIST_NAME_MAX`] characters;
-/// None when empty (the default name comes back).
-pub fn clean_list_name(typed: &str) -> Option<String> {
-    let t: String = typed.trim().chars().take(LIST_NAME_MAX).collect();
-    let t = t.trim_end().to_string();
-    (!t.is_empty()).then_some(t)
-}
-
-/// Double click on a list's tab name, or "Rename…": its name becomes a field.
-pub fn start_rename(w: Ws, n: u32) {
-    w.marks.rename_text.set(list_name(w, n));
-    w.marks.renaming.set(Some(n));
-}
-
-/// Enter: the name typed is kept (empty: the default name).
-pub fn commit_rename(w: Ws) {
-    let Some(n) = w.marks.renaming().get_untracked() else { return };
-    w.marks.renaming.set(None);
-    rename_list(w, n, &w.marks.rename_text.get_untracked());
-}
-
-/// Bookmarks list `n` takes the name `typed` (cleaned; empty: its default
-/// name again). Its name now.
-pub fn rename_list(w: Ws, n: u32, typed: &str) -> String {
-    let name = clean_list_name(typed);
-    w.marks.names.update(|v| {
-        v.retain(|(m, _)| *m != n);
-        if let Some(name) = name {
-            v.push((n, name));
-        }
-    });
-    list_name(w, n)
-}
-
-/// Esc: the name stays as it was.
-pub fn cancel_rename(w: Ws) {
-    w.marks.renaming.set(None);
-}
 /// Puts back what `bottom_tabs.tsv` kept, then keeps the lists whenever they change.
 pub fn keep_lists(w: Ws) {
     load_tabs(w);
     effect(move || {
         let text = tabs_now(w).to_text();
         log_core::files::config_file::write_to(&tabs_file(), &text);
+    });
+    // Out of sight, a rename ends as Esc ends it: its field does not come back with the group, taking the keyboard.
+    effect(move || {
+        if !crate::bottom::in_sight(w, crate::bottom::FpTab::Bookmarks) && w.marks.renaming().with_untracked(|n| n.is_some()) {
+            super::actions::cancel_rename(w);
+        }
     });
 }
 
@@ -876,14 +701,5 @@ mod tests {
             r == 3
         }));
         assert_eq!(n.get(), 3);
-    }
-
-    #[test]
-    fn a_list_name_is_trimmed_cut_at_40_and_empty_is_the_default() {
-        assert_eq!(clean_list_name("  db timeout "), Some("db timeout".to_string()));
-        assert_eq!(clean_list_name("   "), None);
-        assert_eq!(clean_list_name(&"x".repeat(60)).map(|s| s.chars().count()), Some(LIST_NAME_MAX));
-        assert_eq!(default_list_name(1), "Bookmarks");
-        assert_eq!(default_list_name(3), "Bookmarks 3");
     }
 }

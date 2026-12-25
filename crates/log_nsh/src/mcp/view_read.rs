@@ -161,16 +161,17 @@ pub fn inspector(w: Ws, v: &TabView, n: Option<usize>) -> Result<Value, String> 
     let origin = match w.live.info().with_untracked(|m| m.get(&sp.id).cloned()) {
         Some(info) if sp.part.is_none() => Origin::Break(info.breaks.range(..=n).next_back().map(|(r, _)| *r)),
         Some(_) => Origin::Break(None),
-        None => Origin::First,
+        None => Origin::Static,
     };
     let looked = look(&sp.space, n, LOOK_BACK);
-    let time: Vec<Value> = band(&sp.space, n, origin, Some(looked))
+    let time: Vec<Value> = band(&sp.space, n, origin, Some(looked), None)
         .into_iter()
         .map(|s| {
             let kind = match s.kind {
                 Kind::Prev => "previous",
                 Kind::Module => "module",
-                Kind::File => "file",
+                Kind::Process => "process",
+                Kind::Next => "next",
                 Kind::First => "first",
                 Kind::Break => "break",
             };

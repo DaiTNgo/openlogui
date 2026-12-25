@@ -61,9 +61,12 @@ pub(crate) fn browsed(w: Ws, paths: Vec<PathBuf>, follow: bool, into: Option<u64
         crate::spaces::open::open_new_space(w, paths, None, Vec::new());
         return;
     }
-    let files: Vec<PathBuf> = paths.into_iter().filter(|p| !is_archive_name(&p.to_string_lossy())).collect();
+    let files: Vec<PathBuf> = paths.iter().filter(|p| !is_archive_name(&p.to_string_lossy())).cloned().collect();
     if files.is_empty() {
-        w.say("An archive opens in a Static Log Space only: switch to Open".to_string());
+        let label = if paths.len() == 1 { "Open it" } else { "Open them" };
+        // A path may hold any character but NUL.
+        let arg = paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\0");
+        w.say_with("An archive opens in a Static Log Space only".to_string(), ToastAction::Call { label, arg, run: |w, paths| crate::spaces::open::open_new_space(w, paths.split('\0').map(PathBuf::from).collect(), None, Vec::new()) });
         return;
     }
     follow_paths(w, files, into);

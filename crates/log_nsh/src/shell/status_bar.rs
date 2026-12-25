@@ -247,6 +247,9 @@ pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
                         ui(move || SharedString::from(match button() { Some(ToastButton::Act(a) | ToastButton::UndoAnd(a)) => a.label(), _ => "" })).text_xs().text_color(theme().primary).font_weight(FontWeight::SEMIBOLD),
                     )
                 }))
+                .child(when(move || toast.with(|t| t.as_ref().is_some_and(|t| t.stays)), move || {
+                    ibtn(Lucide::X, "Close this note", "toast-close").size(BtnSize::Xs).icon_color(theme().hint()).no_tip().on_press(move || w.toast_close())
+                }))
         }))
 })
 }

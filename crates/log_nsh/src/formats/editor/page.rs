@@ -609,33 +609,56 @@ pub fn tokens_matching(q: &str) -> Vec<&'static str> {
     }).collect()
 }
 
+/// Why a custom token cannot be added: whether it is its regex that is wrong, and what is.
+fn token_refusal(name: &str, re: &str) -> Option<(bool, String)> {
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Some((false, "A name is letters, digits and _, not a digit first".into()));
+    }
+    if re.is_empty() {
+        return Some((true, "Type the regex of what the token takes".into()));
+    }
+    compile_template(&format!("(?<{name}>{re})")).err().map(|e| (true, e.message))
+}
+
 /// "+ Custom token (name + regex)…": a named group `(?<name>regex)` at the end of the template.
 fn custom_token(w: Ws, page: String) -> View {
     let c = w.fmt.custom;
     let form = move || {
         let page = page.clone();
-        let part = |placeholder: &'static str, id: &'static str, get: fn(&(String, String)) -> String, set: fn(&mut (String, String), String)| {
-            field()
+        // What Add refused: whether it is the regex, and why. Typing takes it away.
+        let refused = signal(None::<(bool, String)>);
+        let (name_field, re_field) = (element_ref(), element_ref());
+        let part = |placeholder: &'static str, id: &'static str, at: nsh_core::element::ElementRef, regex: bool, get: fn(&(String, String)) -> String, set: fn(&mut (String, String), String)| {
+            let input = field()
                 .placeholder(placeholder)
+                .error_when(move || refused.with(|r| r.as_ref().is_some_and(|(re, _)| *re == regex)))
+                .element_ref(&at)
                 .value(move || c.with(|v| v.as_ref().map(get).unwrap_or_default()))
-                .on_change(move |t: &str| c.update(|v| if let Some(v) = v { set(v, t.to_string()) }))
-                .test_id(id)
+                .on_change(move |t: &str| {
+                    refused.set(None);
+                    c.update(|v| if let Some(v) = v { set(v, t.to_string()) })
+                })
+                .test_id(id);
+            // Each has its line for a refusal, always there: it moves nothing.
+            view().child(input).child(message_slot(id, move || refused.with(|r| r.as_ref().filter(|(re, _)| *re == regex).map(|(_, why)| why.clone())), || None))
         };
         let add = move || {
             let Some((name, re)) = c.get_untracked() else { return };
             let (name, re) = (name.trim().to_string(), re.trim().to_string());
-            if name.is_empty() || re.is_empty() || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
-                w.say("A custom token needs a name (letters, digits, _) and a regex".into());
+            let token = format!("(?<{name}>{re})");
+            if let Some((regex, why)) = token_refusal(&name, &re) {
+                refused.set(Some((regex, why)));
+                if regex { re_field.focus() } else { name_field.focus() }
                 return;
             }
-            edit(w, &page, |d| d.template = format!("{} (?<{name}>{re})", d.template.trim_end()));
+            edit(w, &page, |d| d.template = format!("{} {token}", d.template.trim_end()));
             c.set(None);
         };
         view()
             .gap_1p5()
             .mb_1p5()
-            .child(part("name", "custom-token-name", |v| v.0.clone(), |v, t| v.0 = t))
-            .child(part("regex, such as [A-Z]{3}-\\d+", "custom-token-regex", |v| v.1.clone(), |v, t| v.1 = t))
+            .child(part("name", "custom-token-name", name_field, false, |v| v.0.clone(), |v, t| v.0 = t))
+            .child(part("regex, such as [A-Z]{3}-\\d+", "custom-token-regex", re_field, true, |v| v.1.clone(), |v, t| v.1 = t))
             .child(
                 view()
                     .flex_row()

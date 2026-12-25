@@ -11,6 +11,8 @@ pub struct Toast {
     pub text: String,
     pub button: Option<ToastButton>,
     pub seq: u64,
+    /// It is about work that can be lost ([`Ws::say_until`]): no timeout, and it comes back after another note.
+    pub stays: bool,
 }
 
 /// The toast's button: Undo (⌘Z), or another action.
@@ -46,6 +48,20 @@ pub enum ToastAction {
 }
 
 impl ToastAction {
+    /// For a note that names the setting `key` (`log_core::prefs::def_of`): shows it in Settings.
+    pub(crate) fn setting(label: &'static str, key: &'static str) -> Self {
+        ToastAction::Call {
+            label,
+            arg: key.to_string(),
+            run: |w, key| {
+                if let Some(d) = log_core::prefs::def_of(key) {
+                    w.palette.jump_to(SettingsJump::Setting(d.key));
+                    show_page(w, Page::Settings);
+                }
+            },
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             ToastAction::Reveal { .. } => crate::kit::os_words::show_in_label_here(),
@@ -64,6 +80,27 @@ impl Ws {
         self.toast_for(text, Some(ToastButton::Act(action)));
     }
 
+    /// Says `text` with a button that does `action`, until that or × is pressed: it is about work that can be
+    /// lost. A note said after it shows for its six seconds, then this one is back.
+    pub fn say_until(self, text: String, action: ToastAction) {
+        self.toast_for(text, Some(ToastButton::Act(action)));
+        self.toast.update(|t| if let Some(t) = t { t.stays = true });
+        // Cancels the timer `toast_for` armed.
+        TOAST_ARMED.with(|a| a.set(a.get() + 1));
+        TOAST_STAYS.with(|s| *s.borrow_mut() = self.toast.get_untracked());
+    }
+
+    /// The note goes: the one that stays, if it was over it, is back.
+    pub(crate) fn toast_gone(self) {
+        self.toast.set(TOAST_STAYS.with(|s| s.borrow().clone()));
+    }
+
+    /// × of a note that stays.
+    pub fn toast_close(self) {
+        TOAST_STAYS.with(|s| s.borrow_mut().take());
+        self.toast.set(None);
+    }
+
     /// The toast's button (not Undo): does what it says, and the toast goes.
     pub fn toast_act(self) {
         let Some(action) = self.toast.with_untracked(|t| match t.as_ref().and_then(|t| t.button.as_ref()) {
@@ -72,7 +109,7 @@ impl Ws {
         }) else {
             return;
         };
-        self.toast.set(None);
+        if self.toast.with_untracked(|t| t.as_ref().is_some_and(|t| t.stays)) { self.toast_close() } else { self.toast_gone() }
         match action {
             ToastAction::Reveal { folder } => {
                 let shown = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| folder.display().to_string());
@@ -93,6 +130,15 @@ impl Ws {
         v.push(undo.into());
         self.undo_stack.set(v);
         self.toast_for(text, Some(ToastButton::Undo));
+    }
+
+    /// A change that ⌘Z takes back and that is said where it was made, not in a note. A note's Undo
+    /// takes back the newest change, which is now this one: such a note goes.
+    pub fn did_in_place(self, undo: impl Into<Undo>) {
+        self.undo_stack.update(|v| v.push(undo.into()));
+        if self.toast.with_untracked(|t| t.as_ref().is_some_and(|t| matches!(t.button, Some(ToastButton::Undo | ToastButton::UndoAnd(_))))) {
+            self.toast_gone();
+        }
     }
 
     /// [`Ws::did`] with a second button, `action`, next to Undo.
@@ -130,7 +176,7 @@ impl Ws {
             s.set(s.get() + 1);
             s.get()
         });
-        toast.set(Some(Toast { text, button, seq }));
+        toast.set(Some(Toast { text, button, seq, stays: false }));
         // Held (hovered or focused) as it comes: it waits until it is let go.
         TOAST_ARMED.with(|a| a.set(a.get() + 1));
         if !TOAST_HELD.with(|h| h.get() == (false, false)) {
@@ -150,7 +196,7 @@ impl Ws {
         self.root.run(|| {
             set_timeout(std::time::Duration::from_secs(6), move || {
                 if TOAST_ARMED.with(|a| a.get()) == armed && toast.with(|t| t.as_ref().map(|t| t.seq)) == Some(seq) {
-                    toast.set(None);
+                    self.toast_gone();
                 }
             })
         });
@@ -166,7 +212,7 @@ impl Ws {
         if TOAST_HELD.with(|h| h.get() != (false, false)) {
             // Cancels the armed timer.
             TOAST_ARMED.with(|a| a.set(a.get() + 1));
-        } else if let Some(seq) = self.toast.with_untracked(|t| t.as_ref().map(|t| t.seq)) {
+        } else if let Some(seq) = self.toast.with_untracked(|t| t.as_ref().filter(|t| !t.stays).map(|t| t.seq)) {
             self.toast_arm(seq);
         }
     }
@@ -178,6 +224,8 @@ impl Ws {
 }
 
 thread_local! {
+    /// The note that stays ([`Ws::say_until`]), also while another shows over it.
+    static TOAST_STAYS: std::cell::RefCell<Option<Toast>> = const { std::cell::RefCell::new(None) };
     /// The `seq` of the newest toast said.
     static TOAST_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Whether the pointer is over the note, and whether the keyboard focus is in it: while either

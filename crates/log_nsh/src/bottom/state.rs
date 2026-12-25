@@ -63,6 +63,8 @@ pub struct Bottom {
     pub(in crate::bottom) otel_here: Signal<bool>,
     /// The Traces tab was asked for by a Command (`otel::cmds`): how many times.
     pub(in crate::bottom) open_asked: Signal<u64>,
+    /// The group last asked to show its open tab, and how many times one was.
+    pub(in crate::bottom) revealed: Signal<(u64, FpTab)>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
     pub(in crate::bottom) otel_widths: Signal<crate::otel::traces::Widths>,
     /// The Traces tab's filter box and sort: the window's, so the tab drawn again keeps them
@@ -159,6 +161,14 @@ impl Bottom {
     pub fn ask_open_otel(self) {
         self.open_asked.update(|n| *n += 1);
     }
+    /// The open tab of group `k` comes into sight, though it was open already and scrolled away.
+    pub fn reveal(self, k: FpTab) {
+        self.revealed.update(|r| *r = (r.0 + 1, k));
+    }
+    /// The group last asked to show its open tab ([`Self::reveal`]), with a count.
+    pub fn revealed(self) -> ReadSignal<(u64, FpTab)> {
+        self.revealed.read_only()
+    }
     /// The Traces tab's splitter moved: these widths hold (and are kept by the caller).
     pub fn set_otel_widths(self, now: crate::otel::traces::Widths) {
         self.otel_widths.set(now);
@@ -201,6 +211,7 @@ impl Bottom {
             restoring: signal(false),
             otel_here: signal(false),
             open_asked: signal(0),
+            revealed: signal((0, FpTab::Focus)),
             absent: signal(None),
             otel_widths: signal(crate::otel::traces::load_widths()),
             otel_filter: signal(crate::otel::ListFilter::default()),

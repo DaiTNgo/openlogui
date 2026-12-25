@@ -40,6 +40,7 @@ pub fn palette_keys(w: Ws) -> impl IntoElement {
                     if c.id != "command_palette.toggle" {
                         close(w);
                     }
+                    w.marks.line_note_gone();
                     let _ = c.call(&Ctx::shown(w));
                 });
             }

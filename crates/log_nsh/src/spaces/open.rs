@@ -251,6 +251,12 @@ pub fn load_planned(w: Ws, id: u64, opened: bool, plan: Plan) {
     load(w, id, opened, None, false, plan);
 }
 
+/// [`load_planned`] for a change that moves no view: a File View of `id` that shows stays (its file `part`).
+pub(super) fn load_in_place(w: Ws, id: u64, plan: Plan) {
+    let part = crate::spaces::show::shown_tab(w).and_then(|i| w.tabs.with_untracked(|v| v.get(i).filter(|t| t.is_user() && t.space == id).and_then(|t| t.part)));
+    load(w, id, false, part, false, plan);
+}
+
 /// Reads the Log Space `id` again with the Log Formats its entry is kept
 /// with, which show already (`format_switch::switch`): what is read takes the
 /// place of what shows (its file `part` alone, or the Log Space) without

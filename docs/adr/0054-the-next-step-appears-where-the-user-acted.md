@@ -32,4 +32,5 @@ These stay as they are:
 
 - An action that asks takes its place (`Place`, `EndFrom`, an `ElementRef`) from the caller.
 - An `ElementRef` is not tracked: a row that may be made again draws its question inside itself.
-- Older messages that name a next step in the status bar move over as they are touched (`.scratch/next-step-in-place/` 02, 07, 08).
+- A refused field says why under itself, in a line whose height is kept.
+- A note in the status bar that names a next step has the button that does it. One about work that can be lost stays until it is seen to (`Ws::say_until`).

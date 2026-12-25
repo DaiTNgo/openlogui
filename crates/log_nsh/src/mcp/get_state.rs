@@ -551,7 +551,7 @@ fn bookmarks(w: Ws) -> Value {
                         card
                     })
                     .collect();
-                json!({ "list": l, "name": crate::marks::bookmarks::list_name(w, l), "open": l == open, "bookmarks": cards })
+                json!({ "list": l, "name": crate::marks::actions::list_name(w, l), "open": l == open, "bookmarks": cards })
             })
             .collect(),
     )

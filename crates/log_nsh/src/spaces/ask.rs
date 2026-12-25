@@ -1,6 +1,6 @@
 //! What the Log Spaces menu asks before it acts: a new name (Rename…, for a
-//! Log Space or one of its files). A small card over the window: Enter does
-//! it, Esc or a click outside cancels. (Remove Log Space asks nothing: it
+//! Log Space or one of its files). The name is edited in place: Enter or a
+//! click outside keeps the new one, Esc the old. (Remove Log Space asks nothing: it
 //! says what it did, with Undo.) The other question: "Use ‹format› for every
 //! file?", after a Log Format was chosen for a Log Space of several files
 //! whose files read alone with other formats; there Enter, Esc and a click
@@ -34,8 +34,10 @@ const FILE_NAME_HINT: &str = "Only its name here changes; the file on disk keeps
 /// Where the question shows: at what the user pressed, so the eyes stay there (ADR-0054).
 #[derive(Clone, Copy)]
 pub enum Place {
-    /// At the row of the Log Space or file in the sidebar, which draws it ([`every_file_at_row`], [`rename_in_row`]).
+    /// At the row of the Log Space or file in the sidebar, which draws it ([`every_file_at`], [`rename_in_row`]).
     Row,
+    /// At the name in the title bar, which draws it ([`every_file_at`], [`rename_field`]).
+    Title,
     /// Hung from this control, above it.
     At(ElementRef),
     /// A dialog in the window: asked from the Command Palette or a Shortcut.
@@ -45,7 +47,7 @@ pub enum Place {
 impl PartialEq for Place {
     /// Two controls are never the same place: a signal is told of each.
     fn eq(&self, other: &Self) -> bool {
-        matches!((self, other), (Place::Row, Place::Row) | (Place::Window, Place::Window))
+        matches!((self, other), (Place::Row, Place::Row) | (Place::Title, Place::Title) | (Place::Window, Place::Window))
     }
 }
 
@@ -62,8 +64,8 @@ pub struct SpaceAsk {
     at: Signal<Place>,
     /// What the change already made says once an EveryFile question is answered "keep".
     said: Signal<String>,
-    /// The row renamed last: it takes the keyboard focus back.
-    back: Signal<Option<Target>>,
+    /// What was renamed last, and where: that place takes the keyboard focus back.
+    back: Signal<Option<(Target, Place)>>,
 }
 
 impl Default for SpaceAsk {
@@ -92,7 +94,7 @@ fn current_name(w: Ws, t: Target) -> Option<String> {
     })
 }
 
-/// Rename…: asks for the new name of `t`: in its row (`Place::Row`), or in a dialog.
+/// Rename…: asks for the new name of `t`: in place of the name (`Place::Row`, `Place::Title`), or in a dialog.
 pub fn rename(w: Ws, t: Target, at: Place) {
     let Some(name) = current_name(w, t) else { return };
     w.ask.text.set(name);
@@ -170,57 +172,70 @@ pub struct Runs {
     pub kept: fn(Ws, u64, String),
 }
 
-/// Whether the row of `t` shows the field of its new name.
-fn renamed_here(w: Ws, t: Target) -> bool {
-    matches!(w.ask.at.get(), Place::Row) && w.ask.ask.with(|a| *a == Some(Ask::Rename(t)))
+/// Whether the name of `t` at `at` (its row, the title bar) is the field of its new name now. Tracked.
+pub fn renamed_here(w: Ws, t: Target, at: Place) -> bool {
+    w.ask.at.get() == at && w.ask.ask.with(|a| *a == Some(Ask::Rename(t)))
 }
 
-/// The field over the name in the row of `t` while it is renamed: the row keeps its height and what it shows. Enter
-/// keeps the name and so does a press elsewhere, as in Device Files; Esc puts the old one back. `name_at` is where
-/// the name starts in the row, `anchor` the row.
+/// The field over the name in the row of `t` while it is renamed: the row keeps its height and what it shows.
+/// `name_at` is where the name starts in the row, `anchor` the row.
 pub fn rename_in_row(w: Ws, runs: Runs, t: Target, name_at: f32, anchor: ElementRef) -> View {
+    view()
+        .absolute()
+        .left(px(name_at - sp::XS))
+        .right(px(size::BTN_XS + sp::SM))
+        .top(px(0.0))
+        .bottom(px(0.0))
+        .justify_center()
+        .pointer_events(PointerEvents::BoxNone)
+        .child(when(move || renamed_here(w, t, Place::Row), move || rename_field(w, runs, t, Place::Row, anchor)))
+}
+
+/// The field of the new name of `t`, put where its name is at `at` while [`renamed_here`]. Enter keeps the name and
+/// so does a press elsewhere, as in Device Files; Esc puts the old one back. A file's hint hangs under `anchor`.
+pub fn rename_field(w: Ws, runs: Runs, t: Target, at: Place, anchor: ElementRef) -> View {
     let done = move |keep: bool| {
-        w.ask.back.set(Some(t));
+        w.ask.back.set(Some((t, at)));
         if keep { confirm(w, runs) } else { cancel(w) }
     };
-    view().absolute().left(px(name_at - sp::XS)).right(px(size::BTN_XS + sp::SM)).top(px(0.0)).bottom(px(0.0)).justify_center().pointer_events(PointerEvents::BoxNone).child(when(move || renamed_here(w, t), move || {
-        on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| done(false));
-        let text = w.ask.text;
-        // The row may be made again under the field (a Live Log Space reconnects): what was typed stays, and its
-        // going is not a press elsewhere.
-        let gone = std::rc::Rc::new(std::cell::Cell::new(false));
-        cleanup({
-            let gone = gone.clone();
-            move || gone.set(true)
-        });
-        let untouched = untracked(|| current_name(w, t)) == Some(text.get_untracked());
-        let file = matches!(t, Target::File(..));
-        let input = field()
-            .words()
-            .sized(FieldSize::Small)
-            .label("New name: Enter saves, Esc cancels")
-            .auto_focus(true)
-            .select_text_on_focus(untouched)
-            .value(text)
-            .on_change(move |s: &str| text.set(s.to_string()))
-            .on_submit(move |_: &str| done(true))
-            .on_blur(move || {
-                if !gone.get() && untracked(|| renamed_here(w, t)) {
-                    confirm(w, runs);
-                }
-            })
-            .test_id("space-ask-input");
-        view().child(input).children(file.then(|| hint_at(&anchor, "space-ask-hint", FILE_NAME_HINT, move || done(false))))
-    }))
+    on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| done(false));
+    let text = w.ask.text;
+    // The row may be made again under the field (a Live Log Space reconnects): what was typed stays, and its
+    // going is not a press elsewhere.
+    let gone = std::rc::Rc::new(std::cell::Cell::new(false));
+    cleanup({
+        let gone = gone.clone();
+        move || gone.set(true)
+    });
+    let untouched = untracked(|| current_name(w, t)) == Some(text.get_untracked());
+    let file = matches!(t, Target::File(..));
+    let input = field()
+        .words()
+        .sized(FieldSize::Small)
+        .label("New name: Enter saves, Esc cancels")
+        .auto_focus(true)
+        .select_text_on_focus(untouched)
+        .value(text)
+        .on_change(move |s: &str| text.set(s.to_string()))
+        .on_submit(move |_: &str| done(true))
+        .on_blur(move || {
+            if !gone.get() && untracked(|| renamed_here(w, t, at)) {
+                confirm(w, runs);
+            }
+        })
+        .test_id("space-ask-input");
+    view().child(input).children(file.then(|| hint_at(&anchor, "space-ask-hint", FILE_NAME_HINT, move || done(false))))
 }
 
-/// Gives the row of `t`, made under `row`, the focus it had before its name was edited.
-pub fn focus_after_rename(w: Ws, t: Target, row: ElementRef) {
+/// Gives `el`, where the name of `t` is at `at`, the focus it had before the name was edited.
+pub fn focus_after_rename(w: Ws, t: Target, at: Place, el: ElementRef) {
     effect(move || {
-        if w.ask.back.get() == Some(t) && w.ask.ask.with(|a| a.is_none()) {
+        if w.ask.back.get() == Some((t, at)) && w.ask.ask.with(|a| a.is_none()) {
             set_timeout(std::time::Duration::from_millis(30), move || {
-                if w.ask.back.get_untracked() == Some(t) {
-                    row.focus();
+                if w.ask.back.get_untracked() == Some((t, at)) {
+                    el.focus();
+                    // Once: made again later (another tab, a Live reconnect), it takes no focus.
+                    w.ask.back.set(None);
                 }
             });
         }
@@ -253,16 +268,17 @@ fn every_popover(w: Ws, runs: Runs, anchor: &ElementRef, placement: Placement) -
     view().child(question_at(anchor, placement, Align::Start, default, move |_| keep(w, runs), card))
 }
 
-/// Where the row of the Log Space `id` asks: put in the row, with `anchor` on it.
-pub fn every_file_at_row(w: Ws, runs: Runs, id: u64, anchor: ElementRef) -> View {
-    let here = move || matches!(w.ask.at.get(), Place::Row) && w.ask.ask.with(|a| matches!(a, Some(Ask::EveryFile { id: i, .. }) if *i == id));
+/// The EveryFile question of the Log Space `id` asked at `at` (its row, the title bar): put there, it hangs under `anchor`.
+pub fn every_file_at(w: Ws, runs: Runs, id: u64, at: Place, anchor: ElementRef) -> View {
+    let here = move || w.ask.at.get() == at && w.ask.ask.with(|a| matches!(a, Some(Ask::EveryFile { id: i, .. }) if *i == id));
     view().absolute().child(when(here, move || every_popover(w, runs, &anchor, Placement::Bottom)))
 }
 
 pub fn overlay(w: Ws, runs: Runs) -> impl IntoElement {
     let a = w.ask;
-    let at_row = move || matches!(a.at.get(), Place::Row);
-    when(move || a.ask.with(|x| x.is_some()) && !at_row(), move || {
+    // Those are drawn at the name.
+    let at_name = move || matches!(a.at.get(), Place::Row | Place::Title);
+    when(move || a.ask.with(|x| x.is_some()) && !at_name(), move || {
         if let Place::At(anchor) = a.at.get_untracked() {
             return every_popover(w, runs, &anchor, Placement::Top).into_element();
         }

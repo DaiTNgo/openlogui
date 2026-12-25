@@ -80,20 +80,11 @@ fn open_recent(cx: &Ctx) -> Result<Value, String> {
     let i = cx.arg("index").and_then(Value::as_u64).ok_or("missing `index`")? as usize;
     let list = w.recent.get_untracked();
     let r = list.get(i).cloned().ok_or_else(|| format!("there is no Recent entry {i}: get_state with include recent lists {}", list.len()))?;
-    match &r.device {
-        Some(device) => {
-            if cx.actor.is_some() {
-                crate::mcp::gate::gate(w, crate::mcp::Level::Devices, Some(device))?;
-            }
-            if w.dev.rt_of(device).conn != crate::devices::Conn::On {
-                return Err(format!("{device} is not connected: run devices.connect first"));
-            }
-        }
-        None => {
-            if let Some(p) = r.paths.iter().find(|p| !p.exists()) {
-                return Err(format!("no file at {}", p.display()));
-            }
-        }
+    if let (Some(device), true) = (&r.device, cx.actor.is_some()) {
+        crate::mcp::gate::gate(w, crate::mcp::Level::Devices, Some(device))?;
+    }
+    if let Some(why) = crate::live::open_picker::cannot_open(w, &r) {
+        return Err(if r.device.is_some() { format!("{why}: run devices.connect first") } else { why });
     }
     crate::live::open_picker::reopen(w, r.clone());
     Ok(json!({ "index": i, "name": r.name, "verb": r.verb.label().to_ascii_lowercase(), "device": r.device }))

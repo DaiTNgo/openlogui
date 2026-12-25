@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** done 2026-12-25 on claude/otlp-records, tests pass; not merged into main
+**Status:** done 2026-12-25 on claude/otlp-records, tests pass; in local main
 
 - [x] The Gutter shows the file's line number on the first row shown of a line, nothing on the rows after it. The rows keep their +, click and drag
 - [x] When the rows are sorted by time, or a Focus Tab shows some of them, each row whose row above is of another line shows its number

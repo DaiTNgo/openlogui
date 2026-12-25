@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 03.
 
-**Status:** done 2026-12-25 on claude/otlp-records, tests pass; not merged into main
+**Status:** done 2026-12-25 on claude/otlp-records, tests pass; in local main
 
 Tests are in `index/records_tests.rs`: they pass. The Index Cache fixture is version 6.
 

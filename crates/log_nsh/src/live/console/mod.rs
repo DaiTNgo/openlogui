@@ -64,6 +64,7 @@ mod state;
 mod cmds;
 mod actions;
 mod panel;
+mod save_row;
 
 pub(crate) use state::{Caused, Line, Term};
 use state::SETTLE;
