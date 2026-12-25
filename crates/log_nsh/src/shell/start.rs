@@ -1,117 +1,165 @@
 //! The start page: what the center shows while no Log Space is open. One
-//! quiet page in the style of an editor's welcome: a title, then short
+//! column in the style of Zed's welcome: the logo beside the title, then short
 //! sections of plain rows (icon, name, key), each under a heading and a thin
-//! line. No boxes, no Recent, no tips, no tour. The whole window takes dropped
-//! files (see `lib.rs`); the page only says so.
+//! line. No boxes, no tips, no tour. The whole window takes dropped files (see
+//! `lib.rs`); the page only says so.
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
+use crate::files::paths::{Recent, ago, now};
 use crate::kit::*;
-use crate::kit::key_label;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
-/// The title's icon: larger than any `size::ICON*`, it leads the page.
-const HERO_ICON_SIZE: f32 = 36.0;
-/// The start page's column at its widest: a reading width, not a shared box.
-const PAGE_W: f32 = 560.0;
+/// The logo's width: larger than any `size::ICON*`, it leads the page.
+const LOGO_W: f32 = 56.0;
+/// The page's column at its widest: a reading width, not a shared box.
+const PAGE_W: f32 = 440.0;
 /// The column's room above and below, and between its blocks: the page's own
 /// rhythm, wider than any `sp` step between controls.
 const PAGE_PY: f32 = 32.0;
-const PAGE_GAP: f32 = 26.0;
-/// A row's room above and below its one line of text.
-const ROW_PY: f32 = 7.0;
+const PAGE_GAP: f32 = 20.0;
+/// Recent rows shown; the Open picker has the rest.
+const RECENT_MOST: usize = 5;
 
-/// Kept: faint caps with a rule to the edge; the other section titles differ in size, color and anchor.
 /// A section: its heading in capitals, a thin line to the edge, then its rows.
 fn section(title: &'static str, rows: Vec<View>) -> View {
     let heading = view()
         .flex_row()
         .items_center()
         .gap_3()
-        .px_3()
+        .px_2p5()
         .pb_1p5()
         .child(ui(title).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().faint()))
         .child(view().flex_1().h(px(1.0)).bg(theme().border));
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
 
-/// A row: icon, name, what it does (faint), a key; a press does it.
-fn entry(glyph: nsh_icon::Icon, name: &'static str, hint: Option<&'static str>, key: Option<String>, id: &'static str, press: impl Fn() + 'static) -> View {
-    let mut row = row_btn()
-        .w_full()
-        .gap_3()
-        .px_3()
-        .py(px(ROW_PY))
-        .rounded_lg()
-        .label(name)
-        .test_id(id)
+/// A row: icon, name, where it is (faint), and what ends it (a key, an age); a press does it.
+fn entry(glyph: nsh_icon::Icon, name: String, place: String, end: String, id: String, press: impl Fn() + 'static) -> View {
+    let mut row = list_row(id)
+        .rounded()
         .on_press(press)
-        .child(icon(glyph, size::ICON_LG).text_color(theme().fg_2()))
-        .child(ui(name).text_sm().text_color(theme().foreground));
-    row = match hint {
-        Some(h) => row.child(view().flex_1().min_w(px(0.0)).child(ui(h).truncate().text_xs().text_color(theme().faint()))),
-        None => row.child(view().flex_1()),
-    };
-    if let Some(k) = key {
-        row = row.child(key_hint(k));
+        .child(icon(glyph, size::ICON).text_color(theme().fg_2()))
+        .child(ui(name).text_color(theme().foreground))
+        .child(view().flex_1().min_w(px(0.0)).child(ui(place).truncate().text_xs().text_color(theme().faint())));
+    if !end.is_empty() {
+        row = row.child(key_hint(end));
     }
     row
 }
 
-pub fn start_page(w: Ws) -> View {
-    use log_core::keymap::Command as K;
-    let key = |k: K| Some(w.palette.shortcut(k)).filter(|s| !s.is_empty());
-    let title = view()
+/// The logo beside the title, the two centered as one.
+fn title() -> View {
+    view()
         .flex_row()
         .items_center()
+        .justify_center()
         .gap_4()
-        .px_3()
-        .child(icon(Lucide::FileDown, HERO_ICON_SIZE).text_color(theme().primary))
+        .child(brand_mark(LOGO_W))
         .child(
             view()
-                .flex_1()
                 .min_w(px(0.0))
-                .child(text("Open a log to begin").font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
-                .child(ui("Files on this computer or on a server. Each open becomes a Log Space on the left.").mt_1().text_sm().text_color(theme().muted_foreground)),
-        );
-    let open = section(
+                .child(text(format!("Welcome to {}", crate::APP_NAME)).font_family(sans()).text_lg().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground))
+                .child(note("Drop log files or a folder anywhere in this window", NoteTone::Muted)),
+        )
+}
+
+/// A row with no place or age: its Command's key at its end, if it has one.
+fn command(glyph: nsh_icon::Icon, name: &'static str, key: String, id: &'static str, press: impl Fn() + 'static) -> View {
+    entry(glyph, name.into(), String::new(), key, id.into(), press)
+}
+
+/// What is read once: files here or on a server.
+fn open(w: Ws) -> View {
+    use log_core::keymap::Command as K;
+    let key = |k: K| w.palette.shortcut(k);
+    section(
         "OPEN",
         vec![
-            entry(Lucide::File, "Open Files…", None, key(K::NewLogSpace), "start-open-files", move || crate::files::picker::actions::open_picker(w)),
-            entry(Lucide::Folder, "Open Folder…", None, None, "start-open-folder", move || crate::spaces::actions::open_folder(w)),
-            view()
-                .px_3()
-                .pt_1p5()
-                .child(note("Drop log files or a folder anywhere in this window", NoteTone::Muted))
-                .child(note(".log, .txt, .gz and .zip · files are read where they are, never changed", NoteTone::Hint)),
+            command(Lucide::File, "Open Files…", key(K::NewLogSpace), "start-open-files", move || crate::files::picker::actions::open_picker(w)),
+            command(Lucide::Folder, "Open Folder…", String::new(), "start-open-folder", move || crate::spaces::actions::open_folder(w)),
+            command(Lucide::Server, "Quick Connect…", key(K::QuickConnect), "start-quick-connect", move || crate::files::cmds::quick_connect(w)),
         ],
-    );
-    let servers = section(
-        "ON A SERVER",
+    )
+}
+
+/// What is followed as it grows.
+fn live(w: Ws) -> View {
+    section(
+        "FOLLOW LIVE",
         vec![
-            entry(Lucide::Terminal, "Quick Connect…", Some("user@host:/var/log/app.log — in the Open picker"), key(K::QuickConnect), "start-quick-connect", move || crate::files::cmds::quick_connect(w)),
-            entry(Lucide::Server, "Import hosts from ~/.ssh/config", Some("every Host that is not a Device yet"), None, "start-import-ssh", move || {
+            command(Lucide::Smartphone, "Android Logcat…", String::new(), "start-logcat", move || crate::files::picker::actions::open_picker_at(w, crate::files::picker::Section::Android)),
+            command(Lucide::Globe, "Browser Console…", String::new(), "start-browser", move || crate::live::follow_browser::open_dialog(w)),
+            command(Lucide::Terminal, "Terminal…", String::new(), "start-terminal", move || {
+                crate::live::terminal::make(w);
+            }),
+        ],
+    )
+}
+
+/// Devices, and the two ways to the rest of the app.
+fn set_up(w: Ws) -> View {
+    use log_core::keymap::Command as K;
+    let key = |k: K| w.palette.shortcut(k);
+    section(
+        "SET UP",
+        vec![
+            command(Lucide::Plus, "Add Device…", String::new(), "start-add-device", move || crate::devices::add_device(w)),
+            command(Lucide::FileInput, "Import from ~/.ssh/config", String::new(), "start-import-ssh", move || {
                 w.left.set(Some(LeftPanel::Devices));
                 crate::devices::import_ssh_config(w)
             }),
-            entry(Lucide::Plus, "Add Device…", Some("SSH, ADB or Browser"), None, "start-add-device", move || crate::devices::add_device(w)),
+            command(Lucide::TextSearch, "Command Palette", key(K::CommandPalette), "start-palette", move || crate::palette::open(w)),
+            command(Lucide::Settings, "Settings", key(K::OpenSettings), "start-settings", move || crate::ws::show_page(w, Page::Settings)),
         ],
-    );
-    let more = section(
-        "MORE",
-        vec![
-            entry(Lucide::TextSearch, "Command Palette", None, key(K::CommandPalette), "start-palette", move || crate::palette::open(w)),
-            entry(Lucide::Settings, "Settings", None, key(K::OpenSettings), "start-settings", move || crate::ws::show_page(w, Page::Settings)),
-        ],
-    );
+    )
+}
+
+/// Opened before: one press opens it again. Nothing while there is none.
+fn recent(w: Ws) -> View {
+    let at = now();
+    let rows: Vec<View> = w
+        .recent
+        .get()
+        .into_iter()
+        .take(RECENT_MOST)
+        .enumerate()
+        .map(|(i, r)| {
+            let glyph = if r.device.is_some() { Lucide::Server } else { Lucide::File };
+            let (name, place, age) = (crate::live::open_picker::recent_name(&r), r.place(), ago(r.at, at));
+            entry(glyph, name, place, age, format!("start-recent-{i}"), move || open_again(w, r.clone()))
+        })
+        .collect();
+    if rows.is_empty() { view() } else { section("RECENT", rows) }
+}
+
+/// A Recent row is pressed: why it cannot open now is said, else it opens.
+fn open_again(w: Ws, r: Recent) {
+    match crate::live::open_picker::cannot_open(w, &r) {
+        Some(why) => w.say(why),
+        None => crate::live::open_picker::reopen(w, r),
+    }
+}
+
+pub fn start_page(w: Ws) -> View {
+    let column = view()
+        .w_full()
+        .max_w(px(PAGE_W))
+        .gap(px(PAGE_GAP))
+        .px_6()
+        .py(px(PAGE_PY))
+        .child(title())
+        .child(open(w))
+        .child(live(w))
+        .child(dynamic(move || recent(w)))
+        .child(set_up(w));
+    // Centered while it fits; a short window scrolls it from the top.
     view()
         .flex_1()
         .min_h(px(0.0))
-        .items_center()
-        .justify_center()
         .bg(theme().background)
         .test_id("start-page")
-        .child(view().w_full().max_w(px(PAGE_W)).gap(px(PAGE_GAP)).py(px(PAGE_PY)).child(title).child(open).child(servers).child(more))
+        .child(scroll().flex_1().min_h(px(0.0)).child(view().w_full().min_h(relative(1.0)).items_center().justify_center().child(column)))
 }
