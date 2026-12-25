@@ -245,10 +245,13 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 None if picked() && lines.with(|v| v.len() > 1) => key("Bookmark the selected lines"),
                 None => key("Bookmark this line"),
             } };
+            // In the middle of the row, whatever its height: no `top`, so the Gutter's
+            // `items_center` places it. Across, in the middle of a bare Gutter; else at its left
+            // edge, clear of the number and of the triangle.
+            let left = if numbers || marker.is_some() { sp::XXS } else { (wide - 1.0 - size::ICON_LG) / 2.0 };
             view()
                 .absolute()
-                .left_0p5()
-                .top_0p5()
+                .left(px(left))
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
                 .rounded_md()

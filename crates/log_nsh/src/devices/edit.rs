@@ -386,7 +386,7 @@ fn editor_process(program: &str) -> std::process::Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000; // token-ok: a Windows process flag
+        const CREATE_NO_WINDOW: u32 = 1 << 27; // 0x0800_0000
         let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
         if let Some(found) = windows_program(program, &dirs, &std::env::var("PATHEXT").unwrap_or_default()) {
             let script = found.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
