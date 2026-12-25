@@ -592,11 +592,27 @@ pub fn open_list(w: Ws, n: u32) {
     crate::bottom::open_on(w, FpTab::Bookmarks);
 }
 
-/// + in Bookmarks: a new, empty list at the end of the group.
+/// + in Bookmarks: a new, empty list at the end of the group. The open list, if it is still unused, is that list:
+/// + pressed again makes no other.
 pub fn new_list(w: Ws) {
+    let open = w.marks.list().get_untracked();
+    if unused_lists(w).contains(&open) {
+        open_list(w, open);
+        return;
+    }
     let n = w.marks.lists().with_untracked(|v| v.iter().max().copied().unwrap_or(0)) + 1;
     w.marks.lists.update(|v| v.push(n));
     open_list(w, n);
+}
+
+/// The lists with no Bookmark in any Log Space, read now or kept, and no name given by the user. Not "empty
+/// here": the lists are the whole app's, and one empty in the Log Space shown can hold another's Bookmarks.
+fn unused_lists(w: Ws) -> Vec<u32> {
+    let mut used: Vec<u32> = w.marks.kept().with_untracked(|k| k.bookmarks.iter().map(|b| b.list).collect());
+    w.spaces.with_untracked(|v| used.extend(v.iter().flat_map(|e| e.bookmarks.iter().map(|b| b.list))));
+    used.extend(super::kept::waiting_lists());
+    w.marks.names().with_untracked(|v| used.extend(v.iter().map(|(n, _)| *n)));
+    w.marks.lists().with_untracked(|v| v.iter().copied().filter(|n| !used.contains(n)).collect())
 }
 
 /// Close list (× of a list, while there are two or more): its Bookmarks
@@ -604,17 +620,55 @@ pub fn new_list(w: Ws) {
 /// removed and nothing is asked. ⌘Z opens the list again with its name and
 /// its Bookmarks.
 pub fn close_list(w: Ws, n: u32) {
-    let lists = w.marks.lists().get_untracked();
-    if lists.len() < 2 || !lists.contains(&n) {
-        return;
+    let to = w.marks.lists().with_untracked(|v| v.iter().copied().find(|&x| x != n));
+    if let Some(to) = to {
+        close_lists(w, &[n], to);
     }
-    let rest: Vec<u32> = lists.iter().copied().filter(|&x| x != n).collect();
-    let to = rest[0];
+}
+
+/// The lists "Close other lists" of list `n` closes.
+pub fn others_of(w: Ws, n: u32) -> Vec<u32> {
+    w.marks.lists().with_untracked(|v| v.iter().copied().filter(|&x| x != n).collect())
+}
+
+/// Close other lists: list `n` alone stays, with the Bookmarks of the others after its own. How many Bookmarks moved.
+pub fn close_other_lists(w: Ws, n: u32) -> usize {
+    close_lists(w, &others_of(w, n), n)
+}
+
+/// The lists "Close unused lists" closes: every unused one ([`unused_lists`]), but for the open one when no list is used.
+pub fn to_tidy(w: Ws) -> Vec<u32> {
+    let mut unused = unused_lists(w);
+    if unused.len() == w.marks.lists().with_untracked(|v| v.len()) {
+        let open = w.marks.list().get_untracked();
+        unused.retain(|&n| n != open);
+    }
+    unused
+}
+
+/// Close unused lists: the lists closed.
+pub fn close_unused_lists(w: Ws) -> Vec<u32> {
+    let unused = to_tidy(w);
+    let left = w.marks.lists().with_untracked(|v| v.iter().copied().find(|n| !unused.contains(n)));
+    if let Some(to) = left {
+        close_lists(w, &unused, to);
+    }
+    unused
+}
+
+/// Closes the lists `gone`, their Bookmarks moved to the end of list `to`, with one Undo for all. How many moved.
+fn close_lists(w: Ws, gone: &[u32], to: u32) -> usize {
+    let lists = w.marks.lists().get_untracked();
+    let rest: Vec<u32> = lists.iter().copied().filter(|x| !gone.contains(x)).collect();
+    if rest.len() == lists.len() || !rest.contains(&to) {
+        return 0;
+    }
+    let closed = lists.len() - rest.len();
     let undo = crate::marks::Undo::Lists { kept: w.marks.kept().get_untracked(), lists, list: w.marks.list().get_untracked(), names: w.marks.names().get_untracked() };
     let to_name = list_name(w, to);
     let mut moved = 0;
     w.marks.kept.update(|k| {
-        let (mut theirs, others): (Vec<_>, Vec<_>) = std::mem::take(&mut k.bookmarks).into_iter().partition(|b| b.list == n);
+        let (mut theirs, others): (Vec<_>, Vec<_>) = std::mem::take(&mut k.bookmarks).into_iter().partition(|b| gone.contains(&b.list));
         moved = theirs.len();
         for b in &mut theirs {
             b.list = to;
@@ -622,20 +676,23 @@ pub fn close_list(w: Ws, n: u32) {
         k.bookmarks = others;
         k.bookmarks.extend(theirs);
     });
-    if w.marks.list().get_untracked() == n {
+    if gone.contains(&w.marks.list().get_untracked()) {
         w.marks.list.set(to);
     }
     w.marks.lists.set(rest);
-    w.marks.names.update(|v| v.retain(|(m, _)| *m != n));
-    if w.marks.renaming().get_untracked() == Some(n) {
+    w.marks.names.update(|v| v.retain(|(m, _)| !gone.contains(m)));
+    if w.marks.renaming().get_untracked().is_some_and(|n| gone.contains(&n)) {
         w.marks.renaming.set(None);
     }
-    let text = match moved {
-        0 => "Bookmarks list closed".to_string(),
-        1 => format!("Moved 1 bookmark to {to_name}"),
-        m => format!("Moved {m} bookmarks to {to_name}"),
+    let what = if moved == 1 { "1 bookmark".to_string() } else { format!("{moved} bookmarks") };
+    let text = match (closed, moved) {
+        (1, 0) => "Bookmarks list closed".to_string(),
+        (1, _) => format!("Moved {what} to {to_name}"),
+        (n, 0) => format!("{n} Bookmarks lists closed"),
+        (n, _) => format!("{n} Bookmarks lists closed, {what} moved to {to_name}"),
     };
     w.did(text, undo);
+    moved
 }
 
 /// Undo of Close list: the lists, their names and the Bookmarks as they were.

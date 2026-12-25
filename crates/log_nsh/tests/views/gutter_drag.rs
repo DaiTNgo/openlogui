@@ -131,7 +131,7 @@ fn a_drag_counts_rows_as_tall_as_density_makes_them() {
 fn a_drag_in_a_focus_tab_follows_its_scroll_too() {
     let _serial = crate::serial();
     let mut app = start("pane", "");
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 200);
     app.type_text("id:search", "step").unwrap();
     settle(&mut app, 1500);
@@ -149,7 +149,7 @@ fn a_drag_in_a_focus_tab_follows_its_scroll_too() {
     app.drop_held().unwrap();
     settle(&mut app, 100);
     app.press_key("b").unwrap();
-    app.press("id:fp-bookmarks").unwrap();
+    app.press("id:bv-tab-bm").unwrap();
     settle(&mut app, 300);
     assert!(app.screen().texts().iter().any(|t| *t == ": 2–43"), "{:?}", app.screen().texts());
 }

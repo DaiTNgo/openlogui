@@ -23,6 +23,7 @@ use crate::bottom::cols;
 use crate::bottom::focus_part;
 use crate::bottom::open_in;
 use crate::bottom::presence;
+use crate::bottom::slot;
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -145,7 +146,7 @@ pub(super) fn measure_view(w: Ws) {
 
 /// Measures the Bottom View again one render frame (`16ms`) after a layout
 /// change, once the newly mounted elements are laid out.
-fn schedule_measure(w: Ws) {
+pub(crate) fn measure_soon(w: Ws) {
     let b = w.bottom;
     let meas_gen = b.meas_gen.get_untracked().wrapping_add(1);
     b.meas_gen.set(meas_gen);
@@ -214,7 +215,7 @@ pub fn share_widths(w: Ws) {
         let total = r.map_or(guess, |r| r.w);
         let present = untracked(|| presence(w));
         w.bottom.layout.update(|l| *l = l.shared(total, present));
-        schedule_measure(w);
+        measure_soon(w);
     });
 }
 
@@ -420,7 +421,7 @@ fn geom(w: Ws) -> Option<DropGeom> {
 fn apply(w: Ws, k: FpTab, p: DropPlan) {
     w.bottom.layout.set(p.layout.opened(k));
     focus_part(w, k);
-    if p.share { bump_meas_gen_and_share(w) } else { schedule_measure(w) }
+    if p.share { bump_meas_gen_and_share(w) } else { measure_soon(w) }
 }
 
 /// Nothing previewed: no overlay, the tab row's boxes where they are, no group dimmed.
@@ -506,7 +507,11 @@ pub(crate) fn bottom_touch(w: Ws, e: &TouchEvent) {
     // A press on a tab is a grip that may start a drag: the column takes the
     // focus when the tab is clicked (its own press), not now, or the buttons
     // of the part the user works in would go from under the drag as it starts.
-    if w.bottom.group_at.get_untracked().iter().any(|g| g.is_some_and(|r| inside(r, x, y))) {
+    // A box scrolled out of its row takes no press of the column beside it.
+    let bars = w.bottom.bar_at.get_untracked();
+    let groups = w.bottom.group_at.get_untracked();
+    let on_tab = |k: FpTab| groups[idx(k)].is_some_and(|r| inside(r, x, y)) && untracked(|| slot(w, k)).col().and_then(|c| bars[c]).is_some_and(|r| inside(r, x, y));
+    if KINDS.into_iter().any(on_tab) {
         return;
     }
     let col_at = w.bottom.col_at.get_untracked();

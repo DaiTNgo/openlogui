@@ -324,6 +324,8 @@ as from the UI). `palette: false` unless noted "(palette)". Rows are
   `bookmark`:Int! (a `Bookmark::id`), `rows`! → `{bookmark, lines}`;
   `bookmark.rename_list` `list`!, `name`! → `{list, name}`;
   `bookmark.close_list` `list`! → `{closed, moved, to}`;
+  `bookmark.close_other_lists` `list` (stays; default the open one) →
+  `{closed: [..], moved, to}`; `bookmark.close_unused_lists` → `{closed: [..]}`;
   `bookmark.switch_list` `list`! (hidden tab: only `w.bottom.list`).
 - Marker (`by` = actor): `marker.paint` `row`!, `text`! (first place in the
   stored line, case as written), `color`: SWATCH_NAMES → `{row, from, to,

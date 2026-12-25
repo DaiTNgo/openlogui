@@ -118,7 +118,7 @@ fn the_bottom_view_holds_still() {
     settle(&mut app, 150);
 
     // ---- 12 row 6: a second Focus Tab: the first keeps its name and its × room.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Focus Tab 1"), "numbered alone: {:?}", texts(&app));
     let first = bx(&app, "focus-tab-1");

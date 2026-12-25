@@ -127,7 +127,7 @@ fn moves_by_landmarks_and_marks_time_gaps() {
     assert!(shows(&app, "inspector") && has(&app, "2026-12-08 10:00:13.000 INFO api right after"), "{:?}", texts(&app));
 
     // ---- The Bottom View's Focus Tab lists line 2 with no Time Gap: the one mark is the Main View's.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     app.type_text("id:search", "pause").unwrap();
     settle(&mut app, 500);
     assert!(shows(&app, "fp-row-2"), "{:?}", texts(&app));

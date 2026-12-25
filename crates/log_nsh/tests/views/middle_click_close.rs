@@ -28,7 +28,8 @@ fn click(app: &mut Headless, id: &str, button: MouseButton) {
 fn start(name: &str) -> (Headless, std::path::PathBuf) {
     let root = std::env::temp_dir().join(format!("log_nsh_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    std::fs::write(root.join("cfg/bottom_tabs.tsv"), "lists\t1 2 3 4\nlist\t4\n").unwrap();
     let log = root.join("api.log");
     std::fs::write(&log, "2026-12-08 10:00:01.000 INFO api starting\n").unwrap();
     // SAFETY: set before the engine starts; `serial()` keeps other tests out.
@@ -82,11 +83,8 @@ fn tabs_close_one_after_another_with_the_pointer_at_rest() {
     settle(&mut app);
     assert!(!shows(&app, "focus-tab-5-close") && shows(&app, "focus-tab-1-close"));
 
-    app.press("id:fp-bookmarks").unwrap();
-    for _ in 0..3 {
-        app.press("id:new-bookmarks").unwrap();
-        settle(&mut app);
-    }
+    app.press("id:bv-tab-bm").unwrap();
+    app.wait(Duration::from_millis(600)).unwrap();
     close_in_turn(&mut app, &[("fp-bookmarks-2", "bm-list-2-close"), ("fp-bookmarks-3", "bm-list-3-close")]);
     assert!(shows(&app, "bm-list-4-close"));
     let _ = std::fs::remove_dir_all(&root);
