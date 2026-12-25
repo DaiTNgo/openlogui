@@ -173,7 +173,7 @@ fn width_card(w: Ws, menu: Signal<Option<String>>, key: String, label: String) -
 }
 
 /// The "Detected" part: the fields of the lines, each off at first; the field
-/// most lines hold on top (no count shown).
+/// most lines hold on top (no count shown), one switched on that no line holds last.
 fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
     let Rows { w, .. } = rows;
     let hl = w.hl;
@@ -181,7 +181,7 @@ fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
     // counts move, but the list changes only when a field comes or the order does.
     let names = computed(move || {
         let fields = fmt.get();
-        hl.columns().with(|v| crate::view::actions::detected_keys(v, &fields))
+        w.vw.det_cols().with(|on| hl.columns().with(|v| crate::view::actions::detected_keys(v, &fields, on)))
     });
     dynamic(move || {
         let keys = names.get();
@@ -196,6 +196,8 @@ fn detected(rows: Rows, fmt: Memo<Vec<String>>) -> impl IntoElement {
             let sample = computed(move || {
                 hl.columns().with(|v| match v.iter().find(|c| c.key == k_sample) {
                     Some(c) => c.values.first().map_or_else(|| if c.overflow { "many values".to_string() } else { String::new() }, |v| v.0.clone()),
+                    // On, but the Log Format (or the lines so far) gives it no value.
+                    None if !v.is_empty() => "no values".to_string(),
                     None => String::new(),
                 })
             });
