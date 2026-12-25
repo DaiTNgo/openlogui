@@ -1,6 +1,8 @@
 //! Where the Command Palette asked Settings to go ([`SettingsJump`]).
 
-use crate::settings::{show_page_on, start_recording};
+use crate::settings::actions::listen;
+use crate::settings::state::Listen;
+use crate::settings::show_page_on;
 use crate::ws::{SettingsJump, Ws};
 use log_core::keymap;
 use log_core::prefs::{self, SetPage};
@@ -9,7 +11,7 @@ use log_core::prefs::{self, SetPage};
 pub(crate) fn follow_jump(w: Ws, to: SettingsJump) {
     let s = w.set;
     // A row left waiting on the Keymap page must not take the next key pressed.
-    s.recording.set(None);
+    listen(w, None);
     match to {
         SettingsJump::Setting(key) => match prefs::def_of(key) {
             Some(d) => show_page_on(w, d.page),
@@ -22,7 +24,7 @@ pub(crate) fn follow_jump(w: Ws, to: SettingsJump) {
             match keymap_command(w, &id) {
                 Some(c) => {
                     s.keys_q.set(c.name().to_string());
-                    start_recording(w, c);
+                    listen(w, Some(Listen::Add(c)));
                 }
                 None => {
                     s.keys_q.set(String::new());

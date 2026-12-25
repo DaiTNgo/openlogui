@@ -2,12 +2,13 @@
 
 use log_core::prefs::{Prefs, SetPage};
 use crate::ws::*;
-use log_core::keymap::{Command, Shortcut};
+use log_core::keymap::{AssignError, Command, Keymap, Shortcut};
 use nsh_core::element::LinkedSignal;
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::settings::copy;
 use crate::settings::glyphs;
+use crate::settings::state::Listen;
 use log_core::prefs;
 
 pub(crate) fn keymap_file() -> std::path::PathBuf {
@@ -100,25 +101,82 @@ fn shortcut_of(e: &KeyEvent) -> Shortcut {
     Shortcut { cmd: m.cmd || (m.ctrl && !apple_keys()), ctrl: m.ctrl && apple_keys(), alt: m.alt, shift: m.shift, key: log_core::keymap::normalize_key(&e.key.to_lowercase()) }
 }
 
+/// The next key pressed on the Keymap page does `what`; None: keys are the app's again.
+pub(in crate::settings) fn listen(w: Ws, what: Option<Listen>) {
+    let s = w.set;
+    s.listening.set(what);
+    s.key_note.set(String::new());
+    if what.is_none() {
+        w.palette.hold_keys(false);
+        return;
+    }
+    // It may have the keyboard already (one row after another).
+    w.palette.hold_keys(s.recorder_on.get_untracked());
+    // After the press settles, the recorder takes the keys (under the window's owner: the row pressed is
+    // drawn anew as the recording starts, and the palette that asked is gone).
+    let (r, f) = (s.recorder, s.keys_field);
+    w.root.run(|| {
+        set_timeout(std::time::Duration::from_millis(30), move || {
+            f.blur();
+            r.focus();
+        })
+    });
+}
+
+/// The recorder got or lost the keyboard. The app's own Shortcuts rest only while it has it, so ⌘J pressed for a
+/// Command is heard and does not run; when the keyboard goes elsewhere the page stops waiting.
+pub(in crate::settings) fn recorder_focus(w: Ws, on: bool) {
+    let s = w.set;
+    s.recorder_on.set(on);
+    w.palette.hold_keys(on && s.listening.get_untracked().is_some());
+    if on {
+        return;
+    }
+    // Not at once: a press on another row takes the keyboard for a moment, and gives it back.
+    w.root.run(|| {
+        set_timeout(std::time::Duration::from_millis(250), move || {
+            if !s.recorder_on.get_untracked() && s.listening.get_untracked().is_some() {
+                listen(w, None);
+            }
+        })
+    });
+}
+
 pub(crate) fn record(w: Ws, e: &KeyEvent) {
     let s = w.set;
-    let Some(cmd) = s.recording.get_untracked() else { return };
+    let Some(what) = s.listening.get_untracked() else { return };
     let sc = shortcut_of(e);
-    if sc.key == "escape" && !sc.cmd && !sc.alt && !sc.shift {
-        s.recording.set(None);
-        s.key_note.set(String::new());
+    if sc.key == "escape" && !sc.cmd && !sc.ctrl && !sc.alt && !sc.shift {
+        listen(w, None);
         return;
     }
     if sc.is_modifier_only() {
         return;
     }
-    match set_shortcut(w, cmd, sc) {
+    let done = match what {
+        // In quotes: that key exactly, as VS Code's Record Keys writes it.
+        Listen::Find => return s.keys_q.set(format!("\"{}\"", glyphs(&sc))),
+        Listen::Add(c) => set_shortcut(w, c, sc),
+        Listen::Replace(c) => replace_shortcut(w, c, sc),
+    };
+    match done {
         Ok(note) => {
-            s.recording.set(None);
+            listen(w, None);
             s.key_note.set(note);
         }
         Err(e) => s.key_note.set(e),
     }
+}
+
+/// Keeps `km` in `keymap.json` and binds it at once.
+fn keep_keymap(w: Ws, km: Keymap) {
+    let file = keymap_file();
+    if let Err(e) = km.save_to(&file) {
+        log::warn!("save keymap failed: {} ({}): {}", log_core::fail::file_name(&file), file.display(), log_core::fail::describe(&e));
+    }
+    w.set.keymap.set(km.clone());
+    // The Command Palette shows and binds the Shortcuts from its own copy.
+    w.palette.set_keymap(km);
 }
 
 /// Gives Shortcut `sc` to `cmd` (a Command that had it loses it), keeps it
@@ -126,24 +184,51 @@ pub(crate) fn record(w: Ws, e: &KeyEvent) {
 /// says it. The Keymap page's recording and "Settings: Set Shortcut"
 /// (`settings_cmds`) both end here.
 pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, String> {
+    give(w, cmd, sc, Keymap::add)
+}
+
+/// [`set_shortcut`] in place of all the Shortcuts `cmd` had.
+fn replace_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, String> {
+    give(w, cmd, sc, Keymap::replace)
+}
+
+fn give(w: Ws, cmd: Command, sc: Shortcut, how: fn(&mut Keymap, Command, Shortcut) -> Result<Option<Command>, AssignError>) -> Result<String, String> {
     let mut km = w.set.keymap.get_untracked();
-    match km.add(cmd, sc.clone()) {
+    match how(&mut km, cmd, sc.clone()) {
         Ok(moved) => {
-            let file = keymap_file();
-            if let Err(e) = km.save_to(&file) {
-                log::warn!("save keymap failed: {} ({}): {}", log_core::fail::file_name(&file), file.display(), log_core::fail::describe(&e));
-            }
-            w.set.keymap.set(km.clone());
-            // The Command Palette shows and binds the Shortcuts from its own copy.
-            w.palette.set_keymap(km);
+            keep_keymap(w, km);
             Ok(match moved {
                 Some(other) => format!("{} now runs {} — {} no longer has it.", glyphs(&sc), cmd.name(), other.name()),
                 None => format!("{} now runs {}.", glyphs(&sc), cmd.name()),
             })
         }
-        Err(log_core::keymap::AssignError::ModifierOnly) => Err(format!("{} is only a modifier: a Shortcut needs a key too.", glyphs(&sc))),
-        Err(log_core::keymap::AssignError::Fixed) => Err(format!("{} is a Fixed Key and cannot be given to a command.", glyphs(&sc))),
+        Err(AssignError::ModifierOnly) => Err(format!("{} is only a modifier: a Shortcut needs a key too.", glyphs(&sc))),
+        Err(AssignError::Fixed) => Err(format!("{} is a Fixed Key and cannot be given to a command.", glyphs(&sc))),
     }
+}
+
+/// Takes Shortcut `sc` from `cmd`.
+pub(in crate::settings) fn remove_shortcut(w: Ws, cmd: Command, sc: &Shortcut) {
+    listen(w, None);
+    let mut km = w.set.keymap.get_untracked();
+    km.remove(cmd, sc);
+    keep_keymap(w, km);
+    w.set.key_note.set(format!("{} no longer runs {}.", glyphs(sc), cmd.name()));
+}
+
+/// Puts `cmd` back to its default Shortcuts; one given to another Command stays there, and the note says so.
+pub(in crate::settings) fn reset_shortcuts(w: Ws, cmd: Command) {
+    listen(w, None);
+    let mut km = w.set.keymap.get_untracked();
+    km.reset(cmd);
+    let has = km.shortcuts(cmd);
+    let gone: Vec<String> = cmd.default_shortcuts().iter().filter(|s| !has.contains(s)).map(glyphs).collect();
+    keep_keymap(w, km);
+    w.set.key_note.set(if gone.is_empty() {
+        format!("{} is back to its default.", cmd.name())
+    } else {
+        format!("{} is back to its default, but {} stays with the command you gave it to.", cmd.name(), gone.join(", "))
+    });
 }
 
 /// Shows Settings on `page`, its search cleared (the tab itself opens through `ws::show_page`).
