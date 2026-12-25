@@ -182,3 +182,48 @@ fn edit_set_keeps_what_others_wrote_and_makes_no_file_again() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_new_command_never_replaces_one() {
+    let _serial = crate::serial();
+    let Setup { mut app, root, cfg, .. } = setup("new_replaces");
+    let mine = cfg.join("commands.toml");
+    // Written outside just before Create: the name is taken.
+    press(&mut app, "cmds-new");
+    type_in(&mut app, "cmds-new-script", "uptime");
+    let theirs = "[[command]]\nname = \"uptime\"\nrun = \"./mine.sh\"\n";
+    std::fs::write(&mine, theirs).unwrap();
+    press(&mut app, "cmds-new-create");
+    assert_eq!(read(&mine), theirs);
+    assert!(shows(&app, "id:cmds-new-dialog") && shows(&app, "id:cmds-new-name-error"), "{:?}", texts(&app));
+    // One entry the app refuses: none is loaded, and nothing is written.
+    let refused = format!("{theirs}types = [\"fax\"]\n");
+    std::fs::write(&mine, &refused).unwrap();
+    settle(&mut app, 2500);
+    press(&mut app, "cmds-new-create");
+    assert_eq!(read(&mine), refused);
+    assert!(shows(&app, "id:cmds-new-dialog") && texts(&app).iter().any(|t| t.contains("fax")), "{:?}", texts(&app));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn text_in_braces_stays_text_as_the_form_is_edited() {
+    let _serial = crate::serial();
+    let Setup { mut app, root, cfg, .. } = setup("braces");
+    let mine = cfg.join("commands.toml");
+    press(&mut app, "cmds-row-deploy");
+    type_in(&mut app, "cmd-script", "cd ~/app && { ./deploy.sh ${TAG} stash@\\{1} \\{print} || true; }");
+    type_in(&mut app, "cmd-about", "ships it");
+    // Written a moment after the last key.
+    settle(&mut app, 400);
+    assert!(read(&mine).contains("ships it") && !read(&mine).contains("args"), "{}", read(&mine));
+    assert!(!shows(&app, "id:cmd-vars"), "{:?}", texts(&app));
+    // A value added in the group is asked.
+    type_in(&mut app, "cmd-script", "cd ~/app && { ./deploy.sh {env} || true; }");
+    // Written a moment after the last key.
+    settle(&mut app, 400);
+    assert!(read(&mine).contains("args = \"<env>\"") && shows(&app, "id:cmd-var-env"), "{}", read(&mine));
+
+    let _ = std::fs::remove_dir_all(&root);
+}

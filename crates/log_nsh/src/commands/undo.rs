@@ -3,7 +3,7 @@
 use super::actions::{Files, close_tab, move_tab, restore, set_name, set_options, write_waiting};
 use crate::ws::*;
 use log_core::device::Kind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// A change of this area that ⌘Z takes back. `ws::Undo::Commands` holds it.
 #[derive(Clone, PartialEq)]
@@ -24,6 +24,14 @@ pub enum Undo {
 }
 
 impl Undo {
+    /// The command `name` of `file` is gone for good: the files kept here do not hold it either.
+    pub(super) fn forget(&mut self, file: &Path, name: &str) {
+        let (Undo::Files(files) | Undo::Made { files, .. } | Undo::Moved { files, .. }) = self else { return };
+        for text in files.iter_mut().filter(|(f, _)| f == file).filter_map(|(_, text)| text.as_mut()) {
+            *text = super::store::without(text, name);
+        }
+    }
+
     /// Puts the change back.
     pub fn put_back(self, w: Ws) {
         // Before the files go back and the tabs move: written after, it would undo the Undo.

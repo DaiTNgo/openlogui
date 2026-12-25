@@ -24,9 +24,9 @@ fn naming(w: Ws) -> Option<u64> {
     w.cmds.saving().filter(|s| s.saved.is_none()).map(|s| s.line)
 }
 
-/// The line's shell command, without the `!`.
+/// The line's shell command, without the `!` that says it is one (another is the shell's own).
 fn cmd_of(l: &Line) -> &str {
-    l.text.trim_start_matches('!').trim()
+    l.text.strip_prefix('!').unwrap_or(&l.text).trim()
 }
 
 /// The nearest line above those taken that can be saved with the line `id`: one that ended well on the
@@ -103,10 +103,12 @@ fn open(w: Ws, id: u64, text: &str) {
     w.term.save_added.set(Vec::new());
     commands::name_line(w, id, text);
     let f = w.term.save_field;
+    let len = w.cmds.saving_name().with_untracked(|n| n.encode_utf16().count()) as u32;
     w.root.run(|| {
         set_timeout(FOCUS_WAIT, move || {
             f.focus();
-            f.select_all();
+            // Not `select_all`, which is for text that is no field's.
+            f.set_selection(0, len);
         })
     });
 }
@@ -222,7 +224,11 @@ pub(super) fn keys(w: Ws) -> View {
 pub(super) fn kept(w: Ws) -> bool {
     let Some(id) = untracked(|| naming(w)) else { return false };
     if !w.term.lines.with_untracked(|v| v.iter().any(|l| l.typed.as_ref().is_some_and(|t| t.id == id))) {
+        let had_focus = w.term.save_focused.get_untracked();
         cleared(w);
+        if had_focus {
+            w.root.run(|| focus(w));
+        }
         return false;
     }
     // A line that went is not saved: none is that is not seen.
@@ -237,8 +243,16 @@ pub(super) fn kept(w: Ws) -> bool {
     true
 }
 
-/// The console was emptied.
-pub(super) fn cleared(w: Ws) {
+/// The console was emptied: a line being named went, and the prompt has the keyboard focus again.
+pub(super) fn emptied(w: Ws) {
+    let named = untracked(|| naming(w)).is_some();
+    cleared(w);
+    if named {
+        focus(w);
+    }
+}
+
+fn cleared(w: Ws) {
     w.term.save_added.set(Vec::new());
     w.term.save_focused.set(false);
     w.cmds.close_saving();

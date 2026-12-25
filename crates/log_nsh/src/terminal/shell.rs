@@ -642,6 +642,7 @@ async fn start(sink: &Rc<dyn Sink>, hold: &Hold, d: &Device) -> Result<Live, NoS
         let mut text = format!("Shell restarted on {}; variables and aliases were lost", d.name);
         if let (true, Some((dir, _))) = (rd.gone, &cwd) {
             text.push_str(&format!("; {dir} no longer exists, started in the login folder"));
+            sink.folder_gone(&d.name);
         }
         sink.say(Kind::Note, text);
     }

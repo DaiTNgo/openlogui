@@ -68,6 +68,8 @@ fn create(w: Ws) {
     let c = w.cmds;
     let Some(form) = c.new_form.get_untracked() else { return };
     let script = c.new_script.get_untracked();
+    // The file may have changed since it was last looked at.
+    crate::commands::reload_now(w);
     let Ok(name) = untracked(|| check_name(w, &c.new_name.get())) else { return };
     if script.trim().is_empty() {
         return;

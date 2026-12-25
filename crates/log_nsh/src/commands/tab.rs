@@ -39,7 +39,7 @@ use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::keymap::When;
 
 /// What the Script field's tooltip says of a script.
-const SCRIPT_ABOUT: &str = "Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. A Device Variable of a {name}'s name fills it.";
+const SCRIPT_ABOUT: &str = "Sent to the Device each time it runs; nothing is installed there. One line per step; a line starting with / runs another command. A Device Variable of a {name}'s name fills it. \\{name} is the text {name} itself.";
 /// The form's measure: a line of script reads in one go.
 const FORM_MAX_W: f32 = 760.0;
 /// The form's side and bottom padding, wider than `sp::SECTION` so it sits in from the tab's edge.

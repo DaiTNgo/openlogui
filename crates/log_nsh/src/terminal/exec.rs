@@ -34,6 +34,10 @@ pub(crate) trait Sink {
     fn cwd(&self, device: &str, dir: &str, home: &str) {
         let _ = (device, dir, home);
     }
+    /// That shell started again on `device`, in the login folder: the one it was in is gone.
+    fn folder_gone(&self, device: &str) {
+        let _ = device;
+    }
     /// The shell command ended with the exit status `code`, not 0.
     fn failed(&self, code: i32) {
         let _ = code;

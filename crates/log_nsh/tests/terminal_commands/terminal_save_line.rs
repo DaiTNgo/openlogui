@@ -306,3 +306,187 @@ fn lines_above_are_saved_with_it() {
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Saves the console's line `i` under the name offered.
+fn save(app: &mut Headless, i: usize) {
+    open(app, i);
+    app.submit("id:term-save-name").unwrap();
+    until(app, "saved", |a| shows(a, "id:term-saved"));
+}
+
+/// How often the Device was given `cmd`.
+fn times(r: &ShellRemote, cmd: &str) -> usize {
+    r.fake.ran.lock().unwrap().iter().filter(|c| *c == cmd).count()
+}
+
+#[test]
+fn a_saved_line_runs_the_text_that_was_typed() {
+    let _serial = crate::serial();
+    let (mut app, root, r) = on_prod2("terminal_save_text");
+    // From the home folder, where nothing stands before the line: a path, a `!` of the shell's, braces.
+    for (typed, name) in [
+        ("/usr/bin/tool -u api", "tool"),
+        ("! probe -q ERROR", "probe"),
+        ("look {} \\;", "look"),
+        ("stash show stash@{1}", "stash"),
+        ("told {device} ${user} {print}", "told"),
+        ("raw \\{1}", "raw"),
+    ] {
+        enter(&mut app, "/clear");
+        enter(&mut app, &format!("!{typed}"));
+        until(&mut app, typed, |a| times(&r, typed) == 1 && !shows(a, "id:term-stop") && !has(a, "running…"));
+        settle(&mut app, 700);
+        save(&mut app, 0);
+        enter(&mut app, &format!("/{name}"));
+        until(&mut app, &format!("/{name} runs `{typed}`: {}", mine(&root)), |a| times(&r, typed) == 2 && !shows(a, "id:term-stop"));
+        settle(&mut app, 700);
+    }
+    // In a folder: the end of the line stays.
+    enter(&mut app, "!cd ~/app");
+    until(&mut app, "the prompt says the folder", |a| has(a, "prod-2 ~/app ›"));
+    settle(&mut app, 700);
+    enter(&mut app, "/clear");
+    run(&mut app, "!seek {} \\;", "ran: seek {} \\;");
+    settle(&mut app, 700);
+    save(&mut app, 0);
+    enter(&mut app, "/seek");
+    until(&mut app, "it runs there", |_| r.ran("cd ~/app && seek {} \\;"));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn saving_never_replaces_a_command() {
+    let _serial = crate::serial();
+    let (mut app, root, _r) = on_prod2("terminal_save_replace");
+    run(&mut app, "!./deploy.sh staging", "ran: ./deploy.sh staging");
+    settle(&mut app, 700);
+    let file = root.join("cfg/commands.toml");
+
+    // ---- One entry the app refuses: none of the file's commands is loaded.
+    let refused = "[[command]]\nname = \"deploy\"\nrun = \"./mine.sh\"\n\n[[command]]\nname = \"x\"\nrun = \"y\"\ntypes = [\"fax\"]\n";
+    std::fs::write(&file, refused).unwrap();
+    settle(&mut app, 2500);
+    open(&mut app, 0);
+    for n in ["deploy", "other"] {
+        name(&mut app, n);
+        app.press("id:term-save-do").unwrap();
+        until(&mut app, "the file is said", |a| shows(a, "id:term-save-error"));
+        assert!(texts(&app).iter().any(|t| t.contains("fax")), "{:?}", texts(&app));
+        assert_eq!(mine(&root), refused);
+        assert!(shows(&app, "id:term-save-form"));
+    }
+
+    // ---- Changed outside just now, after the row offered its name.
+    std::fs::write(&file, "").unwrap();
+    settle(&mut app, 2500);
+    name(&mut app, "deploy");
+    let theirs = "[[command]]\nname = \"deploy\"\nrun = \"./mine.sh\"\n";
+    std::fs::write(&file, theirs).unwrap();
+    app.press("id:term-save-do").unwrap();
+    until(&mut app, "the name is taken", |a| has(a, "/deploy is already a command"));
+    assert_eq!(mine(&root), theirs);
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn undo_in_the_row_is_not_undone_by_an_older_change() {
+    let _serial = crate::serial();
+    let r = ShellRemote::new();
+    r.fake.put(API, "2026-12-08 10:00:01.000 INFO api starting\n");
+    let (mut app, root) = start_app_with("terminal_save_undo", "liveWindow\t20\n", "[[command]]\nname = \"other\"\nrun = \"true\"\n", &r);
+    follow(&mut app, API);
+    run(&mut app, "!./deploy.sh staging", "ran: ./deploy.sh staging");
+    settle(&mut app, 700);
+    save(&mut app, 0);
+    // Another command goes, then the saved one by the row's Undo.
+    app.press("id:dock-commands").unwrap();
+    settle(&mut app, 200);
+    app.right_click("id:cmds-row-other").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Delete").unwrap();
+    until(&mut app, "deleted", |_| !mine(&root).contains("other"));
+    app.press("id:term-saved-undo").unwrap();
+    until(&mut app, "undone", |a| !shows(a, "id:term-saved"));
+    settle(&mut app, 100);
+    // ⌘Z brings back the other one, and only it.
+    app.press("id:undo").unwrap();
+    settle(&mut app, 200);
+    assert!(mine(&root).contains("\"other\"") && !mine(&root).contains("deploy"), "{}", mine(&root));
+    assert!(!shows(&app, "id:term-saved"));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_focus_goes_to_the_name_and_back_to_the_prompt() {
+    let _serial = crate::serial();
+    let r = ShellRemote::new();
+    r.fake.put(API, "2026-12-08 10:00:01.000 INFO api starting\n");
+    let noise = "[[command]]\nname = \"noise\"\nrun = \"flood 3\"\nkey = \"ctrl+shift+9\"\n";
+    let (mut app, root) = start_app_with("terminal_save_focus", "liveWindow\t20\n", noise, &r);
+    follow(&mut app, API);
+    run(&mut app, "!./deploy.sh staging", "ran: ./deploy.sh staging");
+    settle(&mut app, 700);
+    // The whole name is selected: a key takes its place.
+    open(&mut app, 0);
+    app.press_key("x").unwrap();
+    settle(&mut app, 50);
+    assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some("x")));
+    app.press_key("escape").unwrap();
+    until(&mut app, "closed", |a| !shows(a, "id:term-save-form"));
+
+    // Clear of the console's menu closes the row: Enter is the prompt's again.
+    app.type_text("id:term-input", "!echo one").unwrap();
+    open(&mut app, 0);
+    app.right_click("id:term-console").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Clear").unwrap();
+    until(&mut app, "cleared", |a| !shows(a, "id:term-save-form"));
+    settle(&mut app, 100);
+    app.press_key("enter").unwrap();
+    until(&mut app, "the prompt had the focus", |_| r.ran("echo one"));
+    until(&mut app, "it ended", |a| !shows(a, "id:term-stop"));
+    settle(&mut app, 700);
+
+    // So does the line going, as others come.
+    enter(&mut app, "/clear");
+    run(&mut app, "!echo two", "two");
+    settle(&mut app, 700);
+    app.type_text("id:term-input", "!echo three").unwrap();
+    open(&mut app, 0);
+    app.press_key("ctrl+shift+9").unwrap();
+    until(&mut app, "its line went", |a| !shows(a, "id:term-save-form") && !shows(a, "id:term-stop"));
+    settle(&mut app, 900);
+    app.press_key("enter").unwrap();
+    until(&mut app, "the prompt had the focus again", |_| r.ran("echo three"));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_folder_that_is_gone_is_not_saved() {
+    let _serial = crate::serial();
+    let (mut app, root, r) = on_prod2("terminal_save_gone");
+    enter(&mut app, "!cd /tmp/x");
+    until(&mut app, "the prompt says the folder", |a| has(a, "prod-2 /tmp/x ›"));
+    settle(&mut app, 700);
+    r.fake.gone.lock().unwrap().insert("/tmp/x".to_string());
+    enter(&mut app, "!exit");
+    until(&mut app, "the shell ended", |a| !shows(a, "id:term-stop") && !has(a, "running…"));
+    settle(&mut app, 700);
+    enter(&mut app, "/clear");
+    run(&mut app, "!uptime", "ran: uptime");
+    settle(&mut app, 700);
+    let i = (0..9).find(|i| shows(&app, &format!("id:term-save-{i}"))).expect("the line offers it");
+    save(&mut app, i);
+    assert!(mine(&root).contains("run = \"uptime\""), "{}", mine(&root));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

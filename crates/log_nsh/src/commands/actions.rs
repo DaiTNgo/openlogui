@@ -454,7 +454,7 @@ pub fn new_command(w: Ws) {
 /// Create: writes `text` into the Set file `f` and opens its tab; says so with Undo.
 pub(super) fn add_command(w: Ws, f: &Path, text: CmdText) -> Result<(), String> {
     let name = text.name.clone();
-    let before = written(w, &[f], || store::put(f, None, &text))?;
+    let before = written(w, &[f], || store::add(f, &text))?;
     // A filter that would hide the new command goes.
     let q = w.cmds.q.get_untracked().to_lowercase();
     if !q.is_empty() && !name.to_lowercase().contains(&q) {
@@ -532,7 +532,7 @@ pub(crate) fn try_move_into(w: Ws, c: &TermCmd, to: &Path) -> Result<(), String>
 
 /// Writes `text` in the Set file `to` and takes it out of `from`.
 fn put_across(from: &Path, to: &Path, text: &CmdText) -> Result<(), String> {
-    store::put(to, None, text)?;
+    store::add(to, text)?;
     store::remove(from, &text.name).map(|_| ())
 }
 
@@ -573,7 +573,7 @@ fn copy_into(w: Ws, c: &TermCmd, to: Source) -> Result<TermCmd, String> {
     crate::commands::reload_now(w);
     let name = free_name(w, &format!("{}-copy", c.name));
     let copy = TermCmd { name: name.clone(), key: String::new(), from: to, ..whole(w, c) };
-    let files = written(w, &[&f], || store::put(&f, None, &CmdText::from(&copy)))?;
+    let files = written(w, &[&f], || store::add(&f, &CmdText::from(&copy)))?;
     // What an earlier command of this name left in a tab is not this one's.
     forget(w, &name);
     did(w, &format!("Made /{name} in {label}: change it there"), Undo::Made { files, file: f, name });
@@ -775,15 +775,18 @@ pub fn name_line(w: Ws, line: u64, text: &str) {
     });
 }
 
-/// Save: the line named in the open row becomes a command of My commands whose one step is `run`.
+/// Save: the line named in the open row becomes a command of My commands whose one step
+/// runs the shell line `run`.
 /// Its name; `None` when it was refused, which the row says.
 pub fn save_line(w: Ws, run: &str) -> Option<String> {
     let c = w.cmds;
     let line = c.saving.with_untracked(|s| s.as_ref().filter(|s| s.saved.is_none()).map(|s| s.line))?;
+    // The file may have changed since it was last looked at.
+    crate::commands::reload_now(w);
     let f = mine(w);
     let made = untracked(|| check_name(w, &c.saving_name.get())).and_then(|name| {
-        let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![run.to_string()], ..CmdText::default() };
-        written(w, &[&f], || store::put(&f, None, &text))?;
+        let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![model::shell_step(run)], ..CmdText::default() };
+        written(w, &[&f], || store::add(&f, &text))?;
         Ok(name)
     });
     match made {
@@ -805,7 +808,16 @@ pub fn save_line(w: Ws, run: &str) -> Option<String> {
 pub fn unsave(w: Ws, file: &Path, name: &str) {
     let step = Undo::Saved { file: file.to_path_buf(), name: name.to_string() };
     let as_kept: crate::ws::Undo = step.clone().into();
-    w.undo_stack.update(|v| v.retain(|u| *u != as_kept));
+    w.undo_stack.update(|v| {
+        // The files kept by the changes made after it have the command: those bring it back no more.
+        let after = v.iter().rposition(|u| *u == as_kept).unwrap_or(0);
+        for u in &mut v[after..] {
+            if let crate::ws::Undo::Commands(u) = u {
+                u.forget(file, name);
+            }
+        }
+        v.retain(|u| *u != as_kept);
+    });
     step.put_back(w);
 }
 
