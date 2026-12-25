@@ -32,6 +32,47 @@ pub(crate) fn stretches(text: &str, records: &[Record], len: u64) -> (u64, Vec<u
     (starts.first().copied().unwrap_or(len), starts.iter().zip(ends).map(|(start, end)| end - start).collect())
 }
 
+/// Records of a line, one after the other, under one resource and scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RecordRun {
+    /// Their places in the line (0-based): `first..end`.
+    first: u32,
+    end: u32,
+    /// Where the JSON of the resource and of the scope is, `(start, end)` from the line's start; empty for none.
+    texts: [(u32, u32); 2],
+}
+
+/// The runs of the records of the line `text`; those under no resource and no scope are in none.
+pub(crate) fn runs(text: &str, records: &[Record]) -> Vec<RecordRun> {
+    let at = |part: Option<&str>| {
+        part.map_or((0, 0), |p| {
+            let start = p.as_ptr() as usize - text.as_ptr() as usize;
+            (start as u32, (start + p.len()) as u32)
+        })
+    };
+    let mut out: Vec<RecordRun> = Vec::new();
+    for (place, r) in (0u32..).zip(records) {
+        let texts = [at(r.resource), at(r.scope)];
+        if texts == [(0, 0); 2] {
+            continue;
+        }
+        match out.last_mut() {
+            Some(run) if run.texts == texts && run.end == place => run.end += 1,
+            _ => out.push(RecordRun { first: place, end: place + 1, texts }),
+        }
+    }
+    out.shrink_to_fit();
+    out
+}
+
+/// Rows of a block under one resource and scope, and where the texts of those are in the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Under {
+    /// Counted from the block's first row.
+    pub(crate) rows: Range<usize>,
+    pub(crate) texts: [Option<Range<u64>>; 2],
+}
+
 /// A line that is several rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitLine {
@@ -46,15 +87,17 @@ pub struct SplitLine {
     pub records: u32,
     /// The place in the line (0-based) of each row's record; empty when every record is a row.
     pub(crate) kept: Vec<u32>,
+    /// Its records by the resource and scope they are under, in order.
+    pub(crate) runs: Vec<RecordRun>,
     /// Rows above it beyond one for each line.
     pub(super) extra: usize,
 }
 
 impl SplitLine {
     /// `kept`: the place in the line of the records that are rows, ascending, at least one.
-    pub(crate) fn new(row: usize, start: u64, len: u64, records: u32, kept: Vec<u32>) -> Self {
+    pub(crate) fn new(row: usize, start: u64, len: u64, records: u32, kept: Vec<u32>, runs: Vec<RecordRun>) -> Self {
         let rows = kept.len();
-        Self { row, rows, start, len, records, kept: if rows == records as usize { Vec::new() } else { kept }, extra: 0 }
+        Self { row, rows, start, len, records, kept: if rows == records as usize { Vec::new() } else { kept }, runs, extra: 0 }
     }
 
     /// The place in the line (1-based) of the record that is row `row`.
@@ -89,6 +132,24 @@ impl RecordTable {
     /// The line row `row` is a record of.
     pub fn of_row(&self, row: usize) -> Option<&SplitLine> {
         self.above(row).filter(|l| row < l.row + l.rows)
+    }
+
+    /// The runs of rows `from..to` that are under a resource or a scope, in order.
+    pub(crate) fn under(&self, from: usize, to: usize) -> Vec<Under> {
+        let mut out = Vec::new();
+        let first = self.lines.partition_point(|l| l.row + l.rows <= from);
+        for l in self.lines[first..].iter().take_while(|l| l.row < to) {
+            // The first row of the records from place `place` on.
+            let row = |place: u32| l.row + if l.kept.is_empty() { place as usize } else { l.kept.partition_point(|&k| k < place) };
+            for run in &l.runs {
+                let (a, b) = (row(run.first).max(from), row(run.end).min(to));
+                if a < b {
+                    let texts = run.texts.map(|(start, end)| (end > start).then(|| l.start + u64::from(start)..l.start + u64::from(end)));
+                    out.push(Under { rows: a - from..b - from, texts });
+                }
+            }
+        }
+        out
     }
 
     /// The last split line that starts at row `row` or above.
@@ -129,7 +190,7 @@ impl RecordTable {
     }
 
     pub(super) fn heap_bytes(&self) -> usize {
-        self.lines.capacity() * std::mem::size_of::<SplitLine>() + self.lines.iter().map(|l| l.kept.capacity() * 4).sum::<usize>()
+        self.lines.capacity() * std::mem::size_of::<SplitLine>() + self.lines.iter().map(|l| l.kept.capacity() * 4 + l.runs.capacity() * std::mem::size_of::<RecordRun>()).sum::<usize>()
     }
 
     pub(crate) fn save(&self, w: &mut Writer) {
@@ -140,12 +201,28 @@ impl RecordTable {
             w.u64(l.len);
             w.u32(l.records);
             w.u32s(&l.kept);
+            w.seq(l.runs.iter(), |w, run| {
+                for n in [run.first, run.end, run.texts[0].0, run.texts[0].1, run.texts[1].0, run.texts[1].1] {
+                    w.u32(n);
+                }
+            });
         });
     }
 
     pub(crate) fn load(r: &mut Reader) -> Read<Self> {
         let mut out = Self::default();
-        let lines = r.seq(|r| Ok(SplitLine { row: r.usize()?, rows: r.usize()?, start: r.u64()?, len: r.u64()?, records: r.u32()?, kept: r.u32s()?, extra: 0 }))?;
+        let lines = r.seq(|r| {
+            Ok(SplitLine {
+                row: r.usize()?,
+                rows: r.usize()?,
+                start: r.u64()?,
+                len: r.u64()?,
+                records: r.u32()?,
+                kept: r.u32s()?,
+                runs: r.seq(|r| Ok(RecordRun { first: r.u32()?, end: r.u32()?, texts: [(r.u32()?, r.u32()?), (r.u32()?, r.u32()?)] }))?,
+                extra: 0,
+            })
+        })?;
         for l in lines {
             let follows = out.lines.last().is_none_or(|a| a.row + a.rows <= l.row);
             let whole = l.rows > 0 && l.rows <= l.records as usize && if l.kept.is_empty() { l.rows == l.records as usize } else { l.kept.len() == l.rows };

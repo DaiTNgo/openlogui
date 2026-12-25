@@ -20,7 +20,7 @@ pub fn scan_range(
     on_progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Option<RowSet> {
     let line = |l: &str| c.is_match(l);
-    space.scan_rows_with(range, cancel, on_progress, &LineTest::at(&line, c.candidates()))
+    space.scan_rows_with(range, cancel, on_progress, &LineTest::search(&line, c))
 }
 
 /// Every row of `space` the Search matches, or `None` once `cancel` says

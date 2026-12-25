@@ -64,6 +64,8 @@ Khi một dòng OTLP JSON có từ hai bản ghi trở lên (Log Record, span ho
 - **WHEN** Scope ẩn INFO và một dòng mới có bản ghi INFO lẫn ERROR
 - **THEN** chỉ bản ghi ERROR thành hàng, và vẫn vậy sau Load more, sau khi Live Window bỏ dòng cũ và sau Resume
 
+Chữ của hàng không có resource và scope, nhưng Search SHALL đọc cả hai cùng với bản ghi (xem `log-search`).
+
 ### Requirement: Hàng OTLP có time, level và nội dung của bản ghi
 Hàng của một bản ghi, và hàng của dòng OTLP có một bản ghi, SHALL có time, level và MESSAGE của bản ghi, để Main View, Filter, Time Range và Patterns dùng được. Time SHALL là `timeUnixNano` của Log Record (không có hoặc bằng 0 thì `observedTimeUnixNano`), `startTimeUnixNano` của span, `timeUnixNano` sớm nhất trong các điểm đo của metric; đọc theo UTC. Level SHALL là `severityText` của Log Record, để trống thì tên của `severityNumber` (1–4 TRACE, 5–8 DEBUG, 9–12 INFO, 13–16 WARN, 17–20 ERROR, 21–24 FATAL). Span và metric SHALL NOT có level. Ô TIMESTAMP SHALL hiện ngày giờ theo UTC đến mili giây (`2025-12-16 15:46:40.380Z`) thay cho số nano giây; Go to Time đọc được giờ đó, còn chữ gốc SHALL giữ nguyên số.
 

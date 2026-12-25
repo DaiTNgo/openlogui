@@ -15,6 +15,21 @@ Hệ thống SHALL khớp Search Expression trên toàn bộ `raw_line` của t�
 - **WHEN** người dùng gõ một Search Expression
 - **THEN** danh sách dòng đang hiển thị không đổi, chỉ có Match được đánh dấu và có thể điều hướng
 
+### Requirement: Hàng bản ghi OTLP được tìm cả trong resource và scope
+Với hàng là một bản ghi của dòng OTLP (Record Row), hệ thống SHALL xét Search trên chữ của bản ghi, chữ của resource và chữ của scope mà bản ghi nằm dưới, cả ba cùng nhau: mỗi Phrase của một Search Expression được tính là có khi nó nằm trong một trong ba chữ. Một Phrase hay một chỗ khớp regex SHALL NOT nối từ chữ này sang chữ khác. Resource và scope của bản ghi khác trong dòng, và các tên bao quanh (`resourceLogs`, `scopeLogs`), SHALL NOT được tính. Cùng luật này SHALL áp cho Search, Focus Tab tạo từ Search, Focus Find, hàng và Match đưa cho agent, và log_mcp. Highlight Rule, Marker và điều kiện "contains" của Filter và Scope SHALL NOT đổi. Hàng chỉ được tìm thấy nhờ resource hay scope SHALL được báo cho agent là như vậy (`found_by`: `resource`).
+
+#### Scenario: Hai từ ở hai chỗ
+- **WHEN** người dùng gõ `checkout && declined`, resource của bản ghi có `checkout` và bản ghi có `declined`
+- **THEN** hàng đó là Match
+
+#### Scenario: Resource khác trong cùng dòng
+- **WHEN** một dòng có bản ghi của hai service và người dùng gõ tên một service
+- **THEN** chỉ các bản ghi dưới resource của service đó là Match
+
+#### Scenario: Phrase không nối hai chữ
+- **WHEN** resource có `checkout`, bản ghi có `declined` và người dùng gõ `checkout declined`
+- **THEN** hàng đó không phải Match
+
 ### Requirement: Search chỉ tìm trên dòng Filter đang hiển thị
 Trong Parsed View, hệ thống SHALL chỉ tìm và đếm Match trên các dòng Filter đang hiển thị, và SHALL NOT đếm dòng khớp nhưng đang bị Filter ẩn.
 

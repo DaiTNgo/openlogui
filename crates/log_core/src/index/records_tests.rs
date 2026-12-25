@@ -72,7 +72,7 @@ fn assert_texts(text: &str, want: &[&str]) {
         let all: Vec<usize> = (0..want.len()).collect();
         let cancel = AtomicBool::new(false);
         assert_eq!(f.scan_raw(0..want.len(), &cancel, &|_| {}, &LineTest::each(&every)).unwrap(), all);
-        assert_eq!(f.scan_selected_raw(&all, &cancel, &|_| {}, &every).unwrap(), all);
+        assert_eq!(f.scan_selected_raw(&all, &cancel, &|_| {}, &LineTest::each(&every)).unwrap(), all);
         let mut seen = seen.into_inner().unwrap();
         let mut twice: Vec<String> = want.iter().chain(want).map(|t| t.to_string()).collect();
         seen.sort();
@@ -349,4 +349,77 @@ fn a_record_gives_its_line_resource_and_scope() {
     let bare = indexed(&format!("{}\n", r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{},{}]}]}]}"#), options(None));
     let l = bare.record_line(1).unwrap().unwrap();
     assert_eq!((l.resource, l.scope), (None, None));
+}
+
+/// The rows of `text` the Search matches, by every way of scanning, which agree.
+fn found(f: IndexedFile, search: &str, regex: bool) -> Vec<usize> {
+    let c = crate::search::Compiled::compile(search, regex, crate::palette::Tone::Light).ok().flatten().unwrap();
+    let file = crate::space_view::ParsedFile::from_indexed(f);
+    let space = crate::space::Space::of_read("t".into(), vec![crate::space::SpaceFile::read("a.json".into(), "/a".into(), file)], Default::default(), 4, 2);
+    let got = crate::search_scan::scan(&space, &c, &|| false).unwrap().to_vec();
+    let all: Vec<usize> = (0..space.len()).collect();
+    let cancel = AtomicBool::new(false);
+    assert_eq!(space.scan_listed(&all, &cancel, &|_, _| {}, &c).unwrap(), got, "{search}: listed");
+    // A block that starts inside a line reads the texts above it.
+    for from in 1..space.len() {
+        let part = crate::search_scan::scan_range(&space, from..space.len(), &c, &cancel, &|_, _| {}).unwrap().to_vec();
+        assert_eq!(part, got.iter().copied().filter(|&n| n >= from).collect::<Vec<_>>(), "{search}: from {from}");
+    }
+    got
+}
+
+/// Rows: 0 plain, 1 and 2 of `checkout`, 3 and 4 of `billing`.
+fn two_services() -> String {
+    let checkout = resource("checkout", &[scope_logs("libpay", &[log(1, "INFO", "card declined"), log(2, "INFO", "paid")])]);
+    let billing = resource("billing", &[scope_logs("libbill", &[log(3, "INFO", "declined checkout"), log(4, "INFO", "sent")])]);
+    format!("plain\n{}\n", request(&[checkout, billing]))
+}
+
+#[test]
+fn a_search_reads_the_resource_and_scope_of_a_record() {
+    let text = two_services();
+    let got = |search: &str, regex: bool| found(indexed(&text, options(None)), search, regex);
+    assert_eq!(got("billing", false), [3, 4]);
+    assert_eq!(got("libpay", false), [1, 2]);
+    // One word in the resource, the other in the record; a word in both counts the row once.
+    assert_eq!(got("checkout && declined", false), [1, 3]);
+    assert_eq!(got("checkout", false), [1, 2, 3]);
+    assert_eq!(got("billing && libbill && sent", false), [4]);
+    assert_eq!(got("billing || paid", false), [2, 3, 4]);
+    // Only what a record is under counts.
+    assert_eq!(got("billing && paid", false), [0usize; 0]);
+    // A phrase and a regex are in one text.
+    assert_eq!(got("checkout card", false), [0usize; 0]);
+    assert_eq!(got("checkout.*declined", true), [0usize; 0]);
+    assert_eq!(got("check(out)", true), [1, 2, 3]);
+    // The names around them are in none.
+    assert_eq!(got("resourceLogs", false), [0usize; 0]);
+    assert_eq!(got("scopeLogs", false), [0usize; 0]);
+}
+
+#[test]
+fn a_record_found_by_its_resource_only_says_so() {
+    let f = indexed(&two_services(), options(None));
+    let c = |s: &str| crate::search::Compiled::compile(s, false, crate::palette::Tone::Light).ok().flatten().unwrap();
+    let by = |s: &str| (0..f.len()).filter(|&n| f.found_by_resource(n, &c(s))).collect::<Vec<_>>();
+    assert_eq!(by("checkout"), [1, 2]);
+    assert_eq!(by("checkout && declined"), [0usize; 0]);
+    assert_eq!(by("paid"), [0usize; 0]);
+}
+
+#[test]
+fn a_scope_that_drops_the_first_record_of_a_resource_keeps_its_texts() {
+    let mut scope = Scope::default();
+    scope.set_value("message", "card declined", ValueState::Hide);
+    scope.set_value("message", "declined checkout", ValueState::Hide);
+    for block in BLOCKS {
+        let f = indexed(&two_services(), IndexOptions { scope: Arc::new(scope.compile()), ..options(block) });
+        assert_eq!(found(f, "billing", false), [2], "{block:?}");
+    }
+}
+
+#[test]
+fn a_line_of_one_record_is_searched_as_before() {
+    let text = format!("{}\n", logs(&[log(1, "INFO", "only")]));
+    assert_eq!(found(indexed(&text, options(None)), "api && only && resourceLogs", false), [0]);
 }

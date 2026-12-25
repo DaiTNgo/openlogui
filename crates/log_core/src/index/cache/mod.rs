@@ -30,7 +30,7 @@ use std::time::{Duration, SystemTime};
 
 /// Raise whenever the parser, the fast reader or what `IndexedData` holds
 /// changes what Indexing builds: a cache of another version is not used.
-const INDEX_CACHE_VERSION: u32 = 5;
+const INDEX_CACHE_VERSION: u32 = 6;
 const MAGIC: &[u8; 8] = b"LGIDXC\0\x01";
 
 /// A file is worth a cache when Indexing took at least this long...
