@@ -489,7 +489,7 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
     // change the width it is read from.
     let width = signal(f32::INFINITY);
     let short = computed(move || width.get() < SEARCH_SPARE_W);
-    let history_btn = view().flex_none().child(dynamic(move || if short.get() { view() } else { history::button(w, Which::Search) }));
+    let history_btn = view().flex_none().child(history::control(w, Which::Search, me, HISTORY_W, move || short.get()));
     // ↑ ↓ only while there is a Search to step through.
     let searching = computed(move || !query.get().is_empty());
     query_field_sized(q, field_input, Some(count), history_btn, short, searching)
@@ -498,7 +498,6 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .element_ref(&me)
         .test_id("search-field")
-        .child(history::list(w, Which::Search, me, HISTORY_W))
 }
 
 /// No `gap` between the parts: each brings its own `sp::LG` on its left (`sp::XS` in the last tier). The
