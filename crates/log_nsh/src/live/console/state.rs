@@ -29,6 +29,11 @@ pub struct Typed {
     /// The folder and home of the Terminal's own shell when the line was sent
     /// to it; `None`: the login folder, or it ran in no such shell.
     pub folder: Option<(String, String)>,
+    /// The same when it ended, as that shell told.
+    pub ended_in: Option<(String, String)>,
+    /// The Device it ran on, and whether it ended well there (not while it runs, nor when stopped).
+    pub device: Option<String>,
+    pub ok: bool,
     /// The shell could not run it: no such command, or not one that runs.
     pub no_command: bool,
 }
@@ -66,6 +71,8 @@ pub struct Term {
     /// How many places the lines moved up since the start, as old ones went
     /// ([`crate::terminal::keep`]): a line's place plus this never changes.
     pub(super) moved: Signal<usize>,
+    /// The lines above the one being saved that are saved with it, by number.
+    pub(super) save_added: Signal<Vec<u64>>,
     /// The name field under a line being saved, and whether it has the keyboard focus.
     pub(super) save_field: ElementRef,
     pub(super) save_focused: Signal<bool>,
@@ -190,6 +197,7 @@ impl Term {
             sel: signal(0),
             lines: signal(Vec::new()),
             moved: signal(0),
+            save_added: signal(Vec::new()),
             save_field: element_ref(),
             save_focused: signal(false),
             typed_last: signal(0),

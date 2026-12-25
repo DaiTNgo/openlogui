@@ -237,3 +237,72 @@ fn the_row_stays_with_its_line_as_old_lines_go() {
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn lines_above_are_saved_with_it() {
+    let _serial = crate::serial();
+    let (mut app, root, r) = on_prod2("terminal_save_above");
+    // Where each `!` line is in the console is told by its × or link: the texts say what is taken.
+    enter(&mut app, "!cd ~/app");
+    until(&mut app, "the prompt says the folder", |a| has(a, "prod-2 ~/app ›"));
+    settle(&mut app, 700);
+    enter(&mut app, "/clear");
+    run(&mut app, "!make first", "ran: make first");
+    enter(&mut app, "!export TAG=v2.4");
+    until(&mut app, "exported", |a| !shows(a, "id:term-stop") && !has(a, "running…"));
+    run(&mut app, "!uptime", "ran: uptime");
+    run(&mut app, "!false", "exit 1");
+    run(&mut app, "!sleepy &", "ran: sleepy &");
+    enter(&mut app, "!cd .");
+    until(&mut app, "the folder stays", |a| !shows(a, "id:term-stop") && !has(a, "running…"));
+    run(&mut app, "!deploy staging", "ran: deploy staging");
+    settle(&mut app, 700);
+
+    let last = (0..60).rev().find(|i| shows(&app, &format!("id:term-save-{i}"))).expect("the last line offers it");
+    open(&mut app, last);
+    let taken = |a: &Headless| (0..60).filter(|i| shows(a, &format!("id:term-save-out-{i}"))).collect::<Vec<usize>>();
+    assert_eq!(taken(&app), Vec::<usize>::new());
+    name(&mut app, "ship");
+
+    // uptime, over the folder change, the one in the background and the failed one; export; make first.
+    for n in 1..=3 {
+        app.press("id:term-save-add").unwrap();
+        until(&mut app, "one more", |a| taken(a).len() == n);
+        assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some("ship")), "the name stays");
+    }
+    // None left: a press adds nothing.
+    let _ = app.press("id:term-save-add");
+    settle(&mut app, 100);
+    let three = taken(&app);
+    assert_eq!(three.len(), 3);
+    // uptime is left out.
+    app.press(&format!("id:term-save-out-{}", three[2])).unwrap();
+    until(&mut app, "left out", |a| taken(a) == three[..2]);
+
+    // Enter, from the field that kept the focus.
+    app.press_key("enter").unwrap();
+    until(&mut app, "saved", |a| has(a, "Saved. Type /ship to run it."));
+    assert!(mine(&root).contains("run = \"cd ~/app && make first && export TAG=v2.4 && deploy staging\""), "{}", mine(&root));
+    assert_eq!(taken(&app), Vec::<usize>::new());
+    enter(&mut app, "/ship");
+    until(&mut app, "it runs as one", |_| r.ran("cd ~/app && make first && export TAG=v2.4 && deploy staging"));
+
+    // ---- A line that was stopped, as `tail -f` always is, takes the ones above it too.
+    settle(&mut app, 700);
+    enter(&mut app, "/clear");
+    run(&mut app, "!uptime", "ran: uptime");
+    enter(&mut app, "!tail -f /var/log/x");
+    until(&mut app, "the tail runs", |a| shows(a, "id:term-stop") && r.ran("tail -f /var/log/x"));
+    app.press("id:term-stop").unwrap();
+    until(&mut app, "stopped", |a| !shows(a, "id:term-stop"));
+    settle(&mut app, 300);
+    let last = (0..60).rev().find(|i| shows(&app, &format!("id:term-save-{i}"))).expect("a stopped line offers it");
+    open(&mut app, last);
+    app.press("id:term-save-add").unwrap();
+    until(&mut app, "uptime taken", |a| taken(a).len() == 1);
+    app.press_key("escape").unwrap();
+    until(&mut app, "nothing taken any more", |a| taken(a).is_empty() && !shows(a, "id:term-save-form"));
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

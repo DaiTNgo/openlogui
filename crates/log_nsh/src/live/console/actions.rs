@@ -202,14 +202,20 @@ fn run_now(w: Ws, line: String) {
     // A Stop after this moves `run_gen` on: this run is no longer live.
     let run_id = t.run_gen.get_untracked();
     let live = move || t.run_gen.get_untracked() == run_id;
+    let device = dev.as_ref().map(|d| d.name.clone());
+    if let Some(id) = typed {
+        t.update_typed(id, |l| l.device = device.clone());
+    }
     w.root.run(|| {
         spawn(async move {
-            let device = dev.as_ref().map(|d| d.name.clone());
             let (ok, on) = run_steps(steps, dev, Rc::new(TermSink { w, run_id, space, device, typed })).await;
             log::info!("terminal command {} {}", command_label(&line), if !live() { "stopped" } else if ok { "done" } else { "failed" });
             // Stopped: the prompt is back already, and a run started since owns `busy`.
             if !live() {
                 return;
+            }
+            if let Some(id) = typed {
+                t.update_typed(id, |l| l.ok = ok);
             }
             // The prompt is back at once; the result line says when it ran
             // now, and how many lines it caused once they came (`SETTLE`).
@@ -290,6 +296,9 @@ impl Sink for TermSink {
     }
     // The shell's folder is its state, not output: kept after a Stop too.
     fn cwd(&self, device: &str, dir: &str, home: &str) {
+        if let Some(id) = self.typed {
+            self.w.term.update_typed(id, |t| t.ended_in = Some((dir.to_string(), home.to_string())));
+        }
         if let Some(space) = self.space {
             self.w.term.cwd.update(|m| {
                 m.insert((space, device.to_string()), (dir.to_string(), home.to_string()));

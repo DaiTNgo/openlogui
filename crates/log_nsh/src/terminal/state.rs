@@ -66,23 +66,6 @@ pub fn prompt_dir(dir: &str, home: &str) -> String {
     cut_middle(&short, 32)
 }
 
-/// `line`, typed in the Terminal's own shell in `folder` (its folder and home),
-/// as a step that does the same: a step starts in the home folder. A folder
-/// under home is said as `~/…`, so the step fits another user too.
-pub(crate) fn step_in(folder: Option<&(String, String)>, line: &str) -> String {
-    let Some((dir, home)) = folder.filter(|(dir, home)| dir != home && !dir.is_empty()) else {
-        return line.to_string();
-    };
-    // Outside the quotes: a quoted `~` is no home.
-    let (tilde, rest) = match dir.strip_prefix(&format!("{home}/")).filter(|_| home.len() > 1) {
-        Some(rest) => ("~/", rest),
-        None => ("", dir.as_str()),
-    };
-    let plain = rest.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,:@%".contains(c));
-    let rest = if plain { rest.to_string() } else { super::shell::quote(rest) };
-    format!("cd {tilde}{rest} && {line}")
-}
-
 /// The kinds of line the Terminal's console and a Commands tab print.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -106,24 +89,6 @@ mod tests {
         assert_eq!(as_input("!!x"), "!x");
         assert_eq!(as_input("yes"), "yes");
         assert_eq!(as_input(""), "");
-    }
-
-    #[test]
-    fn a_step_starts_where_its_line_was_typed() {
-        let at = |dir: &str, home: &str| step_in(Some(&(dir.to_string(), home.to_string())), "./deploy.sh");
-        assert_eq!(step_in(None, "./deploy.sh"), "./deploy.sh");
-        assert_eq!(at("/home/u", "/home/u"), "./deploy.sh");
-        assert_eq!(at("/home/u/app", "/home/u"), "cd ~/app && ./deploy.sh");
-        assert_eq!(at("/home/user2", "/home/u"), "cd /home/user2 && ./deploy.sh");
-        assert_eq!(at("/srv/api", "/home/u"), "cd /srv/api && ./deploy.sh");
-        // Android's home is `/`, or none is told.
-        assert_eq!(at("/sdcard", "/"), "cd /sdcard && ./deploy.sh");
-        assert_eq!(at("/sdcard", ""), "cd /sdcard && ./deploy.sh");
-        assert_eq!(at("/home/u/my app", "/home/u"), "cd ~/'my app' && ./deploy.sh");
-        assert_eq!(at("/srv/it's", "/home/u"), r"cd '/srv/it'\''s' && ./deploy.sh");
-        // Whole, however long: the prompt's words are cut.
-        let long = format!("/srv/{}", "a".repeat(60));
-        assert_eq!(at(&long, "/home/u"), format!("cd {long} && ./deploy.sh"));
     }
 
     #[test]
