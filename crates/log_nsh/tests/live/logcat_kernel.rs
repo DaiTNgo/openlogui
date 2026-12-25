@@ -95,8 +95,7 @@ fn kernel_buffer_and_last_boot_log() {
     assert_eq!(fake.logcats(), vec![maps.clone()], "the kernel buffer is read when ticked");
 
     // ---- The device keeps no kernel log: Sources says so under the Logcat.
-    app.press("id:live-more").unwrap();
-    app.choose_menu_item("Sources…").unwrap();
+    app.press("id:live-state").unwrap();
     until(&mut app, "the kernel note", |a| has_part(a, "pixel-7 keeps no kernel log"));
     app.press_key("escape").unwrap();
     settle(&mut app, 100);
@@ -106,8 +105,7 @@ fn kernel_buffer_and_last_boot_log() {
     settle(&mut app, 100);
     assert!(menu(&app).iter().any(|x| x == "Open last boot's log"), "{:?}", menu(&app));
     app.choose_menu_item("Open last boot's log").unwrap();
-    app.press("id:live-more").unwrap();
-    app.choose_menu_item("Sources…").unwrap();
+    app.press("id:live-state").unwrap();
     until(&mut app, "no log of the last boot", |a| has_part(a, "pixel-7 kept no log of its last boot"));
     assert!(has(&app, "pixel-7:logcat (last boot) · com.example.maps"), "{:?}", texts(&app));
     assert_eq!(fake.last_boots(), vec![maps.clone()], "the same buffers and apps as the Logcat");
@@ -135,8 +133,7 @@ fn kernel_buffer_and_last_boot_log() {
     settle(&mut app, 100);
     app.choose_menu_item("Open last boot's log").unwrap();
     until(&mut app, "its lines", |a| has_part(a, "boot reason: cold"));
-    app.press("id:live-more").unwrap();
-    app.choose_menu_item("Sources…").unwrap();
+    app.press("id:live-state").unwrap();
     until(&mut app, "the end message", |a| has(a, "last boot's log read"));
     assert!(has(&app, "pixel-7:logcat (last boot) · com.example.mail"), "{:?}", texts(&app));
     assert_eq!(fake.last_boots().len(), 2);

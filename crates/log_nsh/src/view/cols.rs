@@ -29,6 +29,9 @@ mod tests {
         let raw = crate::formats::fields_of(Some(&crate::formats::built_in("builtin-raw").unwrap()));
         assert_eq!(keys(&Cols::listed(&raw, false)), v(&[]));
         assert_eq!(keys(&Cols::listed(&raw, true)), v(&["SOURCE"]));
+        // Nor a Detected Field switched on under another format: raw reads none.
+        assert_eq!(keys(&c.layout(&raw, false, &v(&["region"]))), v(&[]));
+        assert_eq!(keys(&c.layout(&raw, true, &v(&["region"]))), v(&["SOURCE"]));
         // A format without a timestamp still has TIMESTAMP first.
         assert_eq!(keys(&Cols::listed(&v(&["client", "status"]), true)), v(&["TIMESTAMP", "SOURCE", "CLIENT", "STATUS"]));
     }

@@ -66,11 +66,6 @@ pub fn live_text(devices: &[String], live: usize, total: usize) -> String {
     if live < total { format!("Live · {on} · {live}/{total}") } else { format!("Live · {on}") }
 }
 
-/// What the Sources button adds to its name while some source is unticked: "2 of 3".
-pub fn sources_count_text(shown: usize, total: usize) -> Option<String> {
-    (shown < total).then(|| format!("{shown} of {total}"))
-}
-
 // ----- the Clock Offset ----------------------------------------------------------
 
 /// `ms` moved one step (`up`: later, else earlier), kept within ±1 hour.
