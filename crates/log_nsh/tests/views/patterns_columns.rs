@@ -146,3 +146,43 @@ fn an_otlp_file_has_levels_and_times() {
     assert!(texts(&app).iter().any(|t| t.contains("15:46:41")), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Ticket patterns-ux/10: what a row says after its pattern has room of its own before the chart.
+#[test]
+fn the_place_in_a_pattern_is_beside_the_chart_not_over_it() {
+    let _serial = crate::serial();
+    let (mut app, root) = open(
+        "place",
+        &["2026-12-08 10:00:01.000 INFO api card declined for the order of a customer", "2026-12-08 10:00:02.000 INFO api card declined for the order of a customer", "2026-12-08 10:00:03.000 INFO api heartbeat ok"],
+    );
+    let places = |app: &Headless| texts(app).iter().filter(|t| *t == "1 of 2").count();
+    press(&mut app, "patterns-row-0");
+    group_width(&mut app, 700.0);
+    // The details say it: the row does not say it again.
+    assert_eq!((places(&app), shows(&app, "patterns-place")), (1, false), "{:?}", texts(&app));
+    press(&mut app, "patterns-details-close");
+    group_width(&mut app, 560.0);
+    assert_eq!(places(&app), 1, "{:?}", texts(&app));
+    let at = |id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
+    let (place, when) = (at("patterns-place"), at("patterns-col-when"));
+    assert!(place.origin.x.0 + place.size.width.0 <= when.origin.x.0 + 0.5, "{place:?} {when:?}");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Ticket patterns-ux/10: a pattern with no space to break at goes on the next line, not under the ×.
+#[test]
+fn a_long_word_wraps_in_the_details() {
+    let _serial = crate::serial();
+    let word = r#"{"service":"checkout","component":"payment","message":"declined","region":"europe","customer":"anonymous","gateway":"stripe"}"#;
+    let line = format!("2026-12-08 10:00:01.000 INFO api {word}");
+    let (mut app, root) = open("word", &[&line, &line]);
+    press(&mut app, "patterns-row-0");
+    group_width(&mut app, 700.0);
+    let at = |id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
+    let (text, close) = (at("patterns-details-text"), at("patterns-details-close"));
+    assert!(text.size.height.0 > 60.0, "it takes several lines: {text:?}");
+    assert!(text.origin.x.0 + text.size.width.0 <= close.origin.x.0 + 0.5, "{text:?} {close:?}");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

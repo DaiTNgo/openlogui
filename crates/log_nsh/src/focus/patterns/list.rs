@@ -21,6 +21,15 @@ fn text_w(text: &str) -> f32 {
     cells * crate::kit::data_font::char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
 }
 
+/// The width "k of n" takes after the text of a pattern of `count` lines, whatever k is, with the gap before it.
+fn place_w(count: usize) -> f32 {
+    let n = grouped(count).chars().count();
+    (2 * n + " of ".len()) as f32 * crate::kit::data_font::char_w() + sp::SM
+}
+
+/// The width "New" takes after a pattern's text, with the gap before it.
+const NEW_W: f32 = 40.0;
+
 /// Takes the list's order as the sort says it now (and holds it, if the pointer is over the list).
 pub(super) fn resort(tab: Tab, fresh: Memo<Rc<Vec<usize>>>) {
     let ids = tab.snap.with_untracked(|s| s.as_ref().map(|s| ordering::ids_of(&s.items, &fresh.get_untracked())).unwrap_or_default());
@@ -29,9 +38,12 @@ pub(super) fn resort(tab: Tab, fresh: Memo<Rc<Vec<usize>>>) {
 }
 
 pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<usize>>>, stale: Memo<bool>) -> View {
-    // As wide as the widest pattern: the text is never cut, the list scrolls sideways.
+    // As wide as the widest pattern and what a row says after it: the text is never cut, the list scrolls
+    // sideways. Every row has the room for its place, chosen or not, so choosing one moves nothing.
     let content_w = computed(move || {
-        let widest = tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text)).fold(0.0, f32::max)));
+        let place = |i: &Item| if tab.open.get() { 0.0 } else { place_w(i.counted.count) };
+        let new = if tab.since_at.get().is_some() { NEW_W } else { 0.0 };
+        let widest = new + tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text) + place(i)).fold(0.0, f32::max)));
         let c = tab.cols.get();
         let (level, level_gap) = if c.level { (LEVEL_W, 1.0) } else { (0.0, 0.0) };
         let (ends, end_gaps) = if c.ends { (2.0 * TIME_W, 2.0) } else { (0.0, 0.0) };
@@ -229,8 +241,9 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool, cols: Columns) ->
         .items_center()
         .child(mono(grouped(it.counted.count)).text_xs())
         .child(mono(share(it.counted.count, total)).text_xs().text_color(theme().faint()));
-    let place = dynamic(move || match chosen().then(|| place_text(w, tab, id)).flatten() {
-        Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)),
+    // Open, the details say it.
+    let place = dynamic(move || match (chosen() && !tab.open.get()).then(|| place_text(w, tab, id)).flatten() {
+        Some(t) => view().flex_none().child(mono(t).text_xs().text_color(theme().primary)).test_id("patterns-place"),
         None => view(),
     });
     let mut row = list_row(format!("patterns-row-{i}"))
