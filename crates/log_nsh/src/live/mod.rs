@@ -7,7 +7,7 @@
 //! Space, its files merged by timestamp; new lines are added at the end of
 //! the view, which stays at the bottom until the user scrolls up.
 //!
-//! The lines come from a source per file (`device::Remote::follow`: log_core's
+//! The lines come from a source per file (`device::Follows::follow`: log_core's
 //! `RemoteFileSource` / `RemoteCommandSource` over SSH, a fake in tests).
 //! A pump takes what they sent every [`TICK`], and the space shown gets a new
 //! build with the new rows at its end (`held`), so Search, Filter and the

@@ -95,7 +95,7 @@ fn save(w: Ws) {
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "is not an Android device")?.logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 Ok(()) => e.editing.set(None),
                 Err(why) => e.error.set(Some(why)),
@@ -126,7 +126,7 @@ pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "is not an Android device")?.logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             if let Err(why) = r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 w.say(format!("Could not change the Logcat: {why}"));
             }

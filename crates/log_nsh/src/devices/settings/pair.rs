@@ -71,7 +71,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
             w.root.run(|| {
                 spawn(async move {
-                    let r = blocking(move || log_core::device::remote().pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || log_core::device::remote().need_adb_servers().map_err(PairError::Failed)?.pair(&on, &a, &c, sure)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     match r {
                         Ok(paired) => {
                             code.set(String::new());
@@ -114,7 +114,7 @@ pub(super) fn pair_section(v: View, w: Ws, n: &str, by: Signal<By>, hand: Signal
             w.root.run(|| {
                 spawn(async move {
                     let cancelled = flag.clone();
-                    let r = blocking(move || log_core::device::remote().pair_qr(&on, &pairing, sure, &cancelled)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+                    let r = blocking(move || log_core::device::remote().need_adb_servers().map_err(PairError::Failed)?.pair_qr(&on, &pairing, sure, &cancelled)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
                     // Closed (or a newer code started) while it waited: nothing to say.
                     if flag.load(std::sync::atomic::Ordering::SeqCst) {
                         return;

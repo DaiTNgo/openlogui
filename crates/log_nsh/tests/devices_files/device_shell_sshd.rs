@@ -6,8 +6,8 @@
 #[path = "../../../log_core/tests/ssh_support/mod.rs"]
 mod ssh_support;
 
-use log_core::device::Remote;
-use ssh_support::{Net, connect, remote, sshd};
+use log_core::device::{Connection, Remote};
+use ssh_support::{Net, connect, remote, router, sshd};
 use log_core::device;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -81,7 +81,7 @@ fn exit_ends_and_a_cut_connection_comes_back() {
         connect(&first, d).unwrap();
         first.disconnect(d);
     }
-    device::set_remote(Arc::new(remote()) as Arc<dyn Remote>);
+    device::set_remote(Arc::new(router()) as Arc<dyn Remote>);
     let mut app = start();
 
     // ---- No SFTP on the Server: `exit` ends the Shell and nothing connects again.
@@ -128,7 +128,7 @@ fn closing_a_tab_whose_shell_runs_a_command_asks() {
     let first = remote();
     connect(&first, &d).unwrap();
     first.disconnect(&d);
-    device::set_remote(Arc::new(remote()) as Arc<dyn Remote>);
+    device::set_remote(Arc::new(router()) as Arc<dyn Remote>);
     let mut app = start();
     let (tab, close) = ("id:tab-page-device-busy", "id:close-tab-page-device-busy");
     open(&mut app, "busy");

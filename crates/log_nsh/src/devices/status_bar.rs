@@ -17,7 +17,7 @@ use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::kit::{Appearance, key_label};
 use crate::ws::*;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 use log_core::remote::RuleState;
 use nsh_base::{MenuEvent, menu, theme};
 use nsh_core::overlay::{Align, Placement};
@@ -41,7 +41,7 @@ const BAR_MIN: u8 = 2;
 /// the phone it reached once connected: `adb · Any USB · Pixel 7 (R58N123ABC)`.
 fn address_with_phone(d: &Device, conn: Conn) -> String {
     let phone = match (d.adb_any, conn) {
-        (Some(any), Conn::On) => log_core::device::remote().adb_info(d).and_then(|i| i.phone).map(|p| (any, p)),
+        (Some(any), Conn::On) => log_core::device::remote().android(d).and_then(|a| a.adb_info(d)).and_then(|i| i.phone).map(|p| (any, p)),
         _ => None,
     };
     match phone {
@@ -268,7 +268,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         if devs.rt_with(&n, |rt| rt.conn) != Conn::On {
             return;
         }
-        let Some(ms) = devs.get(&n).and_then(|d| log_core::device::remote().latency(&d)) else { return };
+        let Some(ms) = devs.get(&n).and_then(|d| log_core::device::remote().connection(&d).and_then(|c| c.latency(&d))) else { return };
         if devs.rt_with(&n, |rt| rt.latency) != Some(ms) {
             devs.update(&n, |rt| rt.latency = Some(ms));
         }
@@ -342,7 +342,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             })
         },
     );
-    let ssh = devs.get(&name).is_some_and(|d| d.kind == Kind::Ssh);
+    let ssh = devs.get(&name).is_some_and(|d| d.kind.has_forwards());
     // Disconnect and Reconnect ask above the state, whose menu held them.
     let state_at = element_ref();
     let mut at_left = view().child(view().flex_none().element_ref(&state_at).child(state_item).child(super::ending_at(w, &name, super::EndFrom::State, state_at))).child(addr);
@@ -357,6 +357,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::device::Kind;
 
     #[test]
     fn retrying_is_said_only_while_another_try_comes() {

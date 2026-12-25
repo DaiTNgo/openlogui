@@ -7,7 +7,7 @@ use crate::kit::*;
 use crate::live::open_picker::head;
 use crate::live::picker::{Typed, default_logs, parse, rotated_or_archive};
 use crate::ws::*;
-use log_core::device::{Device, Kind, not_kept_text, parse_vars};
+use log_core::device::{Device, not_kept_text, parse_vars};
 use nsh_base::theme;
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
@@ -194,7 +194,7 @@ pub(crate) fn variables(w: Ws) -> impl IntoElement {
             return None;
         }
         match parse(&q)? {
-            Typed::Device(d) | Typed::Path(d, _) => w.dev.get(&d).filter(|d| d.kind != Kind::Browser).map(|d| d.name),
+            Typed::Device(d) | Typed::Path(d, _) => w.dev.get(&d).filter(|d| !d.kind.has_tabs()).map(|d| d.name),
             Typed::Command(..) => None,
         }
     });

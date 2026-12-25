@@ -5,8 +5,9 @@
 //! Devices, and what a Server does not hold (Default Logs, Device
 //! Variables), are kept next to it in `devices.json`.
 //!
-//! Everything that goes over the network sits behind [`Remote`]: the app
-//! uses [`SshRemote`] (log_core's `RemoteHub`); tests use [`FakeRemote`].
+//! Everything that goes over the network sits behind [`Remote`], in parts a
+//! Connection Type has or not ([`Files`], [`Exec`], …): the app uses
+//! [`Router`]; tests use [`FakeRemote`].
 //!
 //! The model is here; [`store`] keeps it, [`remote`] is what goes over the
 //! network, [`ssh`] and `fake` are its two sides.
@@ -27,7 +28,7 @@ mod fake_shell;
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
 pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
-    CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
+    CANCELLED, AdbServers, Android, ConnEvent, Connection, Exec, ExecOut, FileEntry, FileStat, Files, Follow, Follows, Foreground, Forwards, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
 pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;
@@ -82,25 +83,82 @@ impl Kind {
     /// SSH and ADB. The others' tab is the part that chooses what to read.
     /// The one place that says so.
     pub fn has_shell(self) -> bool {
-        matches!(self, Kind::Ssh | Kind::Adb)
+        match self {
+            Kind::Ssh | Kind::Adb => true,
+            Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
     }
     /// Whether a Device of this type has Device Files (and Transfers): SSH
     /// and ADB.
     pub fn has_files(self) -> bool {
-        matches!(self, Kind::Ssh | Kind::Adb)
+        match self {
+            Kind::Ssh | Kind::Adb => true,
+            Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
     }
     /// Whether a Device of this type runs Terminal Commands: only SSH and
     /// ADB. The Commands tab's "Connection Types" row, "Run on" and the run
     /// errors ask here.
     pub fn runs_commands(self) -> bool {
-        matches!(self, Kind::Ssh | Kind::Adb)
+        match self {
+            Kind::Ssh | Kind::Adb => true,
+            Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
     }
     /// Whether this Connection Type is built: SSH, ADB and Browser for now.
     /// The one place that says so (devices-review 04): Add Device shows the
     /// others greyed, "not built yet", and `devices.add` refuses them; a
     /// Device already saved with one keeps it.
     pub fn built(self) -> bool {
-        matches!(self, Kind::Ssh | Kind::Adb | Kind::Browser)
+        match self {
+            Kind::Ssh | Kind::Adb | Kind::Browser => true,
+            Kind::Serial | Kind::Telnet => false,
+        }
+    }
+    /// Whether Device Files does everything on it: Edit…, Rename…, New file, its home folder, the
+    /// folder its Shell is in. SSH only: adb lists, reads, uploads, deletes and makes folders.
+    pub fn has_full_files(self) -> bool {
+        match self {
+            Kind::Ssh => true,
+            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
+    }
+    /// Whether a file followed on it is read from its newest lines only: no Starting Time, Rotated
+    /// Files, Load more or Open in full (openspec adb-files).
+    pub fn newest_lines_only(self) -> bool {
+        match self {
+            Kind::Adb => true,
+            Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
+    }
+    /// Whether it is an Android device: a Logcat, apps, bug reports, Install APK…. What does them is
+    /// [`Remote::android`].
+    pub fn is_android(self) -> bool {
+        match self {
+            Kind::Adb => true,
+            Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
+    }
+    /// Whether what is read is its tabs, through a hub of the app's own and not [`Remote`].
+    pub fn has_tabs(self) -> bool {
+        match self {
+            Kind::Browser => true,
+            Kind::Ssh | Kind::Adb | Kind::Serial | Kind::Telnet => false,
+        }
+    }
+    /// Whether another Device can be reached through it (a Jump Server).
+    pub fn can_be_jump_server(self) -> bool {
+        match self {
+            Kind::Ssh => true,
+            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
+    }
+    /// Whether it has Port Forwards. What does them is [`Remote::forwards`].
+    pub fn has_forwards(self) -> bool {
+        match self {
+            Kind::Ssh => true,
+            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => false,
+        }
     }
     /// The types that run commands, in the order of [`Kind::ALL`].
     pub fn command_kinds() -> Vec<Kind> {
@@ -292,7 +350,7 @@ pub struct Device {
     pub proxy: Option<crate::remote::server::ProxySpec>,
     /// Route › Proxy command, while it is the chosen way.
     pub command: Option<String>,
-    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Remote::forward_states`.
+    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Forwards::forward_states`.
     pub forwards: Vec<crate::remote::server::Forward>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).
@@ -988,6 +1046,9 @@ mod tests {
         for k in Kind::ALL {
             let ssh_or_adb = matches!(k, Kind::Ssh | Kind::Adb);
             assert_eq!((k.has_shell(), k.has_files(), k.runs_commands()), (ssh_or_adb, ssh_or_adb, ssh_or_adb), "{k:?}");
+            let (ssh, adb, browser) = (k == Kind::Ssh, k == Kind::Adb, k == Kind::Browser);
+            assert_eq!((k.has_full_files(), k.can_be_jump_server(), k.has_forwards()), (ssh, ssh, ssh), "{k:?}");
+            assert_eq!((k.is_android(), k.newest_lines_only(), k.has_tabs()), (adb, adb, browser), "{k:?}");
             // Connecting at all is only what is built.
             assert_eq!(Device::new("x", k).supported(), k.built());
         }

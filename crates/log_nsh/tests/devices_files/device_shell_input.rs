@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Foreground, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Connection, Device, Exec, ExecOut, FakeRemote, Files, Foreground, Pipe, Remote, Shell, ShellEnd, ShellIn, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -66,6 +66,30 @@ impl Played {
 }
 
 impl Remote for Played {
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        Some(self)
+    }
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        self.fake.files(d)
+    }
+    fn connection(&self, _d: &Device) -> Option<&dyn Connection> {
+        Some(self)
+    }
+    fn follows(&self, _d: &Device) -> Option<&dyn device::Follows> {
+        None
+    }
+    fn forwards(&self, _d: &Device) -> Option<&dyn device::Forwards> {
+        None
+    }
+    fn android(&self, _d: &Device) -> Option<&dyn device::Android> {
+        None
+    }
+    fn adb_servers(&self) -> Option<&dyn device::AdbServers> {
+        None
+    }
+}
+
+impl Connection for Played {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         self.connects.fetch_add(1, Ordering::SeqCst);
         if !self.asks.load(Ordering::SeqCst) {
@@ -87,21 +111,21 @@ impl Remote for Played {
     fn live_settings(&self, d: &Device) -> Option<Device> {
         self.fake.live_settings(d)
     }
-    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
-        self.fake.list(d, dir)
+    fn latency(&self, d: &Device) -> Option<u64> {
+        self.fake.latency(d)
     }
-    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.fake.mkdir(d, path)
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        self.fake.lost_signal(d)
     }
-    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
-        self.fake.delete(d, path, is_dir)
+    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
+        self.fake.probe(d, events)
     }
-    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
-        self.fake.upload(d, local, remote, progress, stop)
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        self.fake.remember_secret(name, secret)
     }
-    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        self.fake.read_file(d, remote, out, progress)
-    }
+}
+
+impl Exec for Played {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         if self.no_shell.load(Ordering::SeqCst) {
             return Err("No terminal left.".into());
@@ -153,6 +177,13 @@ impl Remote for Played {
     }
     fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
         self.fake.shell_foreground(d, pid)
+    }
+    /// Only its Shell.
+    fn exec(&self, d: &Device, _command: &str, _stop: &AtomicBool, _out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
+        Err(format!("{} cannot run commands", d.name))
+    }
+    fn pipe(&self, d: &Device, _command: &str) -> Result<Pipe, String> {
+        Err(format!("{} cannot run commands", d.name))
     }
 }
 

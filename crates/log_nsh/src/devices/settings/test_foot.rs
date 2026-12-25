@@ -266,7 +266,7 @@ pub(in crate::devices) fn keep_secret(w: Ws, name: &str) {
     let Some(saved) = w.dev.get(name) else { return };
     let reach = |d: &Device| (d.host.trim().to_string(), d.port, d.user.trim().to_string(), d.sign_in, d.key_path.clone(), d.jump.clone());
     let Some((_, secret)) = KEPT.with(|k| k.borrow_mut().take_if(|(tried, _)| reach(tried) == reach(&saved))) else { return };
-    if let Err(e) = log_core::device::remote().remember_secret(name, &secret) {
+    if let Err(e) = log_core::device::remote().need_connection(&saved).and_then(|c| c.remember_secret(name, &secret)) {
         w.say(format!("Could not keep it in the Keychain: {e}"));
     }
 }
@@ -369,10 +369,10 @@ fn test_device(w: Ws, key: &str, d: Device) {
         r.get()
     });
     // A Browser is reached by its debugging port, not through `Remote`: no steps and no questions.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         return test_port(w, key, run, d);
     }
-    let at = if d.kind == Kind::Adb && !d.adb_serial.trim().is_empty() { d.adb_serial.trim().to_string() } else { format!("{}:{}", d.host.trim(), d.port) };
+    let at = match d.kind { Kind::Adb if !d.adb_serial.trim().is_empty() => d.adb_serial.trim().to_string(), Kind::Adb | Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => format!("{}:{}", d.host.trim(), d.port) };
     w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Testing {at}…")), tried: d.clone() }));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
     // The name the draft itself asks under: another is a Jump Server's.
@@ -420,7 +420,7 @@ fn test_device(w: Ws, key: &str, d: Device) {
     });
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().probe(&d, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_connection(&d)?.probe(&d, tx)).await.unwrap_or_else(|e| Err(e.to_string()));
             if !current(w, run) {
                 return;
             }

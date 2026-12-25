@@ -3,7 +3,7 @@
 //! window, TCP) instead of the output piling up in memory.
 //!
 //! A terminal prints one stream ([`OutputSender::send`], [`OutputReceiver::recv`]); a command
-//! run with [`Remote::exec`](super::Remote::exec) two, kept apart and in the order they came
+//! run with [`Exec::exec`](super::Exec::exec) two, kept apart and in the order they came
 //! ([`OutputSender::send_blocking`], [`OutputReceiver::recv_apart`]).
 
 use super::ExecOut;
@@ -111,7 +111,7 @@ impl OutputSender {
     }
 
     /// [`OutputSender::send`] for a thread that may block, `piece` kept as the stream it is:
-    /// the callback of [`Remote::exec`](super::Remote::exec). Never on a runtime's worker or
+    /// the callback of [`Exec::exec`](super::Exec::exec). Never on a runtime's worker or
     /// the UI thread. A Stop ends the wait: its receiver goes.
     pub fn send_blocking(&self, piece: &ExecOut) -> bool {
         let (mut bytes, err) = match piece {

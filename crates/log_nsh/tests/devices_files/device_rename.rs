@@ -65,7 +65,7 @@ fn seed(root: &PathBuf) {
 /// What the Device holds at `path`, if anything.
 fn read(fake: &FakeRemote, d: &Device, path: &str) -> Option<String> {
     let mut out = Vec::new();
-    device::Remote::read_file(fake, d, path, &mut out, &|_: u64, _: u64| {}).ok()?;
+    device::Files::read_file(fake, d, path, &mut out, &|_: u64, _: u64| {}).ok()?;
     Some(String::from_utf8(out).unwrap())
 }
 
