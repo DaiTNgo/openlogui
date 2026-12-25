@@ -16,6 +16,7 @@ use super::state::spaces;
 use super::state::reconnects_unasked;
 use crate::ws::*;
 use nsh_core::element::network;
+use nsh_core::geometry::Points;
 use nsh_core::prelude::*;
 use std::cell::Cell;
 
@@ -27,7 +28,17 @@ pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
     let last = rows.map(|(_, last)| last);
     // The rows the list has: fewer than the build's in the frame after a trim.
     let n = w.file.with(|f| f.as_ref().map_or(0, |f| w.live.list_rows(f.space.lineage(), f.space.len())));
-    let at_end = n == 0 || last.is_some_and(|l| l + 1 >= n);
+    let mut at_end = n == 0 || last.is_some_and(|l| l + 1 >= n);
+    let shown = w.file.with_untracked(|f| f.as_ref().map(|f| f.id));
+    let left = w.live.left_end.get_untracked();
+    if let (Some(l), true) = (last, left.is_some() && left == shown) {
+        // Still within a row of the end (where `follow_end` would take it back): not following.
+        if l + 2 >= n {
+            at_end = false;
+        } else {
+            w.live.left_end.set(None);
+        }
+    }
     if w.live.at_end.get_untracked() != at_end {
         w.live.at_end.set(at_end);
     }
@@ -38,9 +49,29 @@ pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
 
 /// Follow: back to the newest row, and stay there.
 pub fn follow_end(w: Ws) {
+    w.live.left_end.set(None);
     w.list.scroll_to_end(false);
     w.live.at_end.set(true);
     w.live.unseen.set(0);
+}
+
+/// The keys moved up from a Live Log Space that follows: Follow goes off, though its
+/// last row may still be in sight.
+pub fn leave_end(w: Ws) {
+    let Some(id) = w.file.with_untracked(|f| f.as_ref().map(|f| f.id)) else { return };
+    if w.live.at_end.get_untracked() && w.live.info.with_untracked(|m| m.contains_key(&id)) {
+        w.live.left_end.set(Some(id));
+        w.live.at_end.set(false);
+    }
+}
+
+/// How near its end a list of lines stays at it as lines come: a row. The Main View (`main`)
+/// not at all after [`leave_end`].
+pub fn follow_within(w: Ws, main: bool, row_h: f32) -> Memo<Option<Points>> {
+    computed(move || {
+        let left = main && w.live.left_end.get().is_some_and(|id| w.file.with(|f| f.as_ref().is_some_and(|f| f.id == id)));
+        (!left).then(|| px(row_h))
+    })
 }
 
 /// Called once by the root component: the Live commands and the picker's Device listing.

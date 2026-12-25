@@ -67,6 +67,10 @@ pub enum Command {
     GoPrevMarker,
     GoNextBreak,
     GoPrevBreak,
+    PageUp,
+    PageDown,
+    FirstLine,
+    LastLine,
     AddMarker,
     HighlightEverywhere,
     ColorSelection,
@@ -81,7 +85,7 @@ pub enum Command {
 
 impl Command {
     /// In the order the Keymap settings list them.
-    pub const ALL: [Command; 56] = [
+    pub const ALL: [Command; 60] = [
         Command::CommandPalette,
         Command::NewLogSpace,
         Command::QuickConnect,
@@ -128,6 +132,10 @@ impl Command {
         Command::GoPrevMarker,
         Command::GoNextBreak,
         Command::GoPrevBreak,
+        Command::PageUp,
+        Command::PageDown,
+        Command::FirstLine,
+        Command::LastLine,
         Command::AddMarker,
         Command::HighlightEverywhere,
         Command::ColorSelection,
@@ -143,6 +151,12 @@ impl Command {
     /// The name `keymap.json` knows it by; never changes.
     pub fn id(self) -> &'static str {
         self.meta(MAC).0
+    }
+
+    /// Moves the current line of the list of lines. log_nsh binds these itself, only while
+    /// that list may have the keys, so the palette's registry must not bind them too.
+    pub fn moves_line(self) -> bool {
+        matches!(self, Command::PageUp | Command::PageDown | Command::FirstLine | Command::LastLine)
     }
 
     /// The name the Command Palette and the Keymap settings show.
@@ -218,6 +232,11 @@ impl Command {
             // `r` for rotated / reconnected: no precedent in lnav, the user can change it.
             Command::GoNextBreak => ("navigate.next_break", "Navigate: Next Break", &["r"]),
             Command::GoPrevBreak => ("navigate.prev_break", "Navigate: Previous Break", &["shift-r"]),
+            // ↑↓ are Fixed Keys; VS Code's ⌘↑ / ⌘↓ are Ctrl+Home / Ctrl+End off macOS.
+            Command::PageUp => ("navigate.page_up", "Navigate: Page Up", &["pageup"]),
+            Command::PageDown => ("navigate.page_down", "Navigate: Page Down", &["pagedown"]),
+            Command::FirstLine => ("navigate.first_line", "Navigate: First Line", if mac { &["home", "cmd-up"] } else { &["home", "cmd-home"] }),
+            Command::LastLine => ("navigate.last_line", "Navigate: Last Line", if mac { &["end", "cmd-down"] } else { &["end", "cmd-end"] }),
             Command::AddMarker => ("marker.add", "Marker: Add", &["m"]),
             Command::HighlightEverywhere => ("highlight.add_everywhere", "Highlight: Add Everywhere", &["h"]),
             Command::ColorSelection => ("marker.color_selection", "Highlight: Color…", &["cmd-shift-h"]),
@@ -646,6 +665,10 @@ mod tests {
             (Command::NextTab, "ctrl-tab", "cmd-tab"),
             (Command::FocusFind, "cmd-shift-f", "cmd-shift-f"),
             (Command::TogglePause, "f5", "f5"),
+            (Command::PageUp, "pageup", "pageup"),
+            (Command::PageDown, "pagedown", "pagedown"),
+            (Command::FirstLine, "home", "home"),
+            (Command::LastLine, "end", "end"),
         ] {
             assert_eq!((first(c, true).as_str(), first(c, false).as_str()), (mac, other), "{}", c.id());
         }

@@ -100,6 +100,11 @@ impl Palette {
         }
     }
 
+    /// Whether the keys are held ([`Palette::hold_keys`]).
+    pub fn held(self) -> ReadSignal<bool> {
+        self.held.read_only()
+    }
+
     /// While `on`, no Command's Shortcut is bound: a key pressed is only heard by who asked for it.
     pub fn hold_keys(self, on: bool) {
         if self.held.get_untracked() != on {
