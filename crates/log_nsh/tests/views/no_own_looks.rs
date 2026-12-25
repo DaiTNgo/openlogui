@@ -279,3 +279,31 @@ fn every_text_input_has_the_system_s_corrections_off() {
     look(&root, &root, &mut found);
     assert_eq!(found, ["kit/fields.rs: input().auto_correct(false)"], "start a text field from `kit::text_input()`");
 }
+
+/// Files that show the pointing hand, each on a link to outside the app (ADR-0047). None today.
+const HANDS: [&str; 0] = [];
+
+/// A control keeps the arrow. `kit` is looked at here too.
+#[test]
+fn the_pointing_hand_is_only_on_links_to_outside_the_app() {
+    fn look(root: &Path, dir: &Path, found: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).expect("src folder") {
+            let p = e.expect("entry").path();
+            if p.is_dir() {
+                look(root, &p, found);
+                continue;
+            }
+            let src = std::fs::read_to_string(&p).unwrap_or_default();
+            let rel = p.strip_prefix(root).expect("under src").to_string_lossy().replace('\\', "/");
+            if HANDS.contains(&rel.as_str()) {
+                continue;
+            }
+            let hands = src.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//") && ["cursor_pointer", "Cursor::Pointer", "cursor-pointer"].iter().any(|h| l.contains(h)));
+            found.extend(hands.map(|(i, l)| format!("{rel}:{}: {}", i + 1, l.trim())));
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    look(&root, &root, &mut found);
+    assert!(found.is_empty(), "a control keeps the arrow; resize, grab and text cursors are fine:\n{}", found.join("\n"));
+}

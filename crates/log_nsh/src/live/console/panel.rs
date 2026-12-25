@@ -59,7 +59,6 @@ pub(super) fn line_view(w: Ws, i: usize, l: &Line) -> View {
             mono(l.text[r.clone()].to_string())
                 .text_color(theme().primary)
                 .underline()
-                .cursor_pointer()
                 .label("Show the first of these lines in the view")
                 .tooltip(crate::kit::overlay::tip("Show the first of these lines in the view"))
                 .test_id(&format!("term-caused-{i}"))

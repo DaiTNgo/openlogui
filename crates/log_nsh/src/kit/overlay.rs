@@ -181,7 +181,6 @@ fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> Men
         .h(px(size::text_h(size::ROW_H)))
         .gap_2()
         .px_2p5()
-        .cursor_pointer()
         .focus(ground)
         .focus_visible(crate::kit::focus_ring_inside)
         .active(|s| s.bg(crate::kit::colors::fg_over(alpha::PRESSED_OVERLAY)))

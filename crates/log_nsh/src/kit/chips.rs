@@ -63,7 +63,6 @@ pub(crate) fn removable_chip(content: impl IntoElement, remove_label: impl Into<
             .items_center()
             .justify_center()
             .rounded_full()
-            .cursor_pointer()
             .active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)))
             .focus_visible(focus_ring),
         remove_label.into(),

@@ -182,7 +182,6 @@ impl AccordionCard {
                 .items_center()
                 .gap_1p5()
                 .pl_2()
-                .cursor_pointer()
                 // The head around it has the hover.
                 .active(|s| s.bg(colors::fg_over(alpha::PRESS_OVER_HOVER)))
                 .focus_visible(focus_ring)

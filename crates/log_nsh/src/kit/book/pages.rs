@@ -498,7 +498,7 @@ fn bars_and_rows() -> Group {
             }),
             item(&["share_row"], "A value with its share of the lines as a bar behind it; edged while what a press does is in force.", "", || {
                 let (on, flip) = flag(true);
-                let row = share_row("r-share", 0.6, move || on.get()).cursor_pointer().label("worker.queue").on_press(flip);
+                let row = share_row("r-share", 0.6, move || on.get()).label("worker.queue").on_press(flip);
                 wide().child(row.child(ui("worker.queue").flex_1()).child(ui("374"))).child(share_row("r-share-off", 0.14, || false).child(ui("db.pool").flex_1()).child(ui("52")))
             }),
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {

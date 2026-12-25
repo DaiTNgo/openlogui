@@ -42,7 +42,6 @@ pub fn name_tok(w: Ws, t: impl Into<String>, which: &'static str, id: &str, menu
 fn choice(w: Ws, around: View, trigger: View, text: Text, which: &'static str, id: &str, menu_id: &str, items: Vec<Opt>) -> View {
     let pop = w.pk.opt.pop;
     let trigger = trigger
-        .cursor_pointer()
         .border_b(px(1.0))
         .border_color(theme().primary_border())
         .test_id(id)

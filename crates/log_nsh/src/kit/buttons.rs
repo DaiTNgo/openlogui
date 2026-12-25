@@ -65,9 +65,10 @@ pub(crate) trait HoverSoft: Interactive {
 
 impl<T: Interactive> HoverSoft for T {}
 
-/// Something to press: the pointer cursor, the HOVER and pressed grounds, and the ring of the keyboard focus.
+/// Something to press: the HOVER and pressed grounds, and the ring of the keyboard focus. The cursor stays the arrow
+/// (ADR-0047: the hand is for links to outside the app).
 pub(crate) fn pressable() -> View {
-    view().cursor_pointer().hover_bg().focus_visible(focus_ring)
+    view().hover_bg().focus_visible(focus_ring)
 }
 
 /// What a row made of [`row_btn`] / [`pressable`] says to screen readers beside its label.
@@ -118,7 +119,6 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
             .px_1p5()
             .py(px(1.0))
             .rounded_md()
-            .cursor_pointer()
             .focus_visible(focus_ring)
             .test_id(id.as_ref())
             .on_press(press)
@@ -607,10 +607,6 @@ impl Btn {
             .test_id(&self.id);
         v = self.pressed_face(v, &paint);
         v = self.spaced(v);
-        v = match self.disabled.clone() {
-            Some(off) => v.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
-            None => v.cursor_pointer(),
-        };
         if let Some(name) = self.spoken() {
             v = v.label(name);
         }
@@ -920,10 +916,6 @@ impl Btn {
         }
         e = self.cornered(e);
         e = self.spaced(e);
-        e = match self.disabled.clone() {
-            Some(off) => e.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
-            None => e.cursor_pointer(),
-        };
         if self.hover_inside() {
             let over = if self.in_row { colors::hover_in_hover() } else { colors::fg_over(alpha::HOVER_OVERLAY) };
             e = e.hover(move |s| s.bg(over));

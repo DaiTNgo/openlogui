@@ -191,7 +191,6 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .flex_row()
         .items_center()
         .opacity(if dim { alpha::DISABLED } else { 1.0 })
-        .cursor_pointer()
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{name}"))
         .on_press(move || crate::spaces::show::show_line(w, row))
@@ -269,7 +268,6 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
             let (file, range, time, by) = (file.clone(), range.clone(), time.clone(), by.clone());
             untracked(|| {
                 let grip = view()
-                    .cursor_pointer()
                     .flex_shrink_0()
                     // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the card (marks/reorder.rs).
                     .focusable(true)

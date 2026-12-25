@@ -1075,7 +1075,6 @@ fn command_row(w: Ws) -> View {
         .items_center()
         .gap_2()
         .h(px(size::text_h(size::ROW_H)))
-        .cursor_pointer()
         .test_id("pk-opt-command")
         .on_press(move || {
             let (d, _, _) = untracked(move || typed_parts(w));

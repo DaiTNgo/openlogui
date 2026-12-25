@@ -90,7 +90,6 @@ On purpose. Do not "fix" these.
 | The guides | Here | Why |
 |---|---|---|
 | Buttons of 32 pt | 20 to 24 pt | many controls beside a dense log |
-| Default cursor on buttons | the pointing hand | used all over the app; a change gains little |
 | No bar at the edge of the current item | a blue bar in the sidebars | as in VS Code, which our users work in |
 | Popups and dialogs that grow in | they show at once | speed, and Cloud PCs without a GPU |
 | Shadows on what floats | an edge only | same |

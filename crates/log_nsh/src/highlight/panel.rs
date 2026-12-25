@@ -650,7 +650,6 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         .flex_none()
         .items_center()
         .justify_center()
-        .cursor_pointer()
         // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the rule (highlight/reorder.rs).
         .focusable(true)
         .on_focus(move || fh.hover.set(Some(id)))
@@ -672,7 +671,6 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         .child(icon(Lucide::GripVertical, size::ICON_XS).text_color(move || if fh.hover.get() == Some(id) { theme().faint() } else { theme().faint().opacity(0.0) }));
     let grip = if fh.moved.get_untracked() == Some(id) { grip.element_ref(&fh.moved_ref) } else { grip };
     let swatch = color_mark(rgb(r.color))
-        .cursor_pointer()
         .label("Change the color")
         .test_id(&format!("hl-swatch-{id}"))
         .on_press(move || {

@@ -233,7 +233,6 @@ fn row(w: Ws, c: Command, keys: Vec<String>, user: bool, found: Found, stacked: 
         .border_color(theme().line_faint())
         .bg(move || if editing() { theme().primary_row() } else { theme().background })
         .hover(move |st| st.bg(move || if editing() { colors::hovered(theme().primary_row()) } else { colors::fg_over(alpha::SOFT_HOVER_OVERLAY) }))
-        .cursor_pointer()
         .test_id(&format!("key-{}", c.id()))
         .on_press(move || listen(w, if s.listening.get_untracked().and_then(Listen::command) == Some(c) { None } else { Some(Listen::Add(c)) }))
         .on_context_menu(move |e: &ContextMenuEvent| {

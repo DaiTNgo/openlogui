@@ -528,7 +528,6 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
         Some(toggle) => {
             let label = move || SharedString::from(format!("{} {of}", if said() { "Stop focusing on" } else { "Focus on" }));
             row = row
-                .cursor_pointer()
                 .hover_bg()
                 .focusable(true)
                 .focus_visible(crate::kit::focus_ring_inside)

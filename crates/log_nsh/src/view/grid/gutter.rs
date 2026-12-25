@@ -198,7 +198,6 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
         .border_r_1()
         .border_color(if s.current { theme().primary } else { theme().line_faint() })
-        .cursor_pointer()
         .label(said)
         .row_id(|| format!("{pre}gutter-{}", n + 1))
         .on_press(move |e: &PressEvent| {
@@ -256,7 +255,6 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .items_center()
                 .justify_center()
                 .bg(theme().primary)
-                .cursor_pointer()
                 .label(tip)
                 .test_id(&format!("{}-{}", if g.pane { "fp-add" } else { "bm-add" }, n + 1))
                 .on_press(move || g.bookmark(w, n))

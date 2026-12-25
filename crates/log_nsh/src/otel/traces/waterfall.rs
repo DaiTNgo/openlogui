@@ -199,9 +199,8 @@ pub(super) fn span_row(w: Ws, tab: Tab, t: &ByPtr<TraceTree>, n: usize) -> View 
                 .left(relative(x))
                 .ml(px(-MARK_W * x))
                 .w(px(MARK_W))
-                .h(px(size::text_h(size::ROW_H - 8.0)))
+                .h(px(size::text_h(size::ROW_H) - 2.0 * sp::XS))
                 .bg(if sev.0 >= log_core::telemetry::Severity::ERROR.0 { theme().destructive } else { theme().fg_2() })
-                .cursor_pointer()
                 .label(move || SharedString::from(model.get().and_then(|m| m.full_log_of(&log)).map_or_else(|| "A log record".to_string(), |l| log_says(&l))))
                 .test_id(&format!("otel-log-{n}-{j}"))
                 .on_press(move || go_to_line(w, src)),

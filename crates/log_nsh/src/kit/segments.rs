@@ -139,7 +139,6 @@ fn cell(
             .justify_center()
             .px(px(pad_x))
             .rounded_sm()
-            .cursor_pointer()
             .focus_visible(focus_ring)
             .bg(move || if on_bg() { theme().background } else { no_ground() })
             .test_id(&id)
@@ -219,7 +218,7 @@ fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<
         said,
     );
     if !off {
-        r = r.cursor_pointer().hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY))).active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)));
+        r = r.hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY))).active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)));
     }
     if let Some(help) = help {
         r = ComponentBuilder::accessibility_description(r, help.clone());

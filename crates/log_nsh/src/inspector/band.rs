@@ -187,7 +187,7 @@ fn band_item(w: Ws, s: Since, stacked: bool) -> View {
         .child(mono(s.mark.text()).flex_none().text_xs().text_color(if to.is_some() { theme().fg_2() } else { theme().faint() }).test_id(&format!("{id}-value")));
     let row = if named { row.flex_shrink(1.0).tooltip(crate::kit::overlay::tip_wrapped(s.label)) } else { row.flex_none() };
     match to {
-        Some(to) => row.cursor_pointer().hover_bg().label("Go to the line it is measured against").on_press(move || crate::spaces::show::show_line(w, to)),
+        Some(to) => row.hover_bg().label("Go to the line it is measured against").on_press(move || crate::spaces::show::show_line(w, to)),
         None => row,
     }
 }

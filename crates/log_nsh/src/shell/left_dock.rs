@@ -298,7 +298,6 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         let row = row
             .flex_1()
             .min_w(px(0.0))
-            .cursor_pointer()
             .element_ref(&row_ref)
             .test_id(&format!("space-{id}"))
             .tooltip(tip(named_tip(&preview_name, e.tooltip)))
@@ -365,7 +364,6 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                     row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))), true)
                         .flex_1()
                         .min_w(px(0.0))
-                        .cursor_pointer()
                         .element_ref(&row_ref)
                         .test_id(&format!("space-{id}-file-{i}"))
                         .tooltip(tip(named_tip(&preview_name, f.tooltip)))

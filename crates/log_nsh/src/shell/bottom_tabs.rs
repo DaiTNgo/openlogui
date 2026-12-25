@@ -422,7 +422,6 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
         .when(close.is_none(), |v| v.pr_3())
         .max_w(px(TAB_MAX_W))
         .flex_shrink_0()
-        .cursor_pointer()
         .relative()
         .test_id(&id)
         .on_mouse_enter(move |_: &MouseEvent| over.set(Some(enter_id.clone())))
