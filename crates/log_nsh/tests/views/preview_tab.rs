@@ -93,6 +93,16 @@ fn start(root: &Path) -> Headless {
     app
 }
 
+/// The name of a menu item, without the Shortcut after it, which each platform writes its own way.
+fn name(label: &str) -> String {
+    label.split("  ").next().unwrap_or_default().to_string()
+}
+
+fn choose(app: &mut Headless, item: &str) {
+    let label = app.menu().unwrap_or_default().into_iter().map(|e| e.label).find(|l| name(l) == item).unwrap_or_else(|| panic!("no {item}"));
+    app.choose_menu_item(&label).unwrap();
+}
+
 #[test]
 fn the_next_log_looked_at_takes_the_place_of_the_preview_tab() {
     let _serial = crate::serial();
@@ -124,9 +134,9 @@ fn the_next_log_looked_at_takes_the_place_of_the_preview_tab() {
     assert_eq!(preview(&app), None);
     app.right_click("id:tab-3").unwrap();
     settle(&mut app, 100);
-    let labels: Vec<_> = app.menu().unwrap_or_default().into_iter().map(|e| e.label).collect();
+    let labels: Vec<_> = app.menu().unwrap_or_default().into_iter().map(|e| name(&e.label)).collect();
     assert!(!labels.iter().any(|l| l == "Keep Tab") && labels.iter().any(|l| l == "Close All Tabs"), "{labels:?}");
-    app.choose_menu_item("Close Tab").unwrap();
+    choose(&mut app, "Close Tab");
     settle(&mut app, 200);
 
     // A double click on its tab keeps it too.
@@ -242,9 +252,9 @@ fn close_other_and_all_tabs_close_pages_too() {
     // From the page in front: it is the one kept.
     app.right_click("id:tab-page-settings").unwrap();
     settle(&mut app, 100);
-    let labels: Vec<_> = app.menu().unwrap_or_default().into_iter().map(|e| e.label).filter(|l| !l.is_empty()).collect();
+    let labels: Vec<_> = app.menu().unwrap_or_default().into_iter().map(|e| name(&e.label)).filter(|l| !l.is_empty()).collect();
     assert_eq!(labels, ["Close Tab", "Close Other Tabs", "Close All Tabs"]);
-    app.choose_menu_item("Close Other Tabs").unwrap();
+    choose(&mut app, "Close Other Tabs");
     settle(&mut app, 400);
     assert!(tabs(&app).is_empty() && shows(&app, "id:tab-page-settings"), "{:?}", texts(&app));
     // From a log: the page closes, the log shows.
@@ -253,7 +263,7 @@ fn close_other_and_all_tabs_close_pages_too() {
     settle(&mut app, 200);
     app.right_click("id:tab-3").unwrap();
     settle(&mut app, 100);
-    app.choose_menu_item("Close Other Tabs").unwrap();
+    choose(&mut app, "Close Other Tabs");
     settle(&mut app, 400);
     assert_eq!(tabs(&app), [3]);
     assert!(!shows(&app, "id:tab-page-settings") && shows(&app, "label:5 lines"), "{:?}", texts(&app));

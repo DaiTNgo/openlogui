@@ -295,7 +295,7 @@ fn closing_all_tabs_asks_for_a_busy_shell() {
     settle(&mut app, 100);
     let labels: Vec<String> = app.menu().unwrap_or_default().into_iter().map(|e| e.label).collect();
     for l in ["Duplicate", "Copy address", "Delete Device…", "Close Tab", "Close Other Tabs", "Close All Tabs"] {
-        assert!(labels.iter().any(|x| x == l), "{l}: {labels:?}");
+        assert!(labels.iter().any(|x| x.split("  ").next() == Some(l)), "{l}: {labels:?}");
     }
     app.choose_menu_item("Close All Tabs").unwrap();
     until(&mut app, "asked", |a| shows(a, "id:dev-ending"));

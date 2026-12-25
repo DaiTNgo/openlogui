@@ -158,7 +158,9 @@ fn new_command_writes_nothing_until_create_and_undo_takes_it_back() {
     };
     let (row, tab) = (labels(&mut app, "id:cmds-row-ship"), labels(&mut app, "id:tab-page-command-ship"));
     assert!(row.len() > 3 && tab.starts_with(&row), "{row:?} {tab:?}");
-    assert_eq!(tab[row.len()..], ["Close Tab", "Close Other Tabs", "Close All Tabs"], "{tab:?}");
+    // Without the Shortcut after a name.
+    let closing: Vec<&str> = tab[row.len()..].iter().filter_map(|l| l.split("  ").next()).collect();
+    assert_eq!(closing, ["Close Tab", "Close Other Tabs", "Close All Tabs"], "{tab:?}");
     assert!(texts(&app).iter().any(|t| t.starts_with("Added /ship")), "{:?}", texts(&app));
 
     // Undo from the note removes it and closes its tab.
