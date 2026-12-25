@@ -13,6 +13,10 @@ Accepted by the user on 2026-12-25: the compact version. New Command asks for Sc
 | 04 | New Command asks before it writes | 02 |
 | 05 | The tab: Script and Description, the rest in ⋯ | none |
 | 06 | Run, Stop and Run again in the tab's head | 05 |
+| 07 | One place writes a command (review, before the merge) | none |
+| 08 | The command and Set chosen, Stop always there (review, before the merge) | 07 |
+| 09 | Each rule once, one value per dialog (review) | 07, 08 |
+| 10 | The spec, and why an item is disabled (review, before the merge) | none |
 
 01 to 04 all change `commands/dock.rs`: one after another. 05 and 06 change `commands/tab.rs` and can run beside them.
 
