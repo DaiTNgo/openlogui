@@ -378,7 +378,10 @@ pub fn control(w: Ws, which: Which, anchor: ElementRef, width: f32, hidden: impl
             // Pressed, it leaves the keyboard in the field: no blur, so what is
             // being typed is not written (the field was not left).
             .no_focus()
-            .no_tip()
+            .command(w.palette.keymap(), match which {
+                Which::Search => log_core::keymap::Command::ShowSearchHistory,
+                Which::Find => log_core::keymap::Command::ShowFindHistory,
+            })
             .icon_size(size::ICON)
             .checked(open)
             .on_press(move || toggle(w, which))

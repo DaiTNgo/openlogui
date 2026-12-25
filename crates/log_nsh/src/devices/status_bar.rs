@@ -351,7 +351,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     }
     let at_right = view().child(transfers_item(w, name, width, listed)).child(show_dock);
     let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
-    view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, width, Some(at_left), toast, Some(at_right)))
+    view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, w.palette.keymap(), width, Some(at_left), toast, Some(at_right)))
 }
 
 #[cfg(test)]

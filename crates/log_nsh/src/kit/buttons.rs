@@ -7,6 +7,8 @@ use nsh_core::element::ComponentBuilder;
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use log_core::files::picker::Platform;
+use log_core::keymap::{Command, Keymap};
 use nsh_icon::Icon;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +16,9 @@ use crate::kit::alpha;
 use crate::kit::colors;
 use crate::kit::icon;
 use crate::kit::mono;
+use crate::kit::keyed;
 use crate::kit::more_dots;
+use crate::kit::shortcut_in;
 use crate::kit::row_focus::{Held, RowFocus};
 use crate::kit::soft_ground;
 use crate::kit::ui;
@@ -225,6 +229,8 @@ pub(crate) struct Btn {
     /// The tooltip is a sentence: it wraps.
     long_tip: bool,
     no_tip: bool,
+    /// The Command the button runs: its Shortcut is said in the tooltip.
+    command: Option<(ReadSignal<Keymap>, Command)>,
     in_row: bool,
     focus: bool,
     held: Option<Held>,
@@ -273,6 +279,7 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         tip: None,
         long_tip: false,
         no_tip: false,
+        command: None,
         in_row: false,
         focus: true,
         held: None,
@@ -329,7 +336,7 @@ pub(crate) fn remove_btn(name: impl Into<SharedString>, id: impl AsRef<str>) -> 
 
 /// A toggle of the status bar or of a dock's head: only its icon takes the accent while `on`.
 pub(crate) fn dock_btn(icon: Icon, name: impl Into<SharedString>, id: impl AsRef<str>, on: impl IntoReactive<bool>) -> Btn {
-    ibtn(icon, name, id).size(BtnSize::Medium).appearance(Appearance::Transparent).checked(on).no_tip()
+    ibtn(icon, name, id).size(BtnSize::Medium).appearance(Appearance::Transparent).checked(on)
 }
 
 /// The colors of a [`Btn`] at rest and under the pointer; `on_*` while checked.
@@ -539,6 +546,14 @@ impl Btn {
         self
     }
 
+    /// The button runs `command`: the tooltip says its name (the [`Btn::tip`], else the [`ibtn`]'s name, else what
+    /// is read or written on it) and its Shortcut as `keymap` has it now.
+    pub(crate) fn command(mut self, keymap: ReadSignal<Keymap>, command: Command) -> Self {
+        self.command = Some((keymap, command));
+        self.no_tip = false;
+        self
+    }
+
     /// Inside a row or field: the stronger hover, which shows over the row's own.
     pub(crate) fn in_row(mut self) -> Self {
         self.in_row = true;
@@ -632,7 +647,31 @@ impl Btn {
     }
 
     fn spoken(&self) -> Option<Reactive<SharedString>> {
-        self.name.clone().or_else(|| self.title.clone().map(Reactive::Static))
+        self.name.clone().or_else(|| self.title.clone().map(|t| self.with_shortcut(Reactive::Static(t))))
+    }
+
+    /// `text` with the Shortcut of [`Btn::command`], if the button runs one.
+    fn with_shortcut(&self, text: Reactive<SharedString>) -> Reactive<SharedString> {
+        let Some((keymap, command)) = self.command else { return text };
+        let text: Rc<dyn Fn() -> SharedString> = match text {
+            Reactive::Static(t) => Rc::new(move || t.clone()),
+            Reactive::Bound(f) => f,
+        };
+        Reactive::Bound(Rc::new(move || {
+            let key = keymap.with(|m| shortcut_in(m, command, Platform::current()));
+            SharedString::from(keyed(&text(), &key))
+        }))
+    }
+
+    /// What the tooltip says; None: no tooltip.
+    fn tooltip_text(&self) -> Option<Reactive<SharedString>> {
+        if self.no_tip {
+            return None;
+        }
+        let given = self.tip.clone().or_else(|| self.title.clone()).map(Reactive::Static);
+        // A text button has a tooltip only for its Command.
+        let text = given.or_else(|| self.command.and_then(|_| self.name.clone().or_else(|| self.label.clone())))?;
+        Some(self.with_shortcut(text))
     }
 
     fn paint(&self) -> BtnPaint {
@@ -796,10 +835,8 @@ impl Btn {
         if !self.hover_inside() {
             v = if self.solid() { v.hover(move |s| s.bg(hover_bg).border_color(hover_edge)) } else { v.hover(move |s| s.bg(hover_bg)) };
         }
-        if !self.no_tip {
-            if let Some(t) = self.tip.clone().or_else(|| self.title.clone()) {
-                v = v.tooltip(if self.long_tip { crate::kit::overlay::tip_wrapped(t) } else { crate::kit::overlay::tip(t) });
-            }
+        if let Some(t) = self.tooltip_text() {
+            v = v.tooltip(if self.long_tip { crate::kit::overlay::tip_wrapped(t) } else { crate::kit::overlay::tip_live(t) });
         }
         if let Some(off) = self.disabled.clone() {
             v = v.disabled(move || off());

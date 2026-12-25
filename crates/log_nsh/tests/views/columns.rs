@@ -180,7 +180,7 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     // A right click on a Column Header: Hide column, then ⌘Z brings it back.
     app.right_click("id:fp-columns-head-module").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Hide column", "Auto-fit all columns", "Columns…"]);
+    assert_eq!(menu(&app), vec!["Hide column", "Auto-fit all columns", "Columns…  ⌥⌘2"]);
     app.choose_menu_item("Hide column").unwrap();
     wait_until(&mut app, "hidden from the header", |a| in_both(a, "module") == (false, false));
     assert_eq!(count(&app, "+2 hidden"), 2, "{:?}", texts(&app));
@@ -190,12 +190,12 @@ fn one_switch_per_column_for_both_views_kept_per_log_space() {
     // MESSAGE and TIMESTAMP: only Columns….
     app.right_click("id:columns-head-message").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Auto-fit all columns", "Columns…"]);
-    app.choose_menu_item("Columns…").unwrap();
+    assert_eq!(menu(&app), vec!["Auto-fit all columns", "Columns…  ⌥⌘2"]);
+    app.choose_menu_item("Columns…  ⌥⌘2").unwrap();
     app.right_click("id:columns-head-time").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Auto-fit all columns", "Columns…"]);
-    app.choose_menu_item("Columns…").unwrap();
+    assert_eq!(menu(&app), vec!["Auto-fit all columns", "Columns…  ⌥⌘2"]);
+    app.choose_menu_item("Columns…  ⌥⌘2").unwrap();
     settle(&mut app, 300);
 
     // A new Log Space: LEVEL and MODULE show, nothing hidden; a Detected Field switched on shows in both views.
