@@ -994,8 +994,10 @@ impl SpacesFile {
         if self.version >= SPACES_VERSION {
             return !rules.is_empty();
         }
+        let from = self.version;
         self.version = SPACES_VERSION;
-        if rules.is_empty() {
+        // Version 2 has each Log Space's own already.
+        if rules.is_empty() || from >= 2 {
             return true;
         }
         if self.spaces.is_empty() {
