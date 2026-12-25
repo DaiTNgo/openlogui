@@ -90,9 +90,14 @@ const LOG: &str = "2026-12-08 10:00:00.000 INFO [DB] user alice logged in\n\
 
 /// A server with `LOG` open as log 1.
 fn opened() -> Server {
+    opened_with(LOG)
+}
+
+/// A server with a file of `text` open as log 1.
+fn opened_with(text: &str) -> Server {
     let mut s = Server::start();
     let path = s.root.path().join("svc.log");
-    std::fs::write(&path, LOG).unwrap();
+    std::fs::write(&path, text).unwrap();
     let template = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
     s.ok("open", json!({ "paths": [path.display().to_string()], "template": template }));
     s
@@ -135,6 +140,43 @@ fn patterns_are_counted_sorted_and_narrowed() {
 
     let db = s.ok("patterns", json!({ "log": 1, "where": { "module": { "show": ["DB"] } } }));
     assert!(db.starts_with("1 patterns cover 3 rows"), "{db}");
+}
+
+/// One pattern of mixed levels (its worst line in the middle), one of a single level.
+const MIXED: &str = "2026-12-08 10:00:00.000 INFO [DB] user alice logged in\n\
+2026-12-08 10:00:01.000 INFO [DB] user bob logged in\n\
+2026-12-08 10:00:02.000 ERROR [DB] user carol logged in\n    at db.Login\n\
+2026-12-08 10:00:03.000 INFO [DB] user dave logged in\n\
+2026-12-08 10:00:04.000 WARN [API] cache is slow today\n\
+2026-12-08 10:00:05.000 WARN [API] cache is slow today\n\
+2026-12-08 10:00:06.000 ERROR [DB] user erin logged in\n\
+2026-12-08 10:00:07.000 INFO [DB] user frank logged in\n";
+
+#[test]
+fn the_level_is_the_worst_of_the_rows_picked_and_says_how_many_have_it() {
+    let mut s = opened_with(MIXED);
+    // The count and level of each pattern, in the order given.
+    let mut levels = |arguments: Value| -> Vec<(String, String, bool)> {
+        let answer = s.ok("patterns", arguments);
+        let rows = table(&answer);
+        rows.iter().map(|r| (r[1].to_string(), r[2].to_string(), r[5].contains("logged in"))).collect()
+    };
+    let users = |count: &str, level: &str| (count.to_string(), level.to_string(), true);
+    let cache = |count: &str, level: &str| (count.to_string(), level.to_string(), false);
+
+    // Not all have the worst level: how many do. All have it: the level alone.
+    let worst_first = json!({ "log": 1, "sort": "level" });
+    assert_eq!(levels(worst_first), [users("6", "ERROR 2"), cache("2", "WARN")]);
+
+    // The worst lines are left out: neither the level nor the order comes from them.
+    let hidden = json!({ "log": 1, "sort": "level", "where": { "level": { "hide": ["ERROR"] } } });
+    assert_eq!(levels(hidden), [cache("2", "WARN"), users("4", "INFO")]);
+
+    // A time range picks rows too.
+    let late = json!({ "log": 1, "sort": "level", "time_from": "2026-12-08 10:00:03" });
+    assert_eq!(levels(late), [users("3", "ERROR 1"), cache("2", "WARN")]);
+    let early = json!({ "log": 1, "time_to": "2026-12-08 10:00:01" });
+    assert_eq!(levels(early), [users("2", "INFO")]);
 }
 
 #[test]
