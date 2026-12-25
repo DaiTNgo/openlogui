@@ -150,12 +150,12 @@ fn choose_shown_format_at(w: Ws, at: Place) {
     };
     items.push(nsh_core::element::desktop::MenuItem::separator());
     items.push(nsh_core::element::desktop::MenuItem::new("Log Format settings…").on_select(move || open_space_format(w)));
-    let _ = nsh_core::element::desktop::popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// The formats a Log Space of several files can read with, the one it reads with checked.
 pub fn choose_space_format(w: Ws, id: u64) {
-    let _ = nsh_core::element::desktop::popup_menu(space_format_items(w, id, Place::Window));
+    let _ = crate::kit::overlay::native_menu(w.root, space_format_items(w, id, Place::Window), None);
 }
 
 /// Auto-detect and every Log Format, `now` (a format's id; None: Auto-detect) checked; `pick` sets one.
@@ -185,7 +185,7 @@ pub fn space_format_items(w: Ws, id: u64, at: Place) -> Vec<nsh_core::element::d
 /// The formats file `i` of a Log Space of several files can read alone with,
 /// the one it reads with now checked ([`crate::spaces::Space::alone_reading`]).
 pub fn choose_source_format(w: Ws, id: u64, i: usize) {
-    let _ = nsh_core::element::desktop::popup_menu(source_format_items(w, id, i));
+    let _ = crate::kit::overlay::native_menu(w.root, source_format_items(w, id, i), None);
 }
 
 /// The Log Format submenu of a file row of a Log Space of several files (ADR-0029):

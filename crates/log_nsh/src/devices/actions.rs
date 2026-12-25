@@ -7,7 +7,6 @@ use crate::ws::Ws;
 use log_core::device::Store;
 use log_core::device;
 use nsh_core::element::desktop::MenuItem;
-use nsh_core::element::desktop::popup_menu_at;
 use super::add_dialog;
 use super::browser;
 use super::bugreport;
@@ -35,7 +34,7 @@ pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
     }
     items.push(MenuItem::separator());
     items.push(MenuItem::new("Delete Device…").on_select(move || w.dev.deleting.set(Some(c.clone()))));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// Duplicate: the Add Device dialog filled from `name` (see [`Store::copy_of`]); the copy is saved

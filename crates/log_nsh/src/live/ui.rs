@@ -13,7 +13,7 @@ use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
-use nsh_core::element::desktop::{popup_menu, MenuItem};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -157,7 +157,7 @@ fn load_more_button(w: Ws, limits: Limits, enabled: bool) -> View {
                 MenuItem::new(format!("Everything up to {} lines", grouped(full)))
                     .on_select(move || super::load_more(w, Some(full))),
             );
-            let _ = popup_menu(items);
+            let _ = crate::kit::overlay::native_menu(w.root, items, None);
         }),
     )
 }

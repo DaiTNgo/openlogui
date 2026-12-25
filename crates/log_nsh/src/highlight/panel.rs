@@ -14,7 +14,7 @@ use log_core::hl_template_store::{self as templates};
 use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::keyboard::KeyEvent;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -134,7 +134,7 @@ fn pick_menu(w: Ws, put: crate::highlight::of_view::Put) {
     let name = format_name(&key);
     let k = key.clone();
     items.push(MenuItem::new(format!("Manage templates of {name}…")).on_select(move || manage_templates(w, k.clone())));
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// "Manage templates of ‹format›…": Settings ▸ Log Formats, at that format
@@ -491,7 +491,7 @@ pub fn section_menu(w: Ws, put: crate::highlight::of_view::Put, view_settings: V
     let mut items = section_items(w, put);
     items.push(MenuItem::separator());
     items.extend(view_settings);
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// The menu of rule `id` (right click on it): Copy, then the section's.
@@ -500,7 +500,7 @@ pub fn rule_menu(w: Ws, put: crate::highlight::of_view::Put, id: u64, view_setti
     items.extend(section_items(w, put));
     items.push(MenuItem::separator());
     items.extend(view_settings);
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// What the panel gets from folders above this one, passed in by the dock.

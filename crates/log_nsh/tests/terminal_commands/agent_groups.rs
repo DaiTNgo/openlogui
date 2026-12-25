@@ -123,6 +123,20 @@ fn agent_groups_on_the_tab_bar() {
     assert_eq!(count(&app, &format!("group-{g}-idle")), 1);
     assert_eq!((bounds(&app, &chip), bounds(&app, &tab)), (chip_at, tab_at));
 
+    // A call that starts makes the chip and its tabs again: a menu open on one stays (coding-guides-review 09).
+    for id in [&chip, &tab] {
+        app.right_click(&format!("id:{id}")).unwrap();
+        pause(&mut app);
+        let open = app.menu().map(|m| m.len());
+        assert!(open.is_some(), "the menu of {id}");
+        for busy in [true, false] {
+            off_ui(&mut app, vt::group_busy(g, busy));
+            pause(&mut app);
+            assert_eq!(app.menu().map(|m| m.len()), open, "{id}, busy {busy}");
+        }
+        app.close_menu().unwrap();
+    }
+
     // An Agent Tab's × only under the pointer, in room kept for it.
     assert_eq!(count(&app, &format!("close-tab-v{a}")), 0);
     app.hover(&format!("id:{tab}")).unwrap();

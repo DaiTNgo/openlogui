@@ -148,4 +148,22 @@ fn a_live_log_space_keeps_its_patterns_with_the_lines_it_holds() {
     let (patterns, lines) = summary(&app).expect("the header");
     assert_eq!(Some(lines), rows(&app), "the list counts the lines the Main View has");
     assert!(patterns >= 1 && shows(&app, "id:patterns-row-0"), "{:?}", texts(&app));
+
+    // Lines that come in count the patterns again, and move the Main View's rows on: a menu open on one stays
+    // (coding-guides-review 09).
+    app.press_key("mod+down").unwrap();
+    settle(&mut app, 300);
+    for (n, id, item) in [(0, "patterns-row-0", "Copy pattern"), (1, "msg-15", "Copy line")] {
+        app.right_click(&format!("id:{id}")).unwrap();
+        settle(&mut app, 100);
+        assert!(app.menu().is_some(), "the menu of {id}");
+        for step in 0..3 {
+            let last = 1000 + 100 * n + 10 * step + 9;
+            fake.grow(APP, &app_lines(last - 9, last + 1));
+            until(&mut app, "the new lines are read", |a| shows(a, &format!("text:api app {last}")));
+            settle(&mut app, 300);
+            assert!(app.menu().is_some_and(|m| m.iter().any(|e| e.label == item)), "the menu of {id} is still open");
+        }
+        app.close_menu().unwrap();
+    }
 }

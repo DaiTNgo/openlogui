@@ -12,7 +12,7 @@ use crate::marks::LIST_NAME_MAX;
 use crate::marks::actions::{can_tidy, cancel_rename, close_list, close_other_lists, close_unused_lists, commit_rename, list_name, list_rows, new_list, open_list, select_list, start_rename};
 use crate::ws::*;
 use nsh_base::theme;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
 use std::rc::Rc;
@@ -64,12 +64,9 @@ fn press_list(w: Ws, n: u32, e: &PressEvent, open: impl Fn()) {
 }
 
 /// The place icon pressed: the places menu. It resizes and moves nothing by
-/// itself. Made under the root, so the tab row drawn anew (a Live Log Space
-/// that reconnects) does not drop what its items do.
+/// itself.
 fn place_menu(w: Ws, k: FpTab, at: Point<Points>) {
-    w.root.run(|| {
-        let _ = popup_menu_at(place_items(w, k, || {}), at);
-    });
+    let _ = crate::kit::overlay::native_menu(w.root, place_items(w, k, || {}), Some(at));
 }
 
 fn hide_label(k: FpTab) -> &'static str {
@@ -105,7 +102,7 @@ fn list_menu(w: Ws, n: u32, at: Point<Points>) {
     items.push(MenuItem::new("Close unused lists").disabled(!can_tidy(w)).on_select(move || {
         close_unused_lists(w);
     }));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 fn act_btn(w: Ws, path: nsh_icon::Icon, label: impl Into<SharedString>, id: String, press: impl Fn(Ws, Point<Points>) + 'static) -> View {
@@ -329,9 +326,7 @@ fn all_menu(w: Ws, k: FpTab, own: bool, at: Point<Points>) {
         }).collect(),
         _ => Vec::new(),
     });
-    w.root.run(|| {
-        let _ = popup_menu_at(items, at);
-    });
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// What the tab of group `k` says of it, folded or its only one (read where it is drawn).

@@ -37,7 +37,7 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::kit::overlay::tip;
 use nsh_core::element::FileDropEvent;
-use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 
 /// How far a command's row is in: one step past its Set's name.
 const CMD_INDENT: f32 = size::ICON_SM + sp::XXL + sp::XL;
@@ -62,7 +62,7 @@ pub fn add_menu(w: Ws, at: Point<Points>) {
         other,
         MenuItem::new("Import Set from file…").subtitle(".toml").on_select(move || import_dialog(w)),
     ];
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// One Set of the list (`set` `None`: Built in): its commands that match the filter, and how many it has.
@@ -277,7 +277,7 @@ fn set_row(w: Ws, set: Option<&CmdSet>, total: usize, filtering: bool, open: Mem
 /// A Set's menu (its ⋯ and a right click on its row), of the Set as the files hold it now.
 fn set_popup(w: Ws, s: &CmdSet) {
     let now = w.cmds.loaded().with_untracked(|l| l.sets.iter().find(|x| x.file == s.file).cloned()).unwrap_or_else(|| s.clone());
-    let _ = popup_menu(set_menu::items(w, &now));
+    let _ = crate::kit::overlay::native_menu(w.root, set_menu::items(w, &now), None);
 }
 
 /// What tells a command's row from another's: its Set and its name.
@@ -376,5 +376,5 @@ fn cmd_popup(w: Ws, c: &TermCmd) {
     let run = c.clone();
     let mut items = vec![MenuItem::new("Run…").on_select(move || run_in_tab(w, &run, shown_device(w))), MenuItem::separator()];
     items.extend(cmd_menu::items(w, c));
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }

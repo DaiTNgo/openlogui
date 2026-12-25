@@ -27,7 +27,7 @@ use crate::command::Command;
 use crate::ws::*;
 use log_core::filter::{ColumnFilter, FilterState, TimeRange};
 use log_core::view_settings::{self as vs, Choice, ColumnInfo, Current, Env, FilterPart, HighlightsPart, Mode, Part, PartResult, Plan, SearchPart, TemplateInfo, TemplateLink, ViewSettings};
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -515,7 +515,7 @@ pub fn items(w: Ws, part: Part) -> Vec<MenuItem> {
 
 /// The menu of a Side Panel's empty places (Filter, Columns).
 pub fn panel_menu(w: Ws, part: Part) {
-    let _ = popup_menu(items(w, part));
+    let _ = crate::kit::overlay::native_menu(w.root, items(w, part), None);
 }
 
 /// The Commands: the sheets, and one part at a time.

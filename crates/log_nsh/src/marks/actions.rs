@@ -3,7 +3,7 @@
 use crate::spaces::SharedSpace;
 use crate::ws::{ToastAction, Ws};
 use std::path::PathBuf;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use super::model::{clean_list_name, default_list_name, open_after, to_tidy, unused};
 use super::{Bookmark, Kept, Undo, bookmarks_markdown_in, export_names, merge_rows, move_to_items, range_in};
@@ -201,7 +201,7 @@ pub fn card_menu(w: Ws, id: u64, at: Point<Points>) {
         items.push(MenuItem::separator());
     }
     items.push(MenuItem::new("Remove bookmark").on_select(move || remove_bookmark(w, id)));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// The note is typed letter by letter: it changes without a toast; the

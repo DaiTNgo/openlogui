@@ -515,7 +515,7 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
             items.push(MenuItem::new("Copy value").on_select(move || {
                 let _ = set_clipboard_text(copy.clone());
             }));
-            let _ = popup_menu_at(items, e.page_position);
+            let _ = crate::kit::overlay::native_menu(w.root, items, Some(e.page_position));
         })
         .child(long_text(&val.text, theme().foreground).flex_1())
         .child(dynamic(move || match shown() {

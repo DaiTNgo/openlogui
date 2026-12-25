@@ -4,7 +4,7 @@ use crate::files::paths::Platform;
 use crate::bottom::FpTab;
 use crate::ws::Ws;
 use log_core::filter::ValueState;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use super::{add_to_items, focus_value_label, lines_text_in};
 
@@ -116,7 +116,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
             items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         }
     }
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 

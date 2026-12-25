@@ -138,6 +138,8 @@ Something that cannot be done is `.disabled(..)`, not only painted dim. A list r
 
 What needs the user next shows where they acted, not in the status bar or a dialog (ADR 0054): `kit/overlay.rs` has `question_at` for a short question at a control, `note_at` for why a press did nothing (with the button that goes on), `hint_at` under a field. A Command with nothing to do now says why through `Command::refuses`.
 
+A native menu goes through `native_menu(w.root, ..)` in `kit/overlay.rs`: opened under the row it was asked on, it closes when that row is made again. Its items hold an id, not a place in a list.
+
 ### Hints
 
 A grey line is added only where it tells the user something they would otherwise get wrong. It stays only if it says one of:

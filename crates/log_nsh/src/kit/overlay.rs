@@ -8,11 +8,23 @@
 use crate::kit::*;
 use crate::kit::row_focus::focus_shown;
 use crate::kit::tokens::AppTheme;
-use nsh_core::element::StyleRefinement;
+use nsh_core::element::{Answer, StyleRefinement};
+use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_base::theme;
 use nsh_base::{OpenChangeReason, PopoverElement, PopoverEvent, popover};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
+
+/// Shows a native menu of `items` at `at` (the window's coordinates), or at the pointer: one closed when it closes.
+/// Under `root`, the window's owner (`Ws::root`): nsh closes a menu whose owner goes, and a row or a tab is made
+/// again while its menu is up (a Live file grows, an agent's call ends). So an item outlives what it was opened on:
+/// it holds an id, not a place in a list, nor a signal of the view.
+pub(crate) fn native_menu(root: Owner, items: Vec<MenuItem>, at: Option<Point<Points>>) -> Answer<()> {
+    root.run(|| match at {
+        Some(at) => popup_menu_at(items, at),
+        None => popup_menu(items),
+    })
+}
 
 /// A card of ours as a `Popover` placed against `anchor`, open while it is mounted.
 pub(crate) fn popover_at(anchor: &ElementRef, placement: Placement, align: Align, offset: f32, close: impl Fn() + 'static, card: impl IntoElement) -> PopoverElement {

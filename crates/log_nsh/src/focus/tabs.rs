@@ -56,7 +56,7 @@ use crate::ws::*;
 use log_core::filter::FilterPass;
 use log_core::rows::Rows;
 use nsh_core::element::ElementRef;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -1588,17 +1588,25 @@ pub fn renumber_lone(tabs: &mut [FTab]) {
 /// The menu of a right click on Focus Tab `i`: what it picks acts on that tab.
 /// (Opening the tab first would draw the tabs anew and drop the menu.)
 pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
+    let Some(number) = w.fp.tabs.with_untracked(|v| v.get(i).map(|t| t.number)) else { return };
+    // Where the tab is when an item is picked: another one may have closed meanwhile. None: it closed, or it is the
+    // only one left (numbered 1 again) and was not the first.
+    let place = move || w.fp.tabs.with_untracked(|v| v.iter().position(|t| t.number == number));
     let one = w.fp.tabs.with_untracked(|v| v.len() <= 1);
     let open = move || {
+        let Some(i) = place() else { return false };
         if w.fp.active.get_untracked() != i || !w.focus_open.get_untracked() || !untracked(|| crate::bottom::is_open(w, FpTab::Focus)) {
             open_tab(w, i);
         }
+        true
     };
     let items = vec![
         MenuItem::new("Bookmark all lines").on_select(move || {
             // Hidden until now: its lines are not worked out yet.
             let hidden = !untracked(|| kept_up(w, w.shown.get()));
-            open();
+            if !open() {
+                return;
+            }
             // The lines of a tab just opened are worked out first.
             if hidden || w.fp.listed.with_untracked(|l| l.notice.is_none() && l.rows.is_empty()) {
                 set_timeout(std::time::Duration::from_millis(300), move || bookmark_all(w));
@@ -1608,7 +1616,9 @@ pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
         }),
         MenuItem::new("Export lines…").on_select(move || {
             let hidden = !untracked(|| kept_up(w, w.shown.get()));
-            open();
+            if !open() {
+                return;
+            }
             if hidden {
                 set_timeout(std::time::Duration::from_millis(300), move || {
                     let _ = export_lines(&Ctx::shown(w));
@@ -1622,19 +1632,24 @@ pub(crate) fn tab_menu(w: Ws, i: usize, at: Point<Points>) {
     // Split, Move to, Open in new window: the Focus group goes there, this tab open.
     let mut items = items;
     items.extend(crate::bottom::place_items(w, FpTab::Focus, move || {
-        if w.fp.active.get_untracked() != i {
+        if let Some(i) = place().filter(|&i| w.fp.active.get_untracked() != i) {
             open_tab(w, i);
         }
     }));
     items.extend([
         MenuItem::separator(),
         MenuItem::new("Duplicate tab").on_select(move || {
-            open();
-            duplicate_tab(w);
+            if open() {
+                duplicate_tab(w);
+            }
         }),
-        MenuItem::new("Close tab").disabled(one).on_select(move || close_tab(w, i)),
+        MenuItem::new("Close tab").disabled(one).on_select(move || {
+            if let Some(i) = place() {
+                close_tab(w, i);
+            }
+        }),
     ]);
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 // ----- the lines' actions ------------------------------------------------------
