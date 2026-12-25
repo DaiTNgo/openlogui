@@ -155,3 +155,87 @@ fn opens_filters_runs_remembers_and_closes() {
     assert!(!shows(&app, "id:palette"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Typing also finds Log Spaces and Recent Opens: a Log Space's tab shows
+/// (open before or not), a Recent Open opens again, and one of a Device that
+/// is not connected says so. The empty field lists commands only.
+#[test]
+fn finds_log_spaces_and_recent_opens() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_palette_places_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    // The Log Space takes the file's name.
+    let path = root.join("Checkout errors");
+    std::fs::write(&path, LOG).unwrap();
+    // A Recent Open of a Device this run never connects to.
+    std::fs::write(root.join("cfg/recent.tsv"), "prod-2\t@dev=prod-2\t@verb=follow\t/var/log/api/app.log\n").unwrap();
+    // SAFETY: set before the engine starts, under `serial()`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(path));
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(860.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 1500);
+    assert!(bar_says(&app, "4 lines"), "{:?}", texts(&app));
+    let open = |app: &mut Headless| {
+        app.press_key("mod+k").unwrap();
+        settle(app, 200);
+    };
+
+    // The empty field: commands only.
+    open(&mut app);
+    assert!(has(&app, "ALL COMMANDS"), "{:?}", texts(&app));
+    assert!(!has(&app, "LOG SPACES") && !has(&app, "RECENT") && !shows(&app, "id:pal-space-1"), "{:?}", texts(&app));
+
+    // "err": the Log Space above the error commands; its Recent Open is the same log, so it has no row.
+    typed(&mut app, "err");
+    assert!(shows(&app, "id:pal-space-1") && shows(&app, "id:pal-navigate-next_error"), "{:?}", texts(&app));
+    assert!(has(&app, "LOG SPACES") && has(&app, "COMMANDS") && !has(&app, "RECENT"), "{:?}", texts(&app));
+    assert!(has(&app, "1 file") && has(&app, "2 commands"), "{:?}", texts(&app));
+    let top = |id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds.origin.y.0;
+    assert!(top("pal-space-1") < top("pal-navigate-next_error"));
+
+    // Enter on a Log Space whose tab is open shows it.
+    typed(&mut app, "ckout err");
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:palette") && shows(&app, "id:tab-1"), "{:?}", texts(&app));
+
+    // And opens its tab again when it has none.
+    app.press("id:close-tab-1").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:tab-1"), "{:?}", texts(&app));
+    open(&mut app);
+    typed(&mut app, "checkout");
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 1500);
+    assert!(shows(&app, "id:tab-1") && bar_says(&app, "4 lines"), "{:?}", texts(&app));
+
+    // A Device not connected: the status bar says why, and nothing opens.
+    open(&mut app);
+    typed(&mut app, "app.log");
+    assert!(shows(&app, "id:pal-recent-1") && has(&app, "Follow · prod-2:/var/log/api"), "{:?}", texts(&app));
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:palette"));
+    assert!(texts(&app).iter().any(|t| t.contains("prod-2 is not connected")), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:tab-2"), "{:?}", texts(&app));
+
+    // With its Log Space removed, the local file's Recent Open opens it again.
+    open(&mut app);
+    typed(&mut app, "remove log space");
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 400);
+    assert!(!shows(&app, "id:space-1"), "{:?}", texts(&app));
+    open(&mut app);
+    typed(&mut app, "checkout");
+    assert!(shows(&app, "id:pal-recent-0") && !shows(&app, "id:pal-space-1"), "{:?}", texts(&app));
+    assert!(has(&app, "RECENT") && shows(&app, "id:pal-search-settings"), "no command matches: {:?}", texts(&app));
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 1500);
+    assert!(!shows(&app, "id:palette") && bar_says(&app, "4 lines"), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(&root);
+}

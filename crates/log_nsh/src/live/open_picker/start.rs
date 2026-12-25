@@ -34,6 +34,15 @@ pub fn reopen(w: Ws, r: Recent) {
     }
 }
 
+/// What a Recent row is called: its glob's name, its one file's name, else the name it was kept under.
+pub fn recent_name(r: &Recent) -> String {
+    match (r.glob_name(), r.paths.as_slice()) {
+        (Some(g), _) => g.to_string(),
+        (None, [one]) => one.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| r.name.clone()),
+        _ => r.name.clone(),
+    }
+}
+
 /// ⋯ on a Recent row: the picker shows it, to change before opening.
 pub fn change_first(w: Ws, r: Recent) {
     let o = w.pk.opt();
@@ -102,11 +111,7 @@ pub(crate) fn start_list(w: Ws) -> View {
                 (None, None, 1) => if is_archive_name(&r.paths[0].to_string_lossy()) { Lucide::FileArchive } else { Lucide::File },
                 _ => Lucide::Archive,
             };
-            let name = match (r.glob_name(), r.paths.as_slice()) {
-                (Some(g), _) => g.to_string(),
-                (None, [one]) => one.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| r.name.clone()),
-                _ => r.name.clone(),
-            };
+            let name = recent_name(&r);
             let (r1, r2) = (r.clone(), r.clone());
             v = v.child(
                 view()
