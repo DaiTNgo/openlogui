@@ -2,7 +2,7 @@
 //! name is in [`crate::rotation_name`], shared with the Log Name Column.
 
 use super::browse::{dirname, join, list_dir};
-use super::compress::{Compression, MAGIC_BYTES};
+use crate::compress::{Compression, MAGIC_BYTES};
 use russh_sftp::client::SftpSession;
 use tokio::io::AsyncReadExt;
 

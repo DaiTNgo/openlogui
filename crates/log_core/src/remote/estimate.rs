@@ -2,7 +2,7 @@
 //! and whether the disk has room. Compressed files say their own size in
 //! their last or first bytes; where they do not it is a guess, marked as one.
 
-use super::compress::Compression;
+use crate::compress::Compression;
 use super::full_read::GenerationPlan;
 use super::time_seek::{PROBE_BLOCK, SftpReadAt, find_end_offset, find_start_offset};
 use crate::live::backward::ReadAt;
@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn a_gzip_size_below_the_packed_size_is_a_guess() {
         // 34 bytes of text, 50 packed: the field cannot be the whole story.
-        let packed = include_bytes!("testdata/t.gz");
+        let packed = include_bytes!("../compress/testdata/t.gz");
         let got = unpacked_size(Compression::Gzip, packed.len() as u64, &packed[..6], packed);
         assert_eq!(got, Unpacked { bytes: packed.len() as u64 * 8, guessed: true });
     }
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn xz_lists_the_size_of_its_blocks_in_the_index() {
-        let packed = include_bytes!("testdata/t.xz");
+        let packed = include_bytes!("../compress/testdata/t.xz");
         assert_eq!(xz_uncompressed_size(packed), Some(34));
         assert_eq!(xz_uncompressed_size(&packed[..20]), None);
     }

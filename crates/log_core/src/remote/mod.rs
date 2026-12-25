@@ -3,7 +3,6 @@
 pub mod auth;
 pub mod browse;
 pub mod cache;
-pub mod compress;
 pub mod copy;
 pub mod download;
 pub mod estimate;

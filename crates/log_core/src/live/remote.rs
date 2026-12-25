@@ -17,7 +17,7 @@ use super::source::{
 use super::splitter::LineSplitter;
 use super::supervisor::{Served, SshConnector, Supervised, supervise, wait_for_command};
 use crate::remote::browse::{dirname, join};
-use crate::remote::compress::{AsyncBridge, decoder};
+use crate::compress::{AsyncBridge, decoder};
 use crate::remote::rotated::{RotatedFile, list_rotated};
 use crate::remote::starting_time::resolve_start;
 use crate::remote::{RemoteHub, RemoteSession, ServerStore};

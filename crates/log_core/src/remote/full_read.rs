@@ -2,7 +2,7 @@
 //! search (`time_seek`) says the range starts to where it ends. The estimate
 //! and the "newest N lines" fit are in `estimate`.
 
-use super::compress::{AsyncBridge, Compression, decoder};
+use crate::compress::{AsyncBridge, Compression, decoder};
 use super::copy::{self, CopyMeta, GenerationMeta, StopReason};
 use super::{ConnectError, RemoteHub, RemoteSession, ServerStore};
 use crate::remote_command::shell_quote;

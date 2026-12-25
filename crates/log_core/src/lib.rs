@@ -15,6 +15,7 @@ pub mod column;
 pub mod column_key;
 pub mod columns;
 pub mod compare;
+pub mod compress;
 pub mod count;
 pub mod damaged;
 pub mod density;
