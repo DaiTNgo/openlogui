@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use super::advanced::LogcatLayout;
-use crate::live::splitter::LineSplitter;
+use crate::stream_lines::splitter::LineSplitter;
 
 /// The uid the system server logs under.
 const SYSTEM_UID: u32 = 1000;

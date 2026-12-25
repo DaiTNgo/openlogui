@@ -8,7 +8,7 @@
 //! the free functions at the end hold the one copy of the process, read at
 //! first use and written atomically after every change.
 
-use crate::files::config_file::{self, Cached, Named, PerFormat};
+use crate::files::config_file::{self, Cached, ConfigFile, Named, PerFormat};
 use crate::hl_template::FormatKey;
 use crate::scope::{SOURCE_COLUMN, Scope};
 use serde::{Deserialize, Serialize};
@@ -98,13 +98,14 @@ fn without_sources(scope: &Scope) -> Scope {
 impl SavedScopeStore {
     /// The library at `path`; empty when there is none yet or it cannot be read.
     pub fn load(path: &Path) -> Self {
-        let mut s: Self = crate::fail::read_json(path, "saved scopes");
+        let mut s: Self = ConfigFile::at(path, "saved scopes").read_json().unwrap_or_default();
         s.fix();
         s
     }
 
+    /// A failure is logged.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        config_file::save_json(path, self)
+        ConfigFile::at(path, "saved scopes").save_json(self)
     }
 
     /// Counters past every id in use, a ★ that exists.
@@ -229,15 +230,18 @@ pub fn with<R>(f: impl FnOnce(&SavedScopeStore) -> R) -> R {
     STORE.with(store_path(), SavedScopeStore::load, |_, s| f(s))
 }
 
+/// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
+pub fn starting(key: &FormatKey) -> Scope {
+    with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
+}
+
 /// Changes the library with `f`, then writes it when it changed (a failure is logged as a warning).
 pub fn update<R>(f: impl FnOnce(&mut SavedScopeStore) -> R) -> R {
     STORE.with(store_path(), SavedScopeStore::load, |path, store| {
         let before = store.clone();
         let out = f(store);
         if *store != before {
-            let _ = store.save_to(path).inspect_err(|e| {
-                log::warn!("save saved scopes failed: {} ({}): {}", crate::fail::file_name(path), path.display(), crate::fail::describe(e));
-            });
+            let _ = store.save_to(path);
         }
         out
     })

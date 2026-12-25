@@ -182,7 +182,6 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     });
     let (m, asked, at) = (name.clone(), name.clone(), rf.item(&name));
     let line = view()
-        .cursor_pointer()
         .test_id(&format!("dev-{name}"))
         .element_ref(&at)
         .on_focus(rf.on_focus(&name))

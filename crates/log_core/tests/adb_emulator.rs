@@ -7,7 +7,7 @@
 
 use log_core::adb::{AdbCommandSource, AdbFileSource, AdbPlace, AdbServer, Target, live, packages, sync, transport, install};
 use log_core::live::{LineSource, SourceEvent};
-use log_core::remote::PresetFields;
+use log_core::remote_command::PresetFields;
 
 fn serial() -> Option<String> {
     std::env::var("LOG_ADB_SERIAL").ok().filter(|s| !s.trim().is_empty())

@@ -20,6 +20,7 @@ mod probe;
 mod text;
 mod file;
 mod found_rows;
+mod pending;
 mod reread;
 mod space;
 #[cfg(test)]

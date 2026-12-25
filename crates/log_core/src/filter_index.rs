@@ -565,11 +565,6 @@ pub struct FilterIndex {
     field_cols: HashSet<FieldKey>,
 }
 
-/// A row has its own timestamp when it is a finite, positive number.
-pub fn has_timestamp(entry: &LogEntry) -> bool {
-    entry.has_time && entry.timestamp.is_finite() && entry.timestamp > 0.0
-}
-
 impl FilterIndex {
     /// The memory it holds on the heap, in bytes, roughly: the row ids and
     /// times of every row, and the values of each column.
@@ -788,7 +783,7 @@ impl FilterIndex {
         for entry in crate::rows::entries(removed) {
             if entry.parent.is_none() {
                 self.parent_lines -= 1;
-                if has_timestamp(&entry) {
+                if entry.has_timestamp() {
                     self.timed_lines -= 1;
                 }
             }
@@ -815,7 +810,7 @@ impl FilterIndex {
         self.forget_counts(removed);
         // The earliest and latest time are those of the rows left (rows are
         // in time order).
-        let timed = |r: &usize| kept.get(*r).filter(|e| has_timestamp(e));
+        let timed = |r: &usize| kept.get(*r).filter(|e| e.has_timestamp());
         if let Some(first) = (0..kept.len()).find_map(|r| timed(&r)) {
             self.min_entry = Some((first.timestamp, first.time_str().to_string()));
         }
@@ -890,7 +885,7 @@ impl FilterIndex {
         }
 
         let prev = self.effective_ts.last().copied().unwrap_or(f64::NAN);
-        if has_timestamp(entry) {
+        if entry.has_timestamp() {
             if entry.parent.is_none() {
                 self.timed_lines += 1;
             }

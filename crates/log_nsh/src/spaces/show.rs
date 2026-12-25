@@ -124,6 +124,8 @@ fn let_go_replaced(w: Ws, id: u64, part: Option<usize>) {
     if !w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id)) {
         let_go_lines(w, id);
     }
+    // What was being read for it only stops.
+    crate::spaces::reads::tab_closed(w, &TabRef::user(id, part));
 }
 
 /// Closes the tab of a Log Space that a page took the place of (`ws::preview_page`): it has the Preview Tab's
@@ -234,7 +236,7 @@ pub fn put_loaded(w: Ws, id: u64, kind: SpaceKind, space: Arc<Space>) -> Option<
                 e.row_order = Some(log_core::row_order::RowOrder::File);
             }
             crate::spaces::highlights::start_highlights(&mut e, &space);
-            e.scope = log_core::scope::starting(&crate::spaces::highlights::key_of_space(&space));
+            e.scope = log_core::saved_scope_store::starting(&crate::spaces::highlights::key_of_space(&space));
             if e.scope.is_applied() {
                 started = Some(Started { live: kind == SpaceKind::Live, scope: e.scope.clone() });
             }

@@ -26,7 +26,7 @@ Read it before you change anything the user sees. The general rules are NSH's De
 | Which component for what | `docs/agents/add-a-feature.md`, "Widgets" |
 | Icons and the meaning of each | `CONTEXT.md`, "Icons"; ADR-0046 |
 | Words used in the UI | `CONTEXT.md` |
-| Shortcuts | ADR-0053 |
+| Shortcuts | ADR-0053; drawn with `key_caps`, plain text in menus and tooltips |
 | Questions, notes, the next step | ADR-0054 |
 | How a bar gives way when narrow | ADR-0050 |
 | Why widgets come from nsh-base | ADR-0047 |
@@ -91,7 +91,6 @@ On purpose. Do not "fix" these.
 | The guides | Here | Why |
 |---|---|---|
 | Buttons of 32 pt | 20 to 24 pt | many controls beside a dense log |
-| Default cursor on buttons | the pointing hand | used all over the app; a change gains little |
 | No bar at the edge of the current item | a blue bar in the sidebars | as in VS Code, which our users work in |
 | Popups and dialogs that grow in | they show at once | speed, and Cloud PCs without a GPU |
 | Shadows on what floats | an edge only | same |

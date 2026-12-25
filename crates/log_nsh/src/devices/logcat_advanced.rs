@@ -18,8 +18,7 @@ use crate::kit::*;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
 use log_core::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime, unsupported_message, unsupported_words};
-use log_core::remote::PresetFields;
-use log_core::remote::command::check_advanced;
+use log_core::remote_command::{PresetFields, check_advanced};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::rc::Rc;
@@ -177,7 +176,7 @@ pub struct Reads {
 impl Reads {
     /// `device`, with the Android release it told when it connected.
     pub fn of(w: Ws, device: &str) -> Reads {
-        let info = w.dev.get(device).and_then(|d| log_core::device::remote().adb_info(&d)).unwrap_or_default();
+        let info = w.dev.get(device).and_then(|d| log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d))).unwrap_or_default();
         Reads { device: device.to_string(), android: info.android }
     }
 }

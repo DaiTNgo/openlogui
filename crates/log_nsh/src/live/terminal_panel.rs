@@ -21,6 +21,7 @@ use crate::kit::overlay::{question_at, question_card};
 use nsh_core::overlay::{Align, Placement};
 use nsh_base::theme;
 use crate::ws::*;
+use log_core::keymap::TerminalPlace;
 use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
@@ -85,17 +86,6 @@ impl Default for TerminalUi {
 
 // ----- opening, focus, hiding ---------------------------------------------------
 
-/// The room of the Terminal button and of the Sources button beside it: a
-/// Terminal Log Space has the first, and keeps the second only when it also
-/// follows files. Any other tab keeps Sources' room, as before.
-pub fn button_rooms(terminal: bool, has_files: bool) -> (f32, f32) {
-    match (terminal, has_files) {
-        (false, _) => (0.0, size::BTN),
-        (true, false) => (size::BTN, 0.0),
-        (true, true) => (size::BTN, size::BTN),
-    }
-}
-
 /// Whether the tab shown is a Terminal Log Space (its panel and button are there).
 pub fn is_here(w: Ws) -> bool {
     logic::shown(w).is_some()
@@ -105,12 +95,8 @@ pub fn is_here(w: Ws) -> bool {
 pub fn show(w: Ws, focus: bool) {
     w.live.terminal.open.set(true);
     if focus {
-        focus_field(w);
+        crate::kit::row_focus::once_shown(focus_now);
     }
-}
-
-fn focus_field(_w: Ws) {
-    set_timeout(Duration::from_millis(40), focus_now);
 }
 
 fn focus_now() {
@@ -155,6 +141,9 @@ pub fn status_text(state: &TerminalState) -> String {
 
 /// The note shown under the status: no marks, a kill.
 pub fn note_text(state: &TerminalState) -> Option<String> {
+    if state.no_marks && state.scripts_blocked {
+        return Some("A policy of this computer blocks PowerShell scripts, so each line runs on its own; `cd` is kept, variables and aliases are not.".to_string());
+    }
     if state.no_marks {
         return Some("Your shell gives no command marks: each line runs on its own; `cd` is kept, `export` and aliases are not.".to_string());
     }
@@ -331,7 +320,7 @@ fn title_bar(w: Ws) -> View {
     let handle = view()
         .flex_1()
         .min_w(px(0.0))
-        .h(px(size::BTN_SM))
+        .h(px(size::text_h(size::BTN_SM)))
         .flex_row()
         .items_center()
         .gap_1p5()
@@ -361,8 +350,8 @@ fn title_bar(w: Ws) -> View {
             view().child(mono(text).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"))
         }))
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
-        .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Stop what runs · ⌃C").on_press(move || logic::stop(w))))
-        .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on · ⌃`").on_press(move || hide(w)))
+        .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip(crate::terminal::input::stop_tip()).on_press(move || logic::stop(w))))
+        .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on").command(w.palette.keymap(), log_core::keymap::Command::ToggleTerminal).on_press(move || hide(w)))
 }
 
 /// `v` drags the panel as `what` says; the place is kept once it is let go.
@@ -451,7 +440,8 @@ fn screen(w: Ws, id: u64) -> View {
             }
         });
     }
-    // The screen's API is there once it is mounted: what the shell drew before is written then.
+    // The screen's API is there once it is mounted: what the shell drew before is written then, at the size it is
+    // laid out with.
     {
         let pump = pump.clone();
         set_timeout(Duration::from_millis(1), move || {
@@ -474,7 +464,10 @@ fn screen(w: Ws, id: u64) -> View {
         TerminalEvent::Resize(c, r) => logic::resize(w, *c, *r),
         _ => {}
     });
+    let at = element_ref();
+    w.palette.watch_terminal(at, TerminalPlace::Panel);
     view()
+        .element_ref(&at)
         .flex_1()
         .min_h(px(0.0))
         .px_3()
@@ -533,7 +526,7 @@ mod tests {
 
     #[test]
     fn the_words_of_the_panel_follow_the_shell() {
-        let mut s = TerminalState { phase: Phase::Stopped, folder: "/Users/me".into(), command: String::new(), pending: String::new(), full_screen: false, no_marks: false, run_lines: 0, process_id: None, note: String::new(), greeting: String::new(), display_rev: 0 };
+        let mut s = TerminalState { phase: Phase::Stopped, folder: "/Users/me".into(), command: String::new(), pending: String::new(), full_screen: false, no_marks: false, scripts_blocked: false, run_lines: 0, process_id: None, note: String::new(), greeting: String::new(), display_rev: 0 };
         assert_eq!(status_text(&s), "Shell stopped · Enter to start");
         s.phase = Phase::Starting;
         assert_eq!(status_text(&s), "Starting the shell…");
@@ -547,6 +540,8 @@ mod tests {
         assert_eq!(note_text(&s), None);
         s.no_marks = true;
         assert!(note_text(&s).unwrap().contains("no command marks"), "{:?}", note_text(&s));
+        s.scripts_blocked = true;
+        assert!(note_text(&s).unwrap().contains("policy"), "{:?}", note_text(&s));
         s.no_marks = false;
         s.note = "Stopped by force and started again".into();
         assert_eq!(note_text(&s).as_deref(), Some("Stopped by force and started again"));

@@ -67,7 +67,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     let stacked = computed(move || !is_switch && narrow_page.get());
     // The place gives way first, then the name; a row with no place has no box for one.
     let mut head = view()
-        .h(px(NAME_H))
+        .h(px(size::text_h(NAME_H)))
         .flex_row()
         .items_center()
         .gap(px(sp::SM))
@@ -102,12 +102,12 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         .min_w(move || if stacked.get() { Length::from(relative(1.0)) } else { Length::from(px(0.0)) })
         .test_id(&format!("set-{key}-info"));
     let info = if d.short.is_empty() {
-        info.h(px(size::FIELD_H)).justify_center().child(head)
+        info.h(px(size::text_h(size::FIELD_H))).justify_center().child(head)
     } else {
         // A number that was not one is said in place of the help, on one line
         // laid over it: the help keeps its room, so nothing moves (ticket 22).
-        // Its two lines grow with an Interface Text Size above the default.
-        let help_h = move || px(HELP_H * s.prefs.with(|p| p.interface_scale()).max(1.0));
+        // Its two lines grow with a text size above the default.
+        let help_h = move || px(size::text_h(HELP_H));
         let help = view()
             .relative()
             .mt_1()
@@ -285,7 +285,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
             .size(SegSize::Small)
             .on_change(move |id| set_value(w, key, id)),
     };
-    let mut side = view().flex_shrink(1.0).min_w(px(0.0)).max_w(relative(1.0)).min_h(px(size::FIELD_H)).flex_row().items_center().gap_1p5().test_id(&format!("set-{key}-control"));
+    let mut side = view().flex_shrink(1.0).min_w(px(0.0)).max_w(relative(1.0)).min_h(px(size::text_h(size::FIELD_H))).flex_row().items_center().gap_1p5().test_id(&format!("set-{key}-control"));
     if RESETTABLE.contains(&key) {
         let tip = copy::default_text(d);
         // The slot keeps its room; the button is there only while the value is not the default.
@@ -324,7 +324,7 @@ fn not_a_number(key: &str, typed: &str) -> String {
 /// Under Allow devices: how many Devices are marked for agents, and where
 /// that box is when none is. One line.
 fn devices_for_agents(w: Ws) -> View {
-    view().h(px(LINE_H)).mb_2().pl(px(INDENT)).child(dynamic(move || {
+    view().h(px(size::text_h(LINE_H))).mb_2().pl(px(INDENT)).child(dynamic(move || {
         let n = w.dev.list().with(|l| l.iter().filter(|d| d.agents).count());
         let t = match n {
             0 => "0 Devices marked for agents. Tick \"Agents may use this Device\" in each Device's Settings.".to_string(),
@@ -342,7 +342,7 @@ fn adb_block(w: Ws) -> View {
     let refresh: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
         w.root.run(|| {
             spawn(async move {
-                let line = blocking(|| log_core::device::remote().adb_status_line(&log_core::device::AdbHost::Local)).await.unwrap_or_default();
+                let line = blocking(|| log_core::device::remote().adb_servers().map(|a| a.adb_status_line(&log_core::device::AdbHost::Local)).unwrap_or_default()).await.unwrap_or_default();
                 found.set(line);
             })
         });
@@ -352,7 +352,7 @@ fn adb_block(w: Ws) -> View {
         .pb_2()
         .gap_1()
         .child(
-            view().h(px(LINE_H)).tooltip(tip_wrapped(move || SharedString::from(found.get()))).child(
+            view().h(px(size::text_h(LINE_H))).tooltip(tip_wrapped(move || SharedString::from(found.get()))).child(
                 mono(move || SharedString::from(found.get()))
                     .truncate()
                     .text_xs()

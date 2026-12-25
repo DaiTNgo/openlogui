@@ -5,6 +5,7 @@
 //! read by Auto-detect (rule 39). Log Formats are a library of the app, like
 //! Servers; which one a Log Space or Source File uses belongs to the Project.
 
+use crate::files::config_file::ConfigFile;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -42,7 +43,7 @@ const TIMESTAMP_RE: &str = concat!(
 // ─── The logcat layouts (openspec `logcat-advanced`) ─────────────────────────
 //
 // One built-in template per `adb logcat -v <layout>` (log_nsh `formats.rs`
-// lists them with the ids of `adb::advanced::LogcatLayout::format_id`).
+// lists them with the ids of `logcat::LogcatLayout::format_id`).
 // Every template with a date reads the same date token, `LOGCAT_DATE`:
 // `12-17 08:36:07.701`, with the year (`-v year`), with the zone (`-v zone`),
 // with a fraction of 3, 6 or 9 digits (ms, `-v usec`, `-v nsec`), as seconds
@@ -101,7 +102,7 @@ pub const LOGCAT_STUDIO_TEMPLATE: &str = r"(?<timestamp>(?:\d{4}-)?\d{2}-\d{2}\s
 
 /// The built-in template of the Log Format of `layout` (`None` for `raw`,
 /// whose lines are messages only, and which has no format).
-pub fn logcat_template(layout: crate::adb::advanced::LogcatLayout) -> Option<&'static str> {
+pub fn logcat_template(layout: crate::logcat::LogcatLayout) -> Option<&'static str> {
     layout.format_id().and_then(logcat_template_for_id)
 }
 
@@ -116,7 +117,7 @@ pub fn logcat_template_for_id(id: &str) -> Option<&'static str> {
         "builtin-logcat-tag" => LOGCAT_TAG_TEMPLATE,
         "builtin-logcat-thread" => LOGCAT_THREAD_TEMPLATE,
         "builtin-logcat-long" => LOGCAT_LONG_TEMPLATE,
-        id if id == crate::adb::advanced::STUDIO_FORMAT_ID => LOGCAT_STUDIO_TEMPLATE,
+        id if id == crate::logcat::STUDIO_FORMAT_ID => LOGCAT_STUDIO_TEMPLATE,
         _ => return None,
     })
 }
@@ -575,14 +576,11 @@ pub struct LogFormatStore {
 impl LogFormatStore {
     /// The library at `path`; empty when there is none yet or it cannot be read.
     pub fn load(path: &Path) -> Self {
-        crate::fail::read_json(path, "log formats")
+        ConfigFile::at(path, "log formats").read_json().unwrap_or_default()
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        crate::fs_util::write_atomic(path, serde_json::to_string_pretty(self).map_err(std::io::Error::other)?.as_bytes())
+        ConfigFile::at(path, "log formats").save_json(self)
     }
 
     pub fn get(&self, id: &str) -> Option<&LogFormat> {
@@ -759,7 +757,7 @@ mod logcat_template_tests {
 #[cfg(test)]
 mod logcat_layout_tests {
     use super::*;
-    use crate::adb::advanced::{LogcatLayout, STUDIO_FORMAT_ID};
+    use crate::logcat::{LogcatLayout, STUDIO_FORMAT_ID};
 
     const START: &str = "Start proc 5019:com.example.app/u0a145 for service {com.example.app/com.example.app.SyncService}";
 

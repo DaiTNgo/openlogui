@@ -48,7 +48,7 @@ pub use actions::run;
 pub use card::palette_overlay;
 use actions::toggle;
 pub use keys::palette_keys;
-pub(crate) use keys::{menu_stroke, run_on_shown};
+pub(crate) use keys::{bindable, menu_stroke, run_on_shown};
 pub use crate::command::Command;
 pub(crate) use crate::ws::SettingsJump;
 pub(crate) use crate::kit::stroke_of;

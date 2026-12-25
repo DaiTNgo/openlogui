@@ -2,10 +2,10 @@
 //! and whether the disk has room. Compressed files say their own size in
 //! their last or first bytes; where they do not it is a guess, marked as one.
 
-use super::compress::Compression;
+use crate::compress::Compression;
 use super::full_read::GenerationPlan;
 use super::time_seek::{PROBE_BLOCK, SftpReadAt, find_end_offset, find_start_offset};
-use crate::live::backward::ReadAt;
+use crate::stream_lines::backward::ReadAt;
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
@@ -171,44 +171,6 @@ fn disk_has_room(needed: u64, free: u64) -> bool {
     needed.saturating_mul(DISK_MARGIN_PERCENT) / 100 <= free
 }
 
-/// Free bytes on the disk that holds `dir`, when the system can tell: the
-/// bytes available to this user. `None` when the call fails, so the caller
-/// never refuses on a guess.
-pub fn free_bytes(dir: &std::path::Path) -> Option<u64> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-        // SAFETY: an all-zero `statvfs` is a valid value of the plain C struct.
-        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        // SAFETY: `c` is NUL-terminated and `st` is valid for writes; both
-        // outlive the call.
-        if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-            return None;
-        }
-        #[allow(clippy::unnecessary_cast)] // the field widths differ by platform
-        Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-        let mut free_to_caller = 0u64;
-        // SAFETY: `wide` is NUL-terminated and outlives the call; the
-        // out-pointers are valid (or null, which the API allows) for its duration.
-        let ok = unsafe {
-            GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_to_caller, std::ptr::null_mut(), std::ptr::null_mut())
-        };
-        (ok != 0).then_some(free_to_caller)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = dir;
-        None
-    }
-}
-
 // ── Estimating and fitting Generations ───────────────────────────────────────
 
 /// What reading one Generation would take.
@@ -354,7 +316,7 @@ mod tests {
     #[test]
     fn a_gzip_size_below_the_packed_size_is_a_guess() {
         // 34 bytes of text, 50 packed: the field cannot be the whole story.
-        let packed = include_bytes!("testdata/t.gz");
+        let packed = include_bytes!("../compress/testdata/t.gz");
         let got = unpacked_size(Compression::Gzip, packed.len() as u64, &packed[..6], packed);
         assert_eq!(got, Unpacked { bytes: packed.len() as u64 * 8, guessed: true });
     }
@@ -385,7 +347,7 @@ mod tests {
 
     #[test]
     fn xz_lists_the_size_of_its_blocks_in_the_index() {
-        let packed = include_bytes!("testdata/t.xz");
+        let packed = include_bytes!("../compress/testdata/t.xz");
         assert_eq!(xz_uncompressed_size(packed), Some(34));
         assert_eq!(xz_uncompressed_size(&packed[..20]), None);
     }
@@ -427,21 +389,6 @@ mod tests {
         assert!(disk_has_room(1_000, 1_200));
         assert!(!disk_has_room(1_000, 1_100));
         assert!(!disk_has_room(3 << 30, 2 << 30));
-    }
-
-    #[test]
-    fn the_disk_of_a_folder_has_some_free_space() {
-        let dir = tempfile::tempdir().unwrap();
-        let free = free_bytes(dir.path());
-        if cfg!(any(unix, windows)) {
-            assert!(free.expect("free space is readable here") > 0);
-        }
-    }
-
-    #[test]
-    fn a_folder_that_is_not_there_has_no_known_free_space() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(free_bytes(&dir.path().join("missing").join("deeper")), None);
     }
 
     fn gp(distance: u32, size: u64, compressed: bool) -> GenerationPlan {

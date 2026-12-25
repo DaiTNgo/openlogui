@@ -1,7 +1,8 @@
 //! Helpers for the app's own log (`log_nsh::mcp::logbuf`) when something
 //! fails: the text of an error with its kind and its causes, a once-a-while
 //! gate for a failure that can repeat, and reading a small file without
-//! dropping its failure silently.
+//! dropping its failure silently (the app's own config files are read
+//! through `files::config_file`).
 //!
 //! The wording of a failure line is `<operation> failed: <what> (<path or
 //! name>): <error>`, for example `read settings failed: devices.json
@@ -88,17 +89,6 @@ pub fn read_text(path: &Path, what: &str) -> Option<String> {
     }
 }
 
-/// The JSON file at `path` as a `T`; `T::default()` when there is none.
-/// A file that cannot be read or does not parse is logged as a warning (the
-/// next save would replace it, so the line is what a bug report needs).
-pub fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path, what: &str) -> T {
-    let Some(text) = read_text(path, what) else { return T::default() };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        log::warn!("read {what} failed: {} ({}): {}; using the defaults", file_name(path), path.display(), json(&e));
-        T::default()
-    })
-}
-
 /// The last part of `path`, for a line that also gives the whole path.
 pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
@@ -130,15 +120,5 @@ mod tests {
         assert!(limited("fail-test-key-a"));
         assert!(!limited("fail-test-key-a"));
         assert!(limited("fail-test-key-b"));
-    }
-
-    #[test]
-    fn a_bad_json_file_is_read_as_the_default() {
-        let dir = tempfile::tempdir().unwrap();
-        let f = dir.path().join("x.json");
-        std::fs::write(&f, "{not json").unwrap();
-        let v: Vec<u8> = read_json(&f, "test");
-        assert!(v.is_empty());
-        assert!(read_json::<Vec<u8>>(&dir.path().join("none.json"), "test").is_empty());
     }
 }

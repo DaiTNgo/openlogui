@@ -2,7 +2,7 @@
 //! listed entry by entry, and read into memory or unpacked to the app's
 //! archive cache (`archive_cache`). The Archive itself is never changed.
 
-use crate::remote::compress::{Compression, decoder};
+use crate::compress::{Compression, decoder};
 use flate2::read::GzDecoder;
 use std::collections::{HashMap, HashSet};
 use std::fmt;

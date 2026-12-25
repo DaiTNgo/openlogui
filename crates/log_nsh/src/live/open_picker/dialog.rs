@@ -47,7 +47,7 @@ pub(super) fn picker_dialog(w: Ws) -> View {
 fn field_bar(w: Ws) -> View {
     let (pk_q, pk_ticked, o) = (w.pk.q(), w.pk.ticked(), w.pk.opt());
     view()
-        .h(px(FIELD_BAR_H))
+        .h(px(size::text_h(FIELD_BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -63,7 +63,7 @@ fn field_bar(w: Ws) -> View {
         }))
         // The field: framed, and its frame rings while typed in.
         .child(field_box(FieldSize::Large).flex_1().min_w(px(0.0)).child(path_field(w)))
-        .child(view().w(px(TICKED_W)).h(px(size::BTN_SM)).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
+        .child(view().w(px(TICKED_W)).h(px(size::text_h(size::BTN_SM))).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
             let q = pk_q.get();
             let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries().with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
             SharedString::from(if is_quick(w, &q) {

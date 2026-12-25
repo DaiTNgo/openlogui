@@ -1,7 +1,7 @@
 //! The Telemetry Model: its phases, progress, the shared state and the thread that builds it.
 
 use crate::spaces::timeline::Space;
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use arc_swap::ArcSwap;
 use log_core::telemetry::assemble::{LogRef, SpanCore};
 use log_core::telemetry::diag::{DiagGroup, Level};

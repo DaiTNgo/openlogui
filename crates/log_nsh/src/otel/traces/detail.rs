@@ -256,7 +256,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .content_padding_bottom(px(sp::LG))
     .flex_1()
     .min_h(px(0.0));
@@ -274,7 +274,7 @@ pub(super) fn detail(w: Ws, tab: Tab) -> View {
         .test_id("otel-detail")
         .child(
             view()
-                .h(px(size::ROW_H))
+                .h(px(size::text_h(size::ROW_H)))
                 .flex_none()
                 .flex_row()
                 .items_center()
@@ -359,7 +359,7 @@ fn log_row(w: Ws, tab: Tab, logs: &LogsRead, opened: Signal<Vec<LogKey>>, i: usi
     });
     view()
         .flex_row()
-        .child(view().h(px(size::ROW_H)).flex_none().flex_row().items_center().pl_2().child(chevron))
+        .child(view().h(px(size::text_h(size::ROW_H))).flex_none().flex_row().items_center().pl_2().child(chevron))
         .child(view().flex_1().min_w(px(0.0)).child(row))
 }
 

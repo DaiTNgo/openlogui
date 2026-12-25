@@ -5,6 +5,7 @@ use super::{Line, focus};
 use super::panel::line_view;
 use crate::commands;
 use crate::kit::*;
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::terminal::{Kind, Ran, joinable, step_of};
 use crate::ws::Ws;
 use nsh_base::theme;
@@ -12,12 +13,9 @@ use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_icon_lucide::Lucide;
-use std::time::Duration;
 
 /// The name field: one of a kind, room for a command's name.
 const NAME_W: f32 = 130.0;
-/// The wait before the field, made with its row, can take the keyboard focus.
-const FOCUS_WAIT: Duration = Duration::from_millis(30);
 
 /// The number of the line being named, if one is.
 fn naming(w: Ws) -> Option<u64> {
@@ -104,12 +102,10 @@ fn open(w: Ws, id: u64, text: &str) {
     commands::name_line(w, id, text);
     let f = w.term.save_field;
     let len = w.cmds.saving_name().with_untracked(|n| n.encode_utf16().count()) as u32;
-    w.root.run(|| {
-        set_timeout(FOCUS_WAIT, move || {
-            f.focus();
-            // Not `select_all`, which is for text that is no field's.
-            f.set_selection(0, len);
-        })
+    once_shown(move || {
+        f.focus();
+        // Not `select_all`, which is for text that is no field's.
+        f.set_selection(0, len);
     });
 }
 
@@ -227,7 +223,7 @@ pub(super) fn kept(w: Ws) -> bool {
         let had_focus = w.term.save_focused.get_untracked();
         cleared(w);
         if had_focus {
-            w.root.run(|| focus(w));
+            focus(w);
         }
         return false;
     }
@@ -237,8 +233,7 @@ pub(super) fn kept(w: Ws) -> bool {
         w.term.save_added.update(|v| v.retain(|x| !gone(x)));
     }
     if w.term.save_focused.get_untracked() {
-        let f = w.term.save_field;
-        w.root.run(|| set_timeout(FOCUS_WAIT, move || f.focus()));
+        focus_shown(w.term.save_field);
     }
     true
 }

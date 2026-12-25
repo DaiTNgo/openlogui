@@ -71,6 +71,12 @@ fn line(i: usize, per_sec: usize) -> String {
     format!("2026-12-08 {:02}:{:02}:{:02}.{ms:03} {level} {module} request {i} took {}ms path=/api/v1/orders\n", 10 + s / 3600, s / 60 % 60, s % 60, i % 97)
 }
 
+/// How many lines the second file is behind (`FLOOD_LAG`, 0): by time its lines come in among older ones
+/// (`LOG_NSH_LIVE_ROW_ORDER=time`).
+fn lag() -> usize {
+    std::env::var("FLOOD_LAG").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) / 2 * 2
+}
+
 /// The thread that writes to the files.
 struct Flood {
     stop: Arc<AtomicBool>,
@@ -89,7 +95,7 @@ impl Flood {
                 let due = from + (begun.elapsed().as_secs_f64() * rate as f64) as usize;
                 let mut out = [String::new(), String::new()];
                 for i in n.load(Relaxed)..due {
-                    out[i % 2].push_str(&line(i, rate.max(1)));
+                    out[i % 2].push_str(&line(i - i % 2 * lag(), rate.max(1)));
                 }
                 n.store(due.max(n.load(Relaxed)), Relaxed);
                 for (f, text) in FILES.iter().zip(out) {
@@ -278,7 +284,7 @@ fn start(rate: usize, window: usize) -> (Headless, Flood, std::path::PathBuf) {
     let per_sec = rate.max(1000);
     let seed = window * 2;
     for (k, f) in FILES.iter().enumerate() {
-        fake.put(f, &(0..seed).filter(|i| i % 2 == k).map(|i| line(i, per_sec)).collect::<String>());
+        fake.put(f, &(0..seed - k * lag()).filter(|i| i % 2 == k).map(|i| line(i, per_sec)).collect::<String>());
     }
     device::set_remote(fake.clone() as Arc<dyn device::Remote>);
     log_nsh::set_open_path(None);

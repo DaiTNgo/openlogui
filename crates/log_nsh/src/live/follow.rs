@@ -58,7 +58,7 @@ pub(crate) fn follow_with(w: Ws, device: &str, what: Vec<(Follow, Option<String>
         return None;
     };
     let on = d.name.clone();
-    follow_open(w, &on, what, into, name, Vec::new(), keep, move |f, start| device::remote().follow_from(&d, f, window, start, None))
+    follow_open(w, &on, what, into, name, Vec::new(), keep, move |f, start| device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, f, window, start, None)))
 }
 
 /// Follows files of this computer as they grow, in the Live Log Space `into`
@@ -223,9 +223,7 @@ pub(super) fn follow_open(
     tick_space(w, id, true);
     if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
         crate::spaces::show::activate(w, Some(sp));
-        w.list.scroll_to_end(false);
-        w.live.at_end.set(true);
-        w.live.unseen.set(0);
+        super::install::follow_end(w);
     }
     // A Log Terminal says nothing: its panel opens, and that is the answer.
     if !followed_terminal {

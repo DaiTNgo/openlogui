@@ -169,7 +169,7 @@ pub fn install(w: Ws) {
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
-                    let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
+                    let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
                     // Still only the Device typed: typing on (`prod-2:/var/log/c/c.log`)
                     // passes through `prod-2`, and its Default Logs must not win over
                     // the path typed meanwhile.
@@ -260,7 +260,7 @@ pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
         Typed::Command(_, c) if !c.is_empty() => return Some((d.name, vec![Follow::Command(c.clone())], false)),
         Typed::Command(..) => return Some((d.name, Vec::new(), false)),
         // An ADB Device has no files yet: its Logcat, with its own buffers and app.
-        _ if d.kind == device::Kind::Adb => {
+        _ if d.kind.is_android() => {
             let spec = d.logcat();
             // Its defaults with apps and a layout that has no pid on its lines read nothing (the note says why).
             let go = crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_none();
@@ -394,9 +394,10 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            match blocking(move || device::remote().list(&d2, &dir2)).await {
+            match blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await {
                 Ok(Ok(v)) => {
                     let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                    let v = super::edit::without_taken_out(w, id, &device, &dir, v);
                     let (picks, waiting) = super::edit::reopen_picks(&pat, &v, cap, stopped, had.as_deref());
                     // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                     let followed = super::followed_files_on(w, id, &device);
@@ -540,8 +541,9 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            if let Ok(Ok(v)) = blocking(move || device::remote().list(&d2, &dir2)).await {
+            if let Ok(Ok(v)) = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await {
                 let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                let v = super::edit::without_taken_out(w, id, &device, &dir, v);
                 let (picks, waiting) = device::glob_newest(&pat, &v, cap);
                 // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                 let followed = super::followed_files_on(w, id, &device);
@@ -693,7 +695,7 @@ pub fn body(w: Ws) -> View {
         return v;
     };
     // An ADB Device: its Logcat (Device Files come later), or a command.
-    if let Some(d) = Some(&device).filter(|d| d.kind == device::Kind::Adb && !matches!(t, Typed::Command(..))) {
+    if let Some(d) = Some(&device).filter(|d| d.kind.is_android() && !matches!(t, Typed::Command(..))) {
         let spec = d.logcat();
         // Its Default Logs are not followed from here; those it has can be taken out.
         let kept = pk.kept.with(|(n, l)| *n == name && !l.is_empty()).then(|| crate::live::kept::group(w, &name, false));
@@ -747,7 +749,9 @@ pub fn body(w: Ws) -> View {
     let picks = if glob { device::glob_picks(&typed_path, &entries) } else { Vec::new() };
     let ticks = pk.ticks.get();
     let copy = w.pk.opt().copy().get();
-    for e in entries {
+    // As the list of this Mac: a folder of thousands is not drawn whole. `picks` and `ticks` count every entry.
+    let more = entries.len().saturating_sub(crate::live::open_picker::LIST_ROWS_MAX);
+    for e in entries.into_iter().take(crate::live::open_picker::LIST_ROWS_MAX) {
         let full = format!("{dir}{}", e.name);
         if e.is_dir {
             let (n2, into) = (name.clone(), format!("{full}/"));
@@ -794,6 +798,10 @@ pub fn body(w: Ws) -> View {
         let row = if archive { row.tooltip(crate::kit::overlay::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
         v = v.child(crate::live::kept::with_pin(row, crate::live::kept::file_pin(w, &name, &dir, &e.name)));
     }
+    if more > 0 {
+        // What is typed picks here, it does not narrow the list.
+        v = v.child(crate::live::open_picker::more_line(more, "type a file's name, or a pattern such as *.log, to pick it"));
+    }
     v
 }
 
@@ -807,7 +815,7 @@ fn on_device(q: &str, name: &str) -> String {
 
 /// Devices whose files can be followed (SSH, for now).
 pub(crate) fn followable(w: Ws) -> Vec<Device> {
-    w.dev.list().get().into_iter().filter(|d| d.kind == device::Kind::Ssh).collect()
+    w.dev.list().get().into_iter().filter(|d| d.kind.has_files() && !d.kind.is_android()).collect()
 }
 
 fn into_text(w: Ws, device: &str) -> String {
@@ -1008,7 +1016,7 @@ fn folder_files(w: Ws) -> View {
 fn start_row(w: Ws) -> impl IntoElement {
     let o = w.pk.opt();
     // An ADB Device's files have no Starting Time and no Rotated Files (openspec adb-files): the row is not there.
-    let adb = computed(move || w.dev.get(&typed_parts(w).0).is_some_and(|d| d.kind == device::Kind::Adb));
+    let adb = computed(move || w.dev.get(&typed_parts(w).0).is_some_and(|d| d.kind.newest_lines_only()));
     dynamic(move || {
         if adb.get() {
             return view();
@@ -1074,8 +1082,7 @@ fn command_row(w: Ws) -> View {
         .flex_row()
         .items_center()
         .gap_2()
-        .h(px(size::ROW_H))
-        .cursor_pointer()
+        .h(px(size::text_h(size::ROW_H)))
         .test_id("pk-opt-command")
         .on_press(move || {
             let (d, _, _) = untracked(move || typed_parts(w));

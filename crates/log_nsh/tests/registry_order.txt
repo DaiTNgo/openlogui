@@ -12,8 +12,8 @@ compare.new|Compare|New…||None|false|true|true|View|6
 compare.next|Compare|Next Difference||None|false|false|true|View|0
 compare.previous|Compare|Previous Difference||None|false|false|true|View|0
 compare.runs|Compare|List Runs||None|false|false|false|View|5
-compare.diff|Compare|Read Differences||None|false|false|false|View|3
-compare.update|Compare|New lines · Update||None|false|false|true|View|0
+compare.diff|Compare|Read Differences||None|false|false|false|View|4
+compare.update|Compare|New lines · Update||None|false|false|true|View|1
 compare.open_line|Compare|Open Line||None|false|false|false|Window|3
 compare.fold|Compare|Folds and Only Differences||None|false|false|false|View|4
 workspace.remove_log_space|Workspace|Remove Log Space||None|true|false|true|View|0
@@ -56,6 +56,10 @@ navigate.go_to_row|Navigate|Go to Row||None|true|false|false|View|1
 navigate.select_rows|Navigate|Select Rows||None|true|false|false|View|2
 navigate.next_warning|Navigate|Next Warning||Some(GoNextWarning)|true|false|true|View|0
 navigate.prev_warning|Navigate|Previous Warning||Some(GoPrevWarning)|true|false|true|View|0
+navigate.page_up|Navigate|Page Up||Some(PageUp)|true|false|true|View|0
+navigate.page_down|Navigate|Page Down||Some(PageDown)|true|false|true|View|0
+navigate.first_line|Navigate|First Line||Some(FirstLine)|true|false|true|View|0
+navigate.last_line|Navigate|Last Line||Some(LastLine)|true|false|true|View|0
 inspector.toggle|Inspector|Show / Hide||Some(ToggleInspector)|true|false|true|Window|0
 bookmark.create|Bookmark|Create||None|true|false|false|View|3
 bookmark.add_rows|Bookmark|Add Rows||None|true|false|false|View|2
@@ -100,6 +104,7 @@ patterns.focus|Patterns|Focus on Pattern||None|true|false|false|View|3
 patterns.unfocus|Patterns|Stop Focusing||None|true|false|false|View|4
 patterns.hide|Patterns|Hide Pattern||None|true|false|false|View|1
 patterns.show_again|Patterns|Show Pattern Again||None|true|false|false|View|2
+patterns.since|Patterns|New Since||None|true|false|false|Window|3
 command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
 appearance.system|Appearance|Follow System||None|false|false|true|View|0
 appearance.light|Appearance|Light||None|false|false|true|View|0
@@ -111,7 +116,8 @@ log_space.remove_file|Log Space|Remove File||None|true|false|false|View|2
 log_space.set_format|Log Space|Set Log Format||None|true|false|false|View|4
 log_space.reload|Log Space|Read Files Again||None|true|false|true|View|2
 settings.set|Settings|Set a Setting||None|false|false|false|View|3
-settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|2
+settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|3
+settings.reset_shortcut|Settings|Remove or Reset a Shortcut||None|false|false|false|View|2
 search.regex|Search|Regex||Some(ToggleRegex)|true|false|true|View|0
 marker.add|Marker|Add||Some(AddMarker)|true|false|true|View|5
 highlight.add_everywhere|Highlight|Add Everywhere||Some(HighlightEverywhere)|true|false|true|View|5
@@ -127,7 +133,7 @@ log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|Vi
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…||Some(QuickConnect)|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16
-devices.edit|Devices|Edit Device||None|false|false|false|View|17
+devices.edit|Devices|Edit Device||None|false|false|false|View|19
 devices.delete|Devices|Delete Device||None|false|false|false|View|1
 devices.import_ssh|Devices|Import from ~/.ssh/config||None|false|false|true|View|0
 devices.connect|Devices|Connect||None|false|false|false|View|1

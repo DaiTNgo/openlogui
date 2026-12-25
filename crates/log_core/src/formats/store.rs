@@ -2,7 +2,7 @@
 
 use super::built_ins::{BUILT_IN, OTLP_FORMAT_ID, built_in, built_in_reader, is_built_in};
 use crate::files::picker::config_dir;
-use crate::files::config_file::{self, Cached};
+use crate::files::config_file::{Cached, ConfigFile};
 use crate::log_format::{FormatChoice, FormatChoices, LogFormat, LogFormatStore};
 use std::path::{Path, PathBuf};
 
@@ -54,9 +54,7 @@ pub fn save(f: LogFormat) -> std::io::Result<String> {
         kept.reader = f.reader.clone();
         kept.mapping_gone = f.mapping_gone;
     }
-    store.save_to(&path).inspect_err(|e| {
-        log::warn!("save log formats failed: {} ({}): {}", crate::fail::file_name(&path), path.display(), crate::fail::describe(e));
-    })?;
+    store.save_to(&path)?;
     LIB.put(path, merge(&store));
     Ok(id)
 }
@@ -65,11 +63,15 @@ pub fn choices_path() -> PathBuf {
     config_dir().join("log_format_choices.json")
 }
 
+fn choices_file(path: &Path) -> ConfigFile {
+    ConfigFile::at(path, "log format choices")
+}
+
 /// The Log Formats chosen for files, by path, as last read or saved.
 static CHOICES: Cached<FormatChoices> = Cached::new();
 
 pub(super) fn file_choices() -> FormatChoices {
-    CHOICES.with(choices_path(), |p| crate::fail::read_json(p, "log format choices"), |_, v| v.clone())
+    CHOICES.with(choices_path(), |p| choices_file(p).read_json().unwrap_or_default(), |_, v| v.clone())
 }
 
 /// What was chosen for the file at `path` (None: nothing, its name decides).
@@ -83,9 +85,7 @@ pub fn choose_for(path: &Path, choice: FormatChoice) -> std::io::Result<()> {
     let at = choices_path();
     let mut v = file_choices();
     v.files.insert(path.to_string_lossy().into_owned(), choice);
-    config_file::save_json(&at, &v).inspect_err(|e| {
-        log::warn!("save log format choices failed: {} ({}): {}", crate::fail::file_name(&at), at.display(), crate::fail::describe(e));
-    })?;
+    choices_file(&at).save_json(&v)?;
     CHOICES.put(at, v);
     Ok(())
 }

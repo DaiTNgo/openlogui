@@ -132,11 +132,20 @@ pub fn show_all_columns_in(w: Ws, v: TabView) -> usize {
     n
 }
 
-/// The Detected Fields of the lines, the one most lines hold first.
-pub fn detected_keys(cols: &[log_core::hl_rule::ColInfo], fields: &[String]) -> Vec<String> {
+/// The Detected Fields of the lines, the one most lines hold first, then those switched on (`on`) that no line
+/// holds: their column shows, so its switch does too. With a format that names no field (raw) no such column shows.
+pub fn detected_keys(cols: &[log_core::hl_rule::ColInfo], fields: &[String], on: &[String]) -> Vec<String> {
     let mut keys: Vec<(&str, usize)> = cols.iter().filter(|c| log_core::view_cols::is_detected(&c.key) && !fields.contains(&c.key)).map(|c| (c.key.as_str(), c.lines)).collect();
     keys.sort_by(|a, b| b.1.cmp(&a.1));
-    keys.into_iter().map(|(k, _)| k.to_string()).collect()
+    let mut out: Vec<String> = keys.into_iter().map(|(k, _)| k.to_string()).collect();
+    if !fields.is_empty() {
+        for k in on {
+            if !fields.contains(k) && !out.contains(k) {
+                out.push(k.clone());
+            }
+        }
+    }
+    out
 }
 
 /// The window's own signals, seen as a View: the user's View (id 0),

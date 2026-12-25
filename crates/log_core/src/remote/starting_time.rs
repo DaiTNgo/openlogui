@@ -90,7 +90,7 @@ fn is_readable(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::live::line_time::line_timestamp;
+    use crate::stream_lines::line_time::line_timestamp;
 
     fn at(text: &str) -> f64 {
         line_timestamp(&format!("{text} INFO x")).unwrap()

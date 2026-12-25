@@ -167,8 +167,12 @@ fn place_of(cx: &Ctx, n: usize) -> Result<usize, String> {
 
 /// File `file` of `e`, checked: its place.
 fn file_of(e: &SpaceEntry, i: i64) -> Result<usize, String> {
-    let n = e.sources.len();
-    usize::try_from(i).ok().filter(|&i| i < n).ok_or_else(|| format!("{} has {n} files: `file` is from 0 to {}", e.name, n.saturating_sub(1)))
+    place_in(&e.name, e.sources.len(), i)
+}
+
+/// `i` as the place of one of the `n` files of the Log Space `name`.
+fn place_in(name: &str, n: usize, i: i64) -> Result<usize, String> {
+    usize::try_from(i).ok().filter(|&i| i < n).ok_or_else(|| format!("{name} has {n} files: `file` is from 0 to {}", n.saturating_sub(1)))
 }
 
 /// Rename…: the Log Space (or its file `file`) is called `name`. Without
@@ -213,10 +217,23 @@ fn add_files(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "space": e.id, "adding": shown }))
 }
 
-/// Remove File: file `file` leaves the Log Space (it stays on disk); the
-/// Log Space reads the others again.
+/// Remove File: file `file` leaves the Log Space (it stays on disk). A
+/// Static one reads the others again; a Live one stops following it, as its
+/// menu does.
 fn remove_file(cx: &Ctx) -> Result<Value, String> {
     let e = space_of(cx)?;
+    // A Live one: the files it follows (a Live Glob is one source that brings several).
+    let followed = cx.w.live.info.with_untracked(|m| m.get(&e.id).map(|info| info.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>()));
+    if let Some(files) = followed {
+        let i = place_in(&e.name, files.len(), int_arg(cx, "file").ok_or("missing `file`")?)?;
+        if files.len() < 2 {
+            return Err(format!("{} has one file: remove the Log Space instead (Workspace: Remove Log Space)", e.name));
+        }
+        if !super::remove_file(cx.w, e.id, i) {
+            return Err(format!("{} is not read now: open a tab on it first", e.name));
+        }
+        return Ok(json!({ "space": e.id, "removed": files[i] }));
+    }
     let i = file_of(&e, int_arg(cx, "file").ok_or("missing `file`")?)?;
     if e.sources.len() < 2 {
         return Err(format!("{} has one file: remove the Log Space instead (Workspace: Remove Log Space)", e.name));
@@ -416,6 +433,15 @@ fn open_file_alone(cx: &Ctx) -> Result<Value, String> {
 
 // ----- the user's tab ---------------------------------------------------------
 
+/// A Live Log Space nothing reads is followed again when it shows, which
+/// connects to its Devices: an agent needs Allow devices and each one's box.
+pub(crate) fn gate_reopen(cx: &Ctx, id: u64) -> Result<(), String> {
+    if crate::live::is_asleep(id) || crate::spaces::show::loaded_space_untracked(cx.w, id).is_none() {
+        crate::live::agent_may_reopen(cx.w, id)?;
+    }
+    Ok(())
+}
+
 /// Show: the Log Space `space` (or its file `file` alone) shows in the
 /// user's tab, as a click on its row in the dock does: its tab, or a new one,
 /// read again first when no tab had it.
@@ -426,6 +452,7 @@ fn show(cx: &Ctx) -> Result<Value, String> {
         Some(i) => Some(file_of(&e, i)?),
         None => None,
     };
+    gate_reopen(cx, id)?;
     crate::spaces::agent_groups::follow_off(cx.w);
     crate::live::open_entry::open_entry(cx.w, id, part);
     Ok(json!({ "space": id, "name": e.name, "file": part }))
@@ -448,6 +475,7 @@ fn switch_tab(cx: &Ctx) -> Result<Value, String> {
     if crate::spaces::show::shown_tab(w) == Some(i) {
         w.page.set(None);
     } else {
+        gate_reopen(cx, tabs[i].space)?;
         crate::spaces::agent_groups::follow_off(w);
         // A user's tab: what `view::tabs::activate_tab` does for one.
         crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, tabs.len()));

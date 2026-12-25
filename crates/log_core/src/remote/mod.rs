@@ -3,9 +3,8 @@
 pub mod auth;
 pub mod browse;
 pub mod cache;
-pub mod command;
-pub mod compress;
 pub mod copy;
+pub mod copy_place;
 pub mod download;
 pub mod estimate;
 pub mod forward;
@@ -28,8 +27,6 @@ pub mod session;
 pub mod ssh_config;
 pub mod ssh_import;
 
-pub use command::{PresetFields, Refused, check_advanced, split_args};
-pub use command::shell_quote;
 pub use forward::{ForwardManager, RuleState};
 pub use gate::Gate;
 pub use hub::{ConnectError, RemoteHub, TestStep, TestStepKind};

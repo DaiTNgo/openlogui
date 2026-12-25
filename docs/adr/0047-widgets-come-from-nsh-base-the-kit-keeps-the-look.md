@@ -48,3 +48,13 @@ The kit holds the style. A screen sets a component's props and says only where i
 Every handle that resizes something (the docks' inner edges, the Bottom View's top edge and columns, the Column Header, the Traces tab's splitters, the Log Terminal's title bar and corners) is a `kit::Drag`; those on `nsh_base::ResizeHandle` feed it too. The drag owns when it starts, whether it moved, the pointer over the window, Esc, a drag the system takes over, and a handle that goes away while held: in each of the last three nothing is kept. A feature says only what is taken, what a move changes and how it ends.
 
 What is kept is what the user set; what is drawn fits the window (`Layout::docks_in`, `Layout::height_in`): in a small window the right dock gives way first, then the left, and a bigger window gives the sizes back.
+
+## Amendment 2026-12-25: a height that holds text grows with it
+
+nsh draws text larger when the system's text size or the Interface Text Size says so. A fixed height of a box with text (a bar, a row, a field, a button, a chip) grows by the same factor, through one function, `size::text_h`; it never gets smaller, and at the usual size nothing changes. This is WCAG 1.4.4 (text up to 200% with nothing lost). A number worked out from such a height (`estimated_item_size`, the rows of a page, where a drop lands, where a popup stands) goes through it too. Boxes with no text keep their size: icons and their buttons, dots, rules, swatches, scroll bars. So does `line_height`, which nsh grows itself.
+
+`tests/views/text_fits.rs` walks the main screens at 150% (width and height) and at 200% (height).
+
+## Amendment 2026-12-25: the pointing hand is for links to outside the app
+
+A control keeps the arrow: buttons, tabs, rows, switches, ticks, menu items, and text that goes to a line or a page of the app. The hand says "a link that leaves the app", as in Apple's Human Interface Guidelines and the Windows guidelines; what can be pressed says so by its hover and pressed grounds, which stay. The cursors that tell of something else stay too: resize, grab, text. The app has no such link today. One would be nsh-base's `Link`, or be named in `HANDS` of `tests/views/no_own_looks.rs`, which allows the hand nowhere else.

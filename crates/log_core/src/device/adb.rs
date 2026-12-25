@@ -12,7 +12,8 @@ use super::remote::{PIPE_COLS, PIPE_ROWS, no_commands};
 use crate::adb::{self, AdbExec, AdbPlace, AdbServer, AdbSession, Found, Target};
 use crate::live::{LineSource, SourceHandle};
 use crate::adb::sync::{ListError, SyncEntry};
-use crate::remote::{ExecEvent, PresetFields, shell_quote};
+use crate::remote::ExecEvent;
+use crate::remote_command::{PresetFields, shell_quote};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -21,7 +22,7 @@ use std::time::Duration;
 use crate::files::picker::now_ms;
 use tokio::sync::mpsc;
 
-/// How often a running [`Remote::exec`] looks at its `stop` while the
+/// How often a running [`Exec::exec`] looks at its `stop` while the
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
@@ -58,7 +59,7 @@ pub fn last_boot_end(device: &str, lines: usize) -> String {
     if lines == 0 { format!("{device} kept no log of its last boot") } else { "last boot's log read".to_string() }
 }
 
-/// The ADB side of [`Remote`]: one ready device per Device, by name.
+/// The ADB side of [`Router`]: one ready device per Device, by name.
 pub struct AdbRemote {
     rt: tokio::runtime::Runtime,
     /// SSH Devices: an ADB Device that goes through one connects it first and dials over its session.
@@ -333,7 +334,7 @@ pub struct LogcatSpec {
     pub packages: Vec<String>,
     /// The Advanced options (filter on the device, time, layout, extra
     /// arguments); all defaults: a plain Logcat.
-    pub advanced: crate::adb::advanced::LogcatAdvanced,
+    pub advanced: crate::logcat::LogcatAdvanced,
 }
 
 /// The buffers a Logcat reads when none are chosen.
@@ -417,7 +418,7 @@ impl LogcatSpec {
     /// clearing the Filter cannot bring those lines back.
     pub fn notes(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if !crate::adb::advanced::LogcatShape::of(&self.advanced).date {
+        if !crate::logcat::LogcatShape::of(&self.advanced).date {
             out.push(NO_DATES_NOTE.to_string());
         }
         if self.advanced.filters_on_device() {
@@ -431,7 +432,7 @@ impl LogcatSpec {
     /// (the apps, a layout and a time other than the default come after the
     /// buffers, when set).
     pub fn now_reads(&self) -> String {
-        use crate::adb::advanced::{LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatLayout, LogcatTime};
         let mut text = format!("now reads {}", self.buffers_arg().split(',').collect::<Vec<_>>().join(", "));
         let apps = self.apps();
         if !apps.is_empty() {
@@ -465,7 +466,7 @@ pub const NO_DATES_NOTE: &str = "no dates on these lines: ordered by the time th
 /// What the device is asked to leave out, as typed: the filter specs, `--pid`,
 /// `-e` and the extra arguments (`OkHttp:D *:S --pid 4127`); empty when
 /// nothing is.
-pub fn device_filter_text(a: &crate::adb::advanced::LogcatAdvanced) -> String {
+pub fn device_filter_text(a: &crate::logcat::LogcatAdvanced) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !a.device_filter.trim().is_empty() {
         parts.push(a.device_filter.trim().to_string());
@@ -499,7 +500,7 @@ pub fn packages_text(packages: &[String]) -> String {
     packages.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-impl Remote for AdbRemote {
+impl Connection for AdbRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let place = self.place(d);
         let server = self.server(d);
@@ -593,6 +594,46 @@ impl Remote for AdbRemote {
         self.chosen.lock().unwrap().remove(&d.name);
     }
 
+    /// The device left adb's list or stopped being ready (its session's
+    /// watcher on `track-devices-l` closed it); at once when not connected.
+    /// Watched on the adb runtime; the future handed back only waits for
+    /// its word, so any executor can await it. It never resolves once the
+    /// Device is disconnected (or connected again with a new session).
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
+        let (sessions, name) = (self.sessions.clone(), d.name.clone());
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        self.rt.spawn(async move {
+            loop {
+                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
+                if !current {
+                    return;
+                }
+                if s.is_closed() {
+                    let _ = tx.send(());
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        Some(Box::pin(async move {
+            if rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }))
+    }
+
+    /// Measured once, when it connects.
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
+
+    fn remember_secret(&self, name: &str, _secret: &str) -> Result<(), String> {
+        Err(format!("{name} keeps no password"))
+    }
+}
+
+impl Files for AdbRemote {
     /// `sync:` LIST (LIS2 where the device has `ls_v2`).
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         let s = self.session(d)?;
@@ -615,25 +656,29 @@ impl Remote for AdbRemote {
         let s = self.session(d)?;
         self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
     }
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
-    }
 
-    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        use adb::bugreport::Failure;
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
-            Failure::Cancelled => crate::device::CANCELLED.to_string(),
-            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
-            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
-            Failure::Device(reason) => reason,
-        })
+    // What the app does not do over adb: its own words, said by `Files` of an ADB Device only.
+    fn rename(&self, d: &Device, _from: &str, _to: &str) -> Result<(), String> {
+        Err(format!("{} cannot rename files", d.name))
     }
+    fn stat_many(&self, d: &Device, _paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        Err(format!("{} cannot tell the sizes of its files", d.name))
+    }
+    fn chmod(&self, d: &Device, _path: &str, _mode: u32) -> Result<(), String> {
+        Err(format!("{} cannot change permissions", d.name))
+    }
+    fn set_mtime(&self, d: &Device, _path: &str, _secs: u64) -> Result<(), String> {
+        Err(format!("{} cannot set file times", d.name))
+    }
+    fn create_file(&self, d: &Device, _path: &str) -> Result<(), String> {
+        Err(format!("{} cannot make files", d.name))
+    }
+    fn home_dir(&self, d: &Device) -> Result<String, String> {
+        Err(format!("{} does not say where home is", d.name))
+    }
+}
 
+impl Exec for AdbRemote {
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
     /// is a window size packet. Its output is one stream (the terminal's).
     /// The pid stays 0 and the Shell has no folder to follow (`shell_cwd`).
@@ -681,10 +726,13 @@ impl Remote for AdbRemote {
         })
     }
 
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_from(d, what, window, None, None)
+    /// adb tells no process id of the shell, so not what runs in it.
+    fn shell_foreground(&self, _d: &Device, _pid: u32) -> Option<Foreground> {
+        None
     }
+}
 
+impl Follows for AdbRemote {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, _start: Option<&str>, _resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         let base = adb::AdbCommandSource {
             rt: self.rt.handle().clone(),
@@ -715,15 +763,64 @@ impl Remote for AdbRemote {
             }
             // Read once and ended: a Run of `logcat -L -d` of the same buffers and apps, never resumed.
             Follow::LastBoot(spec) => {
-                let command = crate::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
+                let command = crate::remote_command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
                 adb::AdbCommandSource { command, preset: None, restart_on_exit: false, name: spec.last_boot_name(&d.name), packages: spec.apps(), ..base }.spawn()
             }
             Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
             Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),
         })
     }
+}
 
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+impl Android for AdbRemote {
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
+    }
+
+    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        use adb::bugreport::Failure;
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
+            Failure::Cancelled => crate::device::CANCELLED.to_string(),
+            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
+            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
+            Failure::Device(reason) => reason,
+        })
+    }
+
+    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
+        self.info(d)
+    }
+
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
+        // The source works out the apps' processes itself; a missing package
+        // fails there ("<pkg> is not installed on <device>").
+        self.session(d)?;
+        Ok(replace_with(d, spec, window))
+    }
+
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let s = self.session(d)?;
+        if s.found.reach != adb::Reach::Usb {
+            return Err(format!("{} is not connected over USB", d.name));
+        }
+        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
+        let said = adb::tcpip::result_words(&d.name, &done);
+        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    }
+
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
+        let s = self.session(d)?;
+        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    }
+}
+
+impl AdbServers for AdbRemote {
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<Found>, String>> {
         let (tx, rx) = mpsc::unbounded_channel();
         let server = self.server_of(on);
         let program = program_setting();
@@ -762,47 +859,7 @@ impl Remote for AdbRemote {
                 }
             }
         });
-        Some(rx)
-    }
-
-    /// The device left adb's list or stopped being ready (its session's
-    /// watcher on `track-devices-l` closed it); at once when not connected.
-    /// Watched on the adb runtime; the future handed back only waits for
-    /// its word, so any executor can await it. It never resolves once the
-    /// Device is disconnected (or connected again with a new session).
-    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
-        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
-        let (sessions, name) = (self.sessions.clone(), d.name.clone());
-        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        self.rt.spawn(async move {
-            loop {
-                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
-                if !current {
-                    return;
-                }
-                if s.is_closed() {
-                    let _ = tx.send(());
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-        });
-        Some(Box::pin(async move {
-            if rx.await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }))
-    }
-
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        self.info(d)
-    }
-
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
-        // The source works out the apps' processes itself; a missing package
-        // fails there ("<pkg> is not installed on <device>").
-        self.session(d)?;
-        Ok(replace_with(d, spec, window))
+        rx
     }
 
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
@@ -863,19 +920,18 @@ impl Remote for AdbRemote {
         self.pair(on, &format!("{host}:{port}"), qr.password(), true)
     }
 
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        let s = self.session(d)?;
-        if s.found.reach != adb::Reach::Usb {
-            return Err(format!("{} is not connected over USB", d.name));
-        }
-        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
-        let said = adb::tcpip::result_words(&d.name, &done);
-        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.status_line(on)
     }
 
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        let s = self.session(d)?;
-        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    /// The method of the same name in `adb_server.rs`.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        AdbRemote::restart_adb_server(self, on, verbose)
+    }
+
+    /// The method of the same name in `adb_server.rs`.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<PathBuf, String> {
+        AdbRemote::adb_log_copy(self, on)
     }
 }
 
@@ -1027,7 +1083,7 @@ mod tests {
 
     #[test]
     fn advanced_options_are_said_after_the_name_and_in_the_tooltip() {
-        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
         // All defaults: the names and tooltips it always had, no note.
         let plain = LogcatSpec::default();
         assert_eq!(plain.name("pixel-7"), "pixel-7:logcat");
@@ -1055,7 +1111,7 @@ mod tests {
 
     #[test]
     fn the_break_of_an_edited_logcat_says_what_it_reads_now() {
-        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
         let filtered = LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() };
         assert_eq!(filtered.now_reads(), "now reads main, system, crash · filtered on the device: OkHttp:D *:S");
         assert_eq!(LogcatSpec::default().now_reads(), "now reads main, system, crash");

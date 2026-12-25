@@ -14,15 +14,16 @@ use super::state::Saving;
 use crate::commands::model;
 use crate::commands::store;
 use log_core::device::Kind;
+use log_core::files::config_file::ConfigFile;
 
 // ----- pins ------------------------------------------------------------------
 
-fn pins_file() -> PathBuf {
-    log_core::files::config_file::path("pinned-commands.txt")
+fn pins_file() -> ConfigFile {
+    ConfigFile::named("pinned-commands.txt", "pinned commands")
 }
 
 pub(crate) fn load_pins() -> Vec<String> {
-    std::fs::read_to_string(pins_file()).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    pins_file().text().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
 }
 
 pub fn pinned(w: Ws, name: &str) -> bool {
@@ -39,7 +40,7 @@ pub fn toggle_pin(w: Ws, name: &str) {
         }
     });
     let text: String = w.cmds.pins.get_untracked().iter().map(|n| format!("{n}\n")).collect();
-    log_core::files::config_file::write_to(&pins_file(), &text);
+    pins_file().save(&text);
 }
 
 /// The pinned commands usable here, in the order pinned.
@@ -53,16 +54,22 @@ pub fn pins(w: Ws) -> Vec<TermCmd> {
 /// Files as they were, to put back (`None`: the file was not there).
 pub type Files = Vec<(PathBuf, Option<String>)>;
 
-/// The files `fs` as they are now.
-fn snapshot(fs: &[&Path]) -> Files {
-    fs.iter().map(|f| (f.to_path_buf(), std::fs::read_to_string(f).ok())).collect()
+/// The files `fs` as they are now; an error when one is there and cannot be read, as it could not be put back.
+fn snapshot(fs: &[&Path]) -> Result<Files, String> {
+    fs.iter().map(|f| Ok((f.to_path_buf(), store::read_text(f)?))).collect()
 }
 
-/// Puts files back as they were (⌘Z, or the note's Undo).
+/// Puts files back as they were (⌘Z, or the note's Undo). One that cannot be read now
+/// is left as it is, and that is said: what it holds is not known.
 pub fn restore(w: Ws, files: Files) {
     for (f, text) in files {
+        if let Err(e) = store::read_text(&f) {
+            log::warn!("undo commands change refused: {e}");
+            w.say(e);
+            continue;
+        }
         match text {
-            Some(t) => log_core::files::config_file::write_to(&f, &t),
+            Some(t) => ConfigFile::at(&f, "commands").save(&t),
             None => {
                 if let Err(e) = std::fs::remove_file(&f) {
                     if e.kind() != std::io::ErrorKind::NotFound {
@@ -83,11 +90,12 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
 }
 
 /// Runs `change` on files `fs` and reads them again: the files as they were.
-/// When it fails they are put back, and why is given. What is typed and waits
+/// When it fails they are put back, and why is given; when one of them cannot
+/// be read, `change` is not run. What is typed and waits
 /// is written first, so that the files as they were hold it.
 fn written(w: Ws, fs: &[&Path], change: impl FnOnce() -> Result<(), String>) -> Result<Files, String> {
     write_waiting(w);
-    let before = snapshot(fs);
+    let before = snapshot(fs).inspect_err(|e| log::warn!("change commands refused: {e}"))?;
     match change() {
         Ok(()) => {
             crate::commands::reload_now(w);
@@ -745,7 +753,11 @@ pub(crate) fn try_export_set(w: Ws, set: &CmdSet, replace: bool) -> Result<PathB
 /// Copy as text: the Set's file on the clipboard.
 pub fn copy_set(w: Ws, set: &CmdSet) {
     write_waiting(w);
-    let _ = set_clipboard_text(std::fs::read_to_string(&set.file).unwrap_or_default());
+    let text = match store::read_text(&set.file) {
+        Ok(text) => text.unwrap_or_default(),
+        Err(e) => return w.say(e),
+    };
+    let _ = set_clipboard_text(text);
     w.say(format!("Copied {}", set.name));
 }
 

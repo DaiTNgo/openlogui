@@ -28,7 +28,7 @@ use crate::devices::base;
 use nsh_core::prelude::*;
 use crate::ws::{Page, ToastAction};
 use crate::ws::Ws;
-use log_core::device::Kind;
+use log_core::files::config_file::{ConfigFile, esc, unesc};
 use log_core::device;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -220,26 +220,31 @@ struct Pending {
     server: Option<FileStat>,
 }
 
-fn pending_file() -> PathBuf {
-    edit_root().join("pending.tsv")
+const PENDING: &str = "pending.tsv";
+
+fn pending_file() -> ConfigFile {
+    pending_in(&edit_root())
+}
+
+/// The list of the edit folder `root`.
+fn pending_in(root: &Path) -> ConfigFile {
+    ConfigFile::at(root.join(PENDING), "edits not uploaded").lines(|line| pending_line(line).is_some())
+}
+
+fn pending_line(line: &str) -> Option<Pending> {
+    let mut f = line.split('\t');
+    let (device, remote, local) = (unesc(f.next()?), unesc(f.next()?), PathBuf::from(unesc(f.next()?)));
+    let size: Option<u64> = f.next().and_then(|s| s.parse().ok());
+    let at: Option<u64> = f.next().and_then(|s| s.parse().ok());
+    Some(Pending { device, remote, local, server: size.map(|n| (n, at)) })
 }
 
 fn pending_load() -> Vec<Pending> {
-    use log_core::files::config_file::unesc;
-    let Ok(text) = std::fs::read_to_string(pending_file()) else { return Vec::new() };
-    text.lines()
-        .filter_map(|l| {
-            let mut f = l.split('\t');
-            let (device, remote, local) = (unesc(f.next()?), unesc(f.next()?), PathBuf::from(unesc(f.next()?)));
-            let size: Option<u64> = f.next().and_then(|s| s.parse().ok());
-            let at: Option<u64> = f.next().and_then(|s| s.parse().ok());
-            Some(Pending { device, remote, local, server: size.map(|n| (n, at)) })
-        })
-        .collect()
+    pending_file().text().lines().filter_map(pending_line).collect()
 }
 
 fn pending_save(v: &[Pending]) {
-    use log_core::files::config_file::esc;
+    let file = pending_file();
     let text: String = v
         .iter()
         .map(|p| {
@@ -250,10 +255,10 @@ fn pending_save(v: &[Pending]) {
             format!("{}\t{}\t{}\t{size}\t{at}\n", esc(&p.device), esc(&p.remote), esc(&p.local.display().to_string()))
         })
         .collect();
-    if v.is_empty() {
-        let _ = std::fs::remove_file(pending_file());
+    if v.is_empty() && !file.holds_unknown() {
+        let _ = std::fs::remove_file(file.path());
     } else {
-        log_core::files::config_file::write_to(&pending_file(), &text);
+        file.save(&text);
     }
 }
 
@@ -274,7 +279,8 @@ fn pending_remove(key: &Key) {
 }
 
 /// At start: the copies with changes not uploaded stay (and are said), every
-/// other file of the edit folder goes. The files go on a thread of their own.
+/// other file of the edit folder goes, unless the list may not name every copy
+/// to keep ([`list_in_doubt`]). The files go on a thread of their own.
 pub fn sweep(w: Ws) {
     let kept: Vec<Pending> = pending_load().into_iter().filter(|p| p.local.is_file()).collect();
     if kept.len() != pending_load().len() {
@@ -282,7 +288,10 @@ pub fn sweep(w: Ws) {
     }
     let keep: HashSet<PathBuf> = kept.iter().map(|p| p.local.clone()).collect();
     std::thread::spawn(move || {
-        sweep_dir(&edit_root(), &edit_root(), &keep);
+        let root = edit_root();
+        if !list_in_doubt(&root) {
+            sweep_dir(&root, &root, &keep);
+        }
     });
     if !kept.is_empty() {
         let what = kept.iter().map(|p| base(&p.remote)).collect::<Vec<_>>().join(", ");
@@ -297,6 +306,13 @@ fn say_kept(w: Ws, text: String, at: PathBuf) {
     w.say_until(text, ToastAction::Reveal { folder: at });
 }
 
+/// Whether the edit folder `root` may hold a copy with changes not uploaded that its list does not
+/// say: the list did not read (now, or before: it was kept as `.bad`), or has a line not understood.
+fn list_in_doubt(root: &Path) -> bool {
+    let kept_bad = |e: std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(&format!("{PENDING}.bad"));
+    pending_in(root).holds_unknown() || std::fs::read_dir(root).is_ok_and(|rd| rd.flatten().any(kept_bad))
+}
+
 /// Deletes the files under `dir` that are not in `keep` (and the folders left empty); `pending.tsv` stays.
 fn sweep_dir(root: &Path, dir: &Path, keep: &HashSet<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -306,7 +322,7 @@ fn sweep_dir(root: &Path, dir: &Path, keep: &HashSet<PathBuf>) {
         if ft.is_dir() {
             sweep_dir(root, &path, keep);
             let _ = std::fs::remove_dir(&path);
-        } else if !(dir == root && e.file_name() == "pending.tsv") && !keep.contains(&path) {
+        } else if !(dir == root && e.file_name() == PENDING) && !keep.contains(&path) {
             let _ = std::fs::remove_file(&path);
         }
     }
@@ -356,6 +372,51 @@ pub fn editor_command(editor: &str, file: &Path) -> Option<(String, Vec<String>)
     Some((program, words))
 }
 
+/// The file a program called `name` is on Windows: `code` is `code.cmd` in one
+/// of `dirs` (the PATH), which `Command` does not find itself (it only adds
+/// `.exe`). `exts`: `%PATHEXT%`. None: leave `name` as it is.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_program(name: &str, dirs: &[PathBuf], exts: &str) -> Option<PathBuf> {
+    /// What can be started without a program of its own (`.js` cannot).
+    const RUNS: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
+    let lower = name.to_ascii_lowercase();
+    let mut tried: Vec<String> = Vec::new();
+    if RUNS.iter().any(|e| lower.ends_with(e)) {
+        tried.push(name.to_string());
+    } else {
+        let mut exts: Vec<String> = exts.split(';').map(|e| e.trim().to_ascii_lowercase()).filter(|e| RUNS.contains(&e.as_str())).collect();
+        if exts.is_empty() {
+            exts = RUNS.map(String::from).to_vec();
+        }
+        // Never the bare name: next to `code.cmd` is `code`, a script for other systems.
+        tried.extend(exts.iter().map(|e| format!("{name}{e}")));
+    }
+    if name.contains(['/', '\\']) {
+        return tried.into_iter().map(PathBuf::from).find(|p| p.is_file());
+    }
+    dirs.iter().filter(|d| !d.as_os_str().is_empty()).flat_map(|d| tried.iter().map(move |t| d.join(t))).find(|p| p.is_file())
+}
+
+/// The command that starts the Editor `program`.
+fn editor_process(program: &str) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 1 << 27; // 0x0800_0000
+        let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        if let Some(found) = windows_program(program, &dirs, &std::env::var("PATHEXT").unwrap_or_default()) {
+            let script = found.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+            let mut c = std::process::Command::new(found);
+            if script {
+                // Only a script's console is hidden: an editor that runs in one (vim.exe) needs it.
+                c.creation_flags(CREATE_NO_WINDOW);
+            }
+            return c;
+        }
+    }
+    std::process::Command::new(program)
+}
+
 async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
     let opener = OPENER.lock().unwrap().clone();
     if let Some(f) = opener {
@@ -364,7 +425,7 @@ async fn open_with(editor: &str, file: &Path) -> Result<(), String> {
     match editor_command(editor, file) {
         None => nsh_core::element::open_path(file.to_path_buf()).await,
         Some((program, args)) => {
-            let mut child = std::process::Command::new(&program).args(&args).spawn().map_err(|e| format!("{program}: {e}"))?;
+            let mut child = editor_process(&program).args(&args).spawn().map_err(|e| format!("{program}: {e}"))?;
             // The editor runs on its own; its end is only waited for, so it is not left a zombie.
             std::thread::spawn(move || {
                 let _ = child.wait();
@@ -408,7 +469,7 @@ fn row_set(w: Ws, name: &str, tid: u64, f: impl FnOnce(&mut Transfer)) {
 /// opened, and uploaded as it is saved. A file already edited is only opened again.
 pub fn edit(w: Ws, name: &str, remote_path: &str) {
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Ssh {
+    if !d.kind.has_full_files() {
         w.say(format!("{name} cannot Edit files: only an SSH Device can. Open a copy reads it."));
         return;
     }
@@ -434,7 +495,7 @@ pub fn edit(w: Ws, name: &str, remote_path: &str) {
             }
             // Asked before it is read: a change made meanwhile is then a conflict, not lost.
             let (d2, p2) = (d.clone(), key.1.clone());
-            let server = blocking(move || device::remote().stat_many(&d2, &[p2]).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
+            let server = blocking(move || device::remote().need_files(&d2).and_then(|r| r.stat_many(&d2, &[p2])).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
             let (n, path) = key.clone();
             xfer::file(w, &n, false, local.clone(), path, move |r| {
                 STARTING.with(|s| s.borrow_mut().remove(&key));
@@ -549,7 +610,7 @@ fn upload_now(w: Ws, key: Key, tid: u64, force: bool) {
             let step = blocking(move || {
                 let remote = device::remote();
                 if let (false, Some(known)) = (force, server) {
-                    match remote.stat_many(&d, std::slice::from_ref(&path)) {
+                    match remote.need_files(&d).and_then(|r| r.stat_many(&d, std::slice::from_ref(&path))) {
                         Ok(v) => {
                             if v.into_iter().next().flatten() != Some(known) {
                                 return Step::Changed;
@@ -558,11 +619,11 @@ fn upload_now(w: Ws, key: Key, tid: u64, force: bool) {
                         Err(e) => return Step::Failed(e),
                     }
                 }
-                // Never stopped; written whole or not at all (Remote::upload).
-                if let Err(e) = remote.upload(&d, &local, &path, &|_, _| {}, &AtomicBool::new(false)) {
+                // Never stopped; written whole or not at all (Files::upload).
+                if let Err(e) = remote.need_files(&d).and_then(|r| r.upload(&d, &local, &path, &|_, _| {}, &AtomicBool::new(false))) {
                     return Step::Failed(e);
                 }
-                Step::Saved(remote.stat_many(&d, &[path]).ok().and_then(|v| v.into_iter().next().flatten()))
+                Step::Saved(remote.need_files(&d).and_then(|r| r.stat_many(&d, &[path])).ok().and_then(|v| v.into_iter().next().flatten()))
             })
             .await
             .unwrap_or_else(|e| Step::Failed(e.to_string()));
@@ -828,7 +889,7 @@ fn keep_servers(w: Ws, key: Key, tid: u64) {
     w.root.run(|| {
         spawn(async move {
             let (d2, p2) = (d, path.clone());
-            let server = blocking(move || device::remote().stat_many(&d2, &[p2]).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
+            let server = blocking(move || device::remote().need_files(&d2).and_then(|r| r.stat_many(&d2, &[p2])).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
             xfer::file(w, &name, false, local, path, move |r| match r {
                 Ok(_) => resynced(w, &key, tid, server),
                 Err(e) => answer_failed(w, &key, tid, "Reading the Device's file", e),
@@ -849,8 +910,8 @@ fn save_as(w: Ws, key: Key, tid: u64) {
             let planned = blocking(move || {
                 let r = device::remote();
                 let dir = device::dir_of(&p2);
-                let free = keep_both_name(&base(&p2), |c| r.exists(&d2, &format!("{dir}{c}")).unwrap_or(true));
-                let server = r.stat_many(&d2, std::slice::from_ref(&p2)).ok().and_then(|v| v.into_iter().next().flatten());
+                let free = keep_both_name(&base(&p2), |c| r.need_files(&d2).and_then(|r| r.exists(&d2, &format!("{dir}{c}"))).unwrap_or(true));
+                let server = r.need_files(&d2).and_then(|r| r.stat_many(&d2, std::slice::from_ref(&p2))).ok().and_then(|v| v.into_iter().next().flatten());
                 (format!("{dir}{free}"), server)
             })
             .await;
@@ -892,6 +953,49 @@ mod tests {
         assert_eq!(editor_command("code", f), Some(("code".to_string(), vec!["/tmp/my dir/config.yaml".to_string()])));
         assert_eq!(editor_command("subl -n", f), Some(("subl".to_string(), vec!["-n".to_string(), "/tmp/my dir/config.yaml".to_string()])));
         assert_eq!(editor_command("", f), None);
+    }
+
+    #[test]
+    fn a_windows_editor_is_found_by_its_name_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a"), d.path().join("my bin"));
+        for f in [a.join("notes.js"), b.join("code"), b.join("code.cmd"), b.join("subl.exe"), b.join("x.y.exe")] {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "").unwrap();
+        }
+        let dirs = [PathBuf::new(), a, b.clone()];
+        let find = |name: &str| windows_program(name, &dirs, ".COM;.EXE;.BAT;.CMD;.JS");
+        assert_eq!(find("code"), Some(b.join("code.cmd")), "not the script for other systems beside it");
+        assert_eq!(find("subl"), Some(b.join("subl.exe")));
+        assert_eq!(find("subl.exe"), Some(b.join("subl.exe")));
+        assert_eq!(find("x.y"), Some(b.join("x.y.exe")));
+        assert_eq!(find("notes"), None);
+        assert_eq!(find("nope"), None);
+        assert_eq!(windows_program("code", &dirs, ""), Some(b.join("code.cmd")), "no PATHEXT");
+        let full = b.join("code").display().to_string();
+        assert_eq!(find(&full), Some(b.join("code.cmd")), "a full path");
+    }
+
+    #[test]
+    fn copies_are_not_swept_while_the_list_may_not_name_them_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, list) = (dir.path(), dir.path().join(PENDING));
+        assert!(!list_in_doubt(&root.join("none")) && !list_in_doubt(root), "no list: nothing waits");
+        let line = "prod-2\t/srv/app.yaml\t/e/app.yaml\t\t\n";
+        std::fs::write(&list, line).unwrap();
+        assert!(!list_in_doubt(root));
+        // A line of a newer version: kept by a save, and what it names is not known.
+        std::fs::write(&list, format!("{line}v2 app.yaml\n")).unwrap();
+        assert!(list_in_doubt(root));
+        pending_in(root).save("");
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "v2 app.yaml\n");
+        // One that does not read, then set aside by the next save.
+        std::fs::write(&list, b"prod-2\t/caf\xe9").unwrap();
+        assert_eq!(pending_in(root).text(), "");
+        assert!(list_in_doubt(root));
+        pending_in(root).save(line);
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), line);
+        assert!(root.join("pending.tsv.bad").exists() && list_in_doubt(root));
     }
 
     #[test]

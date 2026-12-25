@@ -9,13 +9,14 @@
 //! 3. The blocks are added in file order, which settles the lines at the
 //!    top of a block that continue a line of the block before.
 //!
-//! Each added block is published to `Indexed` at once; `Progress` tells a
-//! listener, at most every 50 ms (and for the first and last block). A
-//! cancelled Indexing keeps the lines added so far.
+//! Each added block goes in `Indexed` at once, and its bytes are counted in
+//! `IndexOptions::progress`, which whoever waits for the file reads. A
+//! cancelled Indexing (`IndexOptions::cancel`) gives no file.
 
 use super::fast;
 use super::line_index::{line_text, split_lines};
-use super::meta::{RawMeta, micros, seconds};
+use super::meta::RawMeta;
+use crate::clock::{micros, seconds};
 use super::kept_records::Places;
 use super::records::{self, SplitLine};
 use super::{FileIndex, ByteSource};
@@ -29,7 +30,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
-use std::time::{Duration, Instant};
 
 /// The first block, small so the first screen comes early.
 const FIRST_READ: usize = 256 << 10;
@@ -40,8 +40,6 @@ const READ_AHEAD: usize = 4;
 /// Lines that must read alike both ways before a file locks on the fast
 /// reader.
 const LOCK_LINES: usize = 64;
-/// How often `Progress` is sent at most.
-const PUBLISH_EVERY: Duration = Duration::from_millis(50);
 
 /// How a file's lines are read.
 #[derive(Clone, Default)]
@@ -59,6 +57,9 @@ pub struct IndexOptions {
     pub arrival: Option<Arc<super::arrival::ArrivalTable>>,
     /// Bytes indexed so far, incremented as ordered blocks land.
     pub progress: Option<Arc<AtomicU64>>,
+    /// Set by whoever no longer wants the lines: Indexing stops within a
+    /// block, and what it built is not given (`IndexedFile::index_now` fails).
+    pub cancel: Arc<AtomicBool>,
     /// Which lines are kept (the Scope): only they enter the index. The
     /// default keeps every line.
     pub scope: Arc<crate::scope::ScopeTest>,
@@ -74,6 +75,30 @@ impl IndexOptions {
     /// for a line the Log Format's template reads: `records::read`).
     pub(crate) fn splits(&self) -> bool {
         !self.whole_lines
+    }
+}
+
+/// Holds every Indexing of the process after its first block, for the app's
+/// tests of one under way: they need no file large enough to catch it.
+/// `testing` builds only.
+#[cfg(feature = "testing")]
+pub mod hold {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    static HELD: AtomicBool = AtomicBool::new(false);
+
+    /// Holds them (`on`), or lets them go on.
+    pub fn set(on: bool) {
+        HELD.store(on, Ordering::Release);
+    }
+
+    /// Before block `seq` is read: waits while they are held; one that is
+    /// cancelled does not.
+    pub(super) fn wait(seq: usize, cancel: &AtomicBool) {
+        while seq > 0 && HELD.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 }
 
@@ -97,7 +122,7 @@ impl IndexedData {
     pub(crate) fn effective_timestamp(&self, row: usize) -> Option<f64> {
         let first = self.filter.first_timed_row()?;
         let meta = self.file.meta.get(row).filter(|_| row >= first)?;
-        (meta.ts_us != crate::index::meta::NO_TIME).then(|| crate::index::meta::seconds(meta.ts_us))
+        (meta.ts_us != crate::index::meta::NO_TIME).then(|| seconds(meta.ts_us))
     }
 }
 
@@ -156,16 +181,6 @@ impl Indexed {
     }
 }
 
-/// What a listener hears: the lines indexed so far, and how far through the
-/// source; `outcome` once it ended.
-#[derive(Debug, Clone, PartialEq)]
-struct Progress {
-    lines: usize,
-    bytes: u64,
-    total: u64,
-    outcome: Option<Outcome>,
-}
-
 /// Index all of `source` on the calling thread, the same way.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn index_all(source: &dyn ByteSource, options: &IndexOptions) -> (IndexedData, Outcome) {
@@ -177,8 +192,7 @@ pub(crate) fn index_all(source: &dyn ByteSource, options: &IndexOptions) -> (Ind
 /// (then it has no lines).
 pub(crate) fn index_all_utf16(source: &dyn ByteSource, options: &IndexOptions) -> (IndexedData, Outcome, bool) {
     let indexed = Indexed::default();
-    let (tx, _rx) = async_channel::unbounded();
-    let outcome = run(source, options, &indexed, &AtomicBool::new(false), &tx);
+    let outcome = run(source, options, &indexed, &options.cancel);
     source.release();
     let utf16 = indexed.is_utf16();
     (indexed.data.into_inner(), outcome, utf16)
@@ -213,7 +227,7 @@ fn read_line(
         Some(records) => otlp_event(0, records, text),
         None => parse_line_with(0, text, options.format.as_deref()),
     };
-    let mut entry = LogEntry::from_event(event);
+    let mut entry = event.into_entry();
     entry.extra = options.config.extra_spans(&entry);
     let facts = LineFacts::of_entry(&entry);
     each(RawMeta::of_entry(&entry), &facts, Some(entry.payload()));
@@ -459,7 +473,7 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
             let entries: Vec<(RawMeta, LogEntry)> = found
                 .iter()
                 .map(|record| {
-                    let mut entry = LogEntry::from_event(record_event(0, record));
+                    let mut entry = record_event(0, record).into_entry();
                     entry.extra = options.config.extra_spans(&entry);
                     if let Some(us) = at {
                         entry.set_arrival(us);
@@ -477,7 +491,7 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
         read_line(&text, found.as_deref(), options, locked, &mut |raw, facts, message| match at {
             // A line with an Arrival Time: that is its time, whatever its text says.
             Some(us) => {
-                let shown = super::arrival::arrival_text(us);
+                let shown = crate::clock::arrival_text(us);
                 let mut timed = facts.clone();
                 timed.has_time = true;
                 timed.timestamp = Some(seconds(us));
@@ -557,7 +571,6 @@ fn run(
     options: &IndexOptions,
     indexed: &Indexed,
     cancel: &AtomicBool,
-    tx: &async_channel::Sender<Progress>,
 ) -> Outcome {
     let total = match source.len() {
         Ok(total) => total,
@@ -611,6 +624,8 @@ fn run(
             let mut seq = 0;
             let mut line = 0usize;
             loop {
+                #[cfg(feature = "testing")]
+                hold::wait(seq, cancel);
                 if cancel.load(Ordering::Acquire) {
                     return;
                 }
@@ -658,6 +673,10 @@ fn run(
                 loop {
                     let block = block_rx.lock().unwrap().recv();
                     let Ok(block) = block else { return };
+                    // The blocks read ahead are left when nobody wants them.
+                    if cancel.load(Ordering::Acquire) {
+                        return;
+                    }
                     let seen = overflowed.read().unwrap().clone();
                     if out_tx.send(index_block(block, options, locked, seen)).is_err() {
                         return;
@@ -670,7 +689,6 @@ fn run(
 
         let mut waiting = BTreeMap::new();
         let mut next = 0;
-        let mut published = None::<Instant>;
         let mut reported = 0u64;
         for out in out_rx.iter() {
             if cancel.load(Ordering::Acquire) {
@@ -683,7 +701,6 @@ fn run(
                 let mut data = indexed.data.write();
                 add_block(&mut data, out);
                 *overflowed.write().unwrap() = data.filter.overflowed();
-                let lines = data.file.len();
                 let bytes = data.file.lines.end();
                 drop(data);
                 if let Some(p) = &options.progress {
@@ -693,13 +710,9 @@ fn run(
                         reported = bytes;
                     }
                 }
-                if published.is_none_or(|at| at.elapsed() >= PUBLISH_EVERY) {
-                    published = Some(Instant::now());
-                    let _ = tx.try_send(Progress { lines, bytes, total, outcome: None });
-                }
             }
         }
-        if matches!(outcome, Outcome::Done) && failed.lock().unwrap().is_none() && reported < total {
+        if matches!(outcome, Outcome::Done) && !cancel.load(Ordering::Acquire) && failed.lock().unwrap().is_none() && reported < total {
             if let Some(p) = &options.progress {
                 p.fetch_add(total.saturating_sub(reported), Ordering::Relaxed);
             }
@@ -725,6 +738,7 @@ mod bench {
     use super::*;
     use crate::index::BytesSource;
     use std::fmt::Write as _;
+    use std::time::Instant;
 
     const LINES: usize = 1_000_000;
     const LEVELS: [&str; 5] = ["INFO", "WARN", "ERROR", "DEBUG", "TRACE"];
@@ -815,6 +829,46 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    /// Cancels the Indexing that reads it once it is read at `at` or after.
+    struct CancelledAt {
+        bytes: BytesSource,
+        at: u64,
+        cancel: Arc<AtomicBool>,
+        /// Reads that started with `cancel` set.
+        after: AtomicU64,
+    }
+
+    impl ByteSource for CancelledAt {
+        fn len(&self) -> std::io::Result<u64> {
+            self.bytes.len()
+        }
+
+        fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.cancel.load(Ordering::Acquire) {
+                self.after.fetch_add(1, Ordering::AcqRel);
+            }
+            if offset >= self.at {
+                self.cancel.store(true, Ordering::Release);
+            }
+            self.bytes.read_at(offset, buf)
+        }
+    }
+
+    #[test]
+    fn a_cancelled_indexing_stops_within_a_block_and_gives_no_file() {
+        let bytes = b"2026-12-08 10:00:01.000 INFO api one more line\n".repeat(40_000);
+        let total = bytes.len() as u64;
+        let (cancel, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+        let options = IndexOptions { block_bytes: Some(64 << 10), cancel: cancel.clone(), progress: Some(done.clone()), ..IndexOptions::default() };
+        let source = Arc::new(CancelledAt { bytes: BytesSource::new(bytes), at: total / 2, cancel, after: AtomicU64::new(0) });
+        let (data, outcome) = index_all(&*source, &options);
+        assert_eq!(outcome, Outcome::Cancelled);
+        assert_eq!(source.after.load(Ordering::Acquire), 0, "no block is read after it");
+        assert!(data.file.lines.end() < total && done.load(Ordering::Acquire) < total);
+        // Cancelled before it starts, and what is left is never a file.
+        assert!(crate::index::file::IndexedFile::index_now(source, options).is_err());
     }
 
     /// Indexing in blocks builds the columns `FilterIndex::build` builds from

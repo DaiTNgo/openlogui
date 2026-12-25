@@ -155,7 +155,7 @@ fn is_spec(s: &SourceSpec, g: &GlobSpec) -> bool {
 }
 
 /// Whether `path` is in the folder `dir` and its name matches `pattern`.
-fn matches(dir: &str, pattern: &str, path: &str) -> bool {
+pub(super) fn matches(dir: &str, pattern: &str, path: &str) -> bool {
     device::dir_of(path) == dir && log_core::glob::Glob::new(pattern).is_match(&path[dir.len()..])
 }
 
@@ -219,6 +219,14 @@ pub(crate) fn keep_glob_files(w: Ws, id: u64, device: &str, pat: &str) {
             }
         }
     });
+}
+
+/// `entries` of the folder `dir` on `device` without the files the user took
+/// out of the Log Space `id`: a Live Glob does not bring those back.
+pub(super) fn without_taken_out(w: Ws, id: u64, device: &str, dir: &str, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
+    let out: Vec<String> = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.taken_out.iter().filter(|(d, _)| d == device).map(|(_, p)| p.clone()).collect()).unwrap_or_default());
+    entries.retain(|e| !out.iter().any(|p| p.strip_prefix(dir) == Some(e.name.as_str())));
+    entries
 }
 
 /// What a Live Glob `pat` opened again follows of `entries` (its folder
@@ -357,7 +365,7 @@ pub fn install(w: Ws) {
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
-                    let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+                    let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
                     // Only while this folder is still the one asked for.
                     if e.listing.with_untracked(|l| l.as_ref().is_some_and(|(n, p, r)| *n == d.name && *p == dir && r.is_none())) {
                         e.listing.set(Some((d.name.clone(), dir, Some(r))));
@@ -540,7 +548,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
         return Err(format!("{path} is already in {space}"));
     }
     let window = super::limits(w).window;
-    let handle = device::remote().follow_from(&d, &new, window, start.as_deref(), None).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
+    let handle = device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &new, window, start.as_deref(), None)).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
     let same = device == from_device && path == from_path;
     let was = if same {
         super::with_space(id, |ls| ls.reread(i, handle));
@@ -607,7 +615,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let mut failed = Vec::new();
     for p in &plan.add {
         let base = base_of(p);
-        match device::remote().follow_from(&d, &Follow::File(p.clone()), window, None, None) {
+        match device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &Follow::File(p.clone()), window, None, None)) {
             Ok(handle) => {
                 let name = log_core::live::sources::suggest_name(&base, &crate::kit::os_words::shown_device_here(&new.device), &names);
                 names.push((name.clone(), crate::kit::os_words::shown_device_here(&new.device)));
@@ -640,6 +648,8 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
                 Some(k) => e.sources[k] = now.clone(),
                 None => e.sources.push(now.clone()),
             }
+            // The dialog listed them as joining.
+            e.taken_out.retain(|(d, p)| *d != new.device || !brought.contains(p));
         }
     });
     // The old glob's watch ends; the new one watches unless it is stopped.
@@ -703,7 +713,7 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+            let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
             let entries = match r {
                 Ok(v) => v,
                 Err(err) => return w.say(format!("Can't list {dir} on {}: {err}", new.device)),
@@ -762,7 +772,7 @@ fn start_row(w: Ws) -> impl IntoElement {
     let e = w.live.edit;
     dynamic(move || {
         // A file of an ADB Device has no Starting Time (openspec adb-files): the row is not there.
-        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind == device::Kind::Adb) {
+        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind.newest_lines_only()) {
             return view();
         }
         let since = e.since.get();

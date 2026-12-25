@@ -1036,10 +1036,17 @@ pub fn columns() -> Vec<Command> {
     ]
 }
 
+/// The current line of the Main View moves (only on the View shown: it goes by what is in sight).
+fn move_on(cx: &Ctx, step: crate::view::Step) -> Result<Value, String> {
+    crate::view::move_line(cx.window()?, step);
+    Ok(Value::Null)
+}
+
 /// Navigate: Go to Time, Next/Previous Error, Bookmark, Break, Warning; Go to Row, Select Rows.
 pub fn navigate() -> Vec<Command> {
     use log_core::keymap::Command as K;
     use crate::view::cmds as vc;
+    use crate::view::Step;
     let nav = |id: &'static str, title: &'static str, keymap: Option<K>, run: fn(&Ctx) -> Result<Value, String>| Command { keymap, log_only: true, ..Command::view(id, "Navigate", title, run) };
     vec![
         Command { asks: true, args: super::nav::GO_TO_TIME_ARGS, ..nav("navigate.go_to_time", "Go to Time…", Some(K::GoToTime), super::nav::go_to_time) },
@@ -1056,6 +1063,11 @@ pub fn navigate() -> Vec<Command> {
         // By the Gutter's line number; a line the Scope did not keep goes to the next kept one (main-view-scope 3.3).
         nav("navigate.next_warning", "Next Warning", Some(K::GoNextWarning), |cx| vc::jump_warning(cx, true)),
         nav("navigate.prev_warning", "Previous Warning", Some(K::GoPrevWarning), |cx| vc::jump_warning(cx, false)),
+        // By the keys too (`view::line_keys` binds them).
+        nav("navigate.page_up", "Page Up", Some(K::PageUp), |cx| move_on(cx, Step::PageUp)),
+        nav("navigate.page_down", "Page Down", Some(K::PageDown), |cx| move_on(cx, Step::PageDown)),
+        nav("navigate.first_line", "First Line", Some(K::FirstLine), |cx| move_on(cx, Step::First)),
+        nav("navigate.last_line", "Last Line", Some(K::LastLine), |cx| move_on(cx, Step::Last)),
     ]
 }
 

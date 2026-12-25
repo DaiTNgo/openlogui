@@ -346,6 +346,12 @@ as from the UI). `palette: false` unless noted "(palette)". Rows are
   `find_filter` → `{tab, tabs, open}` (on screen the Bottom View shows it,
   as +); `focus_tab.close` `tab` (none: the open one; the last stays);
   `focus_tab.switch` `tab`!. `focus_pane.toggle_find_filter` now takes `on`.
+- Patterns: `patterns.since` `since` (`""` clears) or `from` (line, break,
+  opened), `only_new` → `{since, only_new}`: the user's tab only
+  (`Bottom::since_asked`, taken by the tab when drawn); `patterns.list` has its own `since`.
+- Compare: `compare.diff` gives the differences; `values: true` gives the lines equal
+  but for their values (`{row, left, right, values: [[left, right]]}`), counted
+  in `value_differences`.
 - API added for the MCP side: `TabView::{on_screen, fmt_fields, merged,
   layout}`, `Ws::{shown_view, hide_column_in, show_column_in,
   show_all_columns_in, mark_range, remove_markers, add_rows_to_bookmark}`,
@@ -376,7 +382,9 @@ For the MCP tools wave (7.4, 7.5, 6.4). Every Command now runs on a `Ctx`;
   reset too.
 - **Only for agents (`palette: false`)**: `settings.set` (`key`, `value`
   scalar, `reset`), `settings.set_shortcut` (`command`: a palette id or a
-  Keymap id, `shortcut`: `cmd-shift-f`), `log_space.remove_file` (`file`,
+  Keymap id, `shortcut`: `cmd-shift-f`, `replace`), `settings.reset_shortcut`
+  (`command`, `shortcut`: only that one goes; without, the defaults
+  again), `log_space.remove_file` (`file`,
   `space`), `log_space.set_format` (`format`: name, id or "Auto-detect";
   `file`; `every`: also every file's Source File's Log Format, no card;
   `space`), `devices.edit` (`device`, `new_name`, fields),
@@ -479,7 +487,7 @@ Ten tools (`tools.rs`): `get_state` (`state.rs`), `list_tabs`,
   (`open_group_tab`); a Static Log Space no tab reads is read again with
   `Ws::read_quietly(Some(id))` (no tab shows, no note; the tab closes if
   the read fails); a Live one is followed again (`live::reopen`, gated on
-  its Device) under `state::quietly` (`follow_open` then does not
+  each of its Devices, `live::reopen_devices`) under `state::quietly` (`follow_open` then does not
   activate). `paths` (absolute or `~/`, checked first: nothing is made for
   a path that is not there) with `kind` static: the Static Log Space with
   the same files if there is one, else `read_quietly(None)` makes a new

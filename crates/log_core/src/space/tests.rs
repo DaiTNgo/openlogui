@@ -3,7 +3,7 @@ use super::levels::Levels;
 use crate::space::reading::{GoTo, clock_ms};
 use crate::log_format::{FormatChoice, LogFormat};
 use crate::row_order::{RotationNumbering, RowOrder};
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use crate::text_metrics::text_cells;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -752,7 +752,7 @@ fn the_files_listed_in_another_order_are_followed_by_file_order_and_keep_their_p
     let d = Dir::new("listed_order");
     let a = d.file("a.log", "2026-12-08 10:04:00.000 INFO api a1\n2026-12-08 10:05:00.000 INFO api a2\n");
     let b = d.file("b.log", "2026-12-08 10:00:00.000 INFO gw b1\n2026-12-08 10:04:30.000 INFO gw b2\n");
-    let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed, &Arc::default()).unwrap();
+    let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed, &Arc::default(), &Arc::default()).unwrap();
     // b listed first: its rows come first, and each row still names its file by its place (a is 0, b is 1).
     let s = open(RowOrder::File, &[1, 0]);
     assert_eq!(messages(&s), ["gw b1", "gw b2", "api a1", "api a2"].map(String::from).to_vec());
@@ -763,6 +763,22 @@ fn the_files_listed_in_another_order_are_followed_by_file_order_and_keep_their_p
     assert_eq!(messages(&open(RowOrder::File, &[1, 1])), ["api a1", "api a2", "gw b1", "gw b2"].map(String::from).to_vec());
     // By time the listing only breaks ties, so these rows do not move.
     assert_eq!(messages(&open(RowOrder::Time, &[1, 0])), ["gw b1", "api a1", "gw b2", "api a2"].map(String::from).to_vec());
+}
+
+#[test]
+fn an_open_that_was_stopped_is_no_log_space() {
+    let d = Dir::new("stopped");
+    let a = d.file("a.log", "2026-12-08 10:04:00.000 INFO api a1\n");
+    let gone = d.0.join("gone.log");
+    let open = |paths: &[PathBuf], stop: bool| {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(stop));
+        Space::open_in_with_progress_ordered(&[], "x".into(), paths, &[], None, &BTreeMap::new(), 4, 2, None, RowOrder::Auto, RotationNumbering::default(), &[], &Arc::default(), &cancel).map(|s| s.len())
+    };
+    let paths = [a, gone];
+    // A file that is not there is kept as missing; one not read since nobody wants it is not.
+    assert_eq!(open(&paths, false).unwrap(), 1);
+    assert_eq!(open(&paths, true).unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+    assert_eq!(open(&paths[1..], true).unwrap_err().kind(), std::io::ErrorKind::Interrupted);
 }
 
 /// Small random numbers, the same each run.
@@ -898,4 +914,29 @@ fn a_merge_of_most_rows_or_of_lines_that_just_got_a_time_is_built_again() {
     let s = Space::of_read("live".into(), files, Reading::default(), 4, 2);
     grow(&c_src, &c, "2026-12-08 10:00:00.000 INFO api c timed\n");
     assert!(s.appended(&[1, 1]).is_none(), "the line before took its time: it moves");
+}
+
+#[test]
+fn the_fields_of_a_merged_log_space_are_those_its_lines_hold() {
+    let d = Dir::new("fields");
+    let auto = || Some(FormatChoice::AutoDetect);
+    // Lines as Docker keeps them: `stream` is a key of the line.
+    let new = d.file("svc.log", "{\"log\":\"two\",\"stream\":\"stderr\",\"user\":\"ann\",\"time\":\"2026-12-08T10:00:03Z\"}\n");
+    let old = d.file("svc.log.1", "{\"log\":\"one\",\"stream\":\"stdout\",\"user\":\"bob\",\"time\":\"2026-12-08T10:00:01Z\"}\n");
+    let s = Space::open_in(&[], "svc".into(), &[new, old], &[], auto(), 4, 2).unwrap();
+    assert!(s.is_merged());
+    let has = |fields: &[String], name: &str| fields.iter().any(|f| f == name);
+    let fields = s.field_names();
+    assert!(has(&fields, "stream") && has(&fields, "user"), "{fields:?}");
+    // What is offered has its values in the rows.
+    let cells: Vec<Vec<String>> = s.out_rows(&[0, 1], &["stream".into(), "user".into()], false).into_iter().map(|r| r.cells).collect();
+    assert_eq!(cells, [["stdout", "bob"], ["stderr", "ann"]]);
+    // The Log Name is a column of Filter, but no field: the line does not hold it.
+    assert!(s.with_rows(|_, index| index.columns_in_use().any(|c| c.key == "log_name")));
+    assert!(!has(&fields, "log_name"), "{fields:?}");
+    // Nor is there a `stream` where no line has one.
+    let a = d.file("a.log", "2026-12-08 10:00:00.000 INFO [A] one\n");
+    let b = d.file("b.log", "2026-12-08 10:00:01.000 INFO [B] two\n");
+    let fields = Space::open_in(&[], "plain".into(), &[a, b], &[], auto(), 4, 2).unwrap().field_names();
+    assert!(!has(&fields, "stream") && !has(&fields, "log_name"), "{fields:?}");
 }

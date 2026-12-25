@@ -9,7 +9,7 @@
 
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
-use log_core::files::config_file::{esc, unesc};
+use log_core::files::config_file::{ConfigFile, esc, unesc};
 use crate::kit::*;
 use crate::kit::Appearance;
 use crate::marks::Bookmark;
@@ -17,7 +17,6 @@ use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::keyboard::KeyEvent;
-use std::path::PathBuf;
 
 /// The note in the "Adding to" strip is cut short past this: one of a kind.
 const STRIP_NOTE_MAX_W: f32 = 260.0;
@@ -51,7 +50,7 @@ pub fn target_strip(w: Ws, id: &'static str) -> impl IntoElement {
             .left(px(0.0))
             .right(px(0.0))
             .z_index(1)
-            .h(px(size::SMALL_BAR_H))
+            .h(px(size::text_h(size::SMALL_BAR_H)))
             .flex_none()
             .flex_row()
             .items_center()
@@ -173,6 +172,11 @@ fn rows_of(w: Ws, id: u64) -> Vec<usize> {
     w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
 }
 
+/// How tall a card's line is: it grows with the log text it holds, as the grid's rows do.
+fn line_h() -> f32 {
+    (size::BTN_XS * crate::kit::data_font::row_scale(crate::kit::data_font::drawn_size())).round()
+}
+
 /// One line of a card: its number in the file and its stored text (whole,
 /// whatever columns show). A click on it goes to it in the view; × takes it
 /// out of the Bookmark. `dim` is a line in a gap, shown but not kept.
@@ -187,11 +191,10 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
     let paint = crate::marks::markers::paint_of(w, row, &line);
     let (id, k) = (c.id, c.k);
     view()
-        .h(px(size::BTN_XS))
+        .h(px(line_h()))
         .flex_row()
         .items_center()
         .opacity(if dim { alpha::DISABLED } else { 1.0 })
-        .cursor_pointer()
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{name}"))
         .on_press(move || crate::spaces::show::show_line(w, row))
@@ -210,7 +213,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
 fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> View {
     let (id, k) = (c.id, c.k);
     view()
-        .h(px(size::BTN_XS))
+        .h(px(line_h()))
         .flex_row()
         .items_center()
         .opacity(alpha::DISABLED)
@@ -269,7 +272,6 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
             let (file, range, time, by) = (file.clone(), range.clone(), time.clone(), by.clone());
             untracked(|| {
                 let grip = view()
-                    .cursor_pointer()
                     .flex_shrink_0()
                     // Keyboard: Alt+↑ / Alt+↓ (Option on macOS) moves the card (marks/reorder.rs).
                     .focusable(true)
@@ -350,14 +352,14 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                     .no_tip()
                     .row_focus(&rf, &id)
                     .on_press(move || crate::marks::actions::remove_bookmark(w, id));
-                let row = || view().h(px(size::FIELD_H)).flex_row().items_center().gap_2().px_2();
+                let row = || view().h(px(size::text_h(size::FIELD_H))).flex_row().items_center().gap_2().px_2();
                 if wide {
                     row().child(grip).child(number).child(note).child(place).child(target).child(remove)
                 } else {
                     view()
                         .child(row().child(grip).child(number).child(spacer()).child(target).child(remove))
-                        .child(view().h(px(size::ROW_H)).flex_row().items_center().px_2().child(place.flex_1()))
-                        .child(view().h(px(size::ROW_H)).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
+                        .child(view().h(px(size::text_h(size::ROW_H))).flex_row().items_center().px_2().child(place.flex_1()))
+                        .child(view().h(px(size::text_h(size::ROW_H))).flex_row().items_center().pl(px(NOTE_INSET)).pr_2().child(note))
                 }
             })
         }))
@@ -385,7 +387,7 @@ fn item_view(w: Ws, item: Item, rf: &crate::kit::row_focus::RowFocus<u64>) -> Vi
         &Part::Gap { i, row } => {
             let gaps = marks.open_gaps;
             pressable()
-                .h(px(GAP_ROW_H))
+                .h(px(size::text_h(GAP_ROW_H)))
                 .pl(px(LINE_NO_W))
                 .justify_center()
                 .label("Show the lines in between")
@@ -485,7 +487,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::BTN_XS))
+    .estimated_item_size(px(line_h()))
     .content_padding_bottom(px(sp::LG))
     .empty(empty_state("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.", NoteTone::Hint, "bm-empty", vec![]))
     .flex_1()
@@ -557,8 +559,9 @@ impl Tabs {
     }
 }
 
-pub fn tabs_file() -> PathBuf {
-    log_core::files::config_file::path("bottom_tabs.tsv")
+fn tabs_file() -> ConfigFile {
+    // `tab` and `active`: an older file's Focus Tabs, which are not kept any more.
+    ConfigFile::named("bottom_tabs.tsv", "bookmark tabs").lines(|line| matches!(line.split('\t').next(), Some("lists" | "list" | "name" | "tab" | "active")))
 }
 
 /// The Bookmarks lists as they are now.
@@ -573,7 +576,7 @@ pub fn add_command(w: Ws) {
 
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
-    let Some(t) = log_core::fail::read_text(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
+    let Some(t) = Tabs::from_text(&tabs_file().text()) else { return };
     w.marks.lists.set(t.lists);
     w.marks.list.set(t.list);
     w.marks.names.set(t.names);
@@ -585,7 +588,7 @@ pub fn keep_lists(w: Ws) {
     effect(move || {
         let text = tabs_now(w).to_text();
         let _t = crate::diagnostics::probe::timed("write.bottom_tabs");
-        log_core::files::config_file::write_later(tabs_file(), text);
+        tabs_file().save_later(text);
     });
     // Out of sight, a rename ends as Esc ends it: its field does not come back with the group, taking the keyboard.
     effect(move || {

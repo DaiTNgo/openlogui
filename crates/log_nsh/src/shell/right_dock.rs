@@ -56,7 +56,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
         let mut footer = small_toolbar(true).accessibility_label("Panels").test_id("right-dock-footer");
         for p in Panel::FOOTER {
             footer = footer.child(
-                dock_btn(p.icon(), p.tip(w), p.button_id(), move || panel.get() == p)
+                dock_btn(p.icon(), p.tip(), p.button_id(), move || panel.get() == p)
+                    .command(w.palette.keymap(), p.command())
                     // A dot while the Filter has conditions on; and while a Highlight Template this Log Space left has
                     // changed and the Highlights panel does not show (no mark on the sidebar).
                     .badge_dot(if p == Panel::Highlights { "hl-changed-dot" } else { "filter-dot" }, move || match p {
@@ -68,7 +69,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
             );
         }
         let footer = footer.child(spacer()).child(
-            dock_btn(Lucide::PanelRight, w.palette.named("Hide the right dock", log_core::keymap::Command::ToggleContextSidebar), "hide-right-dock", true)
+            dock_btn(Lucide::PanelRight, "Hide the right dock", "hide-right-dock", true)
+                .command(w.palette.keymap(), log_core::keymap::Command::ToggleContextSidebar)
                 .on_press(move || side.set(false)),
         );
         view()
@@ -218,7 +220,7 @@ fn scope_panel(w: Ws) -> View {
                 .rounded()
                 .on_press(move || {
                     if listed {
-                        crate::live::open_sources(w);
+                        crate::live::toggle_sources(w, crate::live::SourcesFrom::Scope);
                     } else {
                         crate::live::scope::change(w, id, |s| s.clear_column(log_core::scope::SOURCE_COLUMN), |_| "Every source is kept again".to_string());
                     }
@@ -228,6 +230,9 @@ fn scope_panel(w: Ws) -> View {
                 .child(ui(if listed { "Sources…" } else { "Keep them" }).flex_none().text_color(theme().primary)),
         )
     });
+    // Sources opens at the row that asks for it. The box stays when the row goes (the last source ticked
+    // again in the panel), so the panel does too.
+    let sources = crate::live::hang_sources(w, crate::live::SourcesFrom::Scope, view().focusable(false).child(sources), Placement::Bottom, Align::End);
     // The name field that "Save current Scope…" and "Rename…" of the head's menu open.
     let naming = w.share.scope_naming();
     let name_field = dynamic(move || {

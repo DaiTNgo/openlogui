@@ -29,8 +29,19 @@ impl From<&TermCmd> for CmdText {
     }
 }
 
+/// The text of the Set file `f`; `None` when there is no such file. One that is there and
+/// cannot be read (not UTF-8, no permission) is an error, never an empty file: what is
+/// written over that would lose its commands.
+pub(super) fn read_text(f: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(f) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: cannot be read: {e}", f.display())),
+    }
+}
+
 fn read_doc(f: &Path) -> Result<DocumentMut, String> {
-    let text = std::fs::read_to_string(f).unwrap_or_default();
+    let text = read_text(f)?.unwrap_or_default();
     text.parse::<DocumentMut>().map_err(|e| format!("{}: {}", f.display(), e.message()))
 }
 
@@ -113,7 +124,7 @@ pub fn put(f: &Path, old: Option<&str>, c: &CmdText) -> Result<(), String> {
 /// Puts the new command `c` in `f`: refused when one of its name is there, or when the app cannot read the
 /// file's commands (it would show none of them, nor this one).
 pub fn add(f: &Path, c: &CmdText) -> Result<(), String> {
-    let text = std::fs::read_to_string(f).unwrap_or_default();
+    let text = read_text(f)?.unwrap_or_default();
     parse(&text, Source::User(f.to_path_buf())).map_err(|e| format!("{}: {e}", file_name(f)))?;
     if commands(&mut read_doc(f)?).iter().any(|t| name_of(t) == c.name) {
         return Err(format!("/{} is already a command", c.name));
@@ -209,6 +220,21 @@ mod tests {
         assert_eq!(i, 0);
         assert_eq!(was.run, vec!["echo 1", "echo 2"]);
         assert!(!std::fs::read_to_string(&f).unwrap().contains("a2"));
+        let _ = std::fs::remove_dir_all(f.parent().unwrap());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_left_as_it_is() {
+        let f = tmp("unreadable");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        // A name saved as Latin-1.
+        let bytes = b"[[command]]\nname = \"caf\xe9\"\nrun = \"ls\"\n";
+        std::fs::write(&f, bytes).unwrap();
+        let c = CmdText { name: "x".into(), run: vec!["ls".into()], ..Default::default() };
+        for r in [add(&f, &c), put(&f, None, &c), remove(&f, "x").map(|_| ()), set_meta(&f, Some(&[]), None)] {
+            assert!(r.unwrap_err().contains("cannot be read"));
+            assert_eq!(std::fs::read(&f).unwrap(), bytes);
+        }
         let _ = std::fs::remove_dir_all(f.parent().unwrap());
     }
 

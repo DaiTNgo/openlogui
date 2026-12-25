@@ -36,7 +36,7 @@ pub fn write_once(user: &Path, mark: &Path) -> Result<bool, String> {
     if mark.exists() {
         return Ok(false);
     }
-    let have = std::fs::read_to_string(user).unwrap_or_default();
+    let have = store::read_text(user)?.unwrap_or_default();
     for c in commands() {
         let taken = have.lines().any(|l| {
             let l = l.trim();
@@ -55,7 +55,7 @@ pub fn write_once(user: &Path, mark: &Path) -> Result<bool, String> {
 
 /// An ADB Device was saved: the Android commands, once.
 pub fn device_saved(kind: Kind) {
-    if kind != Kind::Adb {
+    if !kind.is_android() {
         return;
     }
     let mark = crate::files::paths::config_dir().join(MADE_MARK);
@@ -75,7 +75,7 @@ pub(crate) fn package_of(name: &str) -> Option<&str> {
 /// Gives the ADB Device `d`, which stores no app, the app of its open Logcats
 /// (`open`) when there is just one. Whether it has an app now.
 pub(crate) fn give_open_app(d: &mut Device, open: &[String]) -> bool {
-    if d.kind == Kind::Adb
+    if d.kind.is_android()
         && d.first_app().is_none()
         && let [app] = open
     {
@@ -174,7 +174,7 @@ pub(crate) fn takes_app(cmds: &[TermCmd], c: &TermCmd, depth: usize) -> bool {
 /// `<package>` is added to what the command takes (before its `[optional]`
 /// values), so it is asked as any value is. Else both are as they are.
 pub(crate) fn with_app(cmds: &[TermCmd], c: &TermCmd, dev: Option<&Device>, open: &[String]) -> (String, Option<Device>) {
-    let Some(d) = dev.filter(|d| d.kind == Kind::Adb && d.first_app().is_none() && takes_app(cmds, c, 0)) else {
+    let Some(d) = dev.filter(|d| d.kind.is_android() && d.first_app().is_none() && takes_app(cmds, c, 0)) else {
         return (c.args.clone(), dev.cloned());
     };
     let mut own = d.clone();
@@ -270,6 +270,19 @@ mod tests {
         for bad in ["-x", "", ":push", "x;reboot"] {
             assert_eq!(package_of(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_left_and_tried_again_later() {
+        let d = std::env::temp_dir().join(format!("log_nsh_android_unreadable_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (user, mark) = (d.join("commands.toml"), d.join(MADE_MARK));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(&user, b"# caf\xe9\n").unwrap();
+        assert!(write_once(&user, &mark).is_err());
+        assert_eq!(std::fs::read(&user).unwrap(), b"# caf\xe9\n");
+        assert!(!mark.exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

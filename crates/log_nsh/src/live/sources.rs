@@ -1,5 +1,5 @@
 //! Sources of a Live Log Space (`multi-device-live-space`): the list opened
-//! from the log tab's top bar of every file it follows, grouped by the Device
+//! from the Live state in the status bar of every file it follows, grouped by the Device
 //! it is on (this computer's files under their own group): each with a tick
 //! (unticked, its rows leave the Main View and the Bottom View; it is read
 //! all the same, and its rows come back when it is ticked), and for each
@@ -16,15 +16,13 @@
 //! with it.
 
 use nsh_icon_lucide::Lucide;
-use super::{FileInfo, Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
+use super::{Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{PopoverEvent, popover, theme};
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use log_core::filter::ValueState;
 use log_core::live::SourceStatus;
-use nsh_core::element::desktop::{popup_menu, MenuItem};
-use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
@@ -38,24 +36,30 @@ const GROUP: Duration = Duration::from_millis(1500);
 /// The panel's width, and how tall its list is before it scrolls.
 const PANEL_W: f32 = 520.0; // token-ok: the Sources panel's width
 const LIST_MAX_H: f32 = 340.0; // token-ok: the Sources list's tallest
-/// The room of ⋯ while "2 of 3" is beside it; without, the room is the button's own, at the bar's right edge.
-const MORE_W: f32 = 64.0; // token-ok: the room of ⋯ and its count
 
 thread_local! {
     /// The Log Space and the time of the last change of an offset, to group the presses.
     static LAST: Cell<Option<(u64, Instant)>> = const { Cell::new(None) };
 }
 
-/// The Sources panel's signals (a field of [`super::Live`]).
+/// Where the Sources panel hangs from: what was pressed to open it (ADR-0054).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum From {
+    /// The Live state in the status bar.
+    State,
+    /// The Scope panel's row about unticked sources.
+    Scope,
+}
+
+/// The Sources panel's signal (a field of [`super::Live`]): where it is open, if it is.
 #[derive(Clone, Copy)]
 pub struct SourcesState {
-    pub open: Signal<bool>,
-    pub anchor: ElementRef,
+    pub open: Signal<Option<From>>,
 }
 
 impl SourcesState {
     pub fn new() -> Self {
-        SourcesState { open: signal(false), anchor: element_ref() }
+        SourcesState { open: signal(None) }
     }
 }
 
@@ -82,6 +86,8 @@ struct Group {
     /// Its connection: the words, and a color (0 ok, 1 on its way, 2 lost, 3 failed, 4 nothing to say).
     state: String,
     tone: u8,
+    /// A file of it waits to reconnect: "Retry now" shows.
+    waits: bool,
     /// Its Clock Offset, in milliseconds.
     offset: i64,
     /// Its files: name and `device:path` / `device$ command`.
@@ -189,7 +195,7 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, 
             let st = states.iter().find(|(d, _)| *d == f.device).map(|(_, s)| s.clone()).unwrap_or(SourceStatus::Connecting);
             let offset = info.offsets.iter().find(|(d, _)| *d == f.device).map_or(0, |(_, o)| *o);
             let with_apps = info.files.iter().any(|o| o.device == f.device && matches!(&o.what, log_core::device::Follow::Logcat(s) if !s.apps().is_empty()));
-            groups.push(Group { device: f.device.clone(), shown: shown_device_here(&f.device), state: st.label(), tone: tone_of(&st), offset, files: Vec::new(), processes: Vec::new(), tips: Vec::new(), file_notes: Vec::new(), notes: notes_of(&f.device, with_apps) });
+            groups.push(Group { device: f.device.clone(), shown: shown_device_here(&f.device), state: st.label(), tone: tone_of(&st), waits: super::device_waits(info, &f.device), offset, files: Vec::new(), processes: Vec::new(), tips: Vec::new(), file_notes: Vec::new(), notes: notes_of(&f.device, with_apps) });
         }
         if let Some(g) = groups.iter_mut().find(|g| g.device == f.device) {
             g.files.push((f.name.clone(), f.label.clone()));
@@ -223,15 +229,15 @@ fn panel_of(id: u64, info: &Info, notes_of: impl Fn(&str, bool) -> Vec<String>, 
 /// The Log Space shown, as the panel draws it (None: no Live Log Space shows).
 fn shown_panel(w: Ws) -> Option<Panel> {
     let notes = move |device: &str, with_apps: bool| match w.dev.get(device) {
-        Some(d) if d.kind == log_core::device::Kind::Adb => {
-            let info = log_core::device::remote().adb_info(&d);
+        Some(d) if d.kind.is_android() => {
+            let info = log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d));
             let mut notes = adb_notes(info.as_ref());
             notes.extend(old_android_app_note(info.as_ref(), with_apps));
             notes
         }
         _ => Vec::new(),
     };
-    let kernel = move |device: &str| w.dev.get(device).filter(|d| d.kind == log_core::device::Kind::Adb).and_then(|d| log_core::device::remote().adb_info(&d)).and_then(|i| i.kernel_buffer);
+    let kernel = move |device: &str| w.dev.get(device).and_then(|d| log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d))).and_then(|i| i.kernel_buffer);
     super::shown(w).map(|(id, _, info)| panel_of(id, &info, notes, kernel))
 }
 
@@ -264,21 +270,9 @@ pub fn set_shown_in(w: Ws, id: u64, name: &str, shown: bool) {
     crate::live::scope::change(w, id, move |s| s.set_value(log_core::scope::SOURCE_COLUMN, &n, if shown { ValueState::Off } else { ValueState::Hide }), move |_| said);
 }
 
-/// The Sources button's count: "2 of 3" while a source is unticked, else None.
-fn count_text(w: Ws, files: &[FileInfo]) -> Option<String> {
-    let total = files.len();
-    let hidden = files.iter().filter(|f| is_hidden(w, &f.name)).count();
-    log_core::live::sources::sources_count_text(total - hidden, total)
-}
-
-/// [`count_text`] of the Live Log Space shown.
-fn count_shown(w: Ws) -> Option<String> {
-    super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files))
-}
-
-/// The width ⋯ takes of `room` ([`super::terminal_panel::button_rooms`]): wider while it shows a count.
-pub fn more_room(w: Ws, room: f32) -> f32 {
-    if room > 0.0 && count_shown(w).is_some() { MORE_W } else { room }
+/// How many sources of the Live Log Space shown are left out: unticked, while its Scope is on.
+pub fn off_count(w: Ws) -> usize {
+    super::shown(w).filter(|(id, _, _)| !crate::live::scope::scope_tracked(w, *id).off).map_or(0, |(_, _, info)| info.files.iter().filter(|f| is_hidden(w, &f.name)).count())
 }
 
 // ----- the Clock Offset ----------------------------------------------------------
@@ -368,71 +362,59 @@ pub fn put_clock_back(w: Ws, id: u64, offsets: BTreeMap<String, i64>, raw: bool)
     LAST.with(|l| l.set(None));
 }
 
-// ----- the button and the panel --------------------------------------------------
+// ----- the panel -----------------------------------------------------------------
 
-/// ⋯ in the log tab's top bar ("2 of 3" beside it while a source is unticked):
-/// its menu opens the Sources panel under it, or adds a source. Only while the
-/// tab is a Live Log Space: the room is kept on every tab (it is empty on a Static one).
-/// While `icons` there is no room for the count: ⋯ is in the accent and its name says it.
-pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
-    let st = w.live.sources;
-    // A Terminal Log Space has its own button; ⋯ shows beside it once it follows files too.
-    let live = computed(move || super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w)));
-    let count = computed(move || count_shown(w));
-    let room = computed(move || {
-        let terminal = super::terminal_panel::is_here(w);
-        more_room(w, super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1)
-    });
-    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::BTN)).child(dynamic(move || {
-        if !live.get() {
-            return view();
+/// Whether the Log Space shown has Sources to open: a Live one, but not a Terminal Log Space
+/// until it follows files too.
+pub fn has_list(w: Ws) -> bool {
+    super::shown(w).is_some() && (!super::terminal_panel::is_here(w) || super::terminal::has_files(w))
+}
+
+/// Opens the Sources of the Log Space shown at `from`, or closes them when they are open there.
+pub fn toggle_list(w: Ws, from: From) {
+    let open = w.live.sources.open;
+    open.set(if open.get_untracked() == Some(from) { None } else { Some(from) });
+}
+
+/// `opener`, the box around what opens Sources at `from`, with the panel that hangs from it while it is open
+/// there (an overlay: it takes no room). Put it where it is not made again as the sources change.
+///
+/// `opener` is the popover's trigger: its press opens and closes the panel, and by mouse or by finger is not a
+/// press outside. A box around a button of its own is not focusable, and that button calls [`toggle_list`].
+pub(crate) fn hang(w: Ws, from: From, opener: View, placement: Placement, align: Align) -> View {
+    let open = w.live.sources.open;
+    let shows = move || open.get() == Some(from) && has_list(w);
+    let close = move || {
+        if open.get_untracked() == Some(from) {
+            open.set(None);
         }
-        let count = count.get();
-        let label = match &count {
-            Some(c) => format!("More — Sources: {c} shown, the rest is read but not shown"),
-            None => "More — Sources, Add source…".to_string(),
-        };
-        let mut more = more_btn(label, "live-more")
-            .size(BtnSize::Medium)
-            .popup(move || st.open.get());
-        if let Some(c) = count {
-            more = if icons.get() { more.icon_color(theme().primary) } else { more.badge(c).box_size(size::BTN).width(MORE_W) };
-        }
-        view().flex_row().child(more.on_press(move || more_menu(w)))
-    }))
-    .child(panel_holder(w))
-}
-
-fn more_menu(w: Ws) {
-    let Some((id, _, _)) = super::shown(w) else { return };
-    let items = vec![
-        MenuItem::new("Sources…").on_select(move || open_list(w)),
-        MenuItem::new("Add source…").on_select(move || follow_other_in(w, id)),
-    ];
-    let _ = popup_menu(items);
-}
-
-/// Opens the Sources of the Log Space shown, as ⋯ › "Sources…" does (the Scope panel's row).
-pub fn open_list(w: Ws) {
-    w.live.sources.open.set(true);
-}
-
-/// The panel, an overlay on the button: out of the flow, so it takes no room.
-fn panel_holder(w: Ws) -> View {
-    let st = w.live.sources;
-    view().absolute().child(when(move || st.open.get() && super::shown(w).is_some(), move || {
+    };
+    let panel = when(shows, move || {
         let keys = KeyOptions { when: When::Always, ..KeyOptions::default() };
-        on_key_with("escape", keys, move |_| st.open.set(false));
+        on_key_with("escape", keys, move |_| close());
         let data = computed(move || shown_panel(w));
-        crate::kit::overlay::popover_at(&st.anchor, Placement::Bottom, Align::End, 4.0, move || st.open.set(false),
-                popover_card(PANEL_W)
-                    .test_id("live-sources-panel")
-                    .child(dynamic(move || match data.get() {
-                        Some(p) => body(w, p),
-                        None => view(),
-                    })),
-        )
-    }))
+        popover_card(PANEL_W).test_id("live-sources-panel").child(dynamic(move || match data.get() {
+            Some(p) => body(w, p),
+            None => view(),
+        }))
+    });
+    // A column, so that the opener is as wide as the room there is and its text is cut.
+    view().min_w(px(0.0)).flex_shrink(1.0).child(
+        popover()
+            .open(move || Some(shows()))
+            .placement(placement)
+            .align(align)
+            .offset(Points(sp::XS))
+            .on_open_change(move |e: &PopoverEvent| {
+                match e {
+                    PopoverEvent::OpenChange(true, _) => open.set(Some(from)),
+                    PopoverEvent::OpenChange(false, _) => close(),
+                    _ => {}
+                }
+            })
+            .trigger(opener)
+            .child(panel),
+    )
 }
 
 /// The panel: Sources and their groups, "Giờ như trong file", "Add source…".
@@ -465,7 +447,7 @@ fn body(w: Ws, p: Panel) -> View {
         .child(
             list_row("live-sources-add")
                 .on_press(move || {
-                    w.live.sources.open.set(false);
+                    w.live.sources.open.set(None);
                     follow_other_in(w, id);
                 })
                 .child(icon(Lucide::Plus, size::ICON).text_color(theme().primary))
@@ -492,7 +474,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     let at_max = g.offset >= log_core::live::sources::MAX_MS;
     let value = log_core::live::sources::offset_text(g.offset);
     let mut head = view()
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .px_2p5()
         .flex_row()
         .items_center()
@@ -500,7 +482,12 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
         .bg(theme().sidebar)
         .child(dot(tone, size::DOT))
         .child(ui(g.shown.clone()).font_weight(FontWeight::SEMIBOLD).text_xs().text_color(theme().foreground))
-        .child(ui(g.state.clone()).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id(&format!("live-sources-state-{}", g.device)));
+        .child(ui(g.state.clone()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground).test_id(&format!("live-sources-state-{}", g.device)));
+    if g.waits {
+        let device = g.device.clone();
+        head = head.child(link_btn("Retry now", format!("live-sources-retry-{device}")).name(format!("Retry now — connect to {} again", g.shown)).on_press(move || super::retry_device(w, id, &device)));
+    }
+    head = head.child(spacer());
     // The offset of the Device: its rows are shown with it (not while "Giờ như trong file" is on).
     // It shows in Time only: elsewhere it is kept, and does nothing (row-order).
     if time {

@@ -67,7 +67,7 @@ pub(crate) fn quick_list(w: Ws, q: &str) -> View {
         .on_change(move |s| o.apply(Choice::SignIn(s)));
     let jump = o.jump().get();
     let mut jumps = vec![segment(None, "Directly", "pk-through-none")];
-    for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh).take(4) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind.can_be_jump_server()).take(4) {
         jumps.push(segment(Some(d.name.clone()), format!("via {}", d.name), format!("pk-through-{}", d.name)));
     }
     let through = segments("Through", jumps).size(SegSize::Small).value(jump).on_change(move |j| o.apply(Choice::Jump(j)));
@@ -119,7 +119,7 @@ pub(crate) fn quick_foot(w: Ws) -> View {
         opt("a password", "asked when it connects", sign == SignIn::Password, "pk-auth-password", move || o.apply(Choice::SignIn(SignIn::Password))),
     ];
     let mut jumps = vec![opt("directly", "no Jump Server", jump.is_none(), "pk-jump-none", move || o.apply(Choice::Jump(None)))];
-    for d in w.dev.list().get().into_iter().filter(|d| d.kind == log_core::device::Kind::Ssh) {
+    for d in w.dev.list().get().into_iter().filter(|d| d.kind.can_be_jump_server()) {
         let n = d.name.clone();
         jumps.push(opt(format!("through {}", d.name), "Jump Server", jump.as_deref() == Some(d.name.as_str()), format!("pk-jump-{}", d.name), move || o.apply(Choice::Jump(Some(n.clone())))));
     }

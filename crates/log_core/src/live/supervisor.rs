@@ -4,7 +4,8 @@
 //! `GIVE_UP_AFTER` of failing it stops and waits for the user's Reconnect; so
 //! does a failure the user must act on (a secret, a sign-in, an error).
 
-use super::source::{BreakKind, Inbox, Outbox, SourceCommand, SourceEvent, SourceStatus};
+use super::source::{Inbox, Outbox, SourceCommand, SourceEvent, SourceStatus};
+use crate::breaks::BreakKind;
 use crate::remote::{ConnectError, RemoteHub, RemoteSession, ServerStore};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

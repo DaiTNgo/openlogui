@@ -29,6 +29,15 @@ Windows 11 Cloud PC (no GPU), besides macOS.
 - 09 Ctrl-click adds lines to the selection on macOS (log grid) — added 2026-12-18
 - 10 Live tail on Windows never says "replaced" — added 2026-12-18
 - 11 nsh CI checks the wrong nsh version and has no Linux job — added 2026-12-18
+- 12 Files dropped on the window do not open on Windows — added 2026-12-25
+- 13 Downloads keep names Windows cannot write — added 2026-12-25
+- 14 Log Terminal: Windows PowerShell's policy can block the shell integration — added 2026-12-25
+- 15 The Editor setting `code` is not found on Windows — added 2026-12-25
+- 16 A Terminal Command's ⌘ key becomes the Win key on Windows — added 2026-12-25
+- 17 The Open picker does not take network paths, `.\` or a quoted path — added 2026-12-25
+- 18 Mac key signs still hard-coded in a few labels — added 2026-12-25
+- 19 Off macOS the app's Ctrl shortcuts do nothing while a terminal has the keyboard — added 2026-12-25
+- 20 Open a copy keeps names Windows cannot write, and reads the path back wrong — added 2026-12-25
 
 ## Title bar per platform (added 2026-12-14)
 
@@ -57,3 +66,17 @@ Looked at and left as is:
 - Owner-only modes (`0o700` cache, `0o600` MCP token) are Unix-only; on Windows `%APPDATA%` and
   `%LOCALAPPDATA%` are already per-user by their ACLs.
 - `process_limit()` is a fixed 8192 on Windows: it has no small per-process handle limit.
+
+## What works on macOS and not on Windows (review 2026-12-25)
+
+Read in the source, log_nsh and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 12–20; 12–20 are built, 14 waits for a run on Windows.
+The Windows job of `.github/workflows/nsh.yml` is `continue-on-error` and says it has not run, and
+`log_core/tests/terminal_windows.rs` says the same, so no test guards these yet.
+
+Looked at and left as is:
+- The menu bar is macOS only (`shell/app_menu.rs`), as `.scratch/app-menu/README.md` decided.
+- Closing the window ends the app off macOS.
+- Stop in the Log Terminal, when Ctrl+C is not enough, kills only the command on macOS; on Windows the
+  whole Job Object goes and a new shell starts in the same folder, so its variables are lost. The app says so.
+- Selection by Ctrl-click, Shift + wheel, the menu on selected text, live tail's file identity, the SSH agent
+  and ProxyCommand each have a Windows branch that reads right.

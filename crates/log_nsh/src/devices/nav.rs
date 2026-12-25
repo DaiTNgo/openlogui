@@ -3,6 +3,7 @@
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device;
+use std::sync::Arc;
 
 /// The most folders Back remembers.
 pub(super) const HISTORY_MAX: usize = 50;
@@ -97,7 +98,7 @@ pub(super) fn go(w: Ws, name: &str, path: &str, hist: Hist) {
     w.root.run(|| {
         spawn(async move {
             let d2 = dir.clone();
-            let r = blocking(move || device::remote().list(&d, &d2)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().need_files(&d)?.list(&d, &d2)).await.unwrap_or_else(|e| Err(e.to_string()));
             // Another folder was typed meanwhile.
             if w.dev.rt_of(&name).dir != dir {
                 return;
@@ -124,7 +125,7 @@ pub(super) fn go(w: Ws, name: &str, path: &str, hist: Hist) {
                         rt.anchor = Some(left);
                     }
                 }
-                rt.entries = Some(r);
+                rt.entries = Some(r.map(Arc::new));
             });
         })
     });

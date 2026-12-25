@@ -122,18 +122,11 @@ impl SourceSpec {
     /// (under the Device copies folder), or a local file (an Unpacked File
     /// is one).
     pub fn of_path(path: &Path) -> Self {
-        let copies = crate::files::paths::copies_root();
-        if let Ok(rest) = path.strip_prefix(&copies) {
-            let mut parts = rest.components();
-            if let Some(device) = parts.next() {
-                let device = device.as_os_str().to_string_lossy().into_owned();
-                let on = format!("/{}", parts.as_path().to_string_lossy());
-                if on.len() > 1 && crate::devices::copies_dir(&device).join(on.trim_start_matches('/')) == path {
-                    return SourceSpec::RemoteCopy { device, path: on, data_path: path.to_path_buf() };
-                }
-            }
+        let data_path = path.to_path_buf();
+        match log_core::remote::copy_place::copy_origin(&crate::files::paths::copies_root(), path, log_core::unpack::Platform::current()) {
+            Some((device, path)) => SourceSpec::RemoteCopy { device, path, data_path },
+            None => SourceSpec::Local(data_path),
         }
-        SourceSpec::Local(path.to_path_buf())
     }
 
     /// The file on this computer it is read from (None: a Live source, or an
@@ -451,6 +444,11 @@ pub struct SpaceEntry {
     /// its sources are not its files one for one (a Live Glob brings many).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub live_file_formats: BTreeMap<String, log_core::log_format::FormatChoice>,
+    /// The files the user took out of a Live Log Space, by Device and path:
+    /// its Live Globs do not bring them back. One followed again by its path
+    /// (or by a Live Glob opened or edited to bring it) leaves the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_out: Vec<(String, String)>,
     /// Whether the Source File's Log Formats above are in force: false in a
     /// file saved before they existed, which tells a Log Space from then
     /// (its files are given the Log Space's Log Format, see
@@ -560,7 +558,7 @@ impl SpaceEntry {
 
     /// Every field but `loaded` and `scope`. Taken apart so a new field is not left out.
     fn same_fields(&self, o: &Self) -> bool {
-        let SpaceEntry { id, name, kind, sources, names, file_order, view, part_views, highlights, bookmarks, format, file_formats, live_file_formats, file_formats_kept, made_by, clock_offsets, raw_time, row_order, rotation_numbering, compare_start, scope: _, name_by_hand, loaded: _ } = self;
+        let SpaceEntry { id, name, kind, sources, names, file_order, view, part_views, highlights, bookmarks, format, file_formats, live_file_formats, taken_out, file_formats_kept, made_by, clock_offsets, raw_time, row_order, rotation_numbering, compare_start, scope: _, name_by_hand, loaded: _ } = self;
         *id == o.id
             && *name == o.name
             && *kind == o.kind
@@ -574,6 +572,7 @@ impl SpaceEntry {
             && *format == o.format
             && *file_formats == o.file_formats
             && *live_file_formats == o.live_file_formats
+            && *taken_out == o.taken_out
             && *file_formats_kept == o.file_formats_kept
             && *made_by == o.made_by
             && *clock_offsets == o.clock_offsets
@@ -593,7 +592,7 @@ impl std::fmt::Debug for SpaceEntry {
 
 impl SpaceEntry {
     pub fn new(id: u64, name: String, kind: SpaceKind, view: ViewState) -> Self {
-        SpaceEntry { id, name, kind, sources: Vec::new(), names: Vec::new(), file_order: Vec::new(), view, part_views: BTreeMap::new(), highlights: SpaceHighlights::default(), bookmarks: Vec::new(), format: None, file_formats: BTreeMap::new(), live_file_formats: BTreeMap::new(), file_formats_kept: true, made_by: None, clock_offsets: BTreeMap::new(), raw_time: false, row_order: None, rotation_numbering: Default::default(), compare_start: None, name_by_hand: false, scope: Default::default(), loaded: None }
+        SpaceEntry { id, name, kind, sources: Vec::new(), names: Vec::new(), file_order: Vec::new(), view, part_views: BTreeMap::new(), highlights: SpaceHighlights::default(), bookmarks: Vec::new(), format: None, file_formats: BTreeMap::new(), live_file_formats: BTreeMap::new(), taken_out: Vec::new(), file_formats_kept: true, made_by: None, clock_offsets: BTreeMap::new(), raw_time: false, row_order: None, rotation_numbering: Default::default(), compare_start: None, name_by_hand: false, scope: Default::default(), loaded: None }
     }
 
     /// The Row Order in force: the one chosen, or the default of its kind
@@ -889,9 +888,12 @@ pub struct SpacesFile {
     pub rules: Vec<Rule>,
 }
 
-/// The version `spaces.json` is written with (2: Highlight Rules per Log
-/// Space; 1 had one list for the Project).
-pub const SPACES_VERSION: u32 = 2;
+/// The version `spaces.json` is written with (3: `taken_out`; 2: Highlight
+/// Rules per Log Space; 1 had one list for the Project). An app of a lower version never
+/// writes over the file (`ConfigFile::version`). Raise it with every field or value
+/// an app without it would lose by reading the file and writing it again.
+/// `tests/spaces_fields.txt` lists the fields; a test of `store.rs` fails when they change.
+pub const SPACES_VERSION: u32 = 3;
 
 /// The name of the Highlight Template that takes the Project's list when no
 /// Log Space is left to take it.
@@ -1003,14 +1005,16 @@ impl SpacesFile {
     /// Highlight Template "Project" under Auto-detect, the ★ of Auto-detect
     /// when it has none (a Template has no on/off: `off` is not kept). Then
     /// `rules` is empty and `version` is [`SPACES_VERSION`], so it runs once:
-    /// the file is written as version 2, which has no `rules`. Whether the file changed.
+    /// the file is written without `rules`. Whether the file changed.
     pub fn migrate_highlights(&mut self, store: &mut HighlightTemplateStore) -> bool {
         let rules = std::mem::take(&mut self.rules);
         if self.version >= SPACES_VERSION {
             return !rules.is_empty();
         }
+        let from = self.version;
         self.version = SPACES_VERSION;
-        if rules.is_empty() {
+        // Version 2 has each Log Space's own already.
+        if rules.is_empty() || from >= 2 {
             return true;
         }
         if self.spaces.is_empty() {
@@ -1163,8 +1167,8 @@ mod tests {
             assert_eq!(SourceSpec::of_path(Path::new(p)), SourceSpec::Local(p.into()));
         }
         // A file in the Device copies folder is still a Remote Copy.
-        let copy = crate::devices::copies_dir("web1").join("app/app.log");
-        assert!(matches!(SourceSpec::of_path(&copy), SourceSpec::RemoteCopy { .. }), "{copy:?}");
+        let copy = crate::devices::copy_targets("web1", &["/app/App.log".to_string()]).0.remove(0);
+        assert_eq!(SourceSpec::of_path(&copy), SourceSpec::RemoteCopy { device: "web1".into(), path: "/app/App.log".into(), data_path: copy });
     }
 
     #[test]
@@ -1405,7 +1409,7 @@ mod tests {
         keys.sort();
         // No `rules`: the Highlight Rules are each Log Space's (`highlights`).
         assert_eq!(keys, ["active", "spaces", "tabs", "version"]);
-        assert_eq!(v["version"], 2);
+        assert_eq!(v["version"], SPACES_VERSION);
         assert!(v["spaces"][0].get("highlights").is_some());
         assert_eq!(v["active"], 0);
         assert_eq!(v["tabs"][0]["space"], 3);
@@ -1464,7 +1468,7 @@ mod tests {
         let f = SpacesFile { spaces: vec![e, follower], ..SpacesFile::empty() };
         let json = f.to_json();
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(v["version"], 2);
+        assert_eq!(v["version"], SPACES_VERSION);
         assert!(v.get("rules").is_none(), "{json}");
         let back = SpacesFile::from_json_in(&json, &mut store).unwrap();
         assert_eq!(back, f);
@@ -1477,6 +1481,21 @@ mod tests {
         assert_eq!(old.highlights, SpaceHighlights::default());
         // Rule ids read from the Log Spaces are not given out again.
         assert!(store.next_rule_id() > 3);
+    }
+
+    #[test]
+    fn files_taken_out_are_kept_and_a_version_2_file_has_none() {
+        let mut e = SpaceEntry::new(1, "api".into(), SpaceKind::Live, ViewState::default());
+        assert!(!serde_json::to_string(&e).unwrap().contains("taken_out"));
+        e.taken_out.push(("prod-2".into(), "/var/log/b.log".into()));
+        let back: SpaceEntry = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
+        assert_eq!(back.taken_out, e.taken_out);
+        assert!(!back.same_saved(&SpaceEntry { taken_out: Vec::new(), ..back.clone() }));
+        // A version 2 file goes up without a change to its Highlight Rules.
+        let mut f = SpacesFile { version: 2, spaces: vec![e], ..SpacesFile::empty() };
+        let rules = f.spaces[0].highlights.clone();
+        assert!(f.migrate_highlights(&mut HighlightTemplateStore::default()));
+        assert_eq!((f.version, &f.spaces[0].highlights), (SPACES_VERSION, &rules));
     }
 
     #[test]
@@ -1536,13 +1555,13 @@ mod tests {
     }
 
     #[test]
-    fn the_migration_runs_once_the_version_2_file_has_no_rules_and_loads_the_same() {
+    fn the_migration_runs_once_the_file_written_has_no_rules_and_loads_the_same() {
         // With Log Spaces.
         let mut store = HighlightTemplateStore::default();
         let f = SpacesFile::from_json_in(&v1_file(2, &project_rules()), &mut store).unwrap();
         let json = f.to_json();
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(v["version"], 2);
+        assert_eq!(v["version"], SPACES_VERSION);
         assert!(v.get("rules").is_none(), "{json}");
         let again = SpacesFile::from_json_in(&json, &mut store).unwrap();
         assert_eq!(again, f);

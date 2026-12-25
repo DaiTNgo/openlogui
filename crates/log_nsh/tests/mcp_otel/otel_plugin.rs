@@ -9,7 +9,7 @@
 //! the build) and installed in a config folder of the test's own.
 
 use log_core::log_format::{FormatChoice, LogFormat};
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use log_core::telemetry::{PluginRef, ReaderRef, Src};
 use log_nsh::otel::{self, Model, Phase, Snapshot};
 use log_nsh::spaces::{Reading, Space, SpaceFile};

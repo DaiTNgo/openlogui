@@ -23,18 +23,6 @@ pub fn local_clock_ms() -> i64 {
     chrono::Local::now().naive_local().and_utc().timestamp_millis()
 }
 
-/// An Arrival Time as the TIMESTAMP cell shows it (`10:00:02.123`), from µs
-/// on that clock. Its width in characters is [`ARRIVAL_TEXT_CHARS`].
-pub fn arrival_text(us: i64) -> String {
-    match chrono::DateTime::from_timestamp_micros(us) {
-        Some(at) => at.naive_utc().format("%H:%M:%S%.3f").to_string(),
-        None => String::new(),
-    }
-}
-
-/// The characters of [`arrival_text`].
-pub const ARRIVAL_TEXT_CHARS: usize = 12;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Segment {
     /// The first line, 0-based among the lines held.
@@ -277,11 +265,5 @@ mod tests {
         t.batch(2, &lines(2, "b"), Some(2_000), None);
         let mut c = t.cursor(1).unwrap();
         assert_eq!((c.at(1), c.at(2), c.at(3), c.at(4)), (Some(1_000_000), Some(2_000_000), Some(2_000_000), None));
-    }
-
-    #[test]
-    fn the_text_is_the_time_of_day_with_milliseconds() {
-        assert_eq!(arrival_text(36_002_123_000), "10:00:02.123");
-        assert_eq!(arrival_text(0).len(), ARRIVAL_TEXT_CHARS);
     }
 }

@@ -13,7 +13,6 @@ use crate::devices::trust;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device::Foreground;
-use log_core::device::Kind;
 use log_core::device::ShellEnd;
 use log_core::device::ShellIn;
 use log_core::device;
@@ -58,7 +57,7 @@ pub fn start_shell(w: Ws, name: &str) {
     let (cols, rows) = side(name, |s| s.term_size).unwrap_or((120, 32));
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || device::remote().shell(&d, cols, rows)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().need_commands(&d)?.shell(&d, cols, rows)).await.unwrap_or_else(|e| Err(e.to_string()));
             let mut sh = match r {
                 Ok(sh) => sh,
                 Err(e) => {
@@ -271,7 +270,7 @@ pub fn shell_input(name: &str, m: ShellIn) {
 pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     side(name, |s| s.term = Some(r));
     let name = name.to_string();
-    // Its API is there once it is mounted.
+    // Its API is there once it is mounted, and what was printed is written at its own size once it is laid out.
     set_timeout(Duration::from_millis(1), move || {
         let bytes = side(&name, |s| replay::without_questions(&s.transcript));
         if let Some(api) = term_api(&name) {
@@ -317,13 +316,13 @@ pub fn sync_cwd(w: Ws, name: &str, now: bool) {
         return;
     }
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Ssh {
+    if !d.kind.has_full_files() {
         return;
     }
     let Some(pid) = side(name, |s| s.pid.as_ref().map(|p| p.load(Ordering::SeqCst))) else { return };
     let n = name.to_string();
     spawn(async move {
-        let cwd = blocking(move || device::remote().shell_cwd(&d, pid)).await.ok().flatten();
+        let cwd = blocking(move || device::remote().commands(&d).and_then(|r| r.shell_cwd(&d, pid))).await.ok().flatten();
         let Some(cwd) = cwd else { return };
         let (known, follow, dir, on) = w.dev.rt_with(&n, |rt| (rt.shell_cwd.clone(), rt.follow_cwd, rt.dir.clone(), rt.conn == Conn::On));
         let moved = known.as_ref().is_some_and(|c| c != &cwd);

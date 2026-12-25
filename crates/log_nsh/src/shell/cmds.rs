@@ -56,8 +56,8 @@ pub fn workspace() -> Vec<Command> {
         all("workspace.open_keymap", "Workspace", "Keymap", Some(K::OpenKeymap), None, |w| {
             w.open_settings(log_core::prefs::SetPage::Keymap)
         }),
-        all("workspace.next_tab", "Workspace", "Next Tab", Some(K::NextTab), None, |w| super::keys::step_tab(w, true)),
-        all("workspace.prev_tab", "Workspace", "Previous Tab", Some(K::PrevTab), None, |w| super::keys::step_tab(w, false)),
+        Command { keymap: Some(K::NextTab), ..Command::view("workspace.next_tab", "Workspace", "Next Tab", |cx: &Ctx| super::keys::step_tab(cx, true)) },
+        Command { keymap: Some(K::PrevTab), ..Command::view("workspace.prev_tab", "Workspace", "Previous Tab", |cx: &Ctx| super::keys::step_tab(cx, false)) },
         // A page's tab too (Settings, a Device).
         Command { keymap: Some(K::CloseTab), ..Command::view("workspace.close_tab", "Workspace", "Close Tab", close_tab) },
         // The Preview Tab stays from now on (ADR-0056).

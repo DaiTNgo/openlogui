@@ -69,9 +69,17 @@ fn set_since(tab: Tab, typed: String) {
 }
 
 /// Whether what is typed is a time this log reads (empty is fine).
-fn since_reads(w: Ws, typed: &str) -> bool {
+pub(super) fn since_reads(w: Ws, typed: &str) -> bool {
     typed.trim().is_empty()
         || (crate::filter::compute::time_ok(typed) && w.file.with_untracked(|f| f.as_ref().and_then(|f| read_since(typed, &f.space))).is_some())
+}
+
+/// The time of the last Break of Live Log Space `sp`, when it has one.
+pub(super) fn last_break(w: Ws, sp: &SharedSpace) -> Option<f64> {
+    (crate::live::is_live(w, sp.id) && sp.part.is_none())
+        .then(|| w.live.info().with_untracked(|m| m.get(&sp.id).and_then(|i| i.breaks.keys().next_back().copied())))
+        .flatten()
+        .and_then(|row| own_time(&sp.space, row, false))
 }
 
 /// The items of the New since menu, made at each opening.
@@ -79,10 +87,7 @@ fn since_items(w: Ws, tab: Tab, draft: Signal<String>, at_time: Signal<bool>) ->
     let Some(sp) = w.file.get_untracked() else { return view() };
     let live = crate::live::is_live(w, sp.id);
     let opened = tab.model.get().and_then(|m| m.opened_at);
-    let last_break = (live && sp.part.is_none())
-        .then(|| w.live.info().with_untracked(|m| m.get(&sp.id).and_then(|i| i.breaks.keys().next_back().copied())))
-        .flatten()
-        .and_then(|row| own_time(&sp.space, row, false));
+    let last_break = last_break(w, &sp);
     let current = w.selected.get().and_then(|row| own_time(&sp.space, row, true));
     let from = move |time: Option<f64>| {
         move || {
@@ -205,7 +210,7 @@ pub(super) fn head(w: Ws, tab: Tab, fresh: Memo<Rc<Vec<usize>>>) -> View {
         .on_change(move |s: &str| tab.find.set(s.to_string()))
         .test_id("patterns-find")
         // At its narrowest it shows its placeholder whole: the row stays one with both docks open.
-        .width(FIND.len() as f32 * crate::kit::data_font::char_w() + 2.0 * sp::MD)
+        .width(FIND.len() as f32 * crate::kit::data_font::ui_char_w() + 2.0 * sp::MD)
         .flex_grow(1.0);
     let summary = mono(move || SharedString::from(summary_text(w, tab, fresh)))
         .text_xs()

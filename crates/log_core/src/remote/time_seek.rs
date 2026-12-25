@@ -5,9 +5,9 @@
 //! disagree by a few seconds the final forward scan still lands on the first
 //! line at or after the time.
 
-use crate::live::backward::{ReadAt, START_SLACK_SECS};
-use crate::live::line_time::line_timestamp;
-use crate::live::splitter::decode_line;
+use crate::stream_lines::backward::{ReadAt, START_SLACK_SECS};
+use crate::stream_lines::line_time::line_timestamp;
+use crate::stream_lines::splitter::decode_line;
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 

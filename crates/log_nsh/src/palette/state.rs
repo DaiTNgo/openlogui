@@ -4,7 +4,8 @@ use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
 use log_core::files::archives::UnpackedFrom;
-use log_core::keymap::{self, Keymap};
+use log_core::files::config_file::ConfigFile;
+use log_core::keymap::{self, Keymap, TerminalPlace};
 use nsh_core::prelude::*;
 
 /// The most commands "Recently used" lists.
@@ -61,6 +62,8 @@ pub struct Palette {
     pub(in crate::palette) field: ElementRef,
     /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
     pub(in crate::palette) held: Signal<bool>,
+    /// The terminal with the keyboard, and where it is (see `keys::over_terminal_keys`).
+    pub(in crate::palette) terminal: Signal<Option<(ElementRef, TerminalPlace)>>,
     /// The Unpacked Files of the Archives in Recent, asked of the register each time the palette opens.
     pub(in crate::palette) unpacked: Signal<UnpackedFrom>,
 }
@@ -93,8 +96,14 @@ impl Palette {
             jump: signal(None),
             field: element_ref(),
             held: signal(false),
+            terminal: signal(None),
             unpacked: signal(UnpackedFrom::new()),
         }
+    }
+
+    /// Whether the keys are held ([`Palette::hold_keys`]).
+    pub fn held(self) -> ReadSignal<bool> {
+        self.held.read_only()
     }
 
     /// While `on`, no Command's Shortcut is bound: a key pressed is only heard by who asked for it.
@@ -102,6 +111,21 @@ impl Palette {
         if self.held.get_untracked() != on {
             self.held.set(on);
         }
+    }
+
+    /// `screen` holds only an nsh `Terminal`, at `place`: while it has the keyboard, the Shortcuts that
+    /// skip the shell off macOS (ADR-0053) run their Commands. Called where the screen is made.
+    pub fn watch_terminal(self, screen: ElementRef, place: TerminalPlace) {
+        let left = move || {
+            // The keyboard may be in another terminal by now.
+            if self.terminal.with_untracked(|t| t.is_some_and(|(s, _)| s == screen)) {
+                self.terminal.set(None);
+            }
+        };
+        screen.on_focus_in(move || self.terminal.set(Some((screen, place))));
+        screen.on_focus_out(left);
+        // Taken off the window with the keyboard in it, nobody is left to hear it leave.
+        cleanup(left);
     }
 
     pub fn recent(self) -> ReadSignal<Vec<String>> {
@@ -160,6 +184,11 @@ impl Palette {
         self.keymap.with(|m| crate::kit::shortcut_in(m, k, log_core::files::picker::Platform::current()))
     }
 
+    /// [`Self::shortcut`] as nsh writes keystrokes, for [`crate::kit::key_caps`].
+    pub fn stroke(self, k: keymap::Command) -> String {
+        self.keymap.with(|m| m.shortcuts(k).first().map(stroke_of).unwrap_or_default())
+    }
+
     /// `name` and the shortcut of `k` after it, for a tooltip: `Bottom View  ⌘J`.
     pub fn named(self, name: &str, k: keymap::Command) -> String {
         crate::kit::with_key(name, &self.shortcut(k))
@@ -176,10 +205,14 @@ impl Palette {
 
 // ----- Recently used, kept across restarts -------------------------------------
 
+fn recent_file() -> ConfigFile {
+    ConfigFile::named("palette_recent", "recent commands")
+}
+
 fn load_recent() -> Vec<String> {
-    log_core::files::config_file::read("palette_recent").map(|t| t.lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()).unwrap_or_default()
+    recent_file().text().lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()
 }
 
 pub(super) fn save_recent(r: &[String]) {
-    log_core::files::config_file::write("palette_recent", &r.join("\n"));
+    recent_file().save(&r.join("\n"));
 }

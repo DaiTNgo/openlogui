@@ -20,7 +20,10 @@ pub const PRETTY: &str = log_core::prefs::INSPECTOR_PRETTY;
 /// The most lines of a block the Inspector shows.
 const MAX_BLOCK: usize = 2000;
 /// One level of Pretty's indent: two characters of the Inspector's text.
-pub(super) const INDENT: f32 = font::TREE_INDENT;
+pub(super) fn indent() -> f32 {
+    font::tree_indent()
+}
+
 pub fn pretty_on(w: Ws) -> bool {
     w.set.prefs().with(|p| p.switch(PRETTY))
 }
@@ -37,6 +40,7 @@ pub fn toggle_pretty(w: Ws) {
 pub fn pretty_switch(w: Ws) -> View {
     ibtn(Lucide::Braces, "Pretty: show the JSON of a line indented", "inspector-pretty")
         .checked(move || pretty_on(w))
+        .command(w.palette.keymap(), log_core::keymap::Command::ToggleInspectorPretty)
         .on_press(move || toggle_pretty(w))
 }
 
@@ -107,7 +111,7 @@ pub fn body(w: Ws) -> View {
         let numbered = sp.space.file_numbered();
         let number = |row: usize| if numbered { sp.space.numbering(row).map(|(line, _)| line) } else { None }.unwrap_or(row + 1);
         // A record says which of its line's it is (only the head of a block can be one).
-        let record = rows.first().and_then(|&r| sp.space.record_number(r).map(|(k, of)| super::record_said(number(r), k, of)));
+        let record = rows.first().and_then(|&r| sp.space.record_number(r).map(|(k, of)| log_core::index::records::record_said(number(r), k, of)));
         let mut text_col = view().flex_1().min_w(px(0.0));
         let mut hits_k = 0usize;
         for (i, (&row, line)) in rows.iter().zip(&lines).enumerate() {
@@ -121,7 +125,7 @@ pub fn body(w: Ws) -> View {
                 pieces.push(crate::inspector::pretty::Piece { line: i, range: p.range.clone() });
                 // A Pretty line's rows are one line to a copy: nothing between them.
                 let t = piece(line, p.range.clone(), &look, "inspector-hit", &mut hits_k).continues_text(k > 0).whitespace_normal().test_id(&format!("inspector-piece-{}-{k}", row + 1));
-                texts = texts.child(view().pl(px(p.depth as f32 * INDENT)).child(t));
+                texts = texts.child(view().pl(px(p.depth as f32 * indent())).child(t));
             }
             text_col = text_col.child(
                 view()

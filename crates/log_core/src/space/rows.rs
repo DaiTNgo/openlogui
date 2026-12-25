@@ -7,31 +7,46 @@ use crate::view_data::BoundRows;
 use super::space::Space;
 use super::space::SpaceFile;
 
-/// The rows a trim of the Live Window took from a build ([`Space::rows_trimmed`]), ascending.
+/// How a newer build of a Live Log Space numbers the rows of an older one ([`Space::rows_moved`]):
+/// the first lines of its files left, new lines came in among or after the rest, which keep their order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Trimmed {
-    rows: Vec<usize>,
+pub struct Moved {
+    /// The older build's rows that left, ascending.
+    gone: Vec<usize>,
+    /// For each new row, ascending, how many of the rows that stayed are above it.
+    came: Vec<usize>,
 }
 
-impl Trimmed {
+impl Moved {
     /// Where row `n` of the older build is now; `None`: it left.
     pub fn now_at(&self, n: usize) -> Option<usize> {
-        self.rows.binary_search(&n).err().map(|gone| n - gone)
+        let stayed = n - self.gone.binary_search(&n).err()?;
+        Some(stayed + self.came.partition_point(|&above| above <= stayed))
     }
 
     /// `rows` (ascending) as they are numbered now, without those that left.
     pub fn now_of(&self, rows: &[usize]) -> Vec<usize> {
-        let mut gone = 0;
+        let (mut gone, mut came) = (0, 0);
         let mut out = Vec::with_capacity(rows.len());
         for &n in rows {
-            while self.rows.get(gone).is_some_and(|&g| g < n) {
+            while self.gone.get(gone).is_some_and(|&g| g < n) {
                 gone += 1;
             }
-            if self.rows.get(gone) != Some(&n) {
-                out.push(n - gone);
+            if self.gone.get(gone) == Some(&n) {
+                continue;
             }
+            let stayed = n - gone;
+            while self.came.get(came).is_some_and(|&above| above <= stayed) {
+                came += 1;
+            }
+            out.push(stayed + came);
         }
         out
+    }
+
+    /// Whether lines left (a trim of the Live Window).
+    pub fn trimmed(&self) -> bool {
+        !self.gone.is_empty()
     }
 }
 
@@ -214,44 +229,69 @@ impl Space {
         })
     }
 
-    /// The rows of `before`, an older build of this Live Log Space, that a trim of the Live Window
-    /// took: the first lines of its files. `None` when no line left that way, or when the rows that
-    /// stayed are not this build's first rows in the same order (lines merged in among them, another
-    /// Row Order, older lines loaded). Costs the rows down to the last one that left.
-    pub fn rows_trimmed(&self, before: &Space) -> Option<Trimmed> {
+    /// Where the rows of `before`, an older build of this Live Log Space, are in this one. `None`
+    /// when this is not that build with lines gone from the start of its files and new ones at their
+    /// ends (other files, another Row Order, older lines loaded). Costs the rows of `before` down to
+    /// the last one that left, and those of this build up to the first new one,
+    /// and both up from the end to a line of each file.
+    pub fn rows_moved(&self, before: &Space) -> Option<Moved> {
         if self.files.len() != before.files.len() {
             return None;
         }
-        let mut left = Vec::with_capacity(self.files.len());
+        // Of each file: how many of its first lines left, and the place of its first new line.
+        let mut ends = Vec::with_capacity(self.files.len());
         for (old, new) in before.files.iter().zip(&self.files) {
             let ((was, from), (is, to)) = (old.row_key?, new.row_key?);
             if was != is || to < from {
                 return None;
             }
-            left.push(((to - from) as usize).min(old.line_count()));
+            ends.push(((to - from) as usize, 0));
         }
-        let total: usize = left.iter().sum();
-        if total == 0 {
-            return None;
-        }
-        let mut rows = Vec::with_capacity(total);
-        for n in 0..before.len() {
-            if rows.len() == total {
+        // How many lines each file had then: from the rows, since builds share the file, which grew.
+        let mut had: Vec<Option<usize>> = before.files.iter().map(|f| (f.line_count() == 0).then_some(0)).collect();
+        for n in (0..before.len()).rev() {
+            if had.iter().all(Option::is_some) {
                 break;
             }
-            if before.at(n).is_some_and(|(f, line)| line < left[f]) {
-                rows.push(n);
+            let (f, line) = before.at(n)?;
+            had[f].get_or_insert(line + 1);
+        }
+        for (end, had) in ends.iter_mut().zip(had) {
+            let had = had.unwrap_or(0);
+            *end = (end.0.min(had), had - end.0.min(had));
+        }
+        let left: usize = ends.iter().map(|e| e.0).sum();
+        let stayed = before.len().checked_sub(left).filter(|&n| n > 0)?;
+        let new = self.len().checked_sub(stayed)?;
+        let mut gone = Vec::with_capacity(left);
+        for n in 0..before.len() {
+            if gone.len() == left {
+                break;
+            }
+            if before.at(n).is_some_and(|(f, line)| line < ends[f].0) {
+                gone.push(n);
             }
         }
-        let trimmed = Trimmed { rows };
-        // The last row that stayed is where it must be when nothing came in above it; a few
-        // others, against another order of the same rows.
+        let mut came = Vec::with_capacity(new);
+        for n in (0..self.len()).rev() {
+            if came.len() == new {
+                break;
+            }
+            if self.at(n).is_some_and(|(f, line)| line >= ends[f].1) {
+                // The new rows above it are those not met yet.
+                came.push(n.checked_sub(new - came.len() - 1)?);
+            }
+        }
+        if gone.len() != left || came.len() != new {
+            return None;
+        }
+        came.reverse();
+        let moved = Moved { gone, came };
+        // A few rows are where this says, against another order of the same lines.
         let len = before.len();
-        let stayed = len.checked_sub(trimmed.rows.len()).filter(|&n| n > 0)?;
-        let last = (0..len).rev().find(|n| trimmed.rows.binary_search(n).is_err())?;
         let step = (len / 16).max(1);
-        let same = |n: usize| trimmed.now_at(n).is_none_or(|to| before.row_key(n) == self.row_key(to));
-        (trimmed.now_at(last) == Some(stayed - 1) && same(last) && (0..len).step_by(step).all(same)).then_some(trimmed)
+        let same = |n: usize| moved.now_at(n).is_none_or(|to| before.row_key(n) == self.row_key(to));
+        (same(len - 1) && (0..len).step_by(step).all(same)).then_some(moved)
     }
 
     /// Rows `from..from + count`, parsed (time, level, tag, message, source).

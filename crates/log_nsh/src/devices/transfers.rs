@@ -1,10 +1,10 @@
 //! Devices: Upload and Download, with their target names.
 
-use crate::files::paths::copies_root;
 use crate::devices::Rt;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device;
+use log_core::unpack::{Platform, local_file_name, name_key};
 use std::path::Path;
 use std::path::PathBuf;
 use super::files_view;
@@ -27,12 +27,6 @@ pub fn picked_files(rt: &Rt) -> Vec<String> {
 
 pub(super) fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
-}
-
-
-/// Where copies of a Device's files are kept to open as Log Spaces.
-pub fn copies_dir(name: &str) -> PathBuf {
-    copies_root().join(name)
 }
 
 /// Runs one transfer in the background, its progress in Transfers: one
@@ -74,7 +68,7 @@ pub(super) fn targets_in(to: &Path, name: &str, files: &[String]) -> Vec<PathBuf
     // A Device's name is put in a file name as it is, but for what a path cannot hold.
     let device = name.replace(['/', '\\', ':'], "_");
     let pairs: Vec<(String, String)> = files.iter().map(|f| (device.clone(), f.trim_end_matches('/').to_string())).collect();
-    let targets: Vec<PathBuf> = log_core::remote::download::download_names(&pairs, &existing).into_iter().map(|n| to.join(n)).collect();
+    let targets: Vec<PathBuf> = log_core::remote::download::download_names(&pairs, &existing, Platform::current()).into_iter().map(|n| to.join(n)).collect();
     saving.extend(targets.iter().cloned());
     targets
 }
@@ -82,16 +76,23 @@ pub(super) fn targets_in(to: &Path, name: &str, files: &[String]) -> Vec<PathBuf
 /// Where Files' quick Download saves `files` in `to`: each under its own
 /// name, else `name (1).ext` and the next number, as a browser does, never a
 /// name a file there has nor a download still running. The names are kept
-/// for these downloads until [`download_ended`].
+/// for these downloads until [`download_ended`]. What this platform cannot
+/// write in a name is changed first (`a:b.log` is `a_b.log` on Windows).
 pub fn targets_numbered(to: &Path, files: &[String]) -> Vec<PathBuf> {
+    numbered_on(to, files, Platform::current())
+}
+
+fn numbered_on(to: &Path, files: &[String], platform: Platform) -> Vec<PathBuf> {
+    let key = |n: &str| name_key(n, platform);
     let mut saving = SAVING.lock().unwrap();
     let mut taken: std::collections::HashSet<String> = std::fs::read_dir(to).map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     taken.extend(saving.iter().filter(|p| p.parent() == Some(to)).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
+    taken = taken.iter().map(|n| key(n)).collect();
     let mut out = Vec::new();
     for f in files {
-        let name = base(f);
-        let free = if taken.contains(&name) { files_view::keep_both_name(&name, |c| taken.contains(c)) } else { name };
-        taken.insert(free.clone());
+        let name = local_file_name(&base(f), platform);
+        let free = if taken.contains(&key(&name)) { files_view::keep_both_name(&name, |c| taken.contains(&key(c))) } else { name };
+        taken.insert(key(&free));
         out.push(to.join(free));
     }
     saving.extend(out.iter().cloned());
@@ -166,5 +167,20 @@ mod tests {
         download_ended(&to.join("db.log"));
         let _ = std::fs::remove_dir_all(&to);
     }
-}
 
+    #[test]
+    fn a_quick_download_takes_a_name_this_platform_can_write() {
+        let to = std::env::temp_dir().join(format!("log_nsh_numbered_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&to);
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(to.join("App.log"), "mine").unwrap();
+        let files = ["/v/a:b.log", "/v/a_b.log", "/v/app.log"].map(str::to_string);
+        let w = numbered_on(&to, &files, Platform::Windows);
+        assert_eq!(names(&w), ["a_b.log", "a_b (1).log", "app (1).log"]);
+        w.iter().for_each(|p| download_ended(p));
+        let u = numbered_on(&to, &files, Platform::Unix);
+        assert_eq!(names(&u), ["a:b.log", "a_b.log", "app.log"]);
+        u.iter().for_each(|p| download_ended(p));
+        let _ = std::fs::remove_dir_all(&to);
+    }
+}

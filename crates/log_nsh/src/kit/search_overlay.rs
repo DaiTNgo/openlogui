@@ -10,7 +10,7 @@ use crate::kit::tokens::AppTheme;
 use crate::kit::{DIALOG_MAX_H, FIELD_BAR_H, cap, icon, mono, spacer, sp, ui};
 use crate::size;
 
-/// The height of an [`overlay_head`], for a list that works out where to scroll.
+/// The height of an [`overlay_head`] (through `size::text_h`), for a list that works out where to scroll.
 pub(crate) const OVERLAY_HEAD_H: f32 = size::LINE_LG;
 
 /// The widest the note beside the field gets, so the field keeps its room.
@@ -36,7 +36,7 @@ pub(crate) fn overlay_card(width: f32) -> View {
 /// cut short when it is long.
 pub(crate) fn overlay_field(glyph: Option<Icon>, field: Input, note: Option<Text>) -> View {
     let mut bar = view()
-        .h(px(FIELD_BAR_H))
+        .h(px(size::text_h(FIELD_BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -58,7 +58,7 @@ pub(crate) fn overlay_field(glyph: Option<Icon>, field: Input, note: Option<Text
 
 /// The heading of a group of rows.
 pub(crate) fn overlay_head(label: impl IntoReactive<SharedString>) -> View {
-    view().h(px(OVERLAY_HEAD_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(label))
+    view().h(px(size::text_h(OVERLAY_HEAD_H))).flex_none().justify_end().pb_1().px_3p5().child(cap(label))
 }
 
 /// What leads an [`overlay_row`], before its name.

@@ -7,6 +7,8 @@ use nsh_core::element::ComponentBuilder;
 use nsh_core::{AccessibilityState, Checked};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use log_core::files::picker::Platform;
+use log_core::keymap::{Command, Keymap};
 use nsh_icon::Icon;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +16,9 @@ use crate::kit::alpha;
 use crate::kit::colors;
 use crate::kit::icon;
 use crate::kit::mono;
+use crate::kit::keyed;
 use crate::kit::more_dots;
+use crate::kit::shortcut_in;
 use crate::kit::row_focus::{Held, RowFocus};
 use crate::kit::soft_ground;
 use crate::kit::ui;
@@ -65,9 +69,10 @@ pub(crate) trait HoverSoft: Interactive {
 
 impl<T: Interactive> HoverSoft for T {}
 
-/// Something to press: the pointer cursor, the HOVER and pressed grounds, and the ring of the keyboard focus.
+/// Something to press: the HOVER and pressed grounds, and the ring of the keyboard focus. The cursor stays the arrow
+/// (ADR-0047: the hand is for links to outside the app).
 pub(crate) fn pressable() -> View {
-    view().cursor_pointer().hover_bg().focus_visible(focus_ring)
+    view().hover_bg().focus_visible(focus_ring)
 }
 
 /// What a row made of [`row_btn`] / [`pressable`] says to screen readers beside its label.
@@ -118,7 +123,6 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
             .px_1p5()
             .py(px(1.0))
             .rounded_md()
-            .cursor_pointer()
             .focus_visible(focus_ring)
             .test_id(id.as_ref())
             .on_press(press)
@@ -153,7 +157,7 @@ pub(crate) enum BtnTone {
     Danger,
 }
 
-/// The height of a button: `BTN_XS`, `BTN_SM`, `BTN`, `ROW_H`, `SMALL_BAR_H`.
+/// The height of a button: `BTN_XS`, `BTN_SM`, `BTN`, `ROW_H`, `SMALL_BAR_H`. One with text grows with it ([`Btn::side`]).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum BtnSize {
     Xs,
@@ -225,6 +229,8 @@ pub(crate) struct Btn {
     /// The tooltip is a sentence: it wraps.
     long_tip: bool,
     no_tip: bool,
+    /// The Command the button runs: its Shortcut is said in the tooltip.
+    command: Option<(ReadSignal<Keymap>, Command)>,
     in_row: bool,
     focus: bool,
     held: Option<Held>,
@@ -273,6 +279,7 @@ fn new_btn(label: Option<Reactive<SharedString>>, id: impl AsRef<str>, appearanc
         tip: None,
         long_tip: false,
         no_tip: false,
+        command: None,
         in_row: false,
         focus: true,
         held: None,
@@ -329,7 +336,7 @@ pub(crate) fn remove_btn(name: impl Into<SharedString>, id: impl AsRef<str>) -> 
 
 /// A toggle of the status bar or of a dock's head: only its icon takes the accent while `on`.
 pub(crate) fn dock_btn(icon: Icon, name: impl Into<SharedString>, id: impl AsRef<str>, on: impl IntoReactive<bool>) -> Btn {
-    ibtn(icon, name, id).size(BtnSize::Medium).appearance(Appearance::Transparent).checked(on).no_tip()
+    ibtn(icon, name, id).size(BtnSize::Medium).appearance(Appearance::Transparent).checked(on)
 }
 
 /// The colors of a [`Btn`] at rest and under the pointer; `on_*` while checked.
@@ -539,6 +546,14 @@ impl Btn {
         self
     }
 
+    /// The button runs `command`: the tooltip says its name (the [`Btn::tip`], else the [`ibtn`]'s name, else what
+    /// is read or written on it) and its Shortcut as `keymap` has it now.
+    pub(crate) fn command(mut self, keymap: ReadSignal<Keymap>, command: Command) -> Self {
+        self.command = Some((keymap, command));
+        self.no_tip = false;
+        self
+    }
+
     /// Inside a row or field: the stronger hover, which shows over the row's own.
     pub(crate) fn in_row(mut self) -> Self {
         self.in_row = true;
@@ -607,10 +622,6 @@ impl Btn {
             .test_id(&self.id);
         v = self.pressed_face(v, &paint);
         v = self.spaced(v);
-        v = match self.disabled.clone() {
-            Some(off) => v.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
-            None => v.cursor_pointer(),
-        };
         if let Some(name) = self.spoken() {
             v = v.label(name);
         }
@@ -618,6 +629,13 @@ impl Btn {
             v = v.focusable(false);
         }
         self.content(v, &paint)
+    }
+
+    /// How high it is, and how wide when it is square: with text in it, it grows with the text; an icon alone does not.
+    fn side(&self) -> f32 {
+        let side = self.box_size.unwrap_or(self.size.height());
+        let has_text = self.label.is_some() || self.badge.is_some() || self.secondary.is_some() || self.key.is_some();
+        if has_text { size::text_h(side) } else { side }
     }
 
     /// Whether it has an edge and its own ground.
@@ -632,7 +650,31 @@ impl Btn {
     }
 
     fn spoken(&self) -> Option<Reactive<SharedString>> {
-        self.name.clone().or_else(|| self.title.clone().map(Reactive::Static))
+        self.name.clone().or_else(|| self.title.clone().map(|t| self.with_shortcut(Reactive::Static(t))))
+    }
+
+    /// `text` with the Shortcut of [`Btn::command`], if the button runs one.
+    fn with_shortcut(&self, text: Reactive<SharedString>) -> Reactive<SharedString> {
+        let Some((keymap, command)) = self.command else { return text };
+        let text: Rc<dyn Fn() -> SharedString> = match text {
+            Reactive::Static(t) => Rc::new(move || t.clone()),
+            Reactive::Bound(f) => f,
+        };
+        Reactive::Bound(Rc::new(move || {
+            let key = keymap.with(|m| shortcut_in(m, command, Platform::current()));
+            SharedString::from(keyed(&text(), &key))
+        }))
+    }
+
+    /// What the tooltip says; None: no tooltip.
+    fn tooltip_text(&self) -> Option<Reactive<SharedString>> {
+        if self.no_tip {
+            return None;
+        }
+        let given = self.tip.clone().or_else(|| self.title.clone()).map(Reactive::Static);
+        // A text button has a tooltip only for its Command.
+        let text = given.or_else(|| self.command.and_then(|_| self.name.clone().or_else(|| self.label.clone())))?;
+        Some(self.with_shortcut(text))
     }
 
     fn paint(&self) -> BtnPaint {
@@ -726,7 +768,7 @@ impl Btn {
     /// The box that keeps the look: size, ground, edge, hover, the tooltip and the dimmed state.
     fn outer(&self, paint: &BtnPaint) -> View {
         let (bg, hover_bg, hover_edge, on_bg, on_edge) = (paint.bg, paint.hover_bg, paint.hover_edge, paint.on_bg, paint.on_edge);
-        let side = self.box_size.unwrap_or(self.size.height());
+        let side = self.side();
         let mut v = if self.joined { view().h_full() } else { view().h(px(side)) }.flex_none().flex_row();
         if self.cut {
             // Never less than a square, with room for the "…".
@@ -796,10 +838,8 @@ impl Btn {
         if !self.hover_inside() {
             v = if self.solid() { v.hover(move |s| s.bg(hover_bg).border_color(hover_edge)) } else { v.hover(move |s| s.bg(hover_bg)) };
         }
-        if !self.no_tip {
-            if let Some(t) = self.tip.clone().or_else(|| self.title.clone()) {
-                v = v.tooltip(if self.long_tip { crate::kit::overlay::tip_wrapped(t) } else { crate::kit::overlay::tip(t) });
-            }
+        if let Some(t) = self.tooltip_text() {
+            v = v.tooltip(if self.long_tip { crate::kit::overlay::tip_wrapped(t) } else { crate::kit::overlay::tip_live(t) });
         }
         if let Some(off) = self.disabled.clone() {
             v = v.disabled(move || off());
@@ -825,7 +865,7 @@ impl Btn {
     /// The room around a label; an icon alone and a square box have none.
     fn spaced<E: Element>(&self, e: E) -> E {
         if self.label.is_none() || self.box_size.is_some() {
-            // An icon with a count beside it (⋯ "2 of 3").
+            // An icon with a count beside it.
             return if self.badge.is_some() { e.gap_1() } else { e };
         }
         if !self.solid() {
@@ -870,18 +910,31 @@ impl Btn {
         // A toggle and a quiet button are in the regular weight.
         let strong = self.solid() && self.checked.is_none();
         if let Some(label) = self.label.clone() {
-            let text = if self.mono {
-                mono(label).font_weight(FontWeight::SEMIBOLD)
-            } else if strong {
-                ui(label).font_weight(FontWeight::MEDIUM)
-            } else {
-                ui(label)
+            let (is_mono, cut, id) = (self.mono, self.cut, self.id.clone());
+            let color: Rc<dyn Fn() -> AdaptiveColor> = match self.label_color.clone() {
+                Some(color) => color,
+                None => Rc::new(tinted(fg)),
             };
-            let text = if self.cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{}-label", self.id)) } else { text };
-            e = e.child(match self.label_color.clone() {
-                Some(color) => text.text_color(move || color()),
-                None => text.text_color(tinted(fg)),
-            });
+            let made = move |label: Reactive<SharedString>| {
+                let text = if is_mono {
+                    mono(label).font_weight(FontWeight::SEMIBOLD)
+                } else if strong {
+                    ui(label).font_weight(FontWeight::MEDIUM)
+                } else {
+                    ui(label)
+                };
+                let text = if cut { text.truncate().flex_shrink(1.0).min_w(px(0.0)).test_id(&format!("{id}-label")) } else { text };
+                let color = color.clone();
+                text.text_color(move || color())
+            };
+            e = match label {
+                // Beside a mark a label may be empty (a bar's compact form): then it takes no gap.
+                Reactive::Bound(said) if self.media.is_some() => {
+                    let empty = said.clone();
+                    e.child(when(move || !empty().is_empty(), move || made(Reactive::Bound(said.clone()))))
+                }
+                label => e.child(made(label)),
+            };
         }
         if let Some(tail) = &self.tail {
             e = e.child(tail());
@@ -891,7 +944,18 @@ impl Btn {
             e = e.child(text.text_color(theme().faint()));
         }
         if let Some(text) = self.badge.clone() {
-            e = e.child(ui(text).text_color(theme().primary).test_id(&format!("{}-badge", self.id)));
+            let id = format!("{}-badge", self.id);
+            e = match text {
+                Reactive::Static(t) => e.child(ui(t).text_color(theme().primary).test_id(&id)),
+                // Nothing while it is empty: no gap either.
+                Reactive::Bound(said) => {
+                    let empty = said.clone();
+                    e.child(when(move || !empty().is_empty(), move || {
+                        let said = said.clone();
+                        ui(move || said()).flex_none().text_color(theme().primary).test_id(&id)
+                    }))
+                }
+            };
         }
         if let Some(path) = self.icon.filter(|_| self.icon_position == IconPosition::After) {
             e = e.child(icon(path, glyph).text_color(tinted(icon_fg)));
@@ -913,10 +977,6 @@ impl Btn {
         }
         e = self.cornered(e);
         e = self.spaced(e);
-        e = match self.disabled.clone() {
-            Some(off) => e.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
-            None => e.cursor_pointer(),
-        };
         if self.hover_inside() {
             let over = if self.in_row { colors::hover_in_hover() } else { colors::fg_over(alpha::HOVER_OVERLAY) };
             e = e.hover(move |s| s.bg(over));
@@ -1012,7 +1072,7 @@ impl SplitBtn {
         (action.joined, arrow.joined) = (true, true);
         let paint = action.paint();
         let filled = action.appearance == Appearance::Primary;
-        let v = view().h(px(action.size.height())).flex_none().flex_row().rounded_md().overflow_hidden();
+        let v = view().h(px(action.side())).flex_none().flex_row().rounded_md().overflow_hidden();
         let (v, line) = match paint.edge.filter(|_| !filled) {
             Some(edge) => (v.border_1().border_color(edge), edge),
             None => (v, theme().background),

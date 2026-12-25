@@ -11,7 +11,7 @@ use log_core::index::arrival::ArrivalTable;
 use log_core::index::file::IndexedFile;
 use log_core::index::indexing::IndexOptions;
 use log_core::index::{BytesSource, ByteSource};
-use log_core::space_view::ParsedFile;
+use log_core::parsed_file::ParsedFile;
 use log_nsh::files::clock_ms;
 use log_nsh::spaces::{Reading, Space, SpaceFile};
 use std::sync::Arc;

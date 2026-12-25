@@ -3,10 +3,11 @@
 use crate::spaces::{CONTENTS_LABELS, RULER_BUCKETS, SharedSpace};
 use crate::files::paths::{self as picker, Recent};
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind, schedule_save};
+use crate::spaces::state::{Read, ReadKind};
 use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,7 +17,17 @@ use std::sync::Arc;
 fn name_of(paths: &[PathBuf]) -> String {
     match paths {
         [one] if log_core::files::archives::kind(one).is_some() => log_core::files::archives::space_name(one),
-        _ => crate::spaces::timeline::space_name(paths),
+        _ => crate::spaces::timeline::space_name(&paths.iter().map(|p| called(p)).collect::<Vec<_>>()),
+    }
+}
+
+/// The path that names `p`: a Remote Copy is called as its file is on the
+/// Device (Windows cannot write every name, so its own may differ), any other
+/// file as it is.
+fn called(p: &Path) -> PathBuf {
+    match SourceSpec::of_path(p) {
+        SourceSpec::RemoteCopy { device, path, .. } => PathBuf::from(format!("{device}{path}")),
+        _ => p.to_path_buf(),
     }
 }
 
@@ -126,6 +137,8 @@ struct Guard {
     /// It only reads the files with the Log Formats the entry is kept with
     /// now, which show already (`format_switch`).
     switch: bool,
+    /// It brings nothing the entry does not keep already (`reads`).
+    kept: bool,
 }
 
 /// `all` (called `all_names`) with each of `paths` not in it yet, called by
@@ -136,7 +149,7 @@ fn with_new(mut all: Vec<PathBuf>, mut all_names: Vec<String>, paths: Vec<PathBu
         let given = names.next();
         if !all.contains(&p) {
             all.push(p.clone());
-            let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[p], &all_names).remove(0));
+            let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[called(&p)], &all_names).remove(0));
             all_names.push(n);
         }
     }
@@ -165,7 +178,7 @@ pub fn open_new_space(w: Ws, paths: Vec<PathBuf>, name: Option<String>, names: V
 
 /// Shows the Static Log Space `id` (or its file `part` alone, a File View) in its tab, or a
 /// new one: read again from its files first when no tab had it. `live::open_entry::open_entry`
-/// calls it for every Log Space but a Live one not read.
+/// calls it for every Log Space but a Live one not read. Chosen again while it is being read, it reads on.
 pub fn open_static_entry(w: Ws, id: u64, part: Option<usize>) {
     let Some(e) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).cloned()) else { return };
     if let Some(space) = e.loaded.clone() {
@@ -177,6 +190,9 @@ pub fn open_static_entry(w: Ws, id: u64, part: Option<usize>) {
     }
     if e.sources.is_empty() {
         w.say(format!("Could not open {}: none of its files is here", e.name));
+        return;
+    }
+    if crate::spaces::reads::is_opening(w, &e, part) {
         return;
     }
     // A file not there opens as missing; an old Archive Entry is
@@ -230,7 +246,7 @@ fn open_as(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, 
             for p in &paths {
                 let given = names.next();
                 if !e.sources.iter().any(|s| s.local_path().as_ref() == Some(p)) {
-                    let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(std::slice::from_ref(p), &e.names).remove(0));
+                    let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[called(p)], &e.names).remove(0));
                     e.sources.push(SourceSpec::of_path(p));
                     e.names.push(n);
                 }
@@ -273,7 +289,7 @@ fn load(w: Ws, id: u64, opened: bool, part: Option<usize>, switch: bool, plan: P
     }
     let tabbed = w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id));
     let recent = next.sources.iter().filter_map(|s| s.local_path()).collect();
-    let guard = Guard { base, plan, tabbed, opened, switch };
+    let guard = Guard { kept: next.same_saved(&base), base, plan, tabbed, opened, switch };
     let format = next.format.clone();
     let file_formats = next.file_formats.clone();
     read(w, Some(id), next.name.clone(), recent, part, None, Some(guard), format, file_formats, None, move || next.open_files());
@@ -348,6 +364,13 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
     let all = recent_paths;
     let count = all.len();
     let switch = guard.as_ref().is_some_and(|g| g.switch);
+    let progress = log_core::files::archives::Progress::new();
+    let (kind, kept) = match &guard {
+        Some(g) => (if g.switch { ReadKind::Switch } else { ReadKind::Again }, g.kept),
+        // Lines that show already, of an entry changed since, are read to the end.
+        None => (ReadKind::Open, id.is_some_and(|id| w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.loaded.is_none())))),
+    };
+    let key = crate::spaces::reads::begin(w, Read::new(kind, id, part, kept, quiet.is_some(), progress.clone()));
     if !switch {
         crate::spaces::set_status(w, format!("Opening {}…", crate::kit::plural(count, "file")));
     }
@@ -355,7 +378,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
     // An agent's read shows nothing; the user's says where Archives were unpacked.
     let shows_progress = quiet.is_none();
     if shows_progress && !switch {
-        crate::spaces::set_load_pct(w, Some(0));
+        crate::spaces::reads::progressed(w, Some(key), 0);
     }
     let noted = log_core::files::archives::take_noted();
     let had_noted = !noted.is_empty();
@@ -370,7 +393,6 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
         let label = space_label.clone();
         let label_for_log = space_label.clone();
         // An Archive unpacks beside itself and opens as the files it gave.
-        let progress = log_core::files::archives::Progress::new();
         if had_noted {
             progress.mark_had_archive();
         }
@@ -388,9 +410,9 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
                 }
             }
             let idx_progress = shows_progress.then(|| unpack_progress.begin_indexing(&opened));
-            Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed, &scope).map(|sp| {
+            Space::open_in_with_progress_ordered(&crate::formats::library(), label, &opened, &names, format, &file_formats, RULER_BUCKETS, CONTENTS_LABELS, idx_progress, row_order, numbering, &listed, &scope, &unpack_progress.cancel_flag()).map(|sp| {
                 // The file Shown Alone is read too: it takes its place with the Log Space.
-                if let Some(i) = part.filter(|_| switch) {
+                if let Some(i) = part.filter(|_| switch && !unpack_progress.cancelled()) {
                     let _ = sp.alone(i);
                 }
                 (Opened::Read(sp), reports)
@@ -399,9 +421,18 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
         // The status line and loading bar follow unpacking & indexing while the read runs off the UI thread.
         let job = blocking(open);
         let read = match id.filter(|_| switch) {
-            Some(id) => switching(w, id, &progress, job).await,
-            None => unpacking(w, &progress, shows_progress, &space_label, job).await,
+            Some(id) => switching(w, id, key, &progress, job).await,
+            None => unpacking(w, &progress, shows_progress, Some(key), &space_label, job).await,
         };
+        crate::spaces::reads::ended(w, key);
+        if progress.cancelled() {
+            // Stopped (`reads`), which cleared what showed of it; what it read is dropped.
+            if let Some(then) = quiet {
+                crate::spaces::set_status(w, String::new());
+                then(w, Err(format!("{label_for_log} was removed or changed while it was read")));
+            }
+            return;
+        }
         match read {
             Ok(Ok((Opened::Existing(found, name), _))) => {
                 crate::spaces::set_status(w, String::new());
@@ -608,9 +639,9 @@ fn show_switched(w: Ws, id: u64, sp: Space, part: Option<usize>) {
 }
 
 /// Waits for `job`, which reads the Log Space `id` again with another Log
-/// Format: the loading bar and "Reading as ‹format›… 42%" show once it took
+/// Format (the read `key`): the loading bar and "Reading as ‹format›… 42%" show once it took
 /// [`QUIET`](crate::spaces::format_switch::QUIET), while that is the format picked last.
-async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Progress, mut job: tokio::task::JoinHandle<T>) -> Result<T, tokio::task::JoinError> {
+async fn switching<T>(w: Ws, id: u64, key: u64, progress: &log_core::files::archives::Progress, mut job: tokio::task::JoinHandle<T>) -> Result<T, tokio::task::JoinError> {
     let format = || crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space.reading.format.clone());
     let ours = format();
     let mut wait = crate::spaces::format_switch::QUIET;
@@ -619,9 +650,9 @@ async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Prog
             r = &mut job => return r,
             _ = timer(wait) => {
                 wait = UNPACK_TICK;
-                if ours.is_some() && format() == ours {
+                if !progress.cancelled() && ours.is_some() && format() == ours {
                     let percent = progress.bar_percent();
-                    crate::spaces::set_load_pct(w, Some(percent));
+                    crate::spaces::reads::progressed(w, Some(key), percent);
                     crate::spaces::set_status(w, crate::spaces::format_switch::reading_line(ours.as_ref().and_then(Option::as_ref), Some(percent)));
                 }
             }
@@ -631,11 +662,13 @@ async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Prog
 
 /// Waits for `job`, a blocking task that unpacks/indexes with `progress`,
 /// updating `load_pct` continuously and `status` while unpacking (`show`:
-/// off for an agent's read, which shows nothing).
+/// off for an agent's read, which shows nothing). `read`: its key in
+/// [`reads`](crate::spaces::reads), whose tab shows the percent.
 pub(crate) async fn unpacking<T>(
     w: Ws,
     progress: &log_core::files::archives::Progress,
     show: bool,
+    read: Option<u64>,
     space_label: &str,
     mut job: tokio::task::JoinHandle<T>,
 ) -> Result<T, tokio::task::JoinError> {
@@ -643,10 +676,10 @@ pub(crate) async fn unpacking<T>(
         tokio::select! {
             r = &mut job => return r,
             _ = timer(UNPACK_TICK) => {
-                if !show {
+                if !show || progress.cancelled() {
                     continue;
                 }
-                crate::spaces::set_load_pct(w, Some(progress.bar_percent()));
+                crate::spaces::reads::progressed(w, read, progress.bar_percent());
                 if let Some((name, percent)) = progress.snapshot() {
                     crate::spaces::set_status(w, unpacking_line(&name, percent));
                 } else if progress.had_archive() {

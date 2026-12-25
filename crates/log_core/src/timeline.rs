@@ -43,22 +43,17 @@ impl MergedTimeline {
     }
 }
 
-/// A row has its own timestamp when it is a finite, positive number.
-fn has_timestamp(entry: &LogEntry) -> bool {
-    entry.has_time && entry.timestamp.is_finite() && entry.timestamp > 0.0
-}
-
 /// The timestamp each entry sorts by, or `None` when the file has no
 /// timestamp at all. A continuation line takes the timestamp of the row above
 /// it; lines before the first timestamp take that first timestamp.
 fn effective_timestamps(entries: &[LogEntry]) -> Option<Vec<f64>> {
-    let first = entries.iter().find(|e| has_timestamp(e))?.timestamp;
+    let first = entries.iter().find(|e| e.has_timestamp())?.timestamp;
     let mut current = first;
     Some(
         entries
             .iter()
             .map(|e| {
-                if has_timestamp(e) {
+                if e.has_timestamp() {
                     current = e.timestamp;
                 }
                 current

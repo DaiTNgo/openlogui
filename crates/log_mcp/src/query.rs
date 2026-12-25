@@ -5,6 +5,7 @@ use crate::logs::{Log, View};
 use crate::patterns;
 use log_core::row_text::Options as RowOptions;
 use log_core::filter::{FilterState, ValueState, parse_time_bound};
+use log_core::filter_index::ColumnIndex;
 use log_core::palette::Tone;
 use log_core::row_count::Counter;
 use log_core::row_set::RowSet;
@@ -54,6 +55,11 @@ pub struct Page {
     pub with_block: bool,
 }
 
+/// Whether some row has a value in the column.
+fn has_values(c: &ColumnIndex) -> bool {
+    c.overflow || c.values.iter().any(|v| v.count > 0)
+}
+
 /// The rows passing `pick`, ascending (blocking), and what to say of a value
 /// in `where` that no row has: an empty answer must not look like a clean log.
 pub(crate) fn selected(log: &View, pick: &Pick, stop: &AtomicBool) -> Result<(RowSet, Vec<String>), String> {
@@ -87,7 +93,11 @@ pub(crate) fn selected_in(log: &View, pick: &Pick, stop: &AtomicBool, waiting: b
                 }
                 let values: Values = serde_json::from_value(values.clone()).map_err(|e| format!("where.{column}: {e} (give show and/or hide, lists of values)"))?;
                 let held = index.column(column);
-                if !waiting && !held.is_some_and(|c| c.overflow || c.values.iter().any(|v| v.count > 0)) {
+                if !waiting && !held.is_some_and(has_values) {
+                    // A field named as a built-in column (`stream`): Filter reads the built-in one.
+                    if index.field_columns().any(|c| c.key == *column && has_values(c)) {
+                        return Err(format!("where: cannot pick by {column}, though rows have one; use search, or count by it"));
+                    }
                     return Err(format!("where: no row of this log has a {column}. If the lines hold one, open the log again with log_format or a template that names it; or use search"));
                 }
                 for v in &values.show {

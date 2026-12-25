@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Cheap layout guard for crates/log_nsh/src (ADR 0048 R1, R7, R10, R11, R13-R15; ticket log-nsh-layout/06).
+# Also the module order of crates/log_core/src (check_core_layers.py, ticket solid-review-2026-12-25/02).
 # No cargo. Known violations: scripts/layout_allowlist.txt.
 set -u
 cd "$(dirname "$0")/.."
@@ -50,6 +51,10 @@ python3 scripts/feature_graph.py | sed -n '/^$/,$p' || true
 python3 scripts/feature_graph.py >/dev/null || fail=1
 echo "--- check_charters.py"
 python3 scripts/check_charters.py || fail=1
+echo "--- check_key_signs.py"
+python3 scripts/check_key_signs.py || fail=1
+echo "--- check_core_layers.py"
+python3 scripts/check_core_layers.py || fail=1
 
 if [ "$fail" = 0 ]; then echo "check_layout: ok"; else echo "check_layout: FAIL"; fi
 exit "$fail"

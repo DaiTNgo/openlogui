@@ -8,7 +8,6 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
-use log_core::device::Kind;
 use log_core::device::Store;
 use nsh_base::theme;
 use super::form::ADDING;
@@ -136,7 +135,7 @@ pub(super) fn save(w: Ws, name: &str) {
         return;
     }
     // Logcat defaults with an option refused: not saved, and why. Its apps are not on the form, so they never block a Save (following says why).
-    if d.kind == Kind::Adb {
+    if d.kind.is_android() {
         if let Some(why) = crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]) {
             return w.dev.form_error.set(Some(FormError::line(name, why)));
         }

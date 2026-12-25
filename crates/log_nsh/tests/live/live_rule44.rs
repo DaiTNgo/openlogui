@@ -214,7 +214,7 @@ fn only_the_open_tab_reads() {
     app.right_click(&format!("id:tab-{cmd}")).unwrap();
     settle(&mut app, 100);
     let items = menu(&app);
-    assert!(!items.iter().any(|x| x == "Watch") && items.iter().any(|x| x == "Close Tab"), "{items:?}");
+    assert!(!items.iter().any(|x| x == "Watch") && items.iter().any(|x| x.starts_with("Close Tab")), "{items:?}");
     app.close_menu().unwrap();
 
     // ---- Closing the last tab of a Live Log Space ends its connection when nothing else uses the Device.

@@ -2,15 +2,14 @@
 //! `FakeRemote` that notes what each of those shells is sent, and the steps
 //! they take in the app (follow a file of prod-2, open its Terminal, type a line).
 
-use log_core::device::{self, ConnEvent, Device, ExecOut, FakeRemote, FileEntry, FileStat, Follow, Pipe, Remote, ResumeFrom, Shell, ShellIn, Store, Wrote};
-use log_core::live::SourceHandle;
+use log_core::device::{self, ConnEvent, Connection, Device, Exec, ExecOut, FakeRemote, Files, Follows, Foreground, Pipe, Remote, Shell, ShellIn, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -56,6 +55,54 @@ impl ShellRemote {
 }
 
 impl Remote for ShellRemote {
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        self.fake.follows(d)
+    }
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        Some(self)
+    }
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        self.fake.files(d)
+    }
+    fn connection(&self, _d: &Device) -> Option<&dyn Connection> {
+        Some(self)
+    }
+    fn forwards(&self, _d: &Device) -> Option<&dyn device::Forwards> {
+        None
+    }
+    fn android(&self, _d: &Device) -> Option<&dyn device::Android> {
+        None
+    }
+    fn adb_servers(&self) -> Option<&dyn device::AdbServers> {
+        None
+    }
+}
+
+impl Connection for ShellRemote {
+    fn live_settings(&self, d: &Device) -> Option<Device> {
+        if self.signed_in.load(Ordering::SeqCst) { Some(d.clone()) } else { self.fake.live_settings(d) }
+    }
+    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
+        self.fake.connect(d, events)
+    }
+    fn disconnect(&self, d: &Device) {
+        self.fake.disconnect(d)
+    }
+    fn latency(&self, d: &Device) -> Option<u64> {
+        self.fake.latency(d)
+    }
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        self.fake.lost_signal(d)
+    }
+    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
+        self.fake.probe(d, events)
+    }
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        self.fake.remember_secret(name, secret)
+    }
+}
+
+impl Exec for ShellRemote {
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if let Some(words) = self.refuses.lock().unwrap().as_ref() {
@@ -78,33 +125,6 @@ impl Remote for ShellRemote {
         });
         Ok(Pipe { output, input: tx })
     }
-    fn live_settings(&self, d: &Device) -> Option<Device> {
-        if self.signed_in.load(Ordering::SeqCst) { Some(d.clone()) } else { self.fake.live_settings(d) }
-    }
-    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
-        self.fake.connect(d, events)
-    }
-    fn disconnect(&self, d: &Device) {
-        self.fake.disconnect(d)
-    }
-    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
-        self.fake.list(d, dir)
-    }
-    fn home_dir(&self, d: &Device) -> Result<String, String> {
-        self.fake.home_dir(d)
-    }
-    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.fake.mkdir(d, path)
-    }
-    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
-        self.fake.delete(d, path, is_dir)
-    }
-    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
-        self.fake.upload(d, local, remote, progress, stop)
-    }
-    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        self.fake.read_file(d, remote, out, progress)
-    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.fake.shell(d, cols, rows)
     }
@@ -114,14 +134,9 @@ impl Remote for ShellRemote {
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         self.fake.exec(d, command, stop, out)
     }
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.fake.follow(d, what, window)
-    }
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        self.fake.follow_from(d, what, window, start, resume)
-    }
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        self.fake.stat_many(d, paths)
+    /// Not known.
+    fn shell_foreground(&self, _d: &Device, _pid: u32) -> Option<Foreground> {
+        None
     }
 }
 

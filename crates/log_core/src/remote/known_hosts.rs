@@ -1,5 +1,6 @@
 //! Host keys the user trusts, kept by the app apart from `~/.ssh/known_hosts`.
 
+use crate::files::config_file::ConfigFile;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -35,15 +36,10 @@ impl KnownHosts {
     }
 
     pub fn load(path: &Path) -> Self {
-        crate::fail::read_json(path, "known hosts")
+        ConfigFile::at(path, "known hosts").read_json().unwrap_or_default()
     }
 
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        crate::fs_util::write_atomic(path, json.as_bytes())
+        ConfigFile::at(path, "known hosts").write_json(self)
     }
 }

@@ -1,18 +1,36 @@
 //! The cells of rows for a chosen list of columns, as text (`row_text` writes them out).
 
 use super::space::Space;
+use crate::column_key::ColumnKey;
+use crate::filter_index::ColumnIndex;
 use crate::row_text::{COLUMNS, OutRow};
 use std::collections::HashSet;
 
 /// The most rows of one block (a Parent Line and its Continuation Lines) read together.
 const BLOCK_MAX: usize = 500;
 
+/// Whether an agent may ask for the Filter column `c` by its name ([`Space::field_names`]).
+fn is_field(c: &ColumnIndex) -> bool {
+    c.field().is_some() || !matches!(ColumnKey::parse(&c.key), Some(ColumnKey::LogName | ColumnKey::Stream))
+}
+
 impl Space {
-    /// The columns beyond the fixed ones: the Log Format's and the Detected
-    /// Fields (blocking).
+    /// The columns beyond the fixed ones that an agent may ask for: the Log
+    /// Format's and the Detected Fields (blocking). The one list of both MCP
+    /// servers.
+    ///
+    /// The Log Name and Stream columns are not in it. They are not read from
+    /// the line but tell where it came from (a Source File's name without its
+    /// rotation, the output of a Remote Command), so the cells of a row do not
+    /// hold them ([`ParsedRow::field`](super::reading::ParsedRow::field)): a
+    /// table or a count of one would say that no row has a value. `source`
+    /// names the file. A field that a line does hold is in the list whatever
+    /// its name: the `stream` of a Docker JSON line, a `log_name` of a Log
+    /// Format. One named as a fixed column (`line`, `raw`) is not: that name
+    /// gives the fixed column.
     pub fn field_names(&self) -> Vec<String> {
         let mut fields = self.reading.fields.clone();
-        fields.extend(self.with_rows(|_, index| index.columns_in_use().map(|c| c.key.clone()).collect::<Vec<_>>()));
+        fields.extend(self.with_rows(|_, index| index.columns_in_use().filter(|c| is_field(c)).map(|c| c.key.clone()).collect::<Vec<_>>()));
         // `timestamp` is the column `time`.
         let mut seen = HashSet::new();
         fields.retain(|f| f != "timestamp" && !COLUMNS.contains(&f.as_str()) && seen.insert(f.clone()));

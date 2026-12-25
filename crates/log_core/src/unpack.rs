@@ -43,7 +43,7 @@ static NOTHING_DECLARED: std::sync::LazyLock<HashMap<String, u64>> = std::sync::
 impl Room<'static> {
     /// The disk as it is, with no size known before.
     pub(crate) fn of_disk() -> Self {
-        Room { declared: &NOTHING_DECLARED, free: &crate::remote::estimate::free_bytes, floor: FREE_FLOOR, check_every: 8 << 20 }
+        Room { declared: &NOTHING_DECLARED, free: &crate::fs_util::free_bytes, floor: FREE_FLOOR, check_every: 8 << 20 }
     }
 }
 
@@ -168,6 +168,12 @@ fn is_drive(part: &str) -> bool {
     matches!(part.as_bytes(), [d, b':'] if d.is_ascii_alphabetic())
 }
 
+/// Whether Windows keeps `name` for a device of its own (`CON`, `nul.txt`).
+pub(crate) fn is_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    WINDOWS_RESERVED.iter().any(|r| r.eq_ignore_ascii_case(stem))
+}
+
 /// One part of a name as the file system of `platform` takes it; `None` when
 /// nothing is left of it.
 fn clean_part(part: &str, platform: Platform) -> Option<String> {
@@ -178,12 +184,30 @@ fn clean_part(part: &str, platform: Platform) -> Option<String> {
         .collect();
     if windows {
         s.truncate(s.trim_end_matches(['.', ' ']).len());
-        let stem_end = s.find('.').unwrap_or(s.len());
-        if WINDOWS_RESERVED.iter().any(|r| r.eq_ignore_ascii_case(s[..stem_end].trim_end())) {
-            s.insert(stem_end, '_');
+        if is_reserved(&s) {
+            s.insert(s.find('.').unwrap_or(s.len()), '_');
         }
     }
     (!s.is_empty()).then_some(s)
+}
+
+/// The name a file of a server gets on this computer: on macOS and Linux as
+/// it is; on Windows as [`clean_part`] writes it, a `\` in it (one name on the
+/// server, two parts here) as `_` too.
+pub fn local_file_name(name: &str, platform: Platform) -> String {
+    match platform {
+        Platform::Unix => name.to_string(),
+        Platform::Windows => clean_part(&name.replace('\\', "_"), platform).unwrap_or_else(|| "_".to_string()),
+    }
+}
+
+/// `name` as names are compared on `platform`: `App.log` and `app.log` are one
+/// file on Windows.
+pub fn name_key(name: &str, platform: Platform) -> String {
+    match platform {
+        Platform::Unix => name.to_string(),
+        Platform::Windows => name.to_lowercase(),
+    }
 }
 
 /// A name inside an Archive as a path below the folder it is unpacked to: no

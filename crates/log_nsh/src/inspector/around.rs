@@ -15,11 +15,6 @@ use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// What a Record Row is called, in its Gutter's label and in the Inspector.
-pub(crate) fn record_said(line: usize, record: u32, of: u32) -> String {
-    format!("Line {line}, record {record} of {of}")
-}
-
 /// Which resource and scope of which file of a build: the same for every record under them.
 #[derive(Clone, PartialEq, Eq)]
 struct Under {
@@ -118,7 +113,7 @@ fn part(w: Ws, head: Memo<Option<(usize, Under)>>, search: Memo<SameSearch>, nam
     for (k, p) in shown.iter().enumerate() {
         pieces.push(Piece { line: 0, range: p.range.clone() });
         let t = piece(&json, p.range.clone(), &look, "inspector-around-hit", hits).continues_text(k > 0).whitespace_normal().test_id(&format!("inspector-{name}-{k}"));
-        texts = texts.child(view().pl(px(p.depth as f32 * super::panel::INDENT)).child(t));
+        texts = texts.child(view().pl(px(p.depth as f32 * super::panel::indent())).child(t));
     }
     let pieces = Rc::new(pieces);
     // Its own selection: ⌘C copies the stored text; there is no row to paint it on.

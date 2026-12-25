@@ -46,7 +46,6 @@ pub(crate) mod data_font {
     pub const BUILT_IN: &str = "IBM Plex Mono";
 
     static SIZE: AtomicU32 = AtomicU32::new(DEFAULT_SIZE.to_bits());
-    static SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
     static FAMILY: RwLock<String> = RwLock::new(String::new());
 
     /// Use `family` (empty: the built-in one) and `size` (pt) from now on.
@@ -55,23 +54,23 @@ pub(crate) mod data_font {
         *FAMILY.write().unwrap_or_else(|e| e.into_inner()) = family.trim().to_string();
     }
 
-    /// The Interface Text Size (`set_font_scale`) as a factor, for the widths
-    /// worked out from text: nsh grows the text itself.
-    pub fn set_scale(scale: f32) {
-        SCALE.store(scale.to_bits(), Relaxed);
-    }
-
-    /// The factor [`set_scale`] last got.
+    /// How much larger than its size nsh draws text: the system's text size times the
+    /// Interface Text Size (`settings::apply_fonts` sends it). The one factor of every
+    /// measure worked out from text; nsh grows the text itself, its line height too.
+    /// Reactive: what reads it in a memo or a closure is worked out again when it changes.
+    ///
+    /// Engine thread only: work on another thread gets the number passed in. Outside an
+    /// engine (a unit test) it is 1.
     pub fn scale() -> f32 {
-        f32::from_bits(SCALE.load(Relaxed))
+        if nsh_core::element::engine_id().is_none() { 1.0 } else { nsh_core::element::font_scale() }
     }
 
-    /// The size the log rows' text is drawn at, in pt.
+    /// The size the log rows' text is drawn at, in pt. Reactive ([`scale`]).
     pub fn drawn_size() -> f32 {
         size() * scale()
     }
 
-    /// The size of the log rows before the Interface Text Size, in pt.
+    /// The size of the log rows before [`scale`], in pt.
     pub fn size() -> f32 {
         f32::from_bits(SIZE.load(Relaxed))
     }
@@ -115,6 +114,11 @@ pub(crate) mod data_font {
     /// character a width leaves covers the difference).
     pub fn char_w() -> f32 {
         drawn_size() * crate::kit::font::MONO_ADVANCE
+    }
+
+    /// [`char_w`] for the interface's monospace text (`mono()`, 12 pt): the Data Font Size is not in it.
+    pub fn ui_char_w() -> f32 {
+        crate::kit::font::mono_char_w()
     }
 
     /// `size` as a multiple of the default one, never below 1: what the rows'

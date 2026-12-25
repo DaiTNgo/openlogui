@@ -245,7 +245,7 @@ pub fn title(w: Ws) -> TitleBarElement {
     // padding sits on the inner row and adds to the controls' room.
     let width = BarWidth::new(computed(|| false));
     title_bar()
-        .h(px(size::TITLE_BAR_H))
+        .h(px(size::text_h(size::TITLE_BAR_H)))
         .bg(theme().muted)
         .border_b(px(1.0))
         .border_color(theme().border)
@@ -279,7 +279,7 @@ pub fn title(w: Ws) -> TitleBarElement {
                 ibtn(Lucide::Settings, "Settings", "settings")
                     .size(BtnSize::Medium)
                     .checked(move || w.page.with(|p| p == &Some(Page::Settings)))
-                    .no_tip()
+                    .command(w.palette.keymap(), log_core::keymap::Command::OpenSettings)
                     .on_press(move || crate::ws::show_page(w, Page::Settings)),
             )
         )

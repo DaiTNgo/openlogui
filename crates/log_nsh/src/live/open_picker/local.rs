@@ -27,7 +27,7 @@ use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot
 pub(crate) const INTO_SEG_CHARS: usize = 20;
 
 /// The most entries of one folder the list draws.
-const LIST_ROWS_MAX: usize = 200;
+pub(crate) const LIST_ROWS_MAX: usize = 200;
 
 /// The name of what Open or Follow reads now, for the sentence.
 fn local_what(w: Ws, targets: &[PathBuf], entries: &[(PathBuf, String)]) -> String {
@@ -180,7 +180,7 @@ pub fn go_local(w: Ws) {
                 }
                 Ok::<_, String>(got)
             });
-            let r = crate::spaces::open::unpacking(w, &progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = crate::spaces::open::unpacking(w, &progress, true, None, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::spaces::set_status(w, String::new());
             match r {
                 Ok(log_core::files::archives::Opened { paths: more, names: more_names, reports }) => {
@@ -213,7 +213,12 @@ pub(crate) fn row(list: ListRow, glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, 
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
+    view().h(px(size::text_h(size::ROW_H))).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
+}
+
+/// The last line of a folder cut at [`LIST_ROWS_MAX`]: how many entries it does not draw, and `how` to reach them.
+pub(crate) fn more_line(more: usize, how: &str) -> View {
+    view().px_3p5().py_2().child(note(format!("{more} more here: {how}."), NoteTone::Hint))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
@@ -304,7 +309,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 let (zp, is_open) = (e.path.clone(), opened.is_some());
                 v = v.child(
                     view().flex_row().items_center().child(file.flex_1()).child(
-                        view().w(px(TRAIL_W)).h(px(size::FIELD_H)).flex_none().items_center().justify_center().child(
+                        view().w(px(TRAIL_W)).h(px(size::text_h(size::FIELD_H))).flex_none().items_center().justify_center().child(
                             ibtn(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, if is_open { "Close the archive" } else { "Pick files inside" }, format!("pk-zip-{}", e.name))
                                 .icon_size(size::ICON_SM)
                                 .icon_color(theme().hint())
@@ -357,7 +362,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 }
             }
             if more > 0 {
-                v = v.child(view().px_3p5().py_2().child(note(format!("{} more here: type part of a name to narrow.", more), NoteTone::Hint)));
+                v = v.child(more_line(more, "type part of a name to narrow"));
             }
             v
         }

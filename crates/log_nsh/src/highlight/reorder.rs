@@ -6,8 +6,6 @@
 use crate::highlight::Highlights;
 use crate::highlight::of_view::Put;
 use crate::ws::*;
-use nsh_core::prelude::*;
-use std::time::Duration;
 
 /// Which way a key press moves a rule: -1 up (toward the top, where a rule
 /// wins), +1 down; None for any other key.
@@ -46,8 +44,7 @@ impl Highlights {
         // The rebuilt row carries the ref; focus it once it is mounted.
         self.moved.set(Some(id));
         self.move_rule(w, put, id, to);
-        let r = self.moved_ref;
-        set_timeout(Duration::from_millis(30), move || r.focus());
+        crate::kit::row_focus::focus_shown(self.moved_ref);
         nsh_core::element::announce_for_accessibility(place_text(to, len));
     }
 }

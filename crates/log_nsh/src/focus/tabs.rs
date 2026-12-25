@@ -40,6 +40,7 @@ use crate::spaces::{SharedSpace};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::kit::*;
+use crate::kit::row_focus::{focus_shown, once_shown};
 use crate::marks::Bookmark;
 use crate::bottom::FpTab;
 use super::scan::{ScanStep, Scanner, position_text, wrap_step};
@@ -152,6 +153,10 @@ pub struct Fp {
     pub(in crate::focus) find_progress: Signal<Option<u8>>,
     /// Find's scan under way: a newer Find stops it.
     find_run: crate::filter::compute::Latest,
+    /// Where the pane's list is read ([`crate::kit::read_at`]).
+    read_at: crate::kit::read_at::ReadAt,
+    /// The first and last places of `list` in sight.
+    view_rows: Signal<Option<(usize, usize)>>,
     pub(in crate::focus) list: ElementRef,
     pub(in crate::focus) find_field: ElementRef,
 }
@@ -227,6 +232,20 @@ impl Fp {
     pub fn find_progress(self) -> ReadSignal<Option<u8>> {
         self.find_progress.read_only()
     }
+    /// Where the pane's list is read.
+    pub(crate) fn read_at(self) -> crate::kit::read_at::ReadAt {
+        self.read_at
+    }
+    /// The first and last rows of the pane's list in sight, as it said last.
+    pub fn view_rows(self) -> Option<(usize, usize)> {
+        self.view_rows.get_untracked()
+    }
+    /// The pane's list says which rows are in sight.
+    pub fn set_view_rows(self, rows: Option<(usize, usize)>) {
+        if self.view_rows.get_untracked() != rows {
+            self.view_rows.set(rows);
+        }
+    }
     /// The pane's list, to scroll it.
     pub fn list(self) -> ElementRef {
         self.list
@@ -297,35 +316,38 @@ impl Fp {
     pub fn select(self, rows: Vec<usize>) {
         self.sel.set(rows);
     }
-    /// A trim of the Live Window took `trimmed`: the lines listed, shown, found and selected here are
-    /// numbered as the new build (`lineage`) has them, at once. The runs over it, which start again,
-    /// put theirs in place later; until then the pane neither goes empty nor shows other lines.
-    pub(crate) fn rows_trimmed(self, trimmed: &log_core::space::Trimmed, lineage: u64) {
-        let now = |rows: &Arc<Vec<usize>>| Arc::new(trimmed.now_of(rows));
+    /// Rows moved: the lines shown and selected here are numbered as the new build (`lineage`) has
+    /// them, at once. The runs over it put theirs in place later; until then the pane neither goes
+    /// empty nor shows other lines. After a trim those runs start again, so the lines listed and found
+    /// are renumbered too; else they go on from the rows that did not move.
+    pub(crate) fn rows_moved(self, moved: &log_core::space::Moved, lineage: u64) {
+        let now = |rows: &Arc<Vec<usize>>| Arc::new(moved.now_of(rows));
         let (l, shown, h) = (self.listed.get_untracked(), self.shown.get_untracked(), self.hits.get_untracked());
         // The place of the range's start in the list: as many places up as shown lines left above it.
         if let Some(at) = self.anchor.get_untracked() {
-            let to = shown.get(at).and_then(|&n| trimmed.now_at(n)).map(|_| trimmed.now_of(&shown[..at]).len());
+            let to = shown.get(at).and_then(|&n| moved.now_at(n)).map(|_| moved.now_of(&shown[..at]).len());
             self.anchor.set(to.or(Some(0)));
         }
-        if !l.rows.is_empty() {
+        if moved.trimmed() && !l.rows.is_empty() {
             let seq = crate::filter::compute::next_work();
             self.listed.set(Listed { seq, lineage, chain: seq, cut: None, rows: now(&l.rows), cont: now(&l.cont), ..l });
         }
-        if !h.rows.is_empty() {
+        if moved.trimmed() && !h.rows.is_empty() {
             let seq = self.find_seq.get_untracked() + 1;
             self.find_seq.set(seq);
             self.hits.set(Hits { seq, compiled: h.compiled, rows: now(&h.rows) });
         }
+        // The place it is read at: as many places up as lines left above it.
+        self.read_at.keep(self.list, |at| shown.get(at).and_then(|&n| moved.now_at(n)).map(|_| moved.now_of(&shown[..at]).len()));
         // With the build, not an effect later: the list keys its rows by both.
         if !shown.is_empty() {
             self.shown.set(now(&shown));
         }
         if let Some(n) = self.find_at.get_untracked() {
-            self.find_at.set(trimmed.now_at(n));
+            self.find_at.set(moved.now_at(n));
         }
         if self.sel.with_untracked(|s| !s.is_empty()) {
-            self.sel.update(|s| *s = trimmed.now_of(s));
+            self.sel.update(|s| *s = moved.now_of(s));
         }
     }
     /// The handles the View mirror binds a View to.
@@ -363,6 +385,8 @@ impl Fp {
             find_seq: signal(0),
             find_progress: signal(None),
             find_run: crate::filter::compute::Latest::new(),
+            read_at: crate::kit::read_at::ReadAt::new(),
+            view_rows: signal(None),
             list: element_ref(),
             find_field: element_ref(),
         }
@@ -557,10 +581,16 @@ pub fn install(w: Ws, user: FocusView) {
     find_hits(w);
 
     // The lines shown: only the hits while the Find Filter is on.
+    let space = std::cell::Cell::new(0);
     effect(move || {
         let l = fp.listed.get();
         let h = fp.hits.get();
         let rows = if fp.find_filter.get() && h.compiled.is_some() { h.rows.clone() } else { l.rows.clone() };
+        // Lines came in among those shown (both are numbered as this build has them): the line read stays.
+        let was = fp.shown.get_untracked();
+        if space.replace(l.space) == l.space && !Arc::ptr_eq(&was, &rows) && w.live.info().with_untracked(|m| w.file.with_untracked(|f| f.as_ref().is_some_and(|f| m.contains_key(&f.id)))) {
+            fp.read_at.keep(fp.list, |at| rows.binary_search(was.get(at)?).ok());
+        }
         fp.shown.set(rows);
     });
 
@@ -1300,7 +1330,7 @@ pub fn focus_find(w: Ws) {
     if let Some((text, regex)) = picked_text(w, fp.find_regex.get_untracked()) {
         fp.recall_find(text, regex);
     }
-    set_timeout(std::time::Duration::from_millis(30), move || {
+    once_shown(move || {
         f.focus();
         select_text(f, &fp.find.get_untracked());
     });
@@ -1326,7 +1356,7 @@ pub fn find_here(w: Ws) {
         w.search.regex_binding().set(regex);
         w.search.query_binding().set(text);
     }
-    set_timeout(std::time::Duration::from_millis(30), move || {
+    once_shown(move || {
         f.focus();
         select_text(f, &q.get_untracked());
     });
@@ -1421,8 +1451,7 @@ pub fn switch_tab(w: Ws, i: usize) {
 /// keyboard goes to its Find field.
 pub fn new_tab(w: Ws) {
     add_tab(w, FTab::new);
-    let f = w.fp.find_field;
-    set_timeout(std::time::Duration::from_millis(30), move || f.focus());
+    focus_shown(w.fp.find_field);
 }
 
 /// Duplicate tab: a new tab with the open one's Find, its Regex and Find Filter.

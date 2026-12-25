@@ -28,8 +28,6 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         }
         let always = KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| cancel_rename(w));
-        let field = element_ref();
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
         let t = w.marks.rename_field();
         // Not a kit field: it lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
@@ -39,7 +37,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .left(px(-sp::XS))
                 .right(px(-sp::XS))
                 .top(px(-sp::XXS))
-                .h(px(size::BTN_XS))
+                .h(px(size::text_h(size::BTN_XS)))
                 .px_1()
                 .rounded_sm()
                 .border_1()
@@ -50,7 +48,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .value(t)
                 .on_change(move |s: &str| t.set(s.chars().take(LIST_NAME_MAX).collect()))
                 .on_submit(move |_: &str| commit_rename(w))
-                .element_ref(&field)
+                .auto_focus(true)
                 .test_id(&format!("{id}-rename")),
         )
     }))
@@ -80,6 +78,17 @@ fn hide_label(k: FpTab) -> &'static str {
         FpTab::Otel => "Hide OpenTelemetry",
         _ => "Hide Inspector",
     }
+}
+
+/// Hides group `k` from its own head; a group with a Command says its Shortcut.
+fn hide_btn(w: Ws, k: FpTab, id: String) -> View {
+    let b = ibtn(Lucide::EyeOff, hide_label(k), id);
+    let b = match k {
+        FpTab::Terminal => b.command(w.palette.keymap(), log_core::keymap::Command::ToggleTerminal),
+        FpTab::Inspector => b.command(w.palette.keymap(), log_core::keymap::Command::ToggleInspector),
+        _ => b,
+    };
+    b.on_press(move || hide(w, k))
 }
 
 fn list_menu(w: Ws, n: u32, at: Point<Points>) {
@@ -138,7 +147,7 @@ fn held(w: Ws, k: FpTab) -> bool {
 }
 
 fn new_focus_btn(w: Ws) -> View {
-    act_btn(w, Lucide::Plus, w.palette.named("New Focus Tab", log_core::keymap::Command::NewFocusTab), "new-focus-tab".into(), |w, _| crate::focus::tabs::new_tab(w))
+    ibtn(Lucide::Plus, "New Focus Tab", "new-focus-tab").command(w.palette.keymap(), log_core::keymap::Command::NewFocusTab).on_press(move || crate::focus::tabs::new_tab(w))
 }
 
 fn new_list_btn(w: Ws) -> View {
@@ -156,7 +165,7 @@ fn actions(w: Ws, k: FpTab) -> View {
             v = v
                 .child(new_focus_btn(w))
                 // Its other actions are in the tab's right-click menu.
-                .child(act_btn(w, Lucide::Copy, w.palette.named("Copy the lines of this Focus Tab", log_core::keymap::Command::CopyFocusLines), "fp-copy".into(), |w, _| crate::focus::tabs::copy_lines(w)));
+                .child(ibtn(Lucide::Copy, "Copy the lines of this Focus Tab", "fp-copy").command(w.palette.keymap(), log_core::keymap::Command::CopyFocusLines).on_press(move || crate::focus::tabs::copy_lines(w)));
         }
         FpTab::Bookmarks => {
             // Export is always there (dimmed and inert while the list is
@@ -185,7 +194,7 @@ const ROW_GAP: f32 = sp::SM;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn ground() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
+    view().h(px(size::text_h(ROW_H))).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
 }
 
 /// The room the "All tabs" button takes in a box.
@@ -197,7 +206,7 @@ fn box_frame(w: Ws, k: FpTab) -> View {
         .flex_row()
         .items_stretch()
         .relative()
-        .h(px(TAB_H))
+        .h(px(size::text_h(TAB_H)))
         .border_t(px(1.0))
         .border_l(px(1.0))
         .border_r(px(1.0))
@@ -358,7 +367,8 @@ fn name_tab(w: Ws, k: FpTab, open: bool, lit: impl Fn() -> bool + Copy + 'static
         .on_context_menu(move |e: &ContextMenuEvent| place_menu(w, k, e.page_position));
     let t = match k {
         FpTab::Terminal => terminal_tip(w, t),
-        FpTab::Focus | FpTab::Bookmarks => t.tooltip(crate::kit::overlay::tip_wrapped(move || SharedString::from(tip_of(w, k)))),
+        FpTab::Focus | FpTab::Inspector => t.tooltip(crate::kit::overlay::tip_wrapped(move || SharedString::from(tip_of(w, k)))),
+        FpTab::Bookmarks => t.tooltip(crate::kit::overlay::tip_wrapped(move || SharedString::from(w.palette.named(&tip_of(w, k), log_core::keymap::Command::ShowBookmarks)))),
         _ => t,
     };
     grip(w, k, t)
@@ -422,7 +432,6 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
         .when(close.is_none(), |v| v.pr_3())
         .max_w(px(TAB_MAX_W))
         .flex_shrink_0()
-        .cursor_pointer()
         .relative()
         .test_id(&id)
         .on_mouse_enter(move |_: &MouseEvent| over.set(Some(enter_id.clone())))
@@ -454,7 +463,7 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
         t = crate::shell::tab_bar::middle_closes(t, move || middle());
         t = t.child(view().absolute().right_1p5().top(px(0.0)).bottom(px(0.0)).w(px(size::BADGE_H)).justify_center().child(when(move || over.with(|o| o.as_ref() == Some(&over_id)), move || {
             let f = f.clone();
-            crate::shell::tab_bar::close_box("Close tab", cid.clone(), move || f()).drag_value(DragValue::new(NoDrag))
+            crate::shell::tab_bar::close_box("Close tab", cid.clone(), None, move || f()).drag_value(DragValue::new(NoDrag))
         })));
     }
     t
@@ -744,7 +753,7 @@ pub(super) fn head(w: Ws, k: FpTab) -> View {
         let id = id_of(k);
         buttons
             .child(act_btn(w, Lucide::Move, PLACE_TIP, format!("{id}-head-place"), move |w, at| place_menu(w, k, at)))
-            .child(act_btn(w, Lucide::EyeOff, hide_label(k), format!("{id}-head-close"), move |w, _| hide(w, k)))
+            .child(hide_btn(w, k, format!("{id}-head-close")))
     } else {
         buttons.child(act_btn(w, Lucide::SquareSplitHorizontal, "Back to the Bottom View", format!("{}-to-tab", id_of(k)), move |w, _| move_to(w, k, MoveTo::First)))
     };
@@ -755,5 +764,7 @@ pub(super) fn head(w: Ws, k: FpTab) -> View {
 /// read by screen readers after its name.
 fn terminal_tip(w: Ws, t: View) -> View {
     let said = move || SharedString::from(format!("Lines it causes in {} show in the view above", crate::spaces::show::space_name(w)));
-    t.accessibility_description(said).tooltip(crate::kit::overlay::tip_wrapped(said))
+    // The tooltip starts with the tab's name and its Shortcut.
+    let tip = move || SharedString::from(format!("{} — {}", w.palette.named("Terminal", log_core::keymap::Command::ToggleTerminal), said()));
+    t.accessibility_description(said).tooltip(crate::kit::overlay::tip_wrapped(tip))
 }

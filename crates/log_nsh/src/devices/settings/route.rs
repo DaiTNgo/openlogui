@@ -12,7 +12,6 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
-use log_core::device::Kind;
 use log_core::device::RouteChoice;
 use log_core::remote::server::ProxyKind;
 use nsh_base::SelectEntry;
@@ -208,7 +207,7 @@ pub(super) fn route_line(w: Ws, n: &str) -> impl IntoElement {
             .items_center()
             .gap_1p5()
             .pt_1p5()
-            .h(px(ROUTE_LINE_H))
+            .h(px(size::text_h(ROUTE_LINE_H)))
             .overflow_hidden()
             .focusable(true)
             .label(full.clone())
@@ -283,13 +282,13 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
     let items = move || {
         w.dev.list.with(|l| {
             let mut items = vec![SelectItem::new(PICK_NONE, "None (direct)"), SelectItem::new(PICK_NEW, "Add new Jump Server…")];
-            for o in l.iter().filter(|o| o.kind == Kind::Ssh) {
+            for o in l.iter().filter(|o| o.kind.can_be_jump_server()) {
                 items.push(SelectItem::new(format!("d:{}", o.name), format!("{} {}", o.name, hop_at(o))).disabled(jump_blocked(l, &ks, &o.name).is_some()));
             }
             items
         })
     };
-    let many = move || w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh).count() > ROUTE_MENU_ROWS);
+    let many = move || w.dev.list.with(|l| l.iter().filter(|o| o.kind.can_be_jump_server()).count() > ROUTE_MENU_ROWS);
     let kr = key.clone();
     // A row as it looked in the hand-made list: the name, then its `user@host` (or why it is off) in
     // mono, faint.
@@ -312,14 +311,14 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
             .items_center()
             .gap_2()
             .w_full()
-            .h(px(size::ROW_H))
+            .h(px(size::text_h(size::ROW_H)))
             .px_2p5()
             .test_id(&id)
             .child(ui(label).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
             .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(theme().faint())))
     };
     let kc = key.clone();
-    let list_h = ROUTE_MENU_ROWS as f32 * size::ROW_H + 2.0 * sp::XS;
+    let list_h = ROUTE_MENU_ROWS as f32 * size::text_h(size::ROW_H) + 2.0 * sp::XS;
     let picker = select()
         .test_id("set-route-list")
         .items(items)
@@ -364,6 +363,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::device::Kind;
     use crate::devices::settings::{By, adb_entered_by, adb_points_at, tcpip_note_shown};
 
     fn ssh(name: &str, user: &str, host: &str, jump: Option<&str>) -> Device {

@@ -4,6 +4,7 @@
 //! Shell). The sort and the columns are kept in `files_view.tsv`.
 
 use log_core::device::FileEntry;
+use log_core::files::config_file::ConfigFile;
 use std::path::{Path, PathBuf};
 
 /// The column Files is sorted by.
@@ -42,12 +43,12 @@ pub struct FilesView {
 }
 
 impl FilesView {
-    pub fn file() -> PathBuf {
-        log_core::files::config_file::path("files_view.tsv")
+    fn file() -> ConfigFile {
+        ConfigFile::named("files_view.tsv", "Files view").lines(|line| matches!(line.split_once('\t'), Some(("sort" | "desc" | "perm" | "owner" | "hidden", _))))
     }
 
     pub fn load() -> Self {
-        std::fs::read_to_string(Self::file()).map(|t| Self::from_text(&t)).unwrap_or_default()
+        Self::from_text(&Self::file().text())
     }
 
     pub fn from_text(text: &str) -> Self {
@@ -70,7 +71,7 @@ impl FilesView {
     }
 
     pub fn save(self) {
-        log_core::files::config_file::write_to(&Self::file(), &self.to_text());
+        Self::file().save(&self.to_text());
     }
 
     /// A press on the header `key`: that column ascending, or the other way when it is already the one.
@@ -160,7 +161,7 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {
-    format!("cd {}\r", log_core::remote::shell_quote(dir))
+    format!("cd {}\r", log_core::remote_command::shell_quote(dir))
 }
 
 /// A folder on this computer free to be made in `to`: `name`, else `name (1)`, …
@@ -176,42 +177,6 @@ pub fn free_local(to: &Path, name: &str) -> PathBuf {
 pub fn local_name(path: &str) -> String {
     let p = path.trim_end_matches(['/', '\\']);
     p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()
-}
-
-/// The path of this computer a `file:` URL of a drop names, its `%xx`
-/// decoded. `windows`: `file:///C:/x` is `C:/x`, and `file://host/share/x`
-/// (a network folder) is `\\host\share\x`.
-pub fn path_of_file_url(url: &str, windows: bool) -> String {
-    let s = url.strip_prefix("file://").unwrap_or(url);
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    let p = String::from_utf8_lossy(&out).into_owned();
-    if !windows {
-        return p.strip_prefix("localhost/").map(|r| format!("/{r}")).unwrap_or(p);
-    }
-    let p = p.strip_prefix("localhost/").map(|r| format!("/{r}")).unwrap_or(p);
-    let d = p.as_bytes();
-    if d.len() >= 3 && d[0] == b'/' && d[1].is_ascii_alphabetic() && d[2] == b':' {
-        // `/C:/x`: the drive's path.
-        return p[1..].to_string();
-    }
-    if !p.starts_with('/') && !p.is_empty() && !(d.len() >= 2 && d[1] == b':') {
-        // `host/share/x`: a network folder.
-        return format!("\\\\{}", p.replace('/', "\\"));
-    }
-    p
 }
 
 /// A Device's name as a folder name on any system: what Windows does not
@@ -234,16 +199,6 @@ mod tests {
         assert_eq!(local_name("D:\\build\\conf\\"), "conf");
         assert_eq!(local_name("/Users/me/conf/"), "conf");
         assert_eq!(local_name("app.log"), "app.log");
-    }
-
-    #[test]
-    fn a_file_url_is_a_path_on_each_system() {
-        assert_eq!(path_of_file_url("file:///Users/me/a%20b.log", false), "/Users/me/a b.log");
-        assert_eq!(path_of_file_url("file://localhost/Users/me/a.log", false), "/Users/me/a.log");
-        assert_eq!(path_of_file_url("file:///C:/Users/me/app.log", true), "C:/Users/me/app.log");
-        assert_eq!(path_of_file_url("file:///D:/build/conf", true), "D:/build/conf");
-        assert_eq!(path_of_file_url("file://server/share/logs/app.log", true), "\\\\server\\share\\logs\\app.log");
-        assert_eq!(path_of_file_url("file://localhost/C:/x.log", true), "C:/x.log");
     }
 
     #[test]
@@ -336,6 +291,6 @@ mod tests {
     #[test]
     fn paths_are_quoted_for_the_shell() {
         assert_eq!(cd_line("/srv/my app/"), "cd '/srv/my app/'\r");
-        assert_eq!(log_core::remote::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(log_core::remote_command::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
     }
 }

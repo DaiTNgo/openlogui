@@ -1,5 +1,7 @@
+use crate::model::{LogEntry, LogLevel, OwnTexts, Spans};
 use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::Arc;
 
 /// The byte range in the line of each field read from it, by name, while an
 /// event is being built: a short list over interned names, not a map of
@@ -35,9 +37,9 @@ impl SpanList {
     }
 
     /// The spans of an entry, in the order of their names.
-    pub(crate) fn into_spans(mut self) -> crate::model::Spans {
+    pub(crate) fn into_spans(mut self) -> Spans {
         self.0.sort_unstable_by(|a, b| a.0.cmp(b.0));
-        crate::model::Spans::from_pairs(self.0)
+        Spans::from_pairs(self.0)
     }
 }
 
@@ -125,5 +127,52 @@ impl<'a> LogEvent<'a> {
         self.spans.clear();
         self.spans.insert("message", 0..self.raw_line.len());
         self
+    }
+
+    /// The entry of a parsed line. Every text it shows is read from the
+    /// line itself through its spans; only the line's text is copied.
+    pub(crate) fn into_entry(self) -> LogEntry {
+        let level_span = self.span_text("level");
+        let module_span = self.span_text("module");
+        let level_text = level_span.or(self.level.as_deref()).unwrap_or("");
+        let tag = module_span.or(self.module.as_deref()).unwrap_or("");
+        let level = LogLevel::of_text(level_text);
+        // An event can have texts its spans do not give (a JSON level its
+        // key could not be placed for): keep them. A parsed line rarely does.
+        let date = self.counted_time.then(|| super::time::date_text(self.timestamp));
+        let time_str = date.as_deref().unwrap_or(self.time_str);
+        let own = (self.span_text("timestamp").unwrap_or("") != time_str
+            || self.span_text("message").unwrap_or("") != self.message
+            || module_span.unwrap_or("") != tag
+            || level_span.unwrap_or("") != level_text)
+            .then(|| {
+                Arc::new(OwnTexts {
+                    time_str: time_str.into(),
+                    tag: tag.into(),
+                    level_text: level_text.into(),
+                    payload: self.message.into(),
+                })
+            });
+        LogEntry {
+            index: self.index,
+            timestamp: self.timestamp,
+            has_time: self.has_time,
+            stream: None,
+            level,
+            spans: self.spans.into_spans(),
+            extra: Spans::default(),
+            parent: self.parent,
+            arrival: None,
+            raw_line: self.raw_line.into(),
+            own,
+            markers: Vec::new(),
+            request_id: self.request_id.map(Cow::into_owned),
+            trace_id: None,
+            generation: 0,
+            break_before: None,
+            break_after: None,
+            file_id: None,
+            source: None,
+        }
     }
 }

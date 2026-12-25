@@ -76,7 +76,7 @@ const NOTICE_TOP: f32 = 34.0;
 fn find_bar(w: Ws) -> View {
     let fp = w.fp;
     view()
-        .min_h(px(FIND_BAR_H))
+        .min_h(px(size::text_h(FIND_BAR_H)))
         .flex_none()
         .flex_row()
         .flex_wrap()
@@ -91,7 +91,7 @@ fn find_bar(w: Ws) -> View {
             ibtn(Lucide::Funnel, "Show only lines with a find (Find Filter)", "fp-find-filter")
                 .size(BtnSize::Medium)
                 .checked(move || fp.find_filter().get())
-                .no_tip()
+                .command(w.palette.keymap(), log_core::keymap::Command::ToggleFindFilter)
                 .on_press(move || fp.set_find_filter(!fp.find_filter().get()))
                 .flex_shrink_0(),
         )
@@ -110,8 +110,14 @@ fn find_field(w: Ws) -> View {
     let tip = move || {
         SharedString::from(match fp.find_error().get() {
             Some(b) => b.message,
-            None if fp.find_regex().get() => "Find — one regex over the lines of this tab. ↑↓ or Enter for the next / previous find".to_string(),
-            None => "Find — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter for the next / previous find".to_string(),
+            None => {
+                let said = if fp.find_regex().get() {
+                    "Find — one regex over the lines of this tab. ↑↓ or Enter for the next / previous find"
+                } else {
+                    "Find — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter for the next / previous find"
+                };
+                crate::kit::keyed(said, &w.palette.shortcut(log_core::keymap::Command::FocusFind))
+            }
         })
     };
     // Not a kit field: its text lies over `query_field`'s paint, as Search's.
@@ -149,11 +155,13 @@ fn find_field(w: Ws) -> View {
         paint_id: "fp-find-paint",
         tip: std::rc::Rc::new(tip),
         step,
-        prev_label: "Previous find  ↑".to_string(),
-        next_label: "Next find  ↓".to_string(),
+        keymap: w.palette.keymap(),
+        prev_label: "Previous find",
+        next_label: "Next find",
         prev_id: "fp-find-prev",
         next_id: "fp-find-next",
         regex_label: "Regex: the whole find is one regex",
+        regex_command: None,
         regex_id: "fp-find-regex",
         loading: fp.find_progress(),
         loading_id: "fp-find-loading",
@@ -177,7 +185,7 @@ fn empty_notice(w: Ws) -> View {
     }));
     view()
         .absolute()
-        .top(px(NOTICE_TOP))
+        .top(px(size::text_h(NOTICE_TOP)))
         .left(px(0.0))
         .right(px(0.0))
         .child(empty_state(move || SharedString::from(empty_text(w).unwrap_or_default()), NoteTone::Hint, "fp-notice", vec![off]))

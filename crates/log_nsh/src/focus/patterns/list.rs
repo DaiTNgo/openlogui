@@ -18,13 +18,13 @@ const CHIP_PAD: f32 = 3.0;
 /// The width a pattern's text takes in one line, chips included.
 fn text_w(text: &str) -> f32 {
     let cells = log_core::text_metrics::text_cells(text) as f32;
-    cells * crate::kit::data_font::char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
+    cells * crate::kit::data_font::ui_char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
 }
 
 /// The width "k of n" takes after the text of a pattern of `count` lines, whatever k is, with the gap before it.
 fn place_w(count: usize) -> f32 {
     let n = grouped(count).chars().count();
-    (2 * n + " of ".len()) as f32 * crate::kit::data_font::char_w() + sp::SM
+    (2 * n + " of ".len()) as f32 * crate::kit::data_font::ui_char_w() + sp::SM
 }
 
 /// What the widest pattern and what a row says after it take. Tracked.
@@ -86,7 +86,7 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .empty(dynamic(move || {
         let text = if tab.model.get().is_none() {
             "Nothing to count yet."
@@ -102,7 +102,7 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     // It comes after the list: NSH draws a later sibling over an earlier one, absolute or not.
     let chip = when(move || stale.get(), move || {
-        view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
+        view().absolute().top(px(size::text_h(size::ROW_H) + 4.0)).right_2p5().child(
             btn("Re-sort", "patterns-resort")
                 .size(BtnSize::Xs)
                 .tone(BtnTone::Accent)
@@ -209,7 +209,7 @@ fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl 
         if !part.is_empty() {
             // A space at the end of a text takes no width: before a chip the next view stands off by it.
             let text = mono(part.to_string()).text_xs();
-            v = v.child(if part.ends_with(' ') { text.mr(px(crate::kit::data_font::char_w())) } else { text });
+            v = v.child(if part.ends_with(' ') { text.mr(px(crate::kit::data_font::ui_char_w())) } else { text });
         }
     }
     v

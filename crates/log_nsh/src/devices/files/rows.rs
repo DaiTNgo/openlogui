@@ -1,5 +1,6 @@
 //! Device Files: the list box, file rows and their menu.
 
+use crate::devices::FileLine;
 use crate::devices::files::LINK_NUDGE;
 use crate::devices::files::OWNER_COL_W;
 use crate::devices::files::PERM_COL_W;
@@ -17,10 +18,10 @@ use nsh_core::prelude::*;
 use crate::kit::overlay::menu_list;
 use crate::kit::overlay::menu_row;
 use crate::kit::overlay::menu_sep;
-use log_core::device::FileEntry;
 use log_core::units::format_bytes;
 use nsh_base::theme;
 use nsh_icon_lucide::Lucide;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use super::META_COL_W;
 use super::progress;
@@ -30,7 +31,7 @@ use super::super::Rt;
 use super::super::files_view;
 use super::super::picked;
 
-/// The list in its scroll; files or folders dragged over it: drop them to upload here.
+/// The list; files or folders dragged over it: drop them to upload here.
 pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
     let devs = w.dev;
     let list = listing(w, name, files);
@@ -71,22 +72,7 @@ pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
             crate::devices::upload(w, &nc, paths);
         })
         .test_id("dev-drop-target")
-        .child({
-            let nh = n.clone();
-            // Only a page's worth of rows is read from the height (`page_rows`): a window drag's frames
-            // that keep it write nothing.
-            let page = std::cell::Cell::new(-1.0_f32);
-            scroll()
-                .flex_1()
-                .min_h(px(0.0))
-                .on_layout(move |b: &Bounds<Points>| {
-                    let rows = (b.size.height.0 / crate::kit::size::ROW_H).floor();
-                    if page.replace(rows) != rows {
-                        crate::devices::set_list_height(&nh, b.size.height.0);
-                    }
-                })
-                .child(list)
-        })
+        .child(list)
         .child(drop_note);
     // A right click on the list's empty space: the menu of the folder shown, at the pointer (a row's own right
     // click opens the row's). `dir_menu` only says it is open now; the pointer is the menu's own.
@@ -101,20 +87,35 @@ pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[String], glob: bool, fv: files_view::FilesView, cur: &ElementRef, marks: Memo<progress::Marks>) -> View {
+/// What the rows of the list read their own state from.
+#[derive(Clone, Copy)]
+pub(super) struct RowsState {
+    pub files: Memo<Rt>,
+    /// The paths ticked, or those the glob typed picks.
+    pub picks: Memo<HashSet<String>>,
+    pub glob: Memo<bool>,
+    pub marks: Memo<progress::Marks>,
+}
+
+/// The row of `line`. What it holds is made once; its state (selected, the cursor, its menu open) is read in
+/// place, so a change of it draws only the rows it touches.
+pub(super) fn file_row(w: Ws, name: &str, line: &FileLine, fv: files_view::FilesView, state: RowsState) -> View {
     let devs = w.dev;
-    let full = format!("{}{}", rt.dir, e.name);
-    let key = if e.is_dir { format!("{full}/") } else { full.clone() };
-    let on = picks.contains(&key);
-    let dimmed = (glob && !e.is_dir && !on) || e.broken;
+    let FileLine { entry: e, full, key } = line;
+    let RowsState { files, picks, glob, marks } = state;
+    crate::diagnostics::probe::file_row(&e.name, true);
+    let k = key.clone();
+    let on = computed(move || picks.with(|p| p.contains(&k)));
+    let (is_dir, broken) = (e.is_dir, e.broken);
+    let dimmed = computed(move || (glob.get() && !is_dir && !on.get()) || broken);
     let archive = crate::devices::is_archive(&e.name);
     let size = if e.is_dir { String::new() } else { format_bytes(e.size) };
     let at = e.modified.and_then(|s| chrono::DateTime::from_timestamp(s as i64, 0)).map(|t| t.with_timezone(&chrono::Local));
     let modified = at.map(|t| modified_label(t, chrono::Local::now())).unwrap_or_default();
     let modified_full = at.map(|t| t.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
-    let menu_open = rt.menu.as_deref() == Some(full.as_str());
-    let cursor = rt.cursor.as_deref() == Some(key.as_str());
+    let (f, k) = (full.clone(), key.clone());
+    let menu_open = computed(move || files.with(|rt| rt.menu.as_deref() == Some(f.as_str())));
+    let cursor = computed(move || files.with(|rt| rt.cursor.as_deref() == Some(k.as_str())));
     let (n1, n2) = (name.to_string(), name.to_string());
     let k1 = key.clone();
     let f2 = full.clone();
@@ -126,7 +127,7 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
             let (n2, f2, k) = (n2.clone(), f2.clone(), k.clone());
             more_btn(more.clone(), id.clone())
                 .in_row()
-                .popup(move || menu_open)
+                .popup(move || menu_open.get())
                 .on_press(move || {
                     if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(f2.as_str())) {
                         devs.update(&n2, |rt| rt.menu = None);
@@ -145,9 +146,13 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         _ if archive || !is_ssh(devs, name) => format!("{full} · double-click opens a copy"),
         _ => format!("{full} · double-click edits it"),
     };
+    let looked = e.name.clone();
     let mut row = list_row(format!("dev-file-{}", e.name))
         .appearance(RowAppearance::Sidebar)
-        .selected(on)
+        .selected(move || {
+            crate::diagnostics::probe::file_row(&looked, false);
+            on.get()
+        })
         .current(cursor)
         .dimmed(dimmed)
         .face()
@@ -200,16 +205,13 @@ pub(super) fn file_row(w: Ws, name: &str, rt: &Rt, e: &FileEntry, picks: &[Strin
         .child(progress::meta(w, name, mark, e.name.clone(), e.size, idle))
         .child(progress::row_end(w, name, mark, e.name.clone(), dots))
         .child(progress::row_bar(mark, e.name.clone(), e.name.clone()));
-    if cursor {
-        row = row.element_ref(cur);
-    }
     // A right click on the row opens its menu at the pointer (the row is selected first, in `row_context`);
     // the ⋯ opens it too, under the row. Beside the row's own presses: the menu is a popup of its own.
     let (n4, k4, f4, n5) = (name.to_string(), key.clone(), full.clone(), name.to_string());
     let (full_c, dir, arch) = (full.clone(), e.is_dir, archive);
     ctx_menu(
         row,
-        move || menu_open,
+        move || menu_open.get(),
         move || crate::devices::row_context(w, &n4, &k4, &f4, None),
         move || devs.update(&n5, |rt| rt.menu = None),
         {

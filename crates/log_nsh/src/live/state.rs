@@ -113,7 +113,7 @@ pub(crate) fn apply_scope(w: Ws, id: u64, scope: &log_core::scope::Scope, widen:
                     _ => return None,
                 };
                 let start = starts.iter().find(|(dev, p, _)| *dev == f.device && *p == path).and_then(|(.., s)| s.clone());
-                device::remote().follow_from(&d, &f.what, window, start.as_deref(), None).ok()
+                device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &f.what, window, start.as_deref(), None)).ok()
             });
         } else {
             ls.set_scope(test);
@@ -131,6 +131,12 @@ pub(crate) fn drop_outside(id: u64) -> u64 {
 /// How many lines of the Live Log Space `id` lie outside its Scope, how many its files dropped, and the kinds of source it has.
 pub(crate) fn scope_counts(id: u64) -> Option<(u64, u64, Vec<log_core::scope::SourceKind>)> {
     read_space(id, |ls| (ls.held_outside(), ls.dropped(), ls.source_kinds()))
+}
+
+/// The new lines each file of the Live Log Space `id` has waiting while Paused, in [`Info::files`]' order
+/// (not in `Info`: nothing on screen shows them by file).
+pub(crate) fn waiting_by_file(id: u64) -> Vec<usize> {
+    read_space(id, |ls| ls.files.iter().map(|f| f.waiting).collect()).unwrap_or_default()
 }
 
 /// Changes what the Live Log Space `id` shows of its files' sign-ins only:
@@ -199,6 +205,8 @@ pub struct FileInfo {
 pub struct Info {
     pub paused: Option<String>,
     pub waiting: usize,
+    /// Lines that came while Paused and left the Live Window already.
+    pub left: usize,
     pub files: Vec<FileInfo>,
     /// The Clock Offset of each Device (this computer's files under
     /// [`LOCAL_DEVICE`]) the Log Space follows files on, as set (also while
@@ -228,9 +236,14 @@ pub struct Live {
     /// The first and last row the Main View shows (as it last said): what a
     /// build keeps in place while Follow is off (live-keep-place). Read untracked.
     pub(in crate::live) view_rows: Signal<Option<(usize, usize)>>,
-    /// After a trim, for one frame: how many rows of the build of this lineage the Main View's
+    /// Where the Main View's list is read ([`crate::kit::read_at`]).
+    pub(in crate::live) read_at: crate::kit::read_at::ReadAt,
+    /// After rows moved, for one frame: how many rows of the build of this lineage the Main View's
     /// list has ([`super::pump::hold_list`]).
     pub(in crate::live) held_list: Signal<Option<(u64, usize)>>,
+    /// The Live Log Space the keys moved up in while it followed: it does not follow again
+    /// until its end is out of sight (from then the view's place says it) or Follow is pressed.
+    pub(in crate::live) left_end: Signal<Option<u64>>,
     /// The Follow part of the Open picker: `files/picker` resets and fills it (R3 gap: ticket 09 Comments).
     pub pk: picker::PkState,
     /// "Android devices" in the Open picker.
@@ -279,6 +292,11 @@ impl Live {
         self.view_rows.get_untracked()
     }
 
+    /// Where the Main View's list is read.
+    pub(crate) fn read_at(self) -> crate::kit::read_at::ReadAt {
+        self.read_at
+    }
+
     /// How many of the `len` rows of the build `lineage` the Main View's list has now (tracked):
     /// all, but for the frame after a trim.
     pub(crate) fn list_rows(self, lineage: u64, len: usize) -> usize {
@@ -315,7 +333,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), read_at: crate::kit::read_at::ReadAt::new(), left_end: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
     }
 }
 
@@ -427,13 +445,20 @@ pub fn is_live(w: Ws, id: u64) -> bool {
 /// Device needs a sign-in, or a browser cannot be used. The same files
 /// `Reconnect` (`retry_space`) tries at once.
 pub fn waits_to_reconnect(info: &Info) -> bool {
+    info.files.iter().any(file_waits)
+}
+
+/// [`waits_to_reconnect`] for the files of `device` only ("Retry now" in Sources).
+pub fn device_waits(info: &Info, device: &str) -> bool {
+    info.files.iter().any(|f| f.device == device && file_waits(f))
+}
+
+fn file_waits(f: &FileInfo) -> bool {
     use log_core::live::SourceStatus as S;
-    info.files.iter().any(|f| {
-        f.lost.is_some()
-            || matches!(&f.state, S::NeedsSecret | S::AuthFailed | S::SignInRequired(_))
-            || matches!(&f.state, S::Error(e) if e.contains("Host key not trusted"))
-            || (f.what.is_browser() && matches!(f.state, S::Error(_)))
-    })
+    f.lost.is_some()
+        || matches!(&f.state, S::NeedsSecret | S::AuthFailed | S::SignInRequired(_))
+        || matches!(&f.state, S::Error(e) if e.contains("Host key not trusted"))
+        || (f.what.is_browser() && matches!(f.state, S::Error(_)))
 }
 
 /// Whether a try nobody asked for may run on `info` (the network came back):

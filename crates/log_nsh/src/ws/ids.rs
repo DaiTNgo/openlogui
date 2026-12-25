@@ -182,16 +182,24 @@ impl Panel {
             Panel::Columns => Lucide::Columns3,
         }
     }
-    /// The footer button's tooltip (the Command Palette's registry binds the shortcuts).
-    pub fn tip(self, w: Ws) -> String {
+    /// The footer button's tooltip, without the key.
+    pub fn tip(self) -> &'static str {
+        match self {
+            Panel::Scope => "Scope: lines kept, in every view",
+            Panel::Filter => "Filter: Focus below only",
+            Panel::Columns => "Columns",
+            Panel::Highlights => "Highlights",
+        }
+    }
+    /// The Command that shows the panel.
+    pub fn command(self) -> log_core::keymap::Command {
         use log_core::keymap::Command as K;
-        let (name, k) = match self {
-            Panel::Scope => ("Scope: lines kept, in every view", K::ShowScope),
-            Panel::Filter => ("Filter: Focus below only", K::ShowFilter),
-            Panel::Columns => ("Columns", K::ShowColumns),
-            Panel::Highlights => ("Highlights", K::ShowHighlights),
-        };
-        w.palette.named(name, k)
+        match self {
+            Panel::Scope => K::ShowScope,
+            Panel::Filter => K::ShowFilter,
+            Panel::Columns => K::ShowColumns,
+            Panel::Highlights => K::ShowHighlights,
+        }
     }
     pub fn button_id(self) -> &'static str {
         match self {

@@ -95,7 +95,7 @@ fn save(w: Ws) {
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "is not an Android device")?.logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 Ok(()) => e.editing.set(None),
                 Err(why) => e.error.set(Some(why)),
@@ -126,7 +126,7 @@ pub fn replace_with(w: Ws, id: u64, ix: usize, buffers: Option<Vec<String>>, app
     w.root.run(|| {
         spawn(async move {
             let spec = new.clone();
-            let r = blocking(move || log_core::device::remote().logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_android(&d, "is not an Android device")?.logcat_replace(&d, &spec, window)).await.unwrap_or_else(|e| Err(e.to_string()));
             if let Err(why) = r.and_then(|cmd| apply(w, &ed, new, cmd)) {
                 w.say(format!("Could not change the Logcat: {why}"));
             }
@@ -198,7 +198,10 @@ pub fn overlay(w: Ws) -> impl IntoElement {
             _ => Vec::new(),
         });
         // The App field is greyed, never hidden, while the layout has no pid on its lines.
-        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || crate::devices::adb_app::app_field(e.app, signal(listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None)));
+        let app = adv_ui::app_greyed(e.adv, "logcat-edit-app", move || {
+            let listed = listed.clone();
+            crate::devices::adb_app::app_field(e.app, computed(move || listed.clone()), "logcat-edit-app", move |_s: String| e.error.set(None))
+        });
         // The Advanced… part: folded unless the Logcat has options; "Runs:" is the command of the first Run.
         let window = super::limits(w).window.min(u32::MAX as usize) as u32;
         let advanced = adv_ui::part(

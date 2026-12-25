@@ -5,10 +5,9 @@ use crate::devices::FollowIn;
 use crate::devices::Request;
 use crate::devices::ask;
 use crate::devices::base;
-use crate::devices::copies_dir;
 use crate::devices::edit_blur;
 use crate::devices::open_settings;
-use crate::devices::set_list_focus;
+use super::state::list_pressed;
 use crate::devices::side;
 use crate::devices::transfer;
 use nsh_core::prelude::*;
@@ -20,7 +19,9 @@ use super::adb_app;
 use super::settings;
 use super::xfer;
 
-use crate::files::paths::now_ms;
+use crate::files::paths::{copies_root, now_ms};
+use log_core::remote::copy_place::copy_place;
+use log_core::unpack::Platform;
 
 /// Follow (`follow`: where to, see [`FollowIn`]): the files are followed live (`live`).
 /// Open a copy (None): they are copied to this computer, then open as one Static
@@ -47,10 +48,11 @@ pub fn clear_ticks(w: Ws, name: &str) {
 }
 
 /// Where Open a copy keeps the copies of `files` of the Device `name` (each file under its own
-/// folder path, so two `app.log` of two folders stay apart), and the names of the files.
+/// folder path, so two `app.log` of two folders stay apart; always the same place for the same
+/// file, see [`copy_place`]), and the names of the files.
 pub fn copy_targets(name: &str, files: &[String]) -> (Vec<PathBuf>, Vec<String>) {
-    let dir = copies_dir(name);
-    (files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect(), files.iter().map(|f| base(f)).collect())
+    let root = copies_root();
+    (files.iter().map(|f| copy_place(&root, name, f, Platform::current())).collect(), files.iter().map(|f| base(f)).collect())
 }
 
 /// Whether an Open a copy that has not opened its Log Space yet reads one of `locals` now: said,
@@ -110,8 +112,7 @@ pub fn copy_then(w: Ws, name: &str, files: Vec<String>, held: Vec<bool>, then: i
     if files.is_empty() {
         return then(Err("no files to copy".into()));
     }
-    let dir = copies_dir(name);
-    let locals: Vec<PathBuf> = files.iter().map(|f| dir.join(f.trim_start_matches('/'))).collect();
+    let (locals, _) = copy_targets(name, &files);
     if COPYING.with(|c| locals.iter().any(|p| c.borrow().contains(p))) {
         return then(Err(format!("Still copying files of {name}: try again in a moment")));
     }
@@ -168,7 +169,7 @@ pub fn logcat_spec(w: Ws, name: &str) -> Option<device::LogcatSpec> {
 /// A press on the Logcat row, as a file manager's on a file: a click selects
 /// only it; Cmd-click (Ctrl-click off the Mac) adds it to the selection or takes it out.
 pub fn logcat_pressed(w: Ws, name: &str, e: &nsh_core::PressEvent) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     if w.dev.rt_with(name, |rt| rt.edit.is_some()) {
         edit_blur(w, name);
@@ -192,7 +193,7 @@ pub fn logcat_pressed(w: Ws, name: &str, e: &nsh_core::PressEvent) {
 /// A right click on the Logcat row (`at`), or its ⋯ (None): its menu. The row is
 /// selected alone first, unless it is in the selection already.
 pub fn logcat_context(w: Ws, name: &str, at: Option<Point<Points>>) {
-    set_list_focus(w.dev, name, true);
+    list_pressed(w.dev, name);
     side(name, |s| s.row_press_ms = now_ms());
     w.dev.update(name, |rt| {
         if !rt.logcat_tick {

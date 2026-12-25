@@ -21,7 +21,24 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
-use std::time::Duration;
+
+/// Runs `f` once the change being made is on screen, with no wait: in the commit after the one that renders it, so
+/// the elements it makes have their refs, and the popups it closes have given the focus back. Both commits go out in
+/// one batch, so no key comes between. `focus()` right after setting the signal that makes an element does nothing: no
+/// element has the ref yet.
+///
+/// It runs under no owner, as the menu or the palette that asked may be gone by then: `f` reads only what lives as long
+/// as the window, or refs (the ref of an element that went does nothing). It runs once: an element made later is not
+/// focused.
+pub(crate) fn once_shown(f: impl FnOnce() + 'static) {
+    Owner::detached().run(|| after_answer(f));
+}
+
+/// Gives `el`, made or made again by the change under way (or there already), the keyboard focus.
+/// A text field made by the change needs none of this: `auto_focus(true)`.
+pub(crate) fn focus_shown(el: ElementRef) {
+    once_shown(move || el.focus());
+}
 
 /// The key that should take focus now that `removed` left `before` (the order
 /// with it) and the list is `after`: the first key after it in `before` that
@@ -122,7 +139,7 @@ impl<K: Clone + Eq + Hash + 'static> RowFocus<K> {
     /// After the list is built again: the new row's ref is the one then in `refs`.
     fn focus_later(&self, key: K) {
         let me = self.clone();
-        set_timeout(Duration::from_millis(30), move || {
+        once_shown(move || {
             if let Some(r) = me.0.refs.borrow().get(&key) {
                 r.focus();
             }
@@ -132,7 +149,83 @@ impl<K: Clone + Eq + Hash + 'static> RowFocus<K> {
 
 #[cfg(test)]
 mod tests {
-    use super::neighbor;
+    use super::{focus_shown, neighbor};
+    use nsh_core::geometry::{Points, Size};
+    use nsh_core::platform::{Environment, Idiom, Os};
+    use nsh_core::prelude::*;
+    use nsh_engine::EngineConfig;
+    use nsh_testing::{Headless, windowed_root};
+
+    fn field(id: &str, r: ElementRef) -> Input {
+        let typed = signal(String::new());
+        crate::kit::text_input().h(px(20.0)).label(id.to_string()).value(typed).on_change(move |s: &str| typed.set(s.to_string())).element_ref(&r).test_id(id)
+    }
+
+    fn button(id: &str, press: impl Fn() + 'static) -> View {
+        view().h(px(20.0)).test_id(id).on_press(press).child(text(id.to_string()))
+    }
+
+    /// Fields that come late, and what asks for their focus.
+    #[component]
+    fn Late() -> impl IntoElement {
+        let (menu, made, never) = (signal(true), signal(false), signal(false));
+        let (here_ref, made_ref, never_ref) = (element_ref(), element_ref(), element_ref());
+        view()
+            .child(field("here", here_ref))
+            .child(button("ask-here", move || focus_shown(here_ref)))
+            // As a menu's row: it goes as it is pressed.
+            .child(when(move || menu.get(), move || {
+                button("make", move || {
+                    menu.set(false);
+                    made.set(true);
+                    focus_shown(made_ref);
+                })
+            }))
+            .child(when(move || made.get(), move || field("made", made_ref)))
+            .child(button("ask-never", move || focus_shown(never_ref)))
+            .child(button("show-never", move || never.set(true)))
+            .child(when(move || never.get(), move || field("never", never_ref)))
+    }
+
+    fn start_late() -> Headless {
+        let mut config = EngineConfig::new(windowed_root::<Late>());
+        config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+        config.viewport = Size { width: Points(400.0), height: Points(400.0) };
+        config.environment.window = config.viewport;
+        let mut app = Headless::start(config).unwrap();
+        app.first_render().unwrap();
+        app
+    }
+
+    fn typed<'a>(app: &'a Headless, id: &str) -> Option<&'a str> {
+        app.screen().input_text(&format!("id:{id}")).unwrap()
+    }
+
+    #[test]
+    fn a_field_made_by_the_press_takes_the_focus() {
+        let mut app = start_late();
+        app.press("id:make").unwrap();
+        app.press_key("q").unwrap();
+        assert_eq!(typed(&app, "made"), Some("q"), "though the button that asked is gone");
+        assert_eq!(typed(&app, "here"), Some(""));
+    }
+
+    #[test]
+    fn a_field_already_there_takes_the_focus() {
+        let mut app = start_late();
+        app.press("id:ask-here").unwrap();
+        app.press_key("q").unwrap();
+        assert_eq!(typed(&app, "here"), Some("q"));
+    }
+
+    #[test]
+    fn an_element_that_did_not_come_is_not_focused_later() {
+        let mut app = start_late();
+        app.press("id:ask-never").unwrap();
+        app.press("id:show-never").unwrap();
+        app.press_key("q").unwrap();
+        assert_eq!(typed(&app, "never"), Some(""));
+    }
 
     #[test]
     fn the_next_row_still_there_takes_focus() {

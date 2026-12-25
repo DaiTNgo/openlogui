@@ -497,13 +497,13 @@ pub fn color_menu(w: Ws) {
 /// Markers and Text Highlights.
 pub(crate) fn painted(line: &str, size: f32, paint: &[(std::ops::Range<usize>, u32)]) -> nsh_core::element::Text {
     use crate::files::reading::spans_of;
-    use crate::kit::mono;
+    use crate::kit::log_mono;
     if paint.is_empty() {
         return crate::kit::colored(line, size);
     }
     let pal = crate::kit::tokens::Palette::now();
     let syn: Vec<crate::kit::text_layers::Span> = spans_of(line, &pal).into_iter().map(|sp| (sp.start..sp.end, sp.color)).collect();
-    let out = mono("").text_size(px(size)).text_color(theme().syn_text());
+    let out = log_mono("").text_size(px(size)).text_color(theme().syn_text());
     crate::kit::text_layers::render_layers(line, out, 0..line.len(), &[&syn, paint], |on| crate::kit::text_layers::Paint { fg: on[0], bg: on[1], hit: false, id: None })
 }
 
@@ -517,7 +517,7 @@ mod tests {
     use log_core::bookmarks::runs;
     use super::*;
     use crate::spaces::timeline::SpaceFile;
-    use log_core::space_view::ParsedFile;
+    use log_core::parsed_file::ParsedFile;
 
     const API: &str = "2026-12-08 10:00:00.000 INFO [DB] open\n\
 2026-12-08 10:00:01.000 INFO [API] request\n\

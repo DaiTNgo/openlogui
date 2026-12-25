@@ -7,7 +7,8 @@
 //! (`xfer::delete`: a folder with all it holds, progress in the tab).
 
 use crate::ws::Ws;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
+use log_core::unpack::{Platform, local_file_name};
 use super::cmds::{allowed, connected, device_of};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -65,7 +66,8 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
         spawn(async move {
             let name = d.name.clone();
             let r = blocking(move || {
-                let r = log_core::device::remote();
+                let on = log_core::device::remote();
+                let r = on.need_files(&d)?;
                 match &op {
                     Op::Rename(from, to) => r.rename(&d, from, to),
                     Op::Folder(p) => r.mkdir(&d, p),
@@ -90,7 +92,7 @@ fn answer(slot: crate::command::ctx::Later, body: Value) -> impl FnOnce(Result<(
 
 pub(super) fn rename(cx: &Ctx) -> Result<Value, String> {
     let d = target(cx, "devices.rename")?;
-    if d.kind == Kind::Adb {
+    if !d.kind.has_full_files() {
         return Err(format!("{} cannot rename files over adb", d.name));
     }
     let from = path_arg(cx)?;
@@ -203,7 +205,7 @@ pub(super) fn download(cx: &Ctx) -> Result<Value, String> {
     if to.exists() && !to.is_dir() {
         return Err(format!("{} is not a folder", to.display()));
     }
-    let taken: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).filter(|p| to.join(base(p)).exists()).map(|p| base(p)).collect();
+    let taken: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).filter(|p| to.join(local_file_name(&base(p), Platform::current())).exists()).map(|p| base(p)).collect();
     if !taken.is_empty() {
         return Err(format!("already in {}: {} (use another `to`, or remove them first)", to.display(), taken.join(", ")));
     }

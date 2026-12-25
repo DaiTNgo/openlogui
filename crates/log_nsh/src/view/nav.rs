@@ -213,8 +213,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
     let Some(typed) = cx.text("time").map(|t| t.trim().to_string()) else {
         let w = cx.window()?;
         // After the palette's field lets the focus go.
-        let field = w.gt_field;
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
+        crate::kit::row_focus::focus_shown(w.gt_field);
         return Ok(Value::Null);
     };
     let v = cx.tab_view()?;
@@ -404,7 +403,7 @@ mod tests {
     fn received(a: &str, b: &str, order: &[(usize, usize)]) -> SharedSpace {
         use crate::spaces::timeline::{Reading, Space, SpaceFile};
         use log_core::index::view_rows::{ViewRows, pack};
-        use log_core::space_view::ParsedFile;
+        use log_core::parsed_file::ParsedFile;
         let files = vec![SpaceFile::read("a.log".into(), "h:/a".into(), ParsedFile::from_text(a)), SpaceFile::read("b.log".into(), "h:/b".into(), ParsedFile::from_text(b))];
         let rows = ViewRows::Merged(order.iter().map(|&(f, l)| pack(f, l)).collect::<Vec<_>>().into());
         SharedSpace { id: 1, space: std::sync::Arc::new(Space::of_arrival_with("r".into(), files, rows, Reading::default(), vec![None, None], 4, 2)), part: None }

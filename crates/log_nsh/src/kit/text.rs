@@ -11,7 +11,13 @@ use crate::kit::data_font;
 use crate::kit::mono_family;
 use crate::kit::sans;
 
+/// The interface's monospace text: `text_xs()`, whatever the Data Font Size is.
 pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
+    text(s).font_family(mono_family()).text_xs().whitespace_nowrap()
+}
+
+/// The text of a log line: the data font at the Data Font Size.
+pub(crate) fn log_mono(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(mono_family()).text_size(px(data_font::size())).whitespace_nowrap()
 }
 
@@ -56,7 +62,7 @@ pub(crate) fn on_count(n: usize, held: Option<&str>) -> SharedString {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());
+    let mut out = log_mono("").text_size(px(size)).text_color(theme().syn_text());
     let mut at = 0usize;
     let pal = Palette::now();
     for s in spans_of(line, &pal) {
@@ -88,6 +94,36 @@ pub fn shortcut_label(stroke: &str, platform: Platform) -> String {
         Ok(k) => k.pressed(!apple).label(os, apple),
         Err(_) => stroke.to_string(),
     }
+}
+
+/// The keys of `stroke` one by one, as a [`crate::kit::key_caps`] writes them: `⇧`, `⌘`, `P`, or `Ctrl`,
+/// `Shift`, `P`. They are [`shortcut_label`]'s, but a cap has room for `Esc`, `Tab` and `Enter` in place of
+/// their glyphs. A text nsh cannot parse is one key.
+pub(crate) fn stroke_keys(stroke: &str, platform: Platform) -> Vec<String> {
+    use nsh_core::keymap::{Keystroke, Modifiers};
+    use nsh_core::platform::Os;
+    let (os, apple) = match platform {
+        Platform::MacOs => (Os::MacOs, true),
+        Platform::Windows => (Os::Windows, false),
+        Platform::Linux => (Os::Linux, false),
+    };
+    let Ok(k) = Keystroke::parse_with(stroke, apple) else { return vec![stroke.to_string()] };
+    let k = k.pressed(!apple);
+    let m = k.modifiers;
+    let held: [(bool, &str); 4] = if apple {
+        [(m.ctrl, "⌃"), (m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘")] // key-sign-ok: macOS only
+    } else {
+        [(m.ctrl, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (m.cmd, if os == Os::Windows { "Win" } else { "Super" })]
+    };
+    let mut keys: Vec<String> = held.into_iter().filter(|(on, _)| *on).map(|(_, name)| name.to_string()).collect();
+    let key = Keystroke { modifiers: Modifiers::default(), ..k }.label(os, apple);
+    keys.push(match key.as_str() {
+        "⎋" => "Esc".to_string(),
+        "⇥" => "Tab".to_string(),
+        "↩" => "Enter".to_string(),
+        _ => key,
+    });
+    keys
 }
 
 /// A colored stretch of a row: byte offsets in the row's text, `0xRRGGBB`.
@@ -156,6 +192,14 @@ pub(crate) fn shortcut_in(km: &log_core::keymap::Keymap, c: log_core::keymap::Co
 /// `name` with its shortcut after it, as a tooltip or a menu item says it: `Bottom View  ⌘J`.
 pub(crate) fn with_key(name: &str, key: &str) -> String {
     if key.is_empty() { name.to_string() } else { format!("{name}  {key}") }
+}
+
+/// [`with_key`] for a text that says more after " — ": the key goes after the name, before the rest.
+pub(crate) fn keyed(text: &str, key: &str) -> String {
+    match text.split_once(" — ") {
+        Some((name, rest)) => format!("{} — {rest}", with_key(name, key)),
+        None => with_key(text, key),
+    }
 }
 
 /// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the

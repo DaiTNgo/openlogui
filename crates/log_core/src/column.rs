@@ -4,6 +4,7 @@ use crate::density::TextScale;
 use crate::text_metrics::text_cells;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const DEFAULT_GUTTER_WIDTH: f32 = 88.0;
 pub const DEFAULT_TIMESTAMP_WIDTH: f32 = 120.0;
@@ -354,19 +355,46 @@ pub fn compute_column_width(
     content_width.max(header_width(col)).max(min_width)
 }
 
+/// Font size of the Column Header labels (`text_xs`: 0.75rem at 16px).
+const HEADER_FONT_SIZE: f32 = 12.0;
+
+/// Used until measured (and in tests): uppercase semibold UI text runs wider
+/// than a monospace character.
+const DEFAULT_HEADER_RATIO: f32 = 0.72;
+
+/// Width of each Column Header label as a fraction of the font size, as
+/// `f32` bits, indexed like `PinnableColumn::ALL`. Zero until measured.
+static HEADER_RATIOS: [AtomicU32; PinnableColumn::ALL.len()] =
+    [const { AtomicU32::new(0) }; PinnableColumn::ALL.len()];
+
+/// Width in pixels of the label of `col`'s Column Header.
+pub fn header_label_width(col: PinnableColumn) -> f32 {
+    let measured = col
+        .fixed_index()
+        .map_or(0.0, |i| f32::from_bits(HEADER_RATIOS[i].load(Ordering::Relaxed)));
+    let ratio = if measured > 0.0 { measured } else { col.title_chars() as f32 * DEFAULT_HEADER_RATIO };
+    ratio * HEADER_FONT_SIZE
+}
+
+/// Width in pixels of any Column Header text (a column name),
+/// estimated from the cells it takes.
+pub(crate) fn header_text_width(text: &str) -> f32 {
+    text_cells(text) as f32 * DEFAULT_HEADER_RATIO * HEADER_FONT_SIZE
+}
+
 /// The narrowest a column shows its whole Column Header label: the label,
 /// the header's side padding (`px_1` compact, else `px_2`) and a little room
 /// for rounding.
 #[inline]
 pub fn header_width(col: PinnableColumn) -> f32 {
     let side_padding = if col.is_compact() { 8.0 } else { 16.0 };
-    crate::text_metrics::header_label_width(col) + side_padding + 2.0 + coverage_room(col)
+    header_label_width(col) + side_padding + 2.0 + coverage_room(col)
 }
 
 /// Room a Field Column's header keeps for its Coverage (`99%`) and the Pin
 /// Toggle beside it.
 fn coverage_room(col: PinnableColumn) -> f32 {
-    if col.is_field() { crate::text_metrics::header_text_width("99%") + 22.0 } else { 0.0 }
+    if col.is_field() { header_text_width("99%") + 22.0 } else { 0.0 }
 }
 
 /// Which columns the Focus Pane lays out, apart from the Canvas's.
@@ -930,5 +958,15 @@ impl ColumnLayoutState {
     #[inline]
     pub fn columns_scroll_offset(&self, scroll_x: f32) -> f32 {
         -scroll_x
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_width_counts_cells() {
+        assert_eq!(header_text_width("日本"), header_text_width("abcd"));
     }
 }

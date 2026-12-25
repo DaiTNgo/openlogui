@@ -23,13 +23,12 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             .gap_1()
             .px_2()
             .overflow_hidden()
-            .border_r(px(1.0))
-            .border_color(theme().cell_line())
             .child(cap(name).flex_shrink(1.0).min_w(px(0.0)).truncate())
             .child(text(tag).font_family(sans()).text_xs().text_color(theme().faint()));
         match col {
             // Bound: a wider column (a longer value in Live) builds no header again, so a handle held stays held.
-            Some(c) => v.w(move || px(w.widths.with(|all| all.of(&c)))).flex_none(),
+            Some(c) => v.w(move || px(w.widths.with(|all| all.of(&c)))).flex_none().border_r(px(1.0)).border_color(theme().cell_line()),
+            // MESSAGE is the last one: the edge beside it is the overview ruler's own (two lines side by side otherwise).
             None => v.flex_1(),
         }
     };
@@ -43,12 +42,12 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
                 items.push(MenuItem::new("Hide column").on_select(move || crate::view::actions::hide_column(w, &k)));
             }
             items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
-            items.push(MenuItem::new("Columns…").on_select(move || crate::spaces::show::show_panel(w, Panel::Columns)));
+            items.push(MenuItem::new(w.palette.named("Columns…", log_core::keymap::Command::ShowColumns)).on_select(move || crate::spaces::show::show_panel(w, Panel::Columns)));
             let _ = popup_menu_at(items, e.page_position);
         })
     };
     let mut h = view()
-        .h(px(size::COL_HEADER_H))
+        .h(px(size::text_h(size::COL_HEADER_H)))
         .flex_none()
         .flex_row()
         .relative()
@@ -73,6 +72,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             link_btn(format!("+{hidden} hidden"), format!("{id}-hidden"))
                 .size(BtnSize::Xs)
                 .name("Columns switched off: show Columns")
+                .command(w.palette.keymap(), log_core::keymap::Command::ShowColumns)
                 .on_press(move || crate::spaces::show::show_panel(w, Panel::Columns)),
         );
     }

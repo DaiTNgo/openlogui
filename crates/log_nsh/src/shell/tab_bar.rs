@@ -16,6 +16,9 @@
 //! changed, else the Live dot of the Live tab shown; without one, the
 //! tab's mark.
 //!
+//! A tab whose files are being read has a loading bar along its bottom edge (`spaces::reads`); the
+//! bar under the whole strip is for a read that has no tab yet (a new Log Space).
+//!
 //! Nothing on the bar changes width on hover, when a group's agent starts
 //! or ends a call, or when a tab's sign comes or goes: the × of an Agent
 //! Tab, the chip's busy mark and the sign slot keep their room.
@@ -172,7 +175,7 @@ pub fn tab_bar(w: Ws) -> View {
         .relative()
         // A tab under the pointer by a close may never hear it leave: leaving the bar does.
         .on_mouse_leave(move |_: &MouseEvent| over.set(None))
-        .h(px(size::TAB_BAR_H))
+        .h(px(size::text_h(size::TAB_BAR_H)))
         .flex_none()
         .flex_row()
         .items_stretch()
@@ -184,7 +187,8 @@ pub fn tab_bar(w: Ws) -> View {
     drop_place(w, hand, bar, move |_| untracked(|| user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
-            let Some(pct) = w.load_pct.get() else {
+            // The tabs being read each have a bar of their own (`reading_bar`).
+            let Some(pct) = w.load_pct.get().filter(|_| !crate::spaces::reads::all_on_tabs(w)) else {
                 return view().absolute().pointer_events(PointerEvents::None);
             };
             crate::kit::loading_bar("loading-bar", pct, 6, false, "Loading")
@@ -301,7 +305,6 @@ fn tab_box(on: bool, key: &str, reveal: Option<ElementRef>) -> View {
         .pr_2()
         .flex_none()
         .relative()
-        .cursor_pointer()
         .bg(ground)
         .group_active_named(TAB, move |s| s.bg(colors::pressed(ground)))
         .group_focus_visible_named(TAB, focus_ring_inside)
@@ -339,7 +342,7 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, (hand, preview): (Hand, bool
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
         .child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) })
-        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
+        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), Some(w.palette.keymap()), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
         .group_named(TAB)
@@ -371,8 +374,14 @@ fn close_and_ask(w: Ws, p: &Page, close: View) -> View {
 }
 
 /// A tab's × box (`label` for screen readers), always there.
-pub(super) fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
-    ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
+/// `keys`: the tab is one Close Tab closes, and the tooltip says its Shortcut.
+pub(super) fn close_box(label: &'static str, id: String, keys: Option<ReadSignal<log_core::keymap::Keymap>>, press: impl Fn() + 'static) -> View {
+    let b = ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row();
+    match keys {
+        Some(keys) => b.command(keys, log_core::keymap::Command::CloseTab),
+        None => b.no_tip(),
+    }
+    .on_press(press)
 }
 
 /// `tab` closed by a middle click, as by its ×. Back and forward are not it.
@@ -410,7 +419,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
     // One sign at most, in a slot of one size whatever it shows.
     let sign = computed(move || sign_of(w, &t, on));
-    tab = tab.child(sign_slot(sign, part, mark, &key)).child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) });
+    tab = tab.child(sign_slot(sign, part, mark, &key)).child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) }).child(reading_bar(w, t, &name, &key));
     if preview {
         tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
     }
@@ -434,7 +443,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     };
     let middle = close.clone();
     let inner = match kind {
-        Kind::User(hand, _) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
+        Kind::User(hand, _) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, Some(w.palette.keymap()), move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
         Kind::Agent(AgentTab { color, over, .. }) => {
             let me = Some(t.view);
             tab = tab
@@ -450,7 +459,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
                 move || over.get() == me,
                 move || {
                     let (close_id, close) = (close_id.clone(), close.clone());
-                    close_box("Close Agent Tab", close_id, move || close())
+                    close_box("Close Agent Tab", close_id, Some(w.palette.keymap()), move || close())
                 },
             )))
         }
@@ -480,6 +489,18 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
             }
         })
         .child(inner)
+}
+
+/// The bar along the bottom edge of a tab whose files are being read: it takes no room, and only
+/// its value changes as the read goes on.
+fn reading_bar(w: Ws, t: TabRef, name: &str, key: &str) -> View {
+    let pct = computed(move || crate::spaces::reads::tab_pct(w, &t));
+    let reads = computed(move || pct.get().is_some());
+    let (id, label) = (format!("tab-loading-{key}"), format!("Loading {name}"));
+    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(when(
+        move || reads.get(),
+        move || live_loading_bar(&id, move || pct.get().unwrap_or(0), 6, false, SharedString::from(label.clone())),
+    ))
 }
 
 /// What a tab's sign slot shows: one sign at most, the first that holds
@@ -565,8 +586,8 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
                             .absolute()
                             .top(px(-sp::SM))
                             .right(px(-sp::SM))
-                            .min_w(px(size::ICON_SM))
-                            .h(px(size::ICON_SM))
+                            .min_w(px(size::text_h(size::ICON_SM)))
+                            .h(px(size::text_h(size::ICON_SM)))
                             .px_0p5()
                             .flex_row()
                             .items_center()
@@ -612,7 +633,7 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::separator());
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
     } else {
-        items.push(MenuItem::new("Close Tab").on_select(move || crate::view::tabs::close_tab(w, i)));
+        items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || crate::view::tabs::close_tab(w, i)));
     }
     let _ = popup_menu(items);
 }
@@ -646,7 +667,7 @@ fn keep_items(w: Ws, t: &StripTab) -> Vec<MenuItem> {
 fn closing_items(w: Ws, t: StripTab) -> Vec<MenuItem> {
     let keep = t.clone();
     vec![
-        MenuItem::new("Close Tab").on_select(move || match &t {
+        MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || match &t {
             StripTab::Page(p) => crate::shell::page::close_page(w, p),
             log => {
                 if let Some(i) = w.tabs.with_untracked(|v| tab_order::place_of(v, log)) {
@@ -654,7 +675,7 @@ fn closing_items(w: Ws, t: StripTab) -> Vec<MenuItem> {
                 }
             }
         }),
-        MenuItem::new("Close Other Tabs").on_select(move || super::close_many::close_others(w, &keep)),
+        MenuItem::new(w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)).on_select(move || super::close_many::close_others(w, &keep)),
         MenuItem::new("Close All Tabs").on_select(move || super::close_many::close_all(w)),
     ]
 }
@@ -680,7 +701,6 @@ fn group_chip(w: Ws, g: &AgentGroup, count: usize, color: u32, lit: bool) -> Vie
         .pr_1()
         .flex_none()
         .relative()
-        .cursor_pointer()
         .bg(ground)
         .hover(move |s| s.bg(colors::hovered(ground)))
         .active(move |s| s.bg(colors::pressed(ground)))

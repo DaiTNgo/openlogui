@@ -10,9 +10,9 @@
 //!
 //! Agents never grant themselves more: the keys of the Agents page
 //! ([`prefs::agent_blocked_pref`]) and the Device's `agents` box
-//! ([`log_core::agent_gate::BLOCKED_DEVICE_FIELDS`], [`log_core::agent_gate::device_change_allowed`]) are refused when
+//! ([`log_core::device::agent_gate::BLOCKED_DEVICE_FIELDS`], [`log_core::device::agent_gate::device_change_allowed`]) are refused when
 //! a Command that changes settings or edits a Device runs over MCP. The pure checks are
-//! `log_core::agent_gate`; the Level::Devices gate on the window is `devices::cmds::agent_gate`.
+//! `log_core::device::agent_gate`; the Level::Devices gate on the window is `devices::cmds::agent_gate`.
 
 use log_core::device::Device;
 use log_core::prefs::Prefs;
@@ -20,10 +20,10 @@ use crate::ws::Ws;
 
 pub use crate::command::Level;
 
-use log_core::agent_gate::{check_control, check_devices};
-pub use log_core::agent_gate::{command_allowed, command_steps_refusal};
+use log_core::device::agent_gate::{check_control, check_devices};
+pub use log_core::device::agent_gate::{command_allowed, command_steps_refusal};
 #[cfg(test)]
-use log_core::agent_gate::{BLOCKED_DEVICE_FIELDS, command_refusal, device_change_allowed, runs_command};
+use log_core::device::agent_gate::{BLOCKED_DEVICE_FIELDS, command_refusal, device_change_allowed, runs_command};
 
 /// Whether a call at `level` may run, `device` being the Device it acts on
 /// (its name) and `devices` the saved ones. `Err` says which switch or box

@@ -93,6 +93,9 @@ fn button() -> Group {
             }),
             item(&["more_btn"], "More of what can be done (⋯).", "", || line().child(more_btn("More", "i10").on_press(|| {}))),
             item(&["remove_btn"], "The × of a row: takes it out of its list.", "", || line().child(remove_btn("Remove the rule", "i12").on_press(|| {}))),
+            item(&["btn.command"], "The button runs a Command: the tooltip says its Shortcut as the Keymap has it.", "", || {
+                line().child(btn("Command", "i14").command(signal(log_core::keymap::Keymap::default()).read_only(), log_core::keymap::Command::OpenSettings).on_press(|| {}))
+            }),
             item(&["dock_btn"], "A toggle of the status bar or a dock's head.", "", || {
                 let (on, flip) = flag(true);
                 line().child(dock_btn(Lucide::PanelBottom, "Bottom View", "i13", on).on_press(flip))
@@ -348,14 +351,14 @@ fn texts() -> Group {
         title: "Text",
         about: "Words by role. A color is a tone, not chosen where it is used.",
         items: vec![
-            item(&["ui", "mono"], "A label on one line; data and code.", "", || line().child(ui("Log Space")).child(mono("2026-12-22 10:07:10 INFO"))),
+            item(&["ui", "mono", "log_mono"], "A label on one line; data and code; a log line.", "", || line().child(ui("Log Space")).child(mono("cargo test")).child(log_mono("2026-12-22 10:07:10 INFO"))),
             item(&["note"], "Small text that wraps, in five tones.", "", || {
                 wide().gap_1().child(note("Hint", NoteTone::Hint)).child(note("Muted", NoteTone::Muted)).child(note("Warn", NoteTone::Warn)).child(note("Error", NoteTone::Error)).child(note("Ok", NoteTone::Ok))
             }),
             item(&["note_line"], "A note on one line, cut with …", "", || wide().child(note_line("A line that is too long for the room it has is cut at the end of that room", NoteTone::Hint))),
             item(&["empty_state"], "Nothing here, and what can be done.", "", || wide().h(px(DEMO_H + DEMO_H)).child(empty_state("No Bookmarks yet", NoteTone::Hint, "x1", vec![btn("Add", "x2").on_press(|| {})]))),
             item(&["colored"], "A line with Syntax Color.", "", || view().child(colored("10:07:10 ERROR [main] code=42 \"card declined\"", font::TEXT_XS))),
-            item(&["key_cap"], "A key in a box, named in a sentence or a legend.", "", || line().child(key_cap("⌘K")).child(key_cap("N"))),
+            item(&["key_caps"], "A Shortcut, one cap per key: beside a row's label, in a sentence or a legend.", "", || line().child(key_caps("mod+shift+p")).child(key_caps("escape"))),
             item(&["key_hint"], "A row's key beside its label, plain and faint.", "", || line().child(ui("Open Files…")).child(key_hint("⌘O"))),
         ],
     }
@@ -488,7 +491,7 @@ fn bars_and_rows() -> Group {
                 let left = view().child(ui("Shrinks"));
                 let width = BarWidth::new(computed(|| false));
                 let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
-                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, width, Some(left), ui("Note"), Some(right)))
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, signal(log_core::keymap::Keymap::default()).read_only(), width, Some(left), ui("Note"), Some(right)))
             }),
             item(&["bar_state", "bar_mark"], "The compact forms of a status bar's items: a state as dot and text or the dot alone, a status as its icon.", "", || {
                 let full = computed(|| false);
@@ -498,7 +501,7 @@ fn bars_and_rows() -> Group {
             }),
             item(&["share_row"], "A value with its share of the lines as a bar behind it; edged while what a press does is in force.", "", || {
                 let (on, flip) = flag(true);
-                let row = share_row("r-share", 0.6, move || on.get()).cursor_pointer().label("worker.queue").on_press(flip);
+                let row = share_row("r-share", 0.6, move || on.get()).label("worker.queue").on_press(flip);
                 wide().child(row.child(ui("worker.queue").flex_1()).child(ui("374"))).child(share_row("r-share-off", 0.14, || false).child(ui("db.pool").flex_1()).child(ui("52")))
             }),
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {
@@ -590,6 +593,7 @@ fn marks() -> Group {
         about: "Small shapes.",
         items: vec![
             item(&["icon", "more_dots"], "A Lucide icon in the text's color; the filled ⋯.", "", || line().child(icon(Lucide::Play, size::ICON)).child(icon(Lucide::Pin, size::ICON_LG)).child(more_dots(size::ICON))),
+            item(&["brand_mark"], "The app's logo, in its own colors.", "", || line().child(brand_mark(size::ICON_LG * 3.0))),
             item(&["dot"], "A status dot.", "", || line().child(dot(theme().primary, size::DOT)).child(dot(theme().destructive, size::DOT)).child(dot(theme().warn_dot(), size::DOT_SM))),
             item(&["color_mark"], "The color a rule paints with; a state is a dot.", "dot is a state.", || line().child(color_mark(theme().primary)).child(color_mark(theme().warn_dot()))),
             item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),

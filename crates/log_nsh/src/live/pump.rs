@@ -318,9 +318,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
 /// view count as new. (The list itself keeps the line in view where it is:
 /// its rows are keyed by the same key, `grid`.) A build that only added rows
 /// at the end (the same lineage) moves nothing, and one that merged lines in
-/// above the end moves no row before them (`rows_shared_with`). After a trim of
-/// the Live Window the list takes the change in two steps ([`hold_list`]), and
-/// the Focus's lines are renumbered at once.
+/// above the end moves no row before them (`rows_shared_with`). When rows moved
+/// the list takes the change in two steps ([`hold_list`]), and the Focus's lines
+/// are renumbered at once.
 pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space) {
     let following = w.live.at_end.get_untracked();
     if before.lineage() == now.lineage() {
@@ -330,10 +330,13 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         }
         return;
     }
-    let trimmed = now.rows_trimmed(before);
-    if let Some(t) = &trimmed {
-        hold_list(w, t, before, now, following);
-        w.fp.rows_trimmed(t, now.lineage());
+    let moved = now.rows_moved(before);
+    if let Some(m) = &moved {
+        hold_list(w, m, before, now, following);
+        w.fp.rows_moved(m, now.lineage());
+        if !following {
+            w.live.read_at.keep(w.list, |n| if n < before.len() { m.now_at(n) } else { None });
+        }
     }
     let selected = w.selected.get_untracked();
     let lines = w.marks.lines().get_untracked();
@@ -348,13 +351,18 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
     }
     // Rows ..same did not move; the others are looked for from there on.
     let same = now.rows_shared_with(before.lineage()).unwrap_or(0).min(before.len());
-    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| r >= same && trimmed.is_none()).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
-    let rows = rows_from(now, same, keys);
-    let to = |r: usize| match &trimmed {
-        Some(t) => t.now_at(r),
-        None if r < same => Some(r),
-        None => before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX),
+    let known = |r: usize| match &moved {
+        _ if r < same => Some(Some(r)),
+        // Told by its key too: a line whose time was read again may be elsewhere.
+        Some(m) => match m.now_at(r) {
+            Some(n) if now.row_key(n) != before.row_key(r) => None,
+            to => Some(to),
+        },
+        None => None,
     };
+    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| known(r).is_none()).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
+    let rows = rows_from(now, same, keys);
+    let to = |r: usize| known(r).unwrap_or_else(|| before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX));
     // The oldest line held, for a line that left.
     let oldest = (now.len() > 0).then_some(0);
     if let Some(r) = selected {
@@ -411,16 +419,17 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
     }
 }
 
-/// A trim took `trimmed` from `before`, and `now` has new rows at its end too. The list keeps the
-/// lines in view, their cells, a drag and an open menu only where it finds each line again, and it
-/// looks near where the change in count says it went: rows gone above and rows added below in one
-/// step hide that past 256 new rows, and following it would stay at the lines it showed, not at the
-/// end. So the list takes it in two: as many rows as before without those gone, and a frame later
-/// the new ones, as in any batch.
-fn hold_list(w: Ws, trimmed: &log_core::space::Trimmed, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space, following: bool) {
+/// Rows of `before` moved: lines left (a trim), or new ones came in among them (by time, from a file
+/// behind the others). The list keeps the lines in view, their cells, a drag and an open menu only
+/// where it finds each line again, and it looks near where the change in count says it went: other
+/// new rows below in the same step hide that past 256 of them, and following a trim it would stay at
+/// the lines it showed, not at the end. So the list takes it in two: first as many more or fewer rows
+/// as the line held moved (the one at the top; following, the last one), a frame later the rest, as in any batch.
+fn hold_list(w: Ws, moved: &log_core::space::Moved, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space, following: bool) {
     let Some((top, last)) = w.live.view_rows.get_untracked() else { return };
-    let gone = |r: usize| before.row_key(r).is_some() && trimmed.now_at(r).is_none();
-    let (Some(at), false) = (trimmed.now_at(top), (top..=last).any(gone)) else {
+    let gone = |r: usize| before.row_key(r).is_some() && moved.now_at(r).is_none();
+    let line = if following { last } else { top };
+    let (Some(at), false) = (moved.now_at(line), (top..=last).any(gone)) else {
         // Lines in view left. Not following, `keep_place` goes to the oldest line held.
         if following {
             w.list.scroll_to_end(false);
@@ -428,8 +437,9 @@ fn hold_list(w: Ws, trimmed: &log_core::space::Trimmed, before: &crate::spaces::
         return;
     };
     let had = w.live.held_list.get_untracked().filter(|h| h.0 == before.lineage()).map_or(before.len(), |h| h.1);
-    let rows = had - (top - at).min(had);
-    if rows >= now.len() || rows + (top - at) <= last {
+    let rows = (had + at).saturating_sub(line);
+    // The new rows are all below: as any batch. Or none is below: one step says it.
+    if (at == line && !moved.trimmed()) || rows <= at || rows >= now.len() {
         return;
     }
     let held = Some((now.lineage(), rows));
@@ -518,6 +528,7 @@ pub(super) fn info_of(ls: &LiveSpace, space: Option<&crate::spaces::timeline::Sp
     Info {
         paused: ls.paused.clone(),
         waiting: ls.waiting(),
+        left: ls.left_waiting(),
         files: ls
             .files
             .iter()

@@ -57,7 +57,7 @@ pub fn search_position(v: &TabView) -> Option<String> {
     })
 }
 
-/// The Line Selection of the user's tab (the lines selected in the gutter): how many, the first rows
+/// The Line Selection of the tab on screen (the lines selected in the gutter): how many, the first rows
 /// (up to 500), and the span between its earliest and latest timestamps (Δt) as the status bar says it.
 pub fn selection(w: Ws, v: &TabView) -> Option<Value> {
     let sp = v.file.get_untracked()?;
@@ -98,15 +98,19 @@ pub fn columns(v: &TabView, fields: &[String], merged: bool) -> Value {
     json!({ "shown": layout.iter().map(|c| c.name()).collect::<Vec<_>>(), "hidden": hidden, "order": shown })
 }
 
-/// What a Live Log Space shows beyond Follow and Pause: why it is paused, the rows added while scrolled up
-/// (`unseen`, of the user's tab), what each file holds and waits for, whether Load more has older lines, the
-/// Breaks (rotation, reconnect) and the seconds until each lost file is tried again.
-pub fn live(w: Ws, space: u64, user: bool) -> Option<Value> {
+/// What a Live Log Space shows beyond Follow and Pause: since when it is paused, the lines that wait and those that
+/// left the Live Window meanwhile (`left_window`), the rows added while scrolled up
+/// (`unseen`, of the tab on screen), what each file holds and has waiting, whether Load more has older lines, the
+/// Breaks (rotation, reconnect; none for one file alone, which draws none) and the seconds until each lost file is
+/// tried again.
+pub fn live(w: Ws, space: u64, part: Option<usize>, on_screen: bool) -> Option<Value> {
     let info = w.live.info().with_untracked(|m| m.get(&space).cloned())?;
+    let waiting = crate::live::waiting_by_file(space);
     let files: Vec<Value> = info
         .files
         .iter()
-        .map(|f| {
+        .enumerate()
+        .map(|(i, f)| {
             json!({
                 "name": f.name,
                 "device": f.device,
@@ -114,22 +118,24 @@ pub fn live(w: Ws, space: u64, user: bool) -> Option<Value> {
                 "status": f.status,
                 "state": format!("{:?}", f.state).to_ascii_lowercase(),
                 "held": f.held,
+                "waiting": waiting.get(i),
                 "errors": f.errors,
                 // Lost: since when, which try it is, and the seconds until the next.
                 "lost": f.lost.as_ref().map(|(since, attempt, secs)| json!({ "since": since, "attempt": attempt, "retry_in_s": secs, "why": f.why })),
             })
         })
         .collect();
-    let breaks: Vec<Value> = info.breaks.iter().take(MAX_BREAKS).map(|(row, text)| json!({ "row": row, "text": text })).collect();
+    let breaks: Vec<Value> = info.breaks.iter().filter(|_| part.is_none()).take(MAX_BREAKS).map(|(row, text)| json!({ "row": row, "text": text })).collect();
     let mut out = json!({
-        "paused_reason": info.paused,
+        "paused_since": info.paused,
         "waiting": info.waiting,
+        "left_window": info.left,
         "can_load_more": info.can_load_more,
         "files": files,
         "breaks": breaks,
-        "trailing_breaks": info.trailing,
+        "trailing_breaks": if part.is_none() { info.trailing } else { Vec::new() },
     });
-    if user {
+    if on_screen {
         out["unseen"] = json!(w.live.unseen().get_untracked());
     }
     Some(out)
@@ -263,7 +269,7 @@ pub fn undo(w: Ws) -> Value {
     json!({ "depth": depth, "label": note.unwrap_or_else(|| format!("Last change to {area}")), "area": area })
 }
 
-/// What the rows `rows` of Log Space `space` carry that `read_rows` shows with `decor`: Markers (byte range of
+/// What the rows `rows` of what `space` names (`SharedSpace::key`, as Markers, Bookmarks and paints keep it) carry that `read_rows` shows with `decor`: Markers (byte range of
 /// the line, color, who), Text Highlights (the stretches they paint now), the Highlight Rule that colors the row
 /// in View `view` (its id from `highlight_rules`, and the color), and the Bookmarks that hold it (id and list).
 /// A row with nothing gives no entry. `sp` is the Log Space read, for the lines' text.

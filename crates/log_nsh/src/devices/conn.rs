@@ -123,7 +123,7 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
     crate::diagnostics::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
     let generation = begin_connecting(w, name, shell, was_lost);
     // A browser has no sign-in, Shell or Files: its hub is the connection.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         browser::connect(w, &d, generation, was_lost);
         return;
     }
@@ -131,7 +131,9 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
         w.dev.update(name, |rt| rt.retry = Retry::Trying);
     }
     let (tx, mut rx) = mpsc::unbounded_channel();
-    device::remote().connect(&d, tx);
+    if let Err(why) = device::remote().need_connection(&d).map(|c| c.connect(&d, tx.clone())) {
+        let _ = tx.send(ConnEvent::Failed(why));
+    }
     let name = name.to_string();
     w.root.run(|| {
         spawn(async move {
@@ -151,7 +153,7 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
 /// Lost while it reconnects); the connection's generation.
 pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -> u64 {
     // A connection still held (a Live Log Space, a forward) is used again, with its own settings.
-    let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().live_settings(&d).unwrap_or(d)));
+    let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().connection(&d).and_then(|c| c.live_settings(&d)).unwrap_or(d)));
     w.dev.update(name, |rt| {
         rt.connected_with = with;
         if !was_lost {
@@ -315,7 +317,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
     // A Device whose connection is lost on its own (ADB: the device left
     // adb's list) says so; an SSH one is lost when its Shell ends.
     if let Some(d) = devs.get(name) {
-        if let Some(gone) = device::remote().lost_signal(&d) {
+        if let Some(gone) = device::remote().connection(&d).and_then(|c| c.lost_signal(&d)) {
             let n = name.to_string();
             w.root.run(|| {
                 spawn(async move {
@@ -329,7 +331,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
             return;
         }
         // ADB: the apps of the device, for the App field of the Logcat row in its Files.
-        if d.kind == Kind::Adb {
+        if d.kind.is_android() {
             adb_app::seed(w, &d);
         }
     }
@@ -438,7 +440,7 @@ fn end_connection(w: Ws, name: &str) {
 pub fn reconnect(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     end_connection(w, name);
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         release(w, name);
         super::open(w, name);
         return;
@@ -449,7 +451,7 @@ pub fn reconnect(w: Ws, name: &str) {
     w.root.run(|| {
         spawn(async move {
             if !shared {
-                let _ = blocking(move || device::remote().disconnect(&d)).await;
+                let _ = blocking(move || device::remote().connection(&d).map(|c| c.disconnect(&d))).await;
             }
             // Disconnected, closed or connected again meanwhile: that stands.
             if side(&n, |s| s.conn_gen) != generation {
@@ -533,11 +535,11 @@ pub fn release(w: Ws, name: &str) {
     crate::diagnostics::activity::record("live-disconnect", "a device".to_string());
     let Some(d) = w.dev.get(name) else { return };
     // A browser's connection is its hub: it ends with the Device's.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         browser::drop_hub(name);
         return;
     }
-    let _ = blocking(move || device::remote().disconnect(&d));
+    let _ = blocking(move || device::remote().connection(&d).map(|c| c.disconnect(&d)));
 }
 
 /// A Commands tab holds (`on`) or lets go of the connection to `name` it made to run a command
@@ -620,7 +622,7 @@ fn retry_later(w: Ws, name: &str) {
     // any time); over Wi-Fi, the SSH backoff for about five minutes.
     // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
     let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
-    let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
+    let limit = match d.kind { Kind::Adb if !usb => 12, Kind::Adb | Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => 5 };
     let (waits, generation) = side(name, |s| (s.waits, s.conn_gen));
     if d.asks || (!usb && waits >= limit) {
         w.dev.update(name, |rt| rt.retry = Retry::Stopped);

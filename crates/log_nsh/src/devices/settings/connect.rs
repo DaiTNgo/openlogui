@@ -44,10 +44,10 @@ pub(super) fn address(v: View, w: Ws, n: &str, d: &Device) -> View {
     match d.kind {
         Kind::Ssh | Kind::Telnet => {
             let v = v.child(section("Address"));
-            let host = view().flex_row().child(field_hint(w, n, if d.kind == Kind::Ssh { "Host *" } else { "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
+            let host = view().flex_row().child(field_hint(w, n, match d.kind { Kind::Ssh => "Host *", Kind::Telnet | Kind::Adb | Kind::Serial | Kind::Browser => "Host" }, "set-host", true, "10.0.0.5 or host.example.com", |d| d.host.clone(), |d, s| d.host = s.to_string()));
             let v = match d.kind {
                 Kind::Ssh => crate::devices::ssh_fill::host_with_suggestions(v, w, n, host),
-                _ => v.child(host).child(slot(w, n, &["set-host"], || None)),
+                Kind::Telnet | Kind::Adb | Kind::Serial | Kind::Browser => v.child(host).child(slot(w, n, &["set-host"], || None)),
             };
             v.child(
                 view()

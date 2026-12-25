@@ -1,4 +1,4 @@
-//! What a Live Log Space draws: Pause, Clear, Copy as file and ⋯ in the log tab's top bar,
+//! What a Live Log Space draws: Pause, Clear and Copy as file in the log tab's top bar,
 //! the Breaks above and below the rows (with their buttons), a Break above a
 //! row where a file was rotated or the connection came back, the Live state
 //! in the status bar, and the ⋯ menu's Live items.
@@ -14,16 +14,17 @@ use nsh_base::theme;
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use nsh_core::element::desktop::{popup_menu, MenuItem};
+use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
 
-/// Pause (Resume), Clear, Copy as file and ⋯, at the right of the log tab's top bar: only while
+/// Pause (Resume), Clear and Copy as file, at the right of the log tab's top bar: only while
 /// the tab is live. Their room is kept on every log tab, so Search and Go to
 /// time stay where they are between a Static and a Live tab (ticket 15).
-pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
+pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
     let paused = paused_of(w);
-    // Pause and Clear, Copy as file, Terminal, then ⋯ (`super::sources`): the room for all of them is kept.
+    // Pause and Clear, Copy as file, then Terminal: the room for all of them is kept.
     view()
         .flex_none()
         .flex_row()
@@ -31,16 +32,11 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
         .gap_1()
         .ml(move || Length::from(px(if tight.get() { sp::XS } else { sp::LG })))
         .w(move || {
-            // A Terminal Log Space has its own button, in ⋯'s room; ⋯ gets room again when it follows files.
-            let terminal = super::terminal_panel::is_here(w);
-            let (term_w, more_w) = super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w));
-            let more_w = super::sources::more_room(w, more_w);
-            // As icons, ⋯ takes a square, with or without a count.
-            let room = |full: f32| if icons.get() && full > 0.0 { size::BTN } else { full };
-            Length::from(px(2.0 * size::BTN + sp::XXS + 3.0 * sp::XS + size::BTN + term_w + room(more_w)))
+            let term_w = if super::terminal_panel::is_here(w) { sp::XS + size::BTN } else { 0.0 };
+            Length::from(px(2.0 * size::BTN + sp::XXS + sp::XS + size::BTN + term_w))
         })
-        .h(px(size::BTN))
-        .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::BTN)).child(dynamic(move || {
+        .h(px(size::text_h(size::BTN)))
+        .child(view().flex_none().w(px(2.0 * size::BTN + sp::XXS)).h(px(size::text_h(size::BTN))).child(dynamic(move || {
             let Some(paused) = paused.get() else {
                 return view();
             };
@@ -54,13 +50,13 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
                         if paused {
                             "Resume — show the lines that waited"
                         } else {
-                            "Pause — new lines wait, nothing is lost"
+                            "Pause — new lines wait, up to the Live Window"
                         },
                         "live-pause",
                     )
                     .size(BtnSize::Medium)
                     .checked(paused)
-                    .no_tip()
+                    .command(w.palette.keymap(), log_core::keymap::Command::TogglePause)
                     .on_press(move || super::toggle_pause(w)),
                 )
                 .child(
@@ -72,7 +68,6 @@ pub(crate) fn top_buttons(w: Ws, icons: Memo<bool>, tight: Memo<bool>) -> View {
         })))
         .child(copy_button(w, paused))
         .child(super::terminal_panel::button(w))
-        .child(super::sources::more_button(w, icons))
 }
 
 /// Copy as file: the lines held, as a new Static Log Space.
@@ -124,7 +119,7 @@ fn strip(text_: String, glyph: nsh_icon::Icon, amber: bool, id: &str, acts: Vec<
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::SMALL_BAR_H))
+        .min_h(px(size::text_h(size::SMALL_BAR_H)))
         .px_3()
         .py_1()
         .bg(bg)
@@ -218,7 +213,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
     // A browser keeps no older lines: what left the Live Window is gone, so there is nothing to Load more or Open in full.
     let browser = f.what.is_browser();
     // A file followed over adb has no Rotated Files, Load more or Open in full (Open a copy and Download read it whole).
-    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
+    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind.newest_lines_only());
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
         btn("Open in full…", id).size(BtnSize::Small).primary(true).on_press(move || {
@@ -227,6 +222,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             }
         })
     };
+    let left_since = |left: bool| if left { format!("; older lines since then left the window (Live Window {})", grouped(limits.window)) } else { String::new() };
     Some(match &f.top {
         Top::Start => return None,
         Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
@@ -258,8 +254,8 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             vec![load_more_button(w, limits, true)],
         ),
         Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
-        Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), Lucide::Trash, false, "live-top", vec![]),
-        Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on{}", grouped(*freed), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged{}", grouped(*freed), shown_device_here(&f.device), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
     })
 }
 
@@ -305,15 +301,20 @@ pub fn bottom_break(w: Ws) -> View {
         }
         if let Some(at) = &info.paused {
             v = v.child(strip(
-                format!("Paused {at} — {} new lines are waiting; the view, Filter and Bottom View do not change", grouped(info.waiting)),
+                format!("Paused {at} — {} new lines are waiting{}; the view, Filter and Bottom View do not change", grouped(info.waiting), left_text(&info, ", ", "older ones left the Live Window")),
                 Lucide::Pause,
                 false,
                 "live-paused",
-                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).on_press(move || super::resume(w))],
+                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).command(w.palette.keymap(), log_core::keymap::Command::TogglePause).on_press(move || super::resume(w))],
             ));
         }
         v
     }))
+}
+
+/// `sep`, how many lines left the Live Window while Paused, `what`; nothing while none did.
+fn left_text(info: &Info, sep: &str, what: &str) -> String {
+    if info.left > 0 { format!("{sep}{} {what}", grouped(info.left)) } else { String::new() }
 }
 
 /// What the Break above row `n` of the merged view says (a rotated file, a
@@ -413,21 +414,53 @@ pub fn time_extra_chars(w: Ws) -> usize {
 pub(crate) fn status_chips(w: Ws, compact: Memo<bool>) -> View {
     // The text and color it draws, as a memo: the rest of the Info does not make it again.
     let state = computed(move || super::shown(w).map(|(_, _, info)| state_text(&info)));
+    let presses = computed(move || super::sources::has_list(w));
+    let state = dynamic(move || {
+        if presses.get() {
+            return super::sources::hang(w, super::sources::From::State, state_button(w, compact, state), Placement::Top, Align::Start);
+        }
+        // A Terminal Log Space that follows no file has no Sources to open.
+        let Some((text_, color)) = state.get() else { return view() };
+        let text_ = SharedString::from(text_);
+        view().ml_1p5().min_w(px(0.0)).flex_shrink(1.0).child(bar_state(compact, move || text_.clone(), color, "live-state"))
+    });
     view()
         .flex_row()
         .items_center()
         .gap_2()
-        .ml_1p5()
         .min_w(px(0.0))
         .flex_shrink(1.0)
-        .child(dynamic(move || {
-            let Some((text_, color)) = state.get() else {
-                return view();
-            };
-            let text_ = SharedString::from(text_);
-            bar_state(compact, move || text_.clone(), color, "live-state")
-        }))
+        .child(state)
         .child(watch_button(w))
+}
+
+/// The Live state as the button that opens Sources: its dot and text, and "1 source off" while one is
+/// unticked. While `compact`, the dot, with "1 off". One button through all of these and as the state ticks
+/// (the seconds to the next try), so it keeps the pointer and the keyboard focus. Its press is the popover's.
+fn state_button(w: Ws, compact: Memo<bool>, state: Memo<Option<(String, AdaptiveColor)>>) -> View {
+    let off = computed(move || super::sources::off_count(w));
+    let text_ = move || state.get().map(|(t, _)| t).unwrap_or_default();
+    let off_text = move |short: bool| match off.get() {
+        0 => String::new(),
+        n if short => format!("{n} off"),
+        n => format!("{} off", plural(n, "source")),
+    };
+    let name = move || {
+        let off = off_text(false);
+        let sep = if off.is_empty() { "" } else { " · " };
+        SharedString::from(format!("{}{sep}{off} — Sources: the files this Log Space follows", text_()))
+    };
+    btn(move || SharedString::from(if compact.get() { String::new() } else { text_() }), "live-state")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Small)
+        .cut()
+        .media(move || dot(theme().ghost(), size::DOT).bg(move || state.get().map_or(theme().ghost(), |(_, c)| c)))
+        .badge(move || SharedString::from(off_text(compact.get())))
+        .name(name)
+        .no_tip()
+        .popup(move || w.live.sources.open.get() == Some(super::sources::From::State))
+        .face()
+        .tooltip(crate::kit::overlay::tip_live(name))
 }
 
 /// Watch for the tab shown (live-tab-watch): on, the tab reads on while
@@ -487,13 +520,13 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
             } else {
                 link_btn(move || SharedString::from(label()), "live-follow").name("Follow: back to the newest line")
             };
-            back.on_press(move || super::follow_end(w))
+            back.command(w.palette.keymap(), log_core::keymap::Command::ToggleFollow).on_press(move || super::follow_end(w))
         };
         view().flex_row().items_center().child(vsep()).child(mark)
     }))
 }
 
-/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting", "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
+/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting" (and "· 310 left the window" once more came than the Live Window holds), "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
 pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     // Only the Devices that dropped: the files of the others read on.
     let lost = super::lost_devices(info);
@@ -515,7 +548,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     }
     if info.paused.is_some() {
         return (
-            format!("Paused · {} waiting", grouped(info.waiting)),
+            format!("Paused · {} waiting{}", grouped(info.waiting), left_text(info, " · ", "left the window")),
             theme().warn_dot(),
         );
     }
@@ -790,8 +823,8 @@ pub fn menu_items(w: Ws, t: Target, asks: crate::spaces::ask::Place, remove_spac
                     Follow::Command(c) => c.clone(),
                     Follow::Tab(url) => url.clone(),
                     Follow::UrlPattern(p) => p.clone(),
-                    Follow::LastBoot(spec) => log_core::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps()),
-                    Follow::Logcat(spec) => log_core::remote::PresetFields::Logcat { buffers: spec.buffers_arg(), lines: 1000, advanced: spec.advanced.clone() }.first_command().unwrap_or_default(),
+                    Follow::LastBoot(spec) => log_core::remote_command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps()),
+                    Follow::Logcat(spec) => log_core::remote_command::PresetFields::Logcat { buffers: spec.buffers_arg(), lines: 1000, advanced: spec.advanced.clone() }.first_command().unwrap_or_default(),
                     Follow::File(_) | Follow::Terminal => label.clone(),
                 };
                 let _ = set_clipboard_text(text_.clone());

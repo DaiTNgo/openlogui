@@ -25,7 +25,8 @@ entry fns; no logic):
 ```
 
 Declare it in `lib.rs` in the feature block (`mod compare;`, line 40). Dependencies go down only: `shell` →
-features → `ws` → `kit` → `log_core` (R1); two features that need each other: move the shared part down (R11).
+features → `ws` → `kit` → `log_core` (R1); two features that need each other: move the shared part down (R11). Give the folder its place in `ORDER` in
+`scripts/feature_graph.py` and in R11: it may use only the features after it.
 
 ## 3. `state.rs`: signals, private, a leaf (R3)
 
@@ -115,7 +116,7 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 | one of a few | `segments(name, vec![segment(value, label, id)])` + `.value` `.on_change` |
 | exactly one of a list that grows | the same with `.shape(Shape::Circular)`: pills that wrap; arrow keys choose each one they pass |
 | exactly one of many | `dropdown(name, id, vec![segment(..)])` + `.value` `.on_change` |
-| a key | `key_hint` beside a row's label, `key_cap` in a sentence |
+| a key | `key_caps(stroke)`, one cap per key: a row of the palette, a sentence, a legend. `key_hint` for a quiet list (Start page) |
 | a switch or a tick, with its text | `switch(name, id)`, `checkbox(name, id)` + `.checked` `.label` `.on_change` (one Tab stop) |
 | a text field | `field`, `field_sm`, `bare_field` + `.error_when` `.words` |
 | a dropdown, a menu's choice | `select_trigger`, `menu_choice_row` |
@@ -128,6 +129,8 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 Another look is a prop, another behavior is another component; prop names follow Fluent UI v9.
 
 On a kit component write only props and placement (margins, `flex_1`, `w_full`, `self_*`…), never a size, padding, color or font: `tests/views/props_only.rs` counts them.
+
+A fixed height of a box with text is `px(size::text_h(size::ROW_H))`, never the bare constant: it grows with the text size.
 
 Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 
@@ -168,9 +171,12 @@ The order of the list is the order "All commands" shows (and `tests/registry_ord
 goes after the last line; the palette's own commands have no list any more (`palette::builtin` is gone). Two
 branches adding a feature add different lines and merge cleanly.
 
+A menu item needs a line in `tests/menu_items.txt` that names the Command an agent runs for the same, or says why
+only the user may do it (`tests/terminal_commands/menu_parity.rs` fails without).
+
 ## 8. `store.rs` (R7), if it keeps a file
 
-Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models.
+Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models. A config file is read and written through `log_core::files::config_file::ConfigFile`, never with `std::fs`: a damaged one is kept, a line of a `.tsv` it does not know stays (`.lines`), a newer version's is not written over (`.version`).
 The state loads through it at start and actions call it to save.
 
 ## 9. Tests (R9)
@@ -186,7 +192,7 @@ The state loads through it at start and actions call it to save.
 ## 10. The guards
 
 ```
-scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph (R1, R11), charters (R14)
+scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph and order (R1, R11), charters (R14), module order of log_core
 python3 scripts/check_charters.py
 ```
 

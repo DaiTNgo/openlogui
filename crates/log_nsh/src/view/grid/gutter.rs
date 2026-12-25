@@ -8,8 +8,8 @@ use nsh_core::{TouchEvent, TouchPhase};
 use crate::marks::GutterDrag;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use std::sync::Arc;
 use crate::view::grid::list::RowId;
+use std::sync::Arc;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
 /// steps, so it keeps a 2.5 pt edge inside the button.
@@ -176,7 +176,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let (wide, numbers) = w.widths.with(|wd| (wd.gutter, wd.numbers));
     let record = record_of(w, n);
     let said = match record {
-        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", crate::inspector::record_said(number, k, of)),
+        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", log_core::index::records::record_said(number, k, of)),
         None if numbers => "Click, drag or Shift-click to select lines".to_string(),
         None => format!("Line {number}. Click, drag or Shift-click to select lines"),
     };
@@ -198,7 +198,6 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         // edge on the current line, which hovering does not take away. An overlay would cover the accent.
         .border_r_1()
         .border_color(if s.current { theme().primary } else { theme().line_faint() })
-        .cursor_pointer()
         .label(said)
         .row_id(|| format!("{pre}gutter-{}", n + 1))
         .on_press(move |e: &PressEvent| {
@@ -246,18 +245,21 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 None if picked() && lines.with(|v| v.len() > 1) => key("Bookmark the selected lines"),
                 None => key("Bookmark this line"),
             } };
+            // In the middle of the row, whatever its height: no `top`, so the Gutter's
+            // `items_center` places it. Across, in the middle of a bare Gutter; else at its left
+            // edge, clear of the number and of the triangle.
+            let left = if numbers || marker.is_some() { sp::XXS } else { (wide - 1.0 - size::ICON_LG) / 2.0 };
             view()
                 .absolute()
-                .left_0p5()
-                .top_0p5()
+                .left(px(left))
                 .w(px(size::ICON_LG))
                 .h(px(size::ICON_LG))
                 .rounded_md()
                 .items_center()
                 .justify_center()
                 .bg(theme().primary)
-                .cursor_pointer()
-                .label(tip)
+                .label(tip.clone())
+                .tooltip(crate::kit::overlay::tip(tip))
                 .test_id(&format!("{}-{}", if g.pane { "fp-add" } else { "bm-add" }, n + 1))
                 .on_press(move || g.bookmark(w, n))
                 .child(icon(Lucide::Plus, PLUS_ICON).text_color(theme().background))
