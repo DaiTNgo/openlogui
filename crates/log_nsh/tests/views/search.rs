@@ -5,7 +5,7 @@
 
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
-use nsh_core::platform::{Environment, Idiom, Os};
+use nsh_core::platform::{ColorScheme, Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::io::Write;
@@ -144,4 +144,47 @@ fn search_finds_paints_navigates_and_keeps_the_last_good_result() {
     assert_eq!(app.screen().count("id:search-wrong").unwrap(), 0, "a long text is not painted");
 
     let _ = std::fs::remove_file(&path);
+}
+
+/// The colors of the Phrases are made for a light or a dark Theme: another tone gives a Search that
+/// stays the colors it has when it is typed in that tone.
+#[test]
+fn another_tone_gives_the_search_its_colors() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_search_tone_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    let path = root.join("app.log");
+    std::fs::write(&path, LOG).unwrap();
+    // A family with a light and a dark variant, which follows the OS.
+    std::fs::write(root.join("cfg/settings.tsv"), "theme\tOne\n").unwrap();
+    // SAFETY: set before the engine starts, behind `serial`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(path));
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, color_scheme: ColorScheme::Light, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(860.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    app.wait(Duration::from_millis(1500)).unwrap();
+
+    let painted = |app: &Headless| app.screen().span_style("id:hit-0-0").unwrap().background.map(|b| b.color);
+    let flip = |app: &mut Headless, to: ColorScheme| {
+        app.set_environment("os flip", |e| e.color_scheme = to).unwrap();
+        app.wait(Duration::from_millis(800)).unwrap();
+    };
+    search(&mut app, "payment");
+    let light = painted(&app);
+    flip(&mut app, ColorScheme::Dark);
+    let dark = painted(&app);
+    assert!(light.is_some() && dark.is_some() && light != dark, "{light:?} {dark:?}");
+    assert!(has(&app, "3 matches"), "{:?}", texts(&app));
+    // Typed again after another Search, it is compiled in the dark tone.
+    search(&mut app, "api");
+    search(&mut app, "payment");
+    assert_eq!(painted(&app), dark, "the colors of the dark tone");
+    flip(&mut app, ColorScheme::Light);
+    assert_eq!(painted(&app), light, "and of the light one again");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
 }
