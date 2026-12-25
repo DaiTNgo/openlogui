@@ -2,7 +2,6 @@
 
 use super::state::Draft;
 use crate::ws::Ws;
-use nsh_core::prelude::*;
 
 /// What the Commands tab of a command holds, to tell whether the user worked in it.
 #[derive(Clone)]

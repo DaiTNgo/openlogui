@@ -10,7 +10,7 @@
 //! (which asks in a popover under the row).
 
 use nsh_icon_lucide::Lucide;
-use super::{Conn, Retry, open, open_settings};
+use super::{Conn, Retry, open};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
 use crate::kit::overlay::{MENU_CARD_W, menu_list, menu_popup_style, menu_row_with};
