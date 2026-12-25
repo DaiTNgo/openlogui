@@ -7,6 +7,7 @@ pub(crate) mod device_asks;
 pub(crate) mod space_menu;
 pub(crate) mod start_spaces;
 mod tab_bar;
+mod tab_drag;
 pub(crate) mod tab_order;
 mod tab_strip;
 pub(crate) use tab_bar::tab_bar;

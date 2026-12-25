@@ -35,7 +35,8 @@ use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::tab_order;
+use super::tab_drag::{self, Hand, draggable, drop_place};
+use super::tab_order::{self, DropAt};
 use super::tab_strip::{InSight, NoDrag};
 use std::rc::Rc;
 
@@ -73,17 +74,6 @@ enum UserTab {
     Log(usize, TabRef, String),
     Page(Page, String),
 }
-
-/// A user's tab dragged over the bar.
-#[derive(Clone, PartialEq)]
-struct Held {
-    from: StripTab,
-    /// The tab a drop goes before, or after (true); None: it would change nothing.
-    at: Option<(StripTab, bool)>,
-}
-
-/// The tab being dragged over the bar, if any.
-type Hand = Signal<Option<Held>>;
 
 pub fn tab_bar(w: Ws) -> View {
     let Ws { spaces, tabs, .. } = w;
@@ -128,7 +118,7 @@ pub fn tab_bar(w: Ws) -> View {
             tab_order::user_strip(w)
                 .into_iter()
                 .filter_map(|s| match s {
-                    StripTab::Log(..) => ts.iter().position(|t| t.is_user() && tab_order::key_of(t) == s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default())),
+                    StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default())),
                     // A Compare tab is named by its two Runs.
                     StripTab::Page(Page::Compare(id)) => Some(UserTab::Page(Page::Compare(id), crate::compare::label(w, id))),
                     StripTab::Page(p) => {
@@ -142,7 +132,7 @@ pub fn tab_bar(w: Ws) -> View {
     // Of the user's tabs only: an agent that goes from one Agent Tab to another does not change it.
     let user_shown = computed(move || shown.get().filter(|&i| tabs.with(|v| v.get(i).is_some_and(|t| t.is_user()))));
     let over: Over = signal(None);
-    let hand: Hand = signal(None);
+    let hand = tab_drag::hand();
     // The tabs scroll sideways when they are wider than the bar; the status and "Apply to my view" stay put.
     // `Tabs` is the tab list (one stop of the keyboard, arrows/Home/End move between tabs, no indicator); the scroll view around it scrolls it.
     // Sized to its tabs (`flex_none`): the scroll view clips them.
@@ -170,7 +160,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_color(theme().border)
         .test_id("tabbar");
     // Past the last of the user's tabs (the empty bar, an Agent Group): a drop goes after it.
-    drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| (last, true)))
+    drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
             let Some(pct) = w.load_pct.get() else {
@@ -178,21 +168,13 @@ pub fn tab_bar(w: Ws) -> View {
             };
             crate::kit::loading_bar("loading-bar", pct, 6, false, "Loading")
         }))
-        // The closed hand, over the bar: a drop is found by the places' frames, so it takes nothing from the drag.
-        .child(when(
-            move || hand.with(|h| h.is_some()),
-            || view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).cursor(Cursor::Grabbing).test_id("tab-grabbing"),
-        ))
+        .child(tab_drag::grabbing(hand))
 }
 
 /// The user's tabs, of Log Spaces and pages, in their order. `shown`: the one shown, None while an Agent Tab or a page is. Tracked.
 fn user_tabs(w: Ws, users: Memo<Vec<UserTab>>, shown: Memo<Option<usize>>, sight: &InSight, hand: Hand) -> View {
     // Drawn again (a tab opened or closed), the tab dragged is gone, and the drag with it.
-    cleanup(move || {
-        if hand.with_untracked(|h| h.is_some()) {
-            hand.set(None);
-        }
-    });
+    cleanup(move || tab_drag::let_go(hand));
     let (at, page) = (shown.get(), w.page.get());
     // While an Agent Tab shows, `agent_tabs` says where.
     if page.is_some() || w.shown.with_untracked(|v| v.is_user()) {
@@ -287,11 +269,9 @@ fn apply_note(w: Ws, shown: Memo<Option<usize>>) -> View {
     )
 }
 
-/// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
-fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
-    let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
-    let ink = if on { theme().foreground } else { theme().muted_foreground };
-    let mut tab = view()
+/// The box every tab is drawn in (`on`: it shows). `reveal`: brings it into sight.
+fn tab_box(on: bool, key: &str, reveal: Option<ElementRef>) -> View {
+    let tab = view()
         .flex_row()
         .items_center()
         .gap_1p5()
@@ -304,16 +284,33 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<n
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id(&format!("tab-{key}"));
-    if let Some(r) = &reveal {
-        tab = tab.element_ref(r);
+    match reveal {
+        Some(r) => tab.element_ref(&r),
+        None => tab,
     }
+}
+
+/// The colour of a tab's name and of its sign.
+fn tab_ink(on: bool) -> AdaptiveColor {
+    if on { theme().foreground } else { theme().muted_foreground }
+}
+
+/// A tab's name, cut when it is long.
+fn tab_name(name: &str, on: bool) -> impl IntoElement {
+    ui(name.to_string()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(tab_ink(on))
+}
+
+/// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
+fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<ElementRef>) -> TabElement {
+    let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
+    let mut tab = tab_box(on, &key, reveal);
     // A Compare tab carries the Compare sign.
     if matches!(p, Page::Compare(_)) {
-        tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(ink));
+        tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(tab_ink(on)));
     }
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
-        .child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(ink))
+        .child(tab_name(&name, on))
         .child(close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag)));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
@@ -326,56 +323,6 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<n
             crate::ws::show_page(w, show.clone())
         })
         .child(draggable(w, hand, tab, StripTab::Page(p), name, &key))
-}
-
-/// The user's tab `me`, dragged along the strip onto another of the user's: it goes before or after
-/// that one, by which half the pointer is over. Dimmed while it is dragged over the bar.
-fn draggable(w: Ws, hand: Hand, tab: View, me: StripTab, name: String, key: &str) -> View {
-    let drop_id = format!("tab-drop-{key}");
-    let (to, dim, line) = (me.clone(), me.clone(), me.clone());
-    let side = move || hand.with(|h| h.as_ref().and_then(|h| h.at.as_ref()).filter(|(t, _)| *t == line).map(|(_, after)| *after));
-    let shows = side.clone();
-    let tab = tab
-        .drag_value(DragValue::new(TabDrag(me)))
-        .drag_preview(drag_card(ui(name).text_color(theme().foreground)))
-        .opacity(move || if hand.with(|h| h.as_ref().is_some_and(|h| h.from == dim)) { alpha::DISABLED } else { 1.0 });
-    drop_place(w, hand, tab, move |ev| Some((to.clone(), after_half(ev)))).child(when(move || shows().is_some(), move || {
-        let (left, right) = (side.clone(), side.clone());
-        view()
-            .absolute()
-            .left(px(0.0))
-            .right(px(0.0))
-            .top(px(0.0))
-            .bottom(px(0.0))
-            .pointer_events(PointerEvents::None)
-            .child(when(move || left() == Some(false), || drop_edge(false)))
-            .child(when(move || right() == Some(true), || drop_edge(true)))
-            .test_id(&drop_id)
-    }))
-}
-
-/// Makes `v` take a user's tab dragged over it: `at` says which tab a drop there goes before or after.
-/// The line shows only where a drop would move the tab.
-fn drop_place(w: Ws, hand: Hand, v: View, at: impl Fn(&DragEvent) -> Option<(StripTab, bool)> + 'static) -> View {
-    let at = Rc::new(at);
-    let over = at.clone();
-    v.can_drop(|v: &DragValue| v.downcast_ref::<TabDrag>().is_some())
-        .on_drag_over(move |ev: &DragEvent| {
-            let Some(TabDrag(from)) = ev.value.downcast_ref::<TabDrag>() else { return };
-            let held = Some(Held { from: from.clone(), at: over(ev).filter(|(to, after)| tab_order::moves(w, from, to, *after)) });
-            // Set only when it changes: this runs at every move.
-            if hand.with_untracked(|h| *h != held) {
-                hand.set(held);
-            }
-        })
-        .on_drag_leave(move |_: &DragEvent| hand.set(None))
-        .on_drop(move |ev: &DragEvent| {
-            hand.set(None);
-            let Some(TabDrag(from)) = ev.value.downcast_ref::<TabDrag>() else { return };
-            if let Some((to, after)) = at(ev) {
-                tab_order::move_tab(w, from, &to, after);
-            }
-        })
 }
 
 /// A tab's × box (`label` for screen readers), always there.
@@ -401,7 +348,7 @@ enum Kind {
 }
 
 /// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or not.
-fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
+fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, reveal: Option<ElementRef>) -> TabElement {
     let (id, part) = (t.space, t.part);
     let key = match (t.group, part) {
         (Some(_), _) => format!("v{}", t.view.0),
@@ -413,26 +360,10 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
         Kind::User(_) if on => theme().primary,
         Kind::User(_) => theme().ghost(),
     };
-    let mut tab = view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .pl_3()
-        .pr_2()
-        .flex_none()
-        .relative()
-        .cursor_pointer()
-        .bg(if on { theme().background } else { theme().muted })
-        .border_r(px(1.0))
-        .border_color(theme().border)
-        .test_id(&format!("tab-{key}"))
-        .on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
-    if let Some(r) = &reveal {
-        tab = tab.element_ref(r);
-    }
+    let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
     // One sign at most, in a slot of one size whatever it shows.
     let sign = computed(move || sign_of(w, &t, on));
-    tab = tab.child(sign_slot(sign, part, mark, &key)).child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }));
+    tab = tab.child(sign_slot(sign, part, mark, &key)).child(tab_name(&name, on));
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Live)) {
@@ -494,16 +425,6 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
             }
         })
         .child(inner)
-}
-
-/// What a dragged user's tab carries.
-#[derive(Clone, Debug)]
-struct TabDrag(StripTab);
-
-/// Whether the pointer of a drag over a tab is on its right half: the drop
-/// goes after the tab, else before it.
-fn after_half(ev: &DragEvent) -> bool {
-    ev.position.x.0 > ev.size.width.0 / 2.0
 }
 
 /// What a tab's sign slot shows: one sign at most, the first that holds

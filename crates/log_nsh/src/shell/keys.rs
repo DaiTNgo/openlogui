@@ -22,7 +22,7 @@ fn stops(user: Vec<StripTab>, tabs: &[TabRef], groups: &[(GroupId, bool)]) -> Ve
     let mut out: Vec<Stop> = user
         .into_iter()
         .filter_map(|s| match s {
-            StripTab::Log(..) => tabs.iter().position(|t| t.is_user() && super::tab_order::key_of(t) == s).map(Stop::Log),
+            StripTab::Log(..) => super::tab_order::place_of(tabs, &s).map(Stop::Log),
             StripTab::Page(p) => Some(Stop::Page(p)),
         })
         .collect();
