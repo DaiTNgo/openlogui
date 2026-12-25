@@ -254,7 +254,9 @@ fn list_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
 
 fn use_cmd(cx: &Ctx, which: Which) -> Result<Value, String> {
     let w = cx.window()?;
-    use_entry(w, which, index_of(cx, w, which)?);
+    let i = index_of(cx, w, which)?;
+    // The keyboard stays where the user types when an agent runs it.
+    if cx.actor.is_some() { recall(w, which, i) } else { use_entry(w, which, i) }
     Ok(json!({ "used": w.hist.of(which).with_untracked(|h| h.items.first().map(|e| json!({ "text": e.text, "regex": e.regex }))), "history": entries(w, which) }))
 }
 
@@ -343,6 +345,19 @@ pub fn is_open(w: Ws, which: Which) -> bool {
 /// at once; the list closes, the keyboard stays in the field, and the entry
 /// goes to the top. The Find Filter of the Focus Tab is left as it is.
 pub fn use_entry(w: Ws, which: Which, i: usize) {
+    if i >= w.hist.of(which).with_untracked(|h| h.items.len()) {
+        return;
+    }
+    recall(w, which, i);
+    let f = match which {
+        Which::Search => w.search.field(),
+        Which::Find => w.fp.find_field(),
+    };
+    f.focus();
+}
+
+/// [`use_entry`] without the keyboard.
+fn recall(w: Ws, which: Which, i: usize) {
     let h = w.hist.of(which);
     let Some(e) = h.with_untracked(|h| h.items.get(i).cloned()) else { return };
     match which {
@@ -357,11 +372,6 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
         h.record(&e.text, e.regex);
     });
     close(w);
-    let f = match which {
-        Which::Search => w.search.field(),
-        Which::Find => w.fp.find_field(),
-    };
-    f.focus();
 }
 
 /// The clock in the field and its list, below `anchor` (the field). The clock

@@ -36,7 +36,8 @@ const KEEP: usize = 4;
 
 /// How long a Command waits for a Scan of at most `FEW` lines to end: the new lines of a Live
 /// Log Space are read by then, else one that never rests would always answer "still counting".
-const WAIT: Duration = Duration::from_millis(250);
+/// It holds the UI thread, so two frames at most.
+const WAIT: Duration = Duration::from_millis(30);
 const FEW: usize = 20_000;
 
 /// Rows `patterns.list` gives when `limit` is left out, and at most.
@@ -177,7 +178,7 @@ fn ready(cx: &Ctx) -> Result<Result<Ready, Value>, String> {
     }
     let start = Instant::now();
     while m.scanning() && m.progress().total <= FEW && start.elapsed() < WAIT {
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(1));
     }
     if m.scanning() {
         return Ok(Err(counting(&sp, &m)));

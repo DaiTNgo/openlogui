@@ -176,5 +176,15 @@ fn an_agent_takes_out_a_file_a_live_glob_brought_and_opens_it_again_only_when_ev
     off_ui(a, vt::let_agents_use("stg-1", true));
     run(a, None, "workspace.show", json!({ "space": id })).unwrap();
     until(a, "open again without b.log", |a| files(a, id) == ["a.log", "other.log"]);
+
+    // Left and Dormant, Next Tab would connect again too.
+    off_ui(a, vt::set_setting("warmBudget", "0"));
+    run(a, None, "workspace.switch_tab", json!({ "index": 0 })).unwrap();
+    a.wait(std::time::Duration::from_millis(1500)).unwrap();
+    off_ui(a, vt::let_agents_use("stg-1", false));
+    let err = run(a, None, "workspace.next_tab", Value::Null).unwrap_err();
+    assert!(err.contains("\"stg-1\" is not allowed"), "{err}");
+    off_ui(a, vt::let_agents_use("stg-1", true));
+    run(a, None, "workspace.next_tab", Value::Null).unwrap();
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -51,6 +51,8 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 | 19 | Count rows by level, module or time | read |
 | 20 | Remove, replace and reset a Shortcut | act |
 | 21 | Take a file out of a Live Log Space | act |
+| 22 | An agent wakes a Live Log Space without its Devices' box | safety |
+| 23 | Live: small bugs found on the way | bug |
 
 Order: 16 last (it needs the others or an allow-list). 01, 02, 03 first: smallest and most used.
 
