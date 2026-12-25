@@ -48,35 +48,71 @@ fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
     );
     let Some(name) = saving else { return row };
     let typed = signal(name);
-    let (line, line2) = (l.text.clone(), l.text.clone());
+    let line = l.text.clone();
+    let refused = cs.save_refused();
+    let name_field = element_ref();
+    let save = move |name: &str| {
+        // Refused, the focus is in the name, wherever the press was.
+        if !crate::commands::save_line(w, &line, name) {
+            name_field.focus();
+        }
+    };
+    let (press, free_save) = (save.clone(), save.clone());
+    let free = dynamic(move || match refused.get().and_then(|(_, free)| free) {
+        None => view(),
+        Some(free) => {
+            let save = free_save.clone();
+            link_btn(format!("Use {free}"), "term-save-free").on_press(move || {
+                typed.set(free.clone());
+                save(&free)
+            })
+        }
+    });
     let form = view()
         .flex_row()
         .items_center()
         .gap_2()
-        .ml_4()
-        .mt_1()
-        .mb_0p5()
-        .px_2()
-        .py_1p5()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().primary_wash_edge())
-        .bg(theme().primary_wash())
-        .test_id("term-save-form")
         .child(note_line("Save as", NoteTone::Muted))
         .child(
             field()
                 .width(SAVE_NAME_W)
                 .label("Command name")
                 .value(typed)
-                .on_change(move |s: &str| typed.set(s.to_string()))
+                .on_change(move |s: &str| {
+                    typed.set(s.to_string());
+                    refused.set(None);
+                })
+                .error_when(move || refused.with(|r| r.is_some()))
                 .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |s: &str| crate::commands::save_line(w, &line, s))
+                .on_submit(move |s: &str| save(s))
+                .element_ref(&name_field)
                 .test_id("term-save-name"),
         )
         .child(note_line("My commands, every Project", NoteTone::Muted).flex_1().min_w(px(0.0)))
-        .child(btn("Save", "term-save-do").primary(true).on_press(move || crate::commands::save_line(w, &line2, &typed.get_untracked())))
+        .child(btn("Save", "term-save-do").primary(true).on_press(move || press(&typed.get_untracked())))
         .child(ibtn(Lucide::X, "Cancel", "term-save-x").icon_color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
+    // The line for a refusal is always there, as high as its button: it moves nothing.
+    let says = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .h(px(size::BTN_SM))
+        .child(view().flex_shrink(1.0).min_w(px(0.0)).child(message_slot("term-save", move || refused.with(|r| r.as_ref().map(|(why, _)| why.clone())), || None)))
+        .child(view().flex_none().child(free));
+    let form = view()
+        .ml_4()
+        .mt_1()
+        .mb_0p5()
+        .px_2()
+        .py_1p5()
+        .gap_1()
+        .rounded_md()
+        .border_1()
+        .border_color(theme().primary_wash_edge())
+        .bg(theme().primary_wash())
+        .test_id("term-save-form")
+        .child(form)
+        .child(says);
     view().child(row).child(form)
 }
 

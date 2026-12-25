@@ -43,6 +43,8 @@ pub struct Marks {
     pub(in crate::marks) hover: Signal<Option<usize>>,
     /// The text selected in a line, to paint (none when it is not in one line).
     pub(in crate::marks) text_sel: Signal<Option<TextSel>>,
+    /// Said at the current line (in the Bottom View: true) by [`Marks::say_at_line`].
+    pub(in crate::marks) line_note: Signal<Option<(bool, String)>>,
     /// Any text selected in a cell or the Inspector, and where (what ⌘C copies).
     pub(in crate::marks) sel_text: Signal<Option<(String, String)>>,
     /// What the Selection Menu offers for `text_sel`.
@@ -147,6 +149,17 @@ impl Marks {
         self.anchor.read_only()
     }
     /// The text selected in a line.
+    pub fn line_note(self) -> ReadSignal<Option<(bool, String)>> {
+        self.line_note.read_only()
+    }
+
+    /// The note at the current line goes: a key was pressed, the rows scrolled, another line is current.
+    pub fn line_note_gone(self) {
+        if self.line_note.with_untracked(|n| n.is_some()) {
+            self.line_note.set(None);
+        }
+    }
+
     pub fn text_sel(self) -> ReadSignal<Option<TextSel>> {
         self.text_sel.read_only()
     }
@@ -252,6 +265,7 @@ impl Marks {
             drag: signal(None),
             hover: signal(None),
             text_sel,
+            line_note: signal(None),
             sel_text: signal(None),
             menu: computed(move || text_sel.with(|s| s.as_ref().map(|s| kept.with(|k| text_menu_of(k, s)))).unwrap_or_default()),
             open_gaps: signal(Vec::new()),

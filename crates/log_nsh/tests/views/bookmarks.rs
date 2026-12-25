@@ -143,6 +143,20 @@ fn selects_lines_bookmarks_them_and_undoes() {
     app.press_key("m").unwrap();
     settle(&mut app, 100);
     assert!(has(&app, "Select some text in a line first, then press M"), "{:?}", texts(&app));
+    // Said under the current line, not in the status bar; another key takes it away.
+    let at = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds;
+    let line = app.screen().layout("id:line-note").unwrap();
+    assert!(line.is_some(), "{:?}", texts(&app));
+    let (note, grid) = (at(&app, "id:line-note"), at(&app, "id:grid"));
+    assert!(note.origin.y.0 > grid.origin.y.0 && note.origin.y.0 < grid.origin.y.0 + grid.size.height.0, "over the rows: {note:?} {grid:?}");
+    settle(&mut app, 400);
+    assert!(shows(&app, "line-note"), "it stays while nothing scrolls");
+    app.press_key("h").unwrap();
+    settle(&mut app, 200);
+    assert!(has(&app, "Select some text in a line first, then press H") && !has(&app, "Select some text in a line first, then press M"), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 200);
+    assert!(!shows(&app, "line-note"), "{:?}", texts(&app));
     app.drag("id:msg-3", nsh_core::geometry::point(Points(-1000.0), Points(0.0)), Default::default()).unwrap();
     app.press_key("m").unwrap();
     settle(&mut app, 100);

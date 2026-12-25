@@ -72,7 +72,7 @@ pub struct FormatState {
     pub(in crate::formats) ask: Signal<Option<String>>,
     /// Bumped at every save, so lists of the library show it.
     pub(in crate::formats) lib: Signal<u64>,
-    /// Why the last Save did not happen (a name taken or empty).
+    /// Why the last Save did not happen (a name taken or empty, the disk): beside Save.
     pub(in crate::formats) note: Signal<String>,
     /// The file each tab previews (by page), when the user picked one.
     pub(in crate::formats) preview: Signal<Vec<(String, std::path::PathBuf)>>,
@@ -358,12 +358,8 @@ pub fn save(w: Ws, page: &str, reread: fn(Ws, u64)) -> bool {
     let done = match write(w, &d) {
         Ok(done) => done,
         Err(Refused::Template(_)) => return false,
-        Err(Refused::Name(why)) => {
+        Err(Refused::Name(why) | Refused::Disk(why)) => {
             w.fmt.note.set(why);
-            return false;
-        }
-        Err(Refused::Disk(why)) => {
-            w.say(why);
             return false;
         }
     };

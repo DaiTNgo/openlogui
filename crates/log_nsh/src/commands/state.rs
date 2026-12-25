@@ -82,6 +82,8 @@ pub struct Cmds {
     pub(in crate::commands) drafts: Signal<BTreeMap<String, Draft>>,
     /// The Terminal line being saved as a command: its place and the name typed.
     pub(in crate::commands) saving: Signal<Option<(usize, String)>>,
+    /// Why that form's name is refused, and a free name when it is taken.
+    pub(in crate::commands) save_refused: Signal<Option<(String, Option<String>)>>,
     /// What each Commands tab printed when it last ran, by the name in its page.
     pub(in crate::commands) runs: Signal<BTreeMap<String, Run>>,
     /// The Terminal Commands read from the files now (`loaded::refresh` writes it, the Terminal and the dock read it).
@@ -96,7 +98,12 @@ pub struct Cmds {
 impl Cmds {
     /// Opens (`Some((line, name))`) or closes the "Save this line as a command" form of the Terminal.
     pub fn save_line(self, v: Option<(usize, String)>) {
+        self.save_refused.set(None);
         self.saving.set(v);
+    }
+
+    pub fn save_refused(self) -> Signal<Option<(String, Option<String>)>> {
+        self.save_refused
     }
 
     pub fn saving(self) -> ReadSignal<Option<(usize, String)>> {
@@ -122,6 +129,7 @@ impl Cmds {
             pins: signal(load_pins()),
             drafts: signal(BTreeMap::new()),
             saving: signal(None),
+            save_refused: signal(None),
             runs: signal(BTreeMap::new()),
             loaded: signal(Loaded::default()),
             pressed_on: signal(None),

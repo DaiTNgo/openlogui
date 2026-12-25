@@ -414,7 +414,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
                     }
                     super::edit::keep_glob_files(w, id, &device, &pat);
                     if more > 0 {
-                        w.say(format!("{} of {pat} wait — Files per Live Glob is {cap}", plural(more, "more file")));
+                        say_wait(w, more, &pat, cap);
                     }
                     if !stopped && super::is_live(w, id) {
                         watch_glob(w, id, device, pat);
@@ -425,6 +425,11 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
             }
         })
     });
+}
+
+/// `more` files of the glob `pat` are not followed: Files per Live Glob is `cap`.
+fn say_wait(w: Ws, more: usize, pat: &str, cap: usize) {
+    w.say_with(format!("{} of {pat} wait — Files per Live Glob is {cap}", plural(more, "more file")), ToastAction::setting("Change the limit", "globFiles"));
 }
 
 /// One click on a Device's Recent entry: Follow or Copy again what it did.
@@ -557,7 +562,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
                         super::edit::keep_glob_files(w, id, &d.name, &pat);
                         w.say(format!("{} of {pat} joined", plural(n, "new file")));
                     } else if more > 0 {
-                        w.say(format!("{} of {pat} wait — Files per Live Glob is {cap}", plural(more, "more file")));
+                        say_wait(w, more, &pat, cap);
                     }
                 }
             }

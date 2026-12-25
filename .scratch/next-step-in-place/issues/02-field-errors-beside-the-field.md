@@ -4,7 +4,7 @@
 
 **Severity:** high: the user must act on it, and it is far away and gone after 6 s. **Blocked by:** none.
 
-**Status:** ready-for-agent
+**Status:** done
 
 | Where | What happens now |
 |---|---|
@@ -13,9 +13,13 @@
 | Save of a Log Format: `formats/editor/form.rs:366` | A bad name goes to `fmt.note` in the editor, but a disk error goes to the status bar |
 | Go to time: `view/bar.rs` `go_to_field` | The field turns red; why is only in the hover tooltip, and Enter shows no reason |
 
-- [ ] Use `message_slot` and `error_when`, as `devices/name_dialog.rs` does; a slot keeps its height, so nothing shifts
-- [ ] The typed text stays and the focus is in the wrong field
-- [ ] A taken command name offers a free one, as Name this Device does
-- [ ] Go to time: Enter on a wrong time shows the reason under the field
-- [ ] The MCP and palette calls still return the same error text
-- [ ] Tests: `terminal_commands` (save form), `views` (custom token, Go to time)
+- [x] Use `message_slot` and `error_when`, as `devices/name_dialog.rs` does; a slot keeps its height, so nothing shifts
+- [x] The typed text stays and the focus is in the wrong field
+- [x] A taken command name offers a free one, as Name this Device does
+- [x] Go to time: Enter on a wrong time shows the reason under the field
+- [x] The MCP and palette calls still return the same error text
+- [x] Tests: `terminal_commands` (save form), `views` (custom token, Go to time)
+
+## Comments
+
+2026-12-25. Done, on branch `claude/next-step-in-place`. Save as command, the custom token (the regex must compile too), and Go to time say it under the field. A Log Format that cannot be written says so beside Save. Checked by the tests; not looked at in the running app.

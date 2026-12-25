@@ -539,6 +539,20 @@ fn settings_and_the_log_format_editor_keep_their_layout_as_state_changes() {
     settle(&mut app, 200);
     assert!(app.screen().count("id:custom-token-name").unwrap() > 0);
     assert_eq!(top(&app, "custom-token"), link, "the form opens above the link");
+    // What Add refuses is said under its field; nothing moves.
+    let regex = bounds(&app, "custom-token-regex");
+    app.press("id:custom-token-add").unwrap();
+    settle(&mut app, 150);
+    assert!(app.screen().count("id:custom-token-name-error").unwrap() > 0 && app.screen().count("id:custom-token-regex-error").unwrap() == 0, "{:?}", texts(&app));
+    assert_eq!(bounds(&app, "custom-token-regex"), regex, "the field below stays");
+    app.type_text("id:custom-token-name", "order").unwrap();
+    app.type_text("id:custom-token-regex", "[A-Z").unwrap();
+    app.press("id:custom-token-add").unwrap();
+    settle(&mut app, 150);
+    assert!(app.screen().count("id:custom-token-name-error").unwrap() == 0 && app.screen().count("id:custom-token-regex-error").unwrap() > 0, "{:?}", texts(&app));
+    assert_eq!(app.screen().input_text("id:custom-token-regex"), Ok(Some("[A-Z")), "what was typed stays");
+    app.press("id:custom-token-cancel").unwrap();
+    settle(&mut app, 150);
 
     app.press("id:settings").unwrap();
     settle(&mut app, 300);

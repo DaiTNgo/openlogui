@@ -51,7 +51,7 @@ pub fn run(w: Ws, c: &Command) {
 /// Opens the Settings tab where `to` says.
 pub fn to_settings(w: Ws, to: SettingsJump) {
     close(w);
-    w.palette.jump.set(Some(to));
+    w.palette.jump_to(to);
     crate::ws::show_page(w, Page::Settings);
 }
 

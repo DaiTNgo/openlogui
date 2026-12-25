@@ -33,13 +33,13 @@ The app already has the right pieces: `kit::overlay::popover_at`, `kit::notes::m
 | # | What | Severity | Status |
 |---|---|---|---|
 | 01 | Write the rule down; one kit piece for a note at a control | high | done |
-| 02 | Errors of a field said in the status bar | high | ready-for-agent |
+| 02 | Errors of a field said in the status bar | high | done |
 | 03 | "Show Traces" and ⌃` with nothing to show answer in the status bar | medium | done |
 | 04 | "Use ‹format› for every file?" opens far from the format menu | high | done |
 | 05 | Ending a shell asks at the top of the window | medium | done |
 | 06 | Rename opens a dialog instead of editing the name | medium | done |
-| 07 | Notes that name a next step but give no button | medium | ready-for-agent |
-| 08 | M, H and Color… with no text selected | low | ready-for-agent |
+| 07 | Notes that name a next step but give no button | medium | done |
+| 08 | M, H and Color… with no text selected | low | done |
 
 02, 04, 05 and 06 need nothing else first. 03 and 08 use the piece of 01.
 

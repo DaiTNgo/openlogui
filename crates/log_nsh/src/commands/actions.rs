@@ -419,20 +419,35 @@ pub fn name_for(line: &str) -> String {
     if base.is_empty() { "cmd".to_string() } else { base }
 }
 
-/// Save: the `!` line becomes a command of My commands.
-pub fn save_line(w: Ws, line: &str, name: &str) {
+/// Whether a command is called `name` already.
+fn cmd_taken(w: Ws, name: &str) -> bool {
+    find(w, name).is_some() || model::builtins().iter().any(|b| b.name == name)
+}
+
+/// Save: the `!` line becomes a command of My commands. `false`: refused, and the form says why.
+pub fn save_line(w: Ws, line: &str, name: &str) -> bool {
     let name = name.trim().trim_start_matches('/').to_string();
     if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
-        return w.say("A command's name is letters, digits, - and _".into());
+        w.cmds.save_refused.set(Some(("A command's name is letters, digits, - and _".into(), None)));
+        return false;
     }
-    if find(w, &name).is_some() || model::builtins().iter().any(|b| b.name == name) {
-        return w.say(format!("/{name} is already a command: choose another name"));
+    if cmd_taken(w, &name) {
+        let free = (2..).map(|i| format!("{name}-{i}")).find(|n| !cmd_taken(w, n));
+        w.cmds.save_refused.set(Some((format!("/{name} is already a command"), free)));
+        return false;
     }
     let f = mine(w);
     let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![line.trim_start_matches('!').trim().to_string()], ..CmdText::default() };
     let f2 = f.clone();
-    if change(w, &[&f], format!("Saved /{name}: type it here, or double-click it in the Commands dock"), || store::put(&f2, None, &text)) {
-        w.cmds.saving.set(None);
+    match try_change(w, &[&f], format!("Saved /{name}: type it here, or double-click it in the Commands dock"), || store::put(&f2, None, &text)) {
+        Ok(()) => {
+            w.cmds.save_line(None);
+            true
+        }
+        Err(e) => {
+            w.cmds.save_refused.set(Some((e, None)));
+            false
+        }
     }
 }
 

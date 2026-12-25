@@ -4,7 +4,7 @@
 
 **Severity:** medium: the user reads the note, then has to find the control by its name. **Blocked by:** none (`say_with` exists; use the piece of 01 where there is a control pressed).
 
-**Status:** ready-for-agent
+**Status:** done
 
 | Note | Button |
 |---|---|
@@ -15,7 +15,11 @@
 | "Changes to … were not uploaded … Edit… the file again" (`devices/edit.rs:289`, `:720`) | Show the copy. It is about unsaved work: it must not go after 6 s |
 | "Saved the lines to …", "Saved the bookmarks to …" (`focus/tabs.rs:1605`, `marks/actions.rs:350`) | Show in Finder (`ToastAction::Reveal`), as a finished download has |
 
-- [ ] Each row above has its button, and it does the step itself
-- [ ] Labels come from `kit::os_words` where the OS differs
-- [ ] An agent's call keeps its text
-- [ ] Tests for the unsaved changes and one export
+- [x] Each row above has its button, and it does the step itself
+- [x] Labels come from `kit::os_words` where the OS differs
+- [x] An agent's call keeps its text
+- [x] Tests for the unsaved changes and one export
+
+## Comments
+
+2026-12-25. Done, on branch `claude/next-step-in-place`. Several files at the Full Read Limit open a menu of them. "Changes … were not uploaded" stays until its button or × is pressed (`Ws::say_until`); a note said over it shows for its six seconds, then it is back. Tests cover the unsaved changes and both exports; the buttons of the Editor, Files per Live Glob, the Full Read Limit and the archive are not covered by a test. Not looked at in the running app.

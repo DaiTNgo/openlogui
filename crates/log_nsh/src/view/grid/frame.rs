@@ -80,7 +80,38 @@ pub(crate) fn frame(w: Ws, ids: FrameIds, hscroll: ElementRef, hscroll_w: Signal
                 ),
         )
         .child(bar(hscroll, nsh_core::geometry::Axis::Horizontal, ids.hbar, ids.hbar_label))
+        .child(line_note(w, matches!(ids.pane, crate::view::columns::Pane::Bottom)))
 }
+
+/// What is said at the current line of the list (M with no text selected), under its row. It floats, and goes with
+/// another line, a text selected or a scroll; its keys take it away in `palette::keys`.
+fn line_note(w: Ws, bottom: bool) -> View {
+    let row = w.current_row[usize::from(bottom)];
+    let here = computed(move || w.marks.line_note().with(|n| n.as_ref().filter(|(b, _)| *b == bottom).map(|(_, t)| t.clone())));
+    view().absolute().child(when(move || here.with(|n| n.is_some()), move || {
+        let at = (w.selected.get_untracked(), w.marks.text_sel().with_untracked(|s| s.is_some()));
+        effect(move || {
+            if (w.selected.get(), w.marks.text_sel().with(|s| s.is_some())) != at {
+                w.marks.line_note_gone();
+            }
+        });
+        // The row's place, looked at only while the note shows: nothing listens to the scroll itself.
+        let first = signal(None::<f32>);
+        set_interval(MOVED_CHECK, move || {
+            spawn(async move {
+                let y = row.measure().await.map(|m| m.page.y.0);
+                match (first.get_untracked(), y) {
+                    (None, Some(y)) => first.set(Some(y)),
+                    (Some(was), Some(y)) if (was - y).abs() < 1.0 => {}
+                    _ => w.marks.line_note_gone(),
+                }
+            });
+        });
+        crate::kit::overlay::note_at(&row, nsh_core::overlay::Placement::Bottom, nsh_core::overlay::Align::Start, "line-note", here.get_untracked().unwrap_or_default(), None, move || w.marks.line_note_gone())
+    }))
+}
+/// How often the row under a note is looked at.
+const MOVED_CHECK: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The vertical bar of a list that has no overview ruler beside it (a Focus
 /// Tab's): a strip as wide as the ruler would be, at the right edge of the
