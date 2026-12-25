@@ -473,16 +473,17 @@ pub fn load(root: Option<PathBuf>, project: Option<PathBuf>) -> Loaded {
     }
     files.push((user.clone(), Source::User(user.clone()), SetKind::Mine));
     for (f, from, kind) in files {
-        let text = std::fs::read_to_string(&f);
-        let made = text.is_ok();
-        let text = text.unwrap_or_default();
+        let text = super::store::read_text(&f);
+        // One that cannot be read is there too.
+        let made = !matches!(text, Ok(None));
         let name = match kind {
             SetKind::Project => root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Project".into()),
             SetKind::Mine => "Mine".to_string(),
             SetKind::Named => set_name(&f),
         };
         let mut set = CmdSet { name, file: f.clone(), kind, projects: Vec::new(), devices: Vec::new(), here: kind != SetKind::Named, made, cmds: Vec::new() };
-        match parse_set(&text, from.clone()) {
+        let read = text.and_then(|t| parse_set(&t.unwrap_or_default(), from.clone()).map_err(|e| format!("{}: {e}", f.display())));
+        match read {
             Ok((cmds, launch, projects, devices)) => {
                 set.projects = projects.into_iter().map(PathBuf::from).collect();
                 set.devices = devices;
@@ -506,7 +507,7 @@ pub fn load(root: Option<PathBuf>, project: Option<PathBuf>) -> Loaded {
                     SetKind::Named => {}
                 }
             }
-            Err(e) => out.errors.push(format!("{}: {e}", f.display())),
+            Err(e) => out.errors.push(e),
         }
         out.sets.push(set);
     }

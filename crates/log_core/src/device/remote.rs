@@ -757,6 +757,9 @@ impl Remote for Router {
     fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
         self.of(d).bug_report(d, progress, stop)
     }
+    fn home_dir(&self, d: &Device) -> Result<String, String> {
+        self.of(d).home_dir(d)
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.of(d).shell(d, cols, rows)
     }
@@ -854,6 +857,25 @@ pub fn is_glob(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The methods of the block of this file that starts with `head`: name and text.
+    fn methods(head: &str) -> Vec<(&'static str, &'static str)> {
+        let src = include_str!("remote.rs");
+        let block = &src[src.find(head).expect("the block is there")..];
+        let block = &block[..block.find("\n}").expect("it ends")];
+        block.split("\n    fn ").skip(1).map(|m| (&m[..m.find(['(', '<']).expect("a name")], m)).collect()
+    }
+
+    /// A method with a default answer that `Router` leaves out still compiles, and
+    /// answers "cannot" for every Device.
+    #[test]
+    fn the_router_forwards_every_method() {
+        let router = methods("\nimpl Remote for Router {");
+        let all = methods("\npub trait Remote");
+        assert!(all.len() > 40, "{} methods found", all.len());
+        let missed: Vec<&str> = all.iter().map(|(name, _)| *name).filter(|name| !router.iter().any(|(n, body)| n == name && body.contains("self."))).collect();
+        assert!(missed.is_empty(), "Router does not forward {missed:?}");
+    }
 
     #[test]
     fn an_upload_writes_a_hidden_part_file_beside_its_target() {

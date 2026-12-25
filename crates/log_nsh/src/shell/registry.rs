@@ -50,6 +50,7 @@ pub fn commands() -> Vec<Command> {
     out.extend(search::history::commands());
     out.extend(view::cmds::more());
     out.extend(shell::cmds::edit());
+    out.extend(view::count_rows::commands());
     out
 }
 

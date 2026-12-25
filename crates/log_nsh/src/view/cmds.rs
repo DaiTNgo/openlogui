@@ -509,7 +509,7 @@ pub fn select_rows(cx: &Ctx) -> Result<Value, String> {
         }));
     }
     let m = cx.w.marks;
-    m.select_lines((lo..=hi).collect());
+    m.pick_lines((lo..=hi).collect());
     m.set_anchor(Some(from));
     cx.show_line(from);
     Ok(json!({ "selected": from, "lines": hi - lo + 1 }))

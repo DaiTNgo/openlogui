@@ -135,6 +135,13 @@ fn search_and_find_keep_their_histories() {
     open_list(&mut app, sh);
     assert_list(&mut app, sh, &["seeded"]);
     close_list(&mut app, sh);
+    // The clock again closes it, and it stays closed; then it opens once more.
+    open_list(&mut app, sh);
+    app.press(&format!("id:{sh}-button")).unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, &format!("id:{sh}")), "a second press on the clock closes the list");
+    open_list(&mut app, sh);
+    close_list(&mut app, sh);
     // The Command Palette's "Search: Show History" opens it too.
     app.press_key("mod+k").unwrap();
     settle(&mut app, 200);

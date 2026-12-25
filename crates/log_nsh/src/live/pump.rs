@@ -318,7 +318,9 @@ pub(super) fn take_in(w: Ws, id: u64, ls: &Shared, changed: bool, prepared: Opti
 /// view count as new. (The list itself keeps the line in view where it is:
 /// its rows are keyed by the same key, `grid`.) A build that only added rows
 /// at the end (the same lineage) moves nothing, and one that merged lines in
-/// above the end moves no row before them (`rows_shared_with`).
+/// above the end moves no row before them (`rows_shared_with`). After a trim of
+/// the Live Window the list takes the change in two steps ([`hold_list`]), and
+/// the Focus's lines are renumbered at once.
 pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space) {
     let following = w.live.at_end.get_untracked();
     if before.lineage() == now.lineage() {
@@ -328,21 +330,31 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
         }
         return;
     }
+    let trimmed = now.rows_trimmed(before);
+    if let Some(t) = &trimmed {
+        hold_list(w, t, before, now, following);
+        w.fp.rows_trimmed(t, now.lineage());
+    }
     let selected = w.selected.get_untracked();
     let lines = w.marks.lines().get_untracked();
     let anchor = w.marks.anchor().get_untracked();
     let text_row = w.marks.text_sel().with_untracked(|t| t.as_ref().map(|t| t.row));
+    let copied_row = w.marks.sel_text_row();
     let view = w.live.view_rows.get_untracked().filter(|_| !following);
     // The rows asked about, by their line.
-    let asked: Vec<usize> = selected.into_iter().chain(lines.iter().copied()).chain(anchor).chain(text_row).chain(view.into_iter().flat_map(|(a, b)| a..=b)).collect();
+    let asked: Vec<usize> = selected.into_iter().chain(lines.iter().copied()).chain(anchor).chain(text_row).chain(copied_row).chain(view.into_iter().flat_map(|(a, b)| a..=b)).collect();
     if asked.is_empty() {
         return;
     }
     // Rows ..same did not move; the others are looked for from there on.
     let same = now.rows_shared_with(before.lineage()).unwrap_or(0).min(before.len());
-    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| r >= same).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
+    let keys: std::collections::HashMap<(u64, i64), usize> = asked.iter().filter(|&&r| r >= same && trimmed.is_none()).filter_map(|&r| Some((before.row_key(r)?, usize::MAX))).collect();
     let rows = rows_from(now, same, keys);
-    let to = |r: usize| if r < same { Some(r) } else { before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX) };
+    let to = |r: usize| match &trimmed {
+        Some(t) => t.now_at(r),
+        None if r < same => Some(r),
+        None => before.row_key(r).and_then(|k| rows.get(&k).copied()).filter(|&n| n != usize::MAX),
+    };
     // The oldest line held, for a line that left.
     let oldest = (now.len() > 0).then_some(0);
     if let Some(r) = selected {
@@ -377,6 +389,9 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
             None => w.marks.edit_text_sel(|t| *t = None),
         }
     }
+    if let Some(r) = copied_row {
+        w.marks.move_sel_text(to(r));
+    }
     if let Some((top, last)) = view {
         if (top..=last).any(|r| to(r).is_none() && before.row_key(r).is_some()) {
             // A line in view left the Live Window (its file's oldest go first, so
@@ -394,6 +409,38 @@ pub(super) fn keep_place(w: Ws, before: &crate::spaces::timeline::Space, now: &c
             w.live.unseen.set(w.live.unseen.get_untracked() + grew);
         }
     }
+}
+
+/// A trim took `trimmed` from `before`, and `now` has new rows at its end too. The list keeps the
+/// lines in view, their cells, a drag and an open menu only where it finds each line again, and it
+/// looks near where the change in count says it went: rows gone above and rows added below in one
+/// step hide that past 256 new rows, and following it would stay at the lines it showed, not at the
+/// end. So the list takes it in two: as many rows as before without those gone, and a frame later
+/// the new ones, as in any batch.
+fn hold_list(w: Ws, trimmed: &log_core::space::Trimmed, before: &crate::spaces::timeline::Space, now: &crate::spaces::timeline::Space, following: bool) {
+    let Some((top, last)) = w.live.view_rows.get_untracked() else { return };
+    let gone = |r: usize| before.row_key(r).is_some() && trimmed.now_at(r).is_none();
+    let (Some(at), false) = (trimmed.now_at(top), (top..=last).any(gone)) else {
+        // Lines in view left. Not following, `keep_place` goes to the oldest line held.
+        if following {
+            w.list.scroll_to_end(false);
+        }
+        return;
+    };
+    let had = w.live.held_list.get_untracked().filter(|h| h.0 == before.lineage()).map_or(before.len(), |h| h.1);
+    let rows = had - (top - at).min(had);
+    if rows >= now.len() || rows + (top - at) <= last {
+        return;
+    }
+    let held = Some((now.lineage(), rows));
+    w.live.held_list.set(held);
+    w.root.run(|| {
+        set_timeout(std::time::Duration::from_millis(16), move || {
+            if w.live.held_list.get_untracked() == held {
+                w.live.held_list.set(None);
+            }
+        });
+    });
 }
 
 /// The row of `now` of each line in `keys` (`usize::MAX` for one it no

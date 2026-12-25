@@ -1,10 +1,14 @@
-//! The path guard: every file read is resolved (symbolic links and `..`) and
-//! must be under a `--root`. A refusal names the path asked for, never where
-//! a link leads.
+//! The path guard: every file read and folder listed is resolved (symbolic
+//! links and `..`) and must be under a `--root`. A refusal names the path asked
+//! for, never where a link leads.
 
+use crate::devices::{clean, table};
+use log_core::device::FileEntry;
 use log_core::glob::{Glob, is_glob};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::UNIX_EPOCH;
 
 /// The most files one glob may give.
 const MAX_MATCHES: usize = 100;
@@ -36,23 +40,68 @@ impl Roots {
         self.0.iter().any(|r| real.starts_with(r))
     }
 
-    /// The path to open for `asked`: resolved, under a root, a file.
-    pub fn file(&self, asked: &Path) -> Result<PathBuf, String> {
+    /// `asked` resolved, and under a root. `what` it should be, for the error.
+    fn resolve(&self, asked: &Path, what: &str) -> Result<PathBuf, String> {
         let name = asked.display().to_string();
         match asked.canonicalize() {
             Ok(real) if !self.holds(&real) => Err(outside(&name)),
-            Ok(real) if !real.is_file() => Err(format!("{name}: not a file")),
             Ok(real) => Ok(real),
             Err(e) => {
                 // Only say what is wrong with a path inside the roots.
                 let parent = or_dot(asked.parent().unwrap_or(Path::new(""))).canonicalize();
                 match parent {
-                    Ok(p) if self.holds(&p) && e.kind() == io::ErrorKind::NotFound => Err(format!("{name}: no such file")),
+                    Ok(p) if self.holds(&p) && e.kind() == io::ErrorKind::NotFound => Err(format!("{name}: no such {what}")),
                     Ok(p) if self.holds(&p) => Err(format!("{name}: {}", e.kind())),
                     _ => Err(outside(&name)),
                 }
             }
         }
+    }
+
+    /// The path to open for `asked`: resolved, under a root, a file.
+    pub fn file(&self, asked: &Path) -> Result<PathBuf, String> {
+        let real = self.resolve(asked, "file")?;
+        if real.is_file() { Ok(real) } else { Err(format!("{}: not a file", asked.display())) }
+    }
+
+    /// The folders that may be read, one a line. `None`: there are none.
+    pub fn folders(&self) -> Option<String> {
+        let lines: Vec<String> = self.0.iter().map(|r| clean(&r.display().to_string())).collect();
+        (!lines.is_empty()).then(|| format!("folders (--root), each a dir for list\n{}", lines.join("\n")))
+    }
+
+    /// What the entry at `path` is, links followed. `None` when it leads
+    /// outside the roots or nowhere: which of the two is not told.
+    fn entry(&self, path: &Path, name: String) -> Option<FileEntry> {
+        let real = path.canonicalize().ok().filter(|r| self.holds(r))?;
+        // Resolved already: a link here was put there since, and is not followed.
+        let m = std::fs::symlink_metadata(&real).ok().filter(|m| !m.is_symlink())?;
+        let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs());
+        Some(FileEntry { name, is_dir: m.is_dir(), size: m.len(), modified, ..FileEntry::default() })
+    }
+
+    /// The files and folders in `asked`, newest first (blocking).
+    pub fn list(&self, asked: &str, limit: Option<usize>, stop: &AtomicBool) -> Result<String, String> {
+        let real = self.resolve(Path::new(asked), "folder")?;
+        if !real.is_dir() {
+            return Err(format!("{asked}: not a folder"));
+        }
+        let mut entries = Vec::new();
+        let mut hidden = 0;
+        for entry in std::fs::read_dir(&real).map_err(|e| format!("{asked}: {}", e.kind()))?.flatten() {
+            if stop.load(Ordering::Relaxed) {
+                return Err("stopped".into());
+            }
+            match self.entry(&entry.path(), entry.file_name().to_string_lossy().into_owned()) {
+                Some(e) => entries.push(e),
+                None => hidden += 1,
+            }
+        }
+        let mut out = table(entries, &clean(asked), limit);
+        if hidden > 0 {
+            out.push_str(&format!("\n{hidden} not described: links that lead outside the folders this server may read (--root), or cannot be followed"));
+        }
+        Ok(out)
     }
 
     /// The files `asked` names: itself, or what its glob matches (`*` never
