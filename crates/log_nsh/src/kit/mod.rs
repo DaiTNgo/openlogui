@@ -151,9 +151,9 @@ mod tests {
 
     #[test]
     fn derived_text_metrics_match_design_values() {
-        assert!((font::MONO_CHAR_W - 7.3).abs() < 1e-5);
-        assert!((font::CAP_CHAR_W - 7.2 * 12.0 / 11.0).abs() < 1e-4);
-        assert!((font::TREE_INDENT - 14.6).abs() < 1e-5);
+        assert!((font::mono_char_w() - 7.3).abs() < 1e-5);
+        assert!((font::cap_char_w() - 7.2 * 12.0 / 11.0).abs() < 1e-4);
+        assert!((font::tree_indent() - 14.6).abs() < 1e-5);
         assert_eq!(size::FIELD_INSET, 3.0);
     }
 

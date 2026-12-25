@@ -106,8 +106,8 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
     } else {
         // A number that was not one is said in place of the help, on one line
         // laid over it: the help keeps its room, so nothing moves (ticket 22).
-        // Its two lines grow with an Interface Text Size above the default.
-        let help_h = move || px(HELP_H * s.prefs.with(|p| p.interface_scale()).max(1.0));
+        // Its two lines grow with a text size above the default.
+        let help_h = move || px(HELP_H * crate::kit::data_font::scale().max(1.0));
         let help = view()
             .relative()
             .mt_1()

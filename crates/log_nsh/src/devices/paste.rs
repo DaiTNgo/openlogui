@@ -158,7 +158,7 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
 /// The text of a paste, read only: a row per line, a long one wrapped, only those in sight made.
 fn preview(data: &str) -> View {
     let text: Rc<Vec<String>> = Rc::new(lines(data).into_iter().map(|l| cut_middle(l, LINE_MAX)).collect());
-    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::MONO_CHAR_W;
+    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::mono_char_w();
     let rows: f32 = text.iter().take(ROWS).map(|l| (text_cells(l) as f32 / cells).ceil().max(1.0)).sum();
     let count = text.len();
     let list = nsh_core::element::list(move || count, move |at| {

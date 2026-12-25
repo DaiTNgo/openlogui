@@ -140,19 +140,15 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     let anchor = element_ref();
     // What the field shows: the path; while it is not edited and too long for the field, its end.
     let box_w = signal(0.0f32);
-    let display = signal(String::new());
-    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake the
-    // effect only when a character more or less fits.
+    // How many characters fit: a memo, so a window drag's frames (the box's width moves) wake
+    // `display` only when a character more or less fits.
     let cap = computed(move || {
         let room = box_w.get() - 2.0 * PATH_PAD - 2.0;
-        if room > 0.0 { (room / font::MONO_CHAR_W).floor() as usize } else { 0 }
+        if room > 0.0 { (room / font::mono_char_w()).floor() as usize } else { 0 }
     });
-    effect(move || {
+    let display = computed(move || {
         let full = path_sig.get();
-        let shown = if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) };
-        if display.get_untracked() != shown {
-            display.set(shown);
-        }
+        if editing.get() { full } else { files_view::tail_fit(&full, cap.get().saturating_sub(1)) }
     });
     // What the path was when the edit began: Esc puts it back.
     let before = signal(String::new());
@@ -392,7 +388,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let np = np.clone();
             let width = box_w.get_untracked().max(SUGGEST_W);
             // The letters of a history path that fit beside its icon, × and Tab hint: its end tells paths apart.
-            let letters = ((width - size::ICON_SM - size::BTN_XS - size::ROW_H - 5.0 * sp::MD) / font::MONO_CHAR_W).max(1.0) as usize;
+            let letters = ((width - size::ICON_SM - size::BTN_XS - size::ROW_H - 5.0 * sp::MD) / font::mono_char_w()).max(1.0) as usize;
             // A press on a suggestion takes the focus: the field stays until the press is done.
             let hold = move || {
                 picking.set(true);

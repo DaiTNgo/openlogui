@@ -342,8 +342,10 @@ pub fn App() -> impl IntoElement {
             // The text of the overlays outside `main` (the Command Palette, the theme list).
             .text_color(move || theme().foreground)
             .child(dynamic(move || {
-                // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal.
+                // `set_tokens` or an appearance flip rebuilds the window; a Data Font change has its own signal,
+                // and what is worked out from text follows its size (the system's, or the Interface Text Size).
                 w.theme.font_generation().get();
+                kit::data_font::scale();
                 kit::tokens::track();
                 untracked(main)
             }))

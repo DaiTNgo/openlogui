@@ -138,12 +138,22 @@ pub(crate) mod font {
     /// The advance of one uppercase Plex Sans header cell, as a fraction of its size (`7.2` pt at `11.0` pt).
     pub const CAP_ADVANCE: f32 = 7.2 / 11.0;
 
-    /// Advance of one cell of `text_xs()` monospace text.
-    pub const MONO_CHAR_W: f32 = TEXT_XS * MONO_ADVANCE;
+    // Functions, so that no caller forgets the text size (`data_font::scale`, reactive).
+
+    /// Advance of one cell of `text_xs()` monospace text, as it is drawn.
+    pub fn mono_char_w() -> f32 {
+        TEXT_XS * MONO_ADVANCE * crate::kit::data_font::scale()
+    }
+
     /// Advance of one uppercase header cell of `text_xs()` text, for `grid.rs`.
-    pub const CAP_CHAR_W: f32 = TEXT_XS * CAP_ADVANCE;
+    pub fn cap_char_w() -> f32 {
+        TEXT_XS * CAP_ADVANCE * crate::kit::data_font::scale()
+    }
+
     /// One tree / JSON Pretty indent step: two cells of `text_xs()` monospace text.
-    pub const TREE_INDENT: f32 = 2.0 * MONO_CHAR_W;
+    pub fn tree_indent() -> f32 {
+        2.0 * mono_char_w()
+    }
 }
 
 /// Opacity, tint/blend ratios and scrollbar thumb percentage tokens.

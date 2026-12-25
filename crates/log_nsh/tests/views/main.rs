@@ -103,6 +103,7 @@ mod tab_signs;
 mod tab_drag_order;
 mod tab_strip_reveal;
 mod text_fits;
+mod text_size;
 mod themes;
 mod time_deltas;
 mod title_bar;
