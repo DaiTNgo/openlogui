@@ -99,6 +99,7 @@ mod spaces_from_newer;
 mod spaces_sidebar;
 mod splitters;
 mod status_bar_tiers;
+mod stopped_reads;
 mod syntax_kept;
 mod tab_signs;
 mod tab_drag_order;

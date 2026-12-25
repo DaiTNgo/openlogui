@@ -59,6 +59,9 @@ pub struct IndexOptions {
     pub arrival: Option<Arc<super::arrival::ArrivalTable>>,
     /// Bytes indexed so far, incremented as ordered blocks land.
     pub progress: Option<Arc<AtomicU64>>,
+    /// Set by whoever no longer wants the lines: Indexing stops within a
+    /// block, and what it built is not given (`IndexedFile::index_now` fails).
+    pub cancel: Arc<AtomicBool>,
     /// Which lines are kept (the Scope): only they enter the index. The
     /// default keeps every line.
     pub scope: Arc<crate::scope::ScopeTest>,
@@ -74,6 +77,30 @@ impl IndexOptions {
     /// for a line the Log Format's template reads: `records::read`).
     pub(crate) fn splits(&self) -> bool {
         !self.whole_lines
+    }
+}
+
+/// Holds every Indexing of the process after its first block, for the app's
+/// tests of one under way: they need no file large enough to catch it.
+/// `testing` builds only.
+#[cfg(feature = "testing")]
+pub mod hold {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    static HELD: AtomicBool = AtomicBool::new(false);
+
+    /// Holds them (`on`), or lets them go on.
+    pub fn set(on: bool) {
+        HELD.store(on, Ordering::Release);
+    }
+
+    /// Before block `seq` is read: waits while they are held; one that is
+    /// cancelled does not.
+    pub(super) fn wait(seq: usize, cancel: &AtomicBool) {
+        while seq > 0 && HELD.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 }
 
@@ -178,7 +205,7 @@ pub(crate) fn index_all(source: &dyn ByteSource, options: &IndexOptions) -> (Ind
 pub(crate) fn index_all_utf16(source: &dyn ByteSource, options: &IndexOptions) -> (IndexedData, Outcome, bool) {
     let indexed = Indexed::default();
     let (tx, _rx) = async_channel::unbounded();
-    let outcome = run(source, options, &indexed, &AtomicBool::new(false), &tx);
+    let outcome = run(source, options, &indexed, &options.cancel, &tx);
     source.release();
     let utf16 = indexed.is_utf16();
     (indexed.data.into_inner(), outcome, utf16)
@@ -611,6 +638,8 @@ fn run(
             let mut seq = 0;
             let mut line = 0usize;
             loop {
+                #[cfg(feature = "testing")]
+                hold::wait(seq, cancel);
                 if cancel.load(Ordering::Acquire) {
                     return;
                 }
@@ -658,6 +687,10 @@ fn run(
                 loop {
                     let block = block_rx.lock().unwrap().recv();
                     let Ok(block) = block else { return };
+                    // The blocks read ahead are left when nobody wants them.
+                    if cancel.load(Ordering::Acquire) {
+                        return;
+                    }
                     let seen = overflowed.read().unwrap().clone();
                     if out_tx.send(index_block(block, options, locked, seen)).is_err() {
                         return;
@@ -699,7 +732,7 @@ fn run(
                 }
             }
         }
-        if matches!(outcome, Outcome::Done) && failed.lock().unwrap().is_none() && reported < total {
+        if matches!(outcome, Outcome::Done) && !cancel.load(Ordering::Acquire) && failed.lock().unwrap().is_none() && reported < total {
             if let Some(p) = &options.progress {
                 p.fetch_add(total.saturating_sub(reported), Ordering::Relaxed);
             }
@@ -815,6 +848,46 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    /// Cancels the Indexing that reads it once it is read at `at` or after.
+    struct CancelledAt {
+        bytes: BytesSource,
+        at: u64,
+        cancel: Arc<AtomicBool>,
+        /// Reads that started with `cancel` set.
+        after: AtomicU64,
+    }
+
+    impl ByteSource for CancelledAt {
+        fn len(&self) -> std::io::Result<u64> {
+            self.bytes.len()
+        }
+
+        fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.cancel.load(Ordering::Acquire) {
+                self.after.fetch_add(1, Ordering::AcqRel);
+            }
+            if offset >= self.at {
+                self.cancel.store(true, Ordering::Release);
+            }
+            self.bytes.read_at(offset, buf)
+        }
+    }
+
+    #[test]
+    fn a_cancelled_indexing_stops_within_a_block_and_gives_no_file() {
+        let bytes = b"2026-12-08 10:00:01.000 INFO api one more line\n".repeat(40_000);
+        let total = bytes.len() as u64;
+        let (cancel, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+        let options = IndexOptions { block_bytes: Some(64 << 10), cancel: cancel.clone(), progress: Some(done.clone()), ..IndexOptions::default() };
+        let source = Arc::new(CancelledAt { bytes: BytesSource::new(bytes), at: total / 2, cancel, after: AtomicU64::new(0) });
+        let (data, outcome) = index_all(&*source, &options);
+        assert_eq!(outcome, Outcome::Cancelled);
+        assert_eq!(source.after.load(Ordering::Acquire), 0, "no block is read after it");
+        assert!(data.file.lines.end() < total && done.load(Ordering::Acquire) < total);
+        // Cancelled before it starts, and what is left is never a file.
+        assert!(crate::index::file::IndexedFile::index_now(source, options).is_err());
     }
 
     /// Indexing in blocks builds the columns `FilterIndex::build` builds from

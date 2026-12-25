@@ -21,6 +21,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use super::levels::Levels;
 use super::peaks::Peaks;
 use super::space::Reading;
@@ -74,7 +75,7 @@ impl Space {
         labels: usize,
         progress: Option<Arc<std::sync::atomic::AtomicU64>>,
     ) -> io::Result<Self> {
-        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, progress, RowOrder::Time, RotationNumbering::default(), &[], &Arc::default())
+        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, progress, RowOrder::Time, RotationNumbering::default(), &[], &Arc::default(), &Arc::default())
     }
 
     /// As [`Space::open_in_with`], with the rows in Row Order `order` and the
@@ -94,7 +95,7 @@ impl Space {
         order: RowOrder,
         numbering: RotationNumbering,
     ) -> io::Result<Self> {
-        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, None, order, numbering, &[], &Arc::default())
+        Self::open_in_with_progress_ordered(lib, name, paths, names, kept, file_formats, buckets, labels, None, order, numbering, &[], &Arc::default(), &Arc::default())
     }
 
     /// As [`Space::open_in_with_progress`], with the rows in Row Order
@@ -102,6 +103,11 @@ impl Space {
     /// the order the user listed the files in (`SpaceEntry::file_order`, places
     /// in `paths`; empty: as given), which File order, Auto and two lines of
     /// the same time follow; the rows name the files by their place in `paths`.
+    ///
+    /// Setting `cancel` stops it: the file being indexed within a block, and
+    /// the files after it are not read. It then fails with
+    /// `ErrorKind::Interrupted`: files read in part are never a Log Space. (The
+    /// merge of files all read is not stopped.)
     #[allow(clippy::too_many_arguments)]
     pub fn open_in_with_progress_ordered(
         lib: &[LogFormat],
@@ -117,16 +123,23 @@ impl Space {
         numbering: RotationNumbering,
         listed: &[usize],
         scope: &Arc<crate::scope::ScopeTest>,
+        cancel: &Arc<AtomicBool>,
     ) -> io::Result<Self> {
+        let stopped = || cancel.load(Ordering::Acquire);
         let (reading, alone_formats) = Self::reading_of(lib, paths, kept.as_ref(), file_formats);
         let mut parsed = Vec::new();
         for path in paths {
+            if stopped() {
+                return Err(crate::index_cache::stopped());
+            }
             let t = std::time::Instant::now();
-            match crate::formats::parsed_under_scope(path, reading.format.as_ref(), scope, paths, progress.clone()) {
+            match crate::formats::parsed_under_scope(path, reading.format.as_ref(), scope, paths, progress.clone(), cancel) {
                 Ok(p) => {
                     log::info!("read {}: {} lines in {:.2?}", path.display(), p.len(), t.elapsed());
                     parsed.push((path.clone(), p, false));
                 }
+                // Not the file's fault, whatever it says.
+                Err(_) if stopped() => return Err(crate::index_cache::stopped()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound || matches!(path.try_exists(), Ok(false)) => {
                     log::warn!("read file failed: not found ({}); kept as a missing file", path.display());
                     parsed.push((path.clone(), ParsedFile::failed(format!("{}: not found", path.display())), true));
@@ -136,6 +149,9 @@ impl Space {
                     return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display())));
                 }
             }
+        }
+        if stopped() {
+            return Err(crate::index_cache::stopped());
         }
         let mut given: Vec<String> = names.iter().take(paths.len()).cloned().collect();
         let rest = file_names(&paths[given.len()..], &given);

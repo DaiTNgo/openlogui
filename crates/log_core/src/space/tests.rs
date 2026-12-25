@@ -752,7 +752,7 @@ fn the_files_listed_in_another_order_are_followed_by_file_order_and_keep_their_p
     let d = Dir::new("listed_order");
     let a = d.file("a.log", "2026-12-08 10:04:00.000 INFO api a1\n2026-12-08 10:05:00.000 INFO api a2\n");
     let b = d.file("b.log", "2026-12-08 10:00:00.000 INFO gw b1\n2026-12-08 10:04:30.000 INFO gw b2\n");
-    let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed, &Arc::default()).unwrap();
+    let open = |order, listed: &[usize]| Space::open_in_with_progress_ordered(&[], "x".into(), &[a.clone(), b.clone()], &[], None, &BTreeMap::new(), 4, 2, None, order, RotationNumbering::default(), listed, &Arc::default(), &Arc::default()).unwrap();
     // b listed first: its rows come first, and each row still names its file by its place (a is 0, b is 1).
     let s = open(RowOrder::File, &[1, 0]);
     assert_eq!(messages(&s), ["gw b1", "gw b2", "api a1", "api a2"].map(String::from).to_vec());
@@ -763,6 +763,22 @@ fn the_files_listed_in_another_order_are_followed_by_file_order_and_keep_their_p
     assert_eq!(messages(&open(RowOrder::File, &[1, 1])), ["api a1", "api a2", "gw b1", "gw b2"].map(String::from).to_vec());
     // By time the listing only breaks ties, so these rows do not move.
     assert_eq!(messages(&open(RowOrder::Time, &[1, 0])), ["gw b1", "api a1", "gw b2", "api a2"].map(String::from).to_vec());
+}
+
+#[test]
+fn an_open_that_was_stopped_is_no_log_space() {
+    let d = Dir::new("stopped");
+    let a = d.file("a.log", "2026-12-08 10:04:00.000 INFO api a1\n");
+    let gone = d.0.join("gone.log");
+    let open = |paths: &[PathBuf], stop: bool| {
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(stop));
+        Space::open_in_with_progress_ordered(&[], "x".into(), paths, &[], None, &BTreeMap::new(), 4, 2, None, RowOrder::Auto, RotationNumbering::default(), &[], &Arc::default(), &cancel).map(|s| s.len())
+    };
+    let paths = [a, gone];
+    // A file that is not there is kept as missing; one not read since nobody wants it is not.
+    assert_eq!(open(&paths, false).unwrap(), 1);
+    assert_eq!(open(&paths, true).unwrap_err().kind(), std::io::ErrorKind::Interrupted);
+    assert_eq!(open(&paths[1..], true).unwrap_err().kind(), std::io::ErrorKind::Interrupted);
 }
 
 /// Small random numbers, the same each run.

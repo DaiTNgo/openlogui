@@ -307,11 +307,15 @@ impl IndexedFile {
         entry.break_after = placing.marks_after.get(&n).cloned();
     }
 
-    /// Index all of `source` now, on this thread.
+    /// Index all of `source` now, on this thread. Fails when
+    /// `IndexOptions::cancel` was set meanwhile: the lines read till then are
+    /// not the file, and are not given.
     pub fn index_now(source: Arc<dyn ByteSource>, options: IndexOptions) -> Result<Self, String> {
         let (data, outcome, utf16) = index_all_utf16(&*source, &options);
-        if let Outcome::Failed(error) = outcome {
-            return Err(error);
+        match outcome {
+            Outcome::Done => {}
+            Outcome::Cancelled => return Err("reading it was stopped".to_string()),
+            Outcome::Failed(error) => return Err(error),
         }
         let indexed = Indexed::from_data(data);
         if utf16 {

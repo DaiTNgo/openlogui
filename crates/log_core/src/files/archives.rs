@@ -147,10 +147,20 @@ impl Progress {
         }
     }
 
-    /// Stops the unpacking: what was being written is not kept. The hook for a Stop button (not wired yet).
-    #[allow(dead_code)] // kept for the Stop button; nothing calls it yet (cannot tell without the compiler)
+    /// Stops the opening: the unpacking (what was being written is not kept)
+    /// and the Indexing after it, which is given [`Progress::cancel_flag`].
     pub fn cancel(&self) {
-        self.unpacking.cancel.store(true, Ordering::Relaxed);
+        self.unpacking.cancel.store(true, Ordering::Release);
+    }
+
+    /// Whether it was stopped.
+    pub fn cancelled(&self) -> bool {
+        self.unpacking.cancel.load(Ordering::Acquire)
+    }
+
+    /// What [`Progress::cancel`] sets.
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.unpacking.cancel.clone()
     }
 
     /// `archive` is being unpacked until the guard drops.
