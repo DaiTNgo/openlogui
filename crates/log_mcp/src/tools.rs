@@ -155,7 +155,7 @@ pub struct CountArgs {
     pub regex: bool,
     pub time_from: Option<String>,
     pub time_to: Option<String>,
-    /// Groups, default 20; the rest is "other".
+    /// Groups, default 20 (time alone: 200); the rest is "other", by time "cut".
     pub limit: Option<usize>,
 }
 
