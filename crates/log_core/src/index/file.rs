@@ -852,7 +852,7 @@ impl IndexedFile {
         parser.set_format(self.options.format.clone());
         let mut timed = |(n, us): (usize, i64)| {
             if data.file.meta.get(n)?.flags & ARRIVAL != 0 {
-                return Some((super::meta::seconds(us), super::arrival::arrival_text(us)));
+                return Some((crate::clock::seconds(us), crate::clock::arrival_text(us)));
             }
             let e = read_entries(&*source, &data.file, n..n + 1, &mut parser).ok()?.pop()?;
             Some((e.timestamp, e.time_str().to_string()))

@@ -14,7 +14,8 @@
 use super::merge::{add_up_totals, value_id};
 use super::{ColumnIndex, ColumnMap, FilterIndex, MISSING, Source};
 use crate::index::indexing::{Indexed, IndexedData};
-use crate::index::meta::{NO_TIME, seconds};
+use crate::clock::seconds;
+use crate::index::meta::NO_TIME;
 use crate::index::view_rows::ViewRows;
 use parking_lot::RecursiveRwLockReadGuard;
 use std::sync::Arc;

@@ -3,6 +3,7 @@
 //! Parent Line without reading the text again. The rest of a `LogEntry` is
 //! made only when the line is read again to be shown.
 
+use crate::clock::micros;
 use crate::model::{LogEntry, LogLevel};
 use crate::parser::otlp_line::RecordKind;
 
@@ -81,16 +82,6 @@ pub(crate) struct RawMeta {
     pub(crate) arrival: bool,
     /// The row is this record of a line that has several.
     pub(crate) record: Option<RecordKind>,
-}
-
-/// The seconds of a timestamp in µs, as the parser reads a time.
-pub(crate) fn seconds(us: i64) -> f64 {
-    us.div_euclid(1_000_000) as f64 + us.rem_euclid(1_000_000) as f64 / 1_000_000.0
-}
-
-/// µs of a timestamp in seconds.
-pub(crate) fn micros(seconds: f64) -> i64 {
-    (seconds * 1e6).round() as i64
 }
 
 impl RawMeta {

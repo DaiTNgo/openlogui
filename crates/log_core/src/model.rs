@@ -433,7 +433,7 @@ impl LogEntry {
 
     /// The time as written in the line (empty when it has none), or the date
     /// for one written as a count of nanoseconds (an OTLP line); an Arrival
-    /// Time as the cell shows it (`index::arrival::arrival_text`).
+    /// Time as the cell shows it (`clock::arrival_text`).
     pub fn time_str(&self) -> &str {
         if let Some(arrival) = &self.arrival {
             return arrival;
@@ -472,9 +472,9 @@ impl LogEntry {
     /// This line's time is `us` (µs, on the clock of the lines' own times):
     /// the time the app read it. Its text is not changed.
     pub fn set_arrival(&mut self, us: i64) {
-        self.timestamp = crate::index::meta::seconds(us);
+        self.timestamp = crate::clock::seconds(us);
         self.has_time = true;
-        self.arrival = Some(crate::index::arrival::arrival_text(us).into());
+        self.arrival = Some(crate::clock::arrival_text(us).into());
     }
 
     /// Whether the time of this line is an Arrival Time, not one written in it.

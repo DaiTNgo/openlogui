@@ -514,7 +514,7 @@ fn merged_max_chars(files: &[&LogFile], parsed: &[&ParsedFile]) -> FieldMaxChars
     max
 }
 
-use crate::index::meta::seconds;
+use crate::clock::seconds;
 
 /// Merge the files by the `LineMeta` of their Line Index, with `Merger`:
 /// the merged rows and the files with no timestamp at all. A file not

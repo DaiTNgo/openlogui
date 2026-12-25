@@ -15,7 +15,8 @@
 
 use super::fast;
 use super::line_index::{line_text, split_lines};
-use super::meta::{RawMeta, micros, seconds};
+use super::meta::RawMeta;
+use crate::clock::{micros, seconds};
 use super::kept_records::Places;
 use super::records::{self, SplitLine};
 use super::{FileIndex, ByteSource};
@@ -121,7 +122,7 @@ impl IndexedData {
     pub(crate) fn effective_timestamp(&self, row: usize) -> Option<f64> {
         let first = self.filter.first_timed_row()?;
         let meta = self.file.meta.get(row).filter(|_| row >= first)?;
-        (meta.ts_us != crate::index::meta::NO_TIME).then(|| crate::index::meta::seconds(meta.ts_us))
+        (meta.ts_us != crate::index::meta::NO_TIME).then(|| seconds(meta.ts_us))
     }
 }
 
@@ -490,7 +491,7 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
         read_line(&text, found.as_deref(), options, locked, &mut |raw, facts, message| match at {
             // A line with an Arrival Time: that is its time, whatever its text says.
             Some(us) => {
-                let shown = super::arrival::arrival_text(us);
+                let shown = crate::clock::arrival_text(us);
                 let mut timed = facts.clone();
                 timed.has_time = true;
                 timed.timestamp = Some(seconds(us));
