@@ -249,15 +249,15 @@ listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
 
 live.watch <- shell/tab_bar.rs: "Watch"
 live.reconnect <- shell/tab_bar.rs: "Reconnect"
-workspace.close_tab <- shell/tab_bar.rs: "Close Tab"
+workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
 compare.new <- shell/tab_bar.rs: "Compare…"
-workspace.close_other_tabs <- shell/tab_bar.rs: "Close Other Tabs"
+workspace.close_other_tabs <- shell/tab_bar.rs: w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)
 user: how the user watches an agent <- shell/tab_bar.rs: "Follow agent"
 user: the Agent Group is closed by the user; an agent closes its own tabs (close_tab) <- shell/tab_bar.rs: "Close group"
 
 columns.hide <- view/grid/header.rs: "Hide column"
 columns.auto_fit_all <- view/grid/header.rs: "Auto-fit all columns"
-panel.columns <- view/grid/header.rs: "Columns…"
+panel.columns <- view/grid/header.rs: w.palette.named("Columns…", log_core::keymap::Command::ShowColumns)
 
 view_settings.copy_filter view_settings.copy_columns view_settings.copy_highlights view_settings.copy_scope view_settings.copy_search <- view/share.rs: format!("Copy {} as View Settings", part.label())
 view_settings.copy <- view/share.rs: "Copy View Settings…"

@@ -188,6 +188,14 @@ pub(crate) fn with_key(name: &str, key: &str) -> String {
     if key.is_empty() { name.to_string() } else { format!("{name}  {key}") }
 }
 
+/// [`with_key`] for a text that says more after " — ": the key goes after the name, before the rest.
+pub(crate) fn keyed(text: &str, key: &str) -> String {
+    match text.split_once(" — ") {
+        Some((name, rest)) => format!("{} — {rest}", with_key(name, key)),
+        None => with_key(text, key),
+    }
+}
+
 /// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the
 /// running platform writes it (one label path: `kit::shortcut_label`).
 pub fn key_label(stroke: &str) -> String {
