@@ -88,6 +88,7 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
     });
     view().flex_none().child(dynamic(move || {
         let Some(a) = shown.get() else { return view() };
+        let _t = crate::diagnostics::probe::timed("inspector.around");
         let mut out = view().px_3p5().pb_2p5().gap_2().test_id("inspector-around");
         let mut hits = 0usize;
         if let Some(json) = a.resource {

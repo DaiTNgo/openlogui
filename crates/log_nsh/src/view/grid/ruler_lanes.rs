@@ -407,7 +407,10 @@ pub fn ruler(w: Ws) -> impl IntoElement {
                     let places = p.places_of(&pinned);
                     match &rows {
                         Some(rows) => with_pass_hits(w, rows, p, &places, |h, total| rl::steps_of(&h.stretches(total, n))).unwrap_or_default(),
-                        None => rl::steps_of(&rl::count_pinned(p.bytes(), &places, 0..p.bytes().len(), n)),
+                        None => {
+                            let _t = crate::diagnostics::probe::timed("ruler.count_pinned");
+                            rl::steps_of(&rl::count_pinned(p.bytes(), &places, 0..p.bytes().len(), n))
+                        }
                     }
                 })
                 .unwrap_or_default()

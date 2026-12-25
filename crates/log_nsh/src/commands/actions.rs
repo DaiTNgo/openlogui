@@ -247,12 +247,14 @@ pub(super) fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
     f(&mut d);
     if let Some(file) = d.file.clone() {
         let text = d.text();
+        let _t = crate::diagnostics::probe::timed("commands.key_put");
         d.bad = store::put(&file, Some(&d.name), &text).err().unwrap_or_default();
         d.args = text.args;
     }
     w.cmds.drafts.update(|m| {
         m.insert(page.to_string(), d);
     });
+    let _t = crate::diagnostics::probe::timed("commands.key_reload");
     crate::commands::reload_now(w);
 }
 

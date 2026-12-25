@@ -99,7 +99,10 @@ pub fn start(v: SearchView, w: Ws) {
         }
         let text = query.get();
         let rx = regex.get();
-        let compiled = Compiled::compile(&text, rx, crate::kit::colors::tone());
+        let compiled = {
+            let _t = crate::diagnostics::probe::timed("search.compile");
+            Compiled::compile(&text, rx, crate::kit::colors::tone())
+        };
         // Only a Search that scans follows each Live batch (it scans the new rows). With no
         // Search it follows the build, which stays while a batch only adds rows. A wrong one
         // follows the Log Space: it is scanned for the last valid Search when another shows.

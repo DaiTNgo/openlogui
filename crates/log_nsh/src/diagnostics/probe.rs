@@ -381,3 +381,38 @@ pub use hops::{hop, take_hops};
 #[cfg(not(feature = "testing"))]
 #[inline(always)]
 pub(crate) fn hop(_: &str) {}
+
+/// How long named pieces of work on the UI thread take (`.scratch/effect-listeners`; `testing`
+/// builds only, nothing in the app): [`timed`] times until what it gives is dropped,
+/// [`take_spans`] gives back what was timed since the last call.
+#[cfg(feature = "testing")]
+mod spans {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static SPANS: Mutex<Vec<(&'static str, Duration)>> = Mutex::new(Vec::new());
+    pub(crate) struct Timed(&'static str, Instant);
+    impl Drop for Timed {
+        fn drop(&mut self) {
+            let took = self.1.elapsed();
+            SPANS.lock().unwrap_or_else(|e| e.into_inner()).push((self.0, took));
+        }
+    }
+    pub(crate) fn timed(name: &'static str) -> Timed {
+        Timed(name, Instant::now())
+    }
+    /// The pieces since the last call, in the order they ended.
+    pub fn take_spans() -> Vec<(&'static str, Duration)> {
+        std::mem::take(&mut *SPANS.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+#[cfg(feature = "testing")]
+pub use spans::take_spans;
+#[cfg(feature = "testing")]
+pub(crate) use spans::timed;
+#[cfg(not(feature = "testing"))]
+pub(crate) struct Timed;
+#[cfg(not(feature = "testing"))]
+#[inline(always)]
+pub(crate) fn timed(_: &'static str) -> Timed {
+    Timed
+}

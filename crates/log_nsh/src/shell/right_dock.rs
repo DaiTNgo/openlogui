@@ -161,6 +161,7 @@ fn scope_panel(w: Ws) -> View {
     // What the Scope did to the lines read, and "Drop N lines" while some held lie outside it. A memo: every Live
     // batch sets `w.file`, and the button must not be built again while the counts stay.
     let counts = computed(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.right_dock");
         let _ = w.file.get();
         let _ = w.spaces.get();
         let id = id_of()?;

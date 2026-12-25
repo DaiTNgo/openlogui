@@ -55,11 +55,15 @@ pub fn schedule_save(w: Ws) {
 pub fn save_now(w: Ws) {
     #[cfg(any(test, feature = "testing"))]
     crate::diagnostics::probe::ran(|c| &mut c.saves_made);
-    let text = SpacesFile::now(w).to_json();
+    let text = {
+        let _t = crate::diagnostics::probe::timed("write.spaces_json_made");
+        SpacesFile::now(w).to_json()
+    };
     if SAVER.with(|s| s.borrow().written == text) {
         return;
     }
     // Not written (a full disk, a folder not writable): tried again at the next change.
+    let _t = crate::diagnostics::probe::timed("write.spaces_json");
     let path = spaces_file();
     let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| log_core::fs_util::write_atomic(&path, text.as_bytes()));
     match written {

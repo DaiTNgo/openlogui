@@ -13,6 +13,7 @@ pub fn install(w: crate::ws::Ws) {
         untracked(|| log_core::index_cache::set(mb > 0, mb));
     });
     effect(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.index_cache");
         let open: Vec<String> = w.spaces.with(|v| {
             v.iter().filter_map(|e| e.loaded.as_ref()).flat_map(|s| s.files.iter().map(|f| log_core::index_cache::name_of(&f.path))).collect()
         });

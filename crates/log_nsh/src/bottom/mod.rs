@@ -82,6 +82,7 @@ pub fn install(w: Ws) {
         if w.bottom.grab.with(|g| g.is_some()) {
             return;
         }
+        let _t = crate::diagnostics::probe::timed("write.bottom_view");
         log_core::files::config_file::write_to(&layout_file(), &l.to_text());
     });
     effect(move || fix_open(w));

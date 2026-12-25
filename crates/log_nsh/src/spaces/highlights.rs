@@ -79,7 +79,10 @@ pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
 /// A change to a Log Space's Highlight state (written by `highlight/`, which sits below the Log Spaces and
 /// calls nothing of them) is saved with `spaces.json`. Called once, by the root component.
 pub fn save_when_changed(w: Ws) {
-    let held = computed(move || w.spaces.with(|v| v.iter().map(|e| (e.id, e.highlights.clone())).collect::<Vec<_>>()));
+    let held = computed(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.highlights");
+        w.spaces.with(|v| v.iter().map(|e| (e.id, e.highlights.clone())).collect::<Vec<_>>())
+    });
     effect(move || {
         let _ = held.get();
         untracked(|| schedule_save(w));

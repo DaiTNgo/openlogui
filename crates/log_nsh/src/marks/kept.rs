@@ -331,6 +331,7 @@ fn sync(w: Ws) {
 type Inputs = Vec<(u64, SpaceKind, usize, Vec<SourceSpec>)>;
 
 fn sync_inputs(w: Ws) -> Inputs {
+    let _t = crate::diagnostics::probe::timed("spaces.kept");
     w.spaces.with(|v| {
         v.iter()
             .map(|e| match e.kind {

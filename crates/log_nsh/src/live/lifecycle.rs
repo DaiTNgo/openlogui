@@ -363,6 +363,7 @@ fn tell_devices(w: Ws) {
 /// Keeps what `devices` knows of the Live Log Spaces' use current ([`tell_devices`]).
 pub(super) fn install_use(w: Ws) {
     effect(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.tell_devices");
         // The sources of a Log Space are read untracked: a change of them runs this again.
         w.spaces.with(|_| ());
         tell_devices(w);

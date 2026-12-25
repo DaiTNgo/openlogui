@@ -198,6 +198,7 @@ pub fn install(w: Ws) {
         if first.replace(false) {
             return;
         }
+        let _t = crate::diagnostics::probe::timed("write.history");
         log_core::files::config_file::write_to(&file(), &text);
     });
     use crate::command::Command;

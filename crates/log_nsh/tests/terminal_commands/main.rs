@@ -23,6 +23,7 @@ mod command_files;
 mod commands;
 mod commands_dock;
 mod commands_tab;
+mod script_key_cost;
 mod shell_remote;
 mod terminal;
 mod terminal_ask_stop;

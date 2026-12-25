@@ -83,6 +83,7 @@ pub fn body(w: Ws) -> View {
         }
     });
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(view().child(dynamic(move || {
+        let _t = crate::diagnostics::probe::timed("inspector.body");
         let body = view().pt_2p5().pb_2p5().px_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();

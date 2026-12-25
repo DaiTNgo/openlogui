@@ -68,6 +68,7 @@ pub fn install(w: Ws, show_active: bool) {
     // change to what is saved of them wakes the saving.
     let kept = std::cell::RefCell::new(Vec::<SpaceEntry>::new());
     effect(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.start_spaces");
         let changed = w.spaces.with(|now| {
             let mut was = kept.borrow_mut();
             let same = was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.same_saved(b));
