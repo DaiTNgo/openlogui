@@ -1,6 +1,6 @@
 # 08: The tabs of a group are built in one place
 
-Status: ready-for-agent
+Status: done
 Type: refactor
 Blocked by: 06, 07
 
@@ -10,4 +10,8 @@ Blocked by: 06, 07
 
 First move, then merge, in two commits, so the second can be read.
 
-- [ ] No change to be seen; the `bottom_*` tests pass unchanged
+- [x] No change to be seen; the `bottom_*` tests pass unchanged
+
+## Comments
+
+2026-12-25: `bottom_view.rs` is 264 lines, `bottom_tabs.rs` 757: over the 600 of R15, all of it the tab row.

@@ -17,7 +17,7 @@ Numbers are not reused or changed: kept Bookmarks point at their list by it.
 - [x] A named empty list is not closed by it
 - [x] One ⌘Z undoes each of the two commands
 - [x] + pressed five times on an empty unnamed list leaves one list
-- [ ] The two commands are in the Palette and open to agents (MCP parity) (no test yet: 09)
+- [x] The two commands are in the Palette and open to agents (MCP parity)
 
 ## Comments
 

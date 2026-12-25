@@ -1,6 +1,6 @@
 # 09: Small gaps left by 01–04
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: none
 
@@ -10,5 +10,9 @@ Blocked by: none
 
 **To decide:** "Close other lists" and "Close list" leave the Bookmarks of a Log Space that is closed where they are, so their list comes back, without its name, when that Log Space opens (`marks/kept.rs`). Nothing is lost. "Close list" did so before this work. Suggested: keep it, and say it in the spec.
 
-- [ ] The rename ends; the three tests exist; the funnel case is tested
-- [ ] The decision is in `openspec/specs/bookmark-list/spec.md`
+- [x] The rename ends; the three tests exist; the funnel case is tested
+- [x] The decision is in `openspec/specs/bookmark-list/spec.md`
+
+## Comments
+
+2026-12-25: Decided as suggested, and in the spec. The funnel test and the rename test fail on the code before.

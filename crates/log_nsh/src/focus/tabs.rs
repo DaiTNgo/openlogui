@@ -1420,6 +1420,32 @@ pub fn tab_name(number: u32) -> String {
     format!("Focus Tab {number}")
 }
 
+/// The longest Focus Find the menu of all Focus Tabs shows.
+const MENU_FIND_MAX: usize = 40;
+
+/// A Focus Tab as the menu of all Focus Tabs says it.
+pub struct TabRow {
+    pub name: String,
+    /// Its Focus Find, cut short.
+    pub find: String,
+    pub open: bool,
+}
+
+/// Every Focus Tab, in their order. The open one's Find is the pane's: it is kept in the tab only once another opens.
+pub fn tab_rows(w: Ws) -> Vec<TabRow> {
+    let active = w.fp.active.get();
+    let row = |(i, t): (usize, &FTab)| {
+        let find = if i == active { w.fp.find.get() } else { t.find.clone() };
+        let mut find = find.trim().to_string();
+        if let Some((end, _)) = find.char_indices().nth(MENU_FIND_MAX) {
+            find.truncate(end);
+            find.push('…');
+        }
+        TabRow { name: tab_name(t.number), find, open: i == active }
+    };
+    w.fp.tabs.get().iter().enumerate().map(row).collect()
+}
+
 /// The title of the window a Focus Tab has of its own: the Search, with
 /// " · " and the tab's Find while its Find Filter is on; the Log Space's
 /// name in place of the Search when there is none.
