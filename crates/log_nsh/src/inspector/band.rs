@@ -12,7 +12,7 @@ use std::time::Duration;
 
 /// How long after the current line changes the looks back start: a key
 /// held down moves on before they would.
-const LOOK_AFTER: Duration = Duration::from_millis(120);
+pub(super) const LOOK_AFTER: Duration = Duration::from_millis(120);
 
 
 /// The width of the band from which its rows stand side by side; with the

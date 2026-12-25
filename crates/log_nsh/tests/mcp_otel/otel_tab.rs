@@ -84,7 +84,7 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(log.clone()));
     let mut app = start();
-    wait_until(&mut app, "read", |a| bar_says(a, "3 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "4 lines"));
 
     // "Log Space có span": the group is there, a tab beside the others.
     app.press("id:bottom-view").unwrap();
@@ -128,7 +128,7 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
 
     // "Từ dòng log tới span": the log record's line chosen in the Main View
     // shows its span, unfolded to.
-    app.press("id:msg-2").unwrap();
+    app.press("id:msg-3").unwrap();
     wait_until(&mut app, "the log's span", |a| shows(a, "otel-span-1") && has(a, "aaa19b7ec3c1b174"));
     assert!(has_part(&app, "payment slow"), "its log in the details: {:?}", texts(&app));
 
@@ -240,7 +240,7 @@ fn the_details_show_logs_and_what_was_dropped(root: &std::path::Path) {
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
     log_nsh::set_open_path(Some(log));
     let mut app = start();
-    wait_until(&mut app, "read", |a| bar_says(a, "3 lines"));
+    wait_until(&mut app, "read", |a| bar_says(a, "4 lines"));
     app.press("id:bottom-view").unwrap();
     wait_until(&mut app, "the group", |a| shows(a, "bv-tab-otel"));
     app.press("id:bv-tab-otel").unwrap();

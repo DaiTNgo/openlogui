@@ -85,10 +85,10 @@ impl Space {
     }
 
     /// The Gutter shows the lines' own numbers in their files: the Scope
-    /// dropped lines of a file read as a whole, so a row is not its place in
-    /// the list. Live files number the lines they hold (they are not).
+    /// dropped lines of a file read as a whole, or a line is several rows, so
+    /// a row is not its place in the list. Live files number the lines they hold (they are not).
     pub fn file_numbered(&self) -> bool {
-        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.has_skips()))
+        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.numbers_apart()))
     }
 
     /// Row `n`'s number in its file (1-based, the dropped lines counted) and
@@ -104,11 +104,70 @@ impl Space {
         Some((number, if follows { gap } else { 0 }))
     }
 
+    /// Which record of its line row `n` is, and of how many (1-based): "record 3 of 8". None for a
+    /// row that is a whole line. With `numbering`, two rows of one file with one number are of one line.
+    pub fn record_number(&self, n: usize) -> Option<(u32, u32)> {
+        let (f, pos) = self.at(n)?;
+        self.files.get(f)?.parsed.indexed.as_ref()?.record_number(pos)
+    }
+
+    /// Which resource and scope row `n` is under ([`crate::index::file::IndexedFile::record_under`]).
+    pub fn record_under(&self, n: usize) -> Option<[Option<std::ops::Range<u64>>; 2]> {
+        let (f, pos) = self.at(n)?;
+        self.files.get(f)?.parsed.indexed.as_ref()?.record_under(pos)
+    }
+
+    /// The number of row `n`'s line in its file (1-based), as the Gutter and the agents give it.
+    pub fn line_in_file(&self, n: usize) -> Option<usize> {
+        self.numbering(n).map(|(number, _)| number).or_else(|| self.at(n).map(|(_, pos)| pos + 1))
+    }
+
+    /// "12", or "12, record 3 of 8" for a row that is a record of a line.
+    pub fn line_label(&self, n: usize) -> Option<String> {
+        let number = self.line_in_file(n)?;
+        Some(match self.record_number(n) {
+            Some((record, of)) => format!("{number}, record {record} of {of}"),
+            None => number.to_string(),
+        })
+    }
+
+    /// The row of line `line` of file `file` (1-based) that is record `record` of it
+    /// ([`crate::index::file::IndexedFile::row_of_file_line`]).
+    pub fn row_of_file_line(&self, file: usize, line: usize, record: Option<u32>) -> Option<usize> {
+        let pos = match &self.files.get(file)?.parsed.indexed {
+            Some(indexed) => indexed.row_of_file_line(line, record)?,
+            None => line.checked_sub(1)?,
+        };
+        self.row_of(file, pos)
+    }
+
+    /// The place among its file's rows of the line that was at `pos` while each line was one row
+    /// ([`crate::index::file::IndexedFile::row_of_unsplit`]); None when that cannot be told.
+    pub fn row_of_unsplit(&self, file: usize, pos: usize) -> Option<usize> {
+        match &self.files.get(file)?.parsed.indexed {
+            Some(indexed) => indexed.row_of_unsplit(pos),
+            None => Some(pos),
+        }
+    }
+
+    /// The whole line row `n` is a record of ([`crate::index::file::IndexedFile::record_line`]; blocking).
+    pub fn record_line(&self, n: usize) -> std::io::Result<Option<crate::index::records::RecordLine>> {
+        let Some(indexed) = self.at(n).and_then(|(f, pos)| Some((self.files.get(f)?.parsed.indexed.as_ref()?, pos))) else { return Ok(None) };
+        indexed.0.record_line(indexed.1)
+    }
+
+    /// Whether row `n` is a record `search` finds by its resource or scope only
+    /// ([`crate::index::file::IndexedFile::found_by_resource`]; blocking).
+    pub fn found_by_resource(&self, n: usize, search: &crate::search::Compiled) -> bool {
+        let found = self.at(n).and_then(|(f, pos)| Some(self.files.get(f)?.parsed.indexed.as_ref()?.found_by_resource(pos, search)));
+        found.unwrap_or(false)
+    }
+
     /// The largest number the Gutter can show: the row count, or, when the
     /// Scope dropped lines ([`Self::file_numbered`]), a file's last line
     /// number if that is larger. Asks each file for its last line only.
     pub fn largest_number(&self) -> usize {
-        let own = self.files.iter().filter_map(|f| f.parsed.indexed.as_ref()).filter(|i| i.has_skips());
+        let own = self.files.iter().filter_map(|f| f.parsed.indexed.as_ref()).filter(|i| i.numbers_apart());
         let last = own.filter_map(|i| i.numbering(i.len().checked_sub(1)?).map(|(number, _)| number)).max();
         self.len().max(last.unwrap_or(0))
     }

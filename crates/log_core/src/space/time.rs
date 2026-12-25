@@ -50,25 +50,30 @@ impl Space {
     }
 
     /// Whether the times of the rows go the way the rows do, so a time can be
-    /// found by halves: Time always, a space of one file (its lines), and the
-    /// other orders when no row is earlier than the one above and the rows
-    /// with no time come last.
+    /// found by halves: Time always, a space of one file (its lines) unless a
+    /// line of it is several rows, and the others when no row is earlier than
+    /// the one above and the rows with no time come last.
     pub fn in_time_order(&self) -> bool {
         !self.skewed() || self.skew.ordered
     }
 
     /// Whether the rows may be out of time order, and the space keeps what
-    /// says so ([`Skew`]): not in Time, and of more than one file.
+    /// says so ([`Skew`]): not in Time, and of more than one file; or of one
+    /// file with lines that are several rows, whose records are often out of
+    /// order (a stretch for each resource).
     pub(super) fn skewed(&self) -> bool {
-        !self.order.is_time() && self.files.len() > 1
+        match &self.files[..] {
+            [file] => file.parsed.indexed.as_ref().is_some_and(|i| i.has_records()),
+            files => !self.order.is_time() && files.len() > 1,
+        }
     }
 
     /// How much earlier (seconds) row `row`'s own time is than the newest own
     /// time above it, when it is a Late Line: it has a time of its own (not a
     /// Continuation Line) that is below one above it. None for any other row,
-    /// and for every row in Time.
+    /// for every row in Time, and in a space of one file (its rows are its lines).
     pub fn late(&self, row: usize) -> Option<f64> {
-        if !self.skewed() {
+        if self.files.len() < 2 || !self.skewed() {
             return None;
         }
         let (f, line) = self.at(row)?;

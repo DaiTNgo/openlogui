@@ -24,7 +24,7 @@ impl Space {
             let block = if with_block { self.block(n, BLOCK_MAX) } else { vec![n] };
             let Some((&head, rest)) = block.split_first() else { continue };
             given.extend(block.iter().copied());
-            let Some((_, line)) = self.at(head) else { continue };
+            let Some(line) = self.line_label(head) else { continue };
             let Some(r) = self.parsed(head, 1).pop() else { continue };
             let cells = columns
                 .iter()
@@ -35,7 +35,7 @@ impl Space {
                     "module" => r.tag().to_string(),
                     "message" => r.message().to_string(),
                     "source" => r.source.to_string(),
-                    "line" => (line + 1).to_string(),
+                    "line" => line.clone(),
                     "raw" => r.raw.to_string(),
                     field => r.field(field).0.to_string(),
                 })

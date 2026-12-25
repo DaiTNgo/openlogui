@@ -16,7 +16,8 @@ use crate::ws::Ws;
 
 /// Lines looked at for a file's first non-blank line.
 const FIRST_LINES: usize = 64;
-/// OTLP lines read between two hand-overs to the Assembler: each is a whole request, often long.
+/// Rows of OTLP read between two hand-overs to the Assembler (more when the last line has several):
+/// each line is a whole request, often long.
 const OTLP_BATCH: usize = 1024;
 /// The most lines of one record read again with it.
 const CONT_MAX: usize = 1024;
@@ -93,9 +94,11 @@ pub fn mapping_format(space: &Space) -> Option<String> {
 /// no non-blank line among its first [`FIRST_LINES`].
 fn first_line_is_otlp(parsed: &ParsedFile) -> Option<bool> {
     let mut found = None;
-    parsed.raw_lines(0..FIRST_LINES, &mut |_, text, _| {
+    parsed.raw_lines(0..FIRST_LINES, &mut |n, text, _| {
         if found.is_none() && !text.trim().trim_start_matches('\u{feff}').trim().is_empty() {
-            found = Some(otlp::is_otlp_first_line(text));
+            // A Record Row's text is its record alone; only an OTLP line is split into them.
+            let record = parsed.indexed.as_ref().is_some_and(|f| f.record_number(n).is_some());
+            found = Some(record || otlp::is_otlp_first_line(text));
         }
     });
     found
@@ -159,6 +162,13 @@ pub(super) fn read_line(way: &Way, parsed: &ParsedFile, at: Src, lines: Option<L
         Way::Missing(_) => FullOut::default(),
         Way::Otlp => {
             let line = at.line as usize;
+            if let Some(file) = parsed.indexed.as_ref().filter(|f| f.record_number(line).is_some()) {
+                // A Record Row: its line is read, and of it this record only, with its resource and scope.
+                let Ok(Some(whole)) = file.record_line(line) else { return FullOut::default() };
+                let mut rows = vec![None; whole.records as usize];
+                rows[whole.place as usize] = Some(at.line);
+                return otlp::read_rows(&whole.text, at.file, &rows);
+            }
             match parsed.entries_in(line..line + 1).into_iter().next().flatten() {
                 Some(first) => otlp::read(&first.raw_line, at),
                 None => FullOut::default(),
@@ -216,12 +226,14 @@ fn deliver(to_asm: &mpsc::SyncSender<ToAsm>, file: usize, out: ReadOut) {
     let _ = to_asm.send(ToAsm::Batch { file: file as u32, out });
 }
 
-/// Notes that file `i` is read up to line `done`.
+/// Notes that file `i` is read up to row `done`; what is counted is its lines.
 fn advance(sh: &Shared, i: usize, done: usize) {
     let mut files = sh.files.lock().unwrap();
     if let Some(f) = files.get_mut(i) {
         if done > f.done {
-            sh.read.fetch_add((done - f.done) as u64, Ordering::Relaxed);
+            let lines = |row: usize| f.parsed.as_ref().and_then(|p| p.indexed.as_ref()).map_or(row, |x| x.held_line_of(row));
+            let more = lines(done).saturating_sub(lines(f.done));
+            sh.read.fetch_add(more as u64, Ordering::Relaxed);
             f.done = done;
         }
     }
@@ -260,7 +272,7 @@ fn read_space(sh: &Shared, space: &Space, to_asm: &mpsc::SyncSender<ToAsm>) {
             files[*i].parsed = Some(p.clone());
         }
     }
-    sh.total.store(plan.iter().map(|(.., p)| p.len() as u64).sum(), Ordering::Relaxed);
+    sh.total.store(plan.iter().map(|(.., p)| p.indexed.as_ref().map_or(0, |f| f.held_lines()) as u64).sum(), Ordering::Relaxed);
     let mut by_plugin = Vec::new();
     for (i, way, name, done, parsed) in plan {
         if sh.stop.load(Ordering::Relaxed) {
@@ -408,10 +420,12 @@ fn session_stopped_now(sh: &Shared, i: usize) -> bool {
     sh.files.lock().unwrap()[i].session.as_ref().is_some_and(|s| s.stopped())
 }
 
-/// Reads OTLP lines `from..` of file `i`. In a Live Log Space the last line
-/// waits for the next: it may still be being written.
+/// Reads the OTLP lines of file `i` from row `from` on, each line once and
+/// whole, whatever rows it is (`IndexedFile::whole_lines`). In a Live Log Space
+/// the last line waits for the next: it may still be being written.
 fn read_otlp(sh: &Shared, to_asm: &mpsc::SyncSender<ToAsm>, i: usize, parsed: &ParsedFile, from: usize) {
-    let to = if sh.live { parsed.len().saturating_sub(1) } else { parsed.len() };
+    let Some(file) = &parsed.indexed else { return };
+    let to = if sh.live { file.row_of_held_line(file.held_lines().saturating_sub(1)) } else { file.len() };
     let mut at = from;
     while at < to {
         if sh.stop.load(Ordering::Relaxed) {
@@ -419,10 +433,12 @@ fn read_otlp(sh: &Shared, to_asm: &mpsc::SyncSender<ToAsm>, i: usize, parsed: &P
         }
         let end = (at + OTLP_BATCH).min(to);
         let mut out = ReadOutBuilder::new();
-        let mut next = at;
-        parsed.raw_lines(at..end, &mut |n, text, _| {
-            next = n + 1;
-            otlp::read_into(&mut out, n as u64, text);
+        let next = file.whole_lines(at..end, &mut |line| {
+            if line.records.is_empty() {
+                otlp::read_into(&mut out, line.row as u64, line.text);
+            } else {
+                out.push_full(&otlp::read_rows(line.text, 0, line.records), 1);
+            }
         });
         deliver(to_asm, i, out.finish());
         if next == at {

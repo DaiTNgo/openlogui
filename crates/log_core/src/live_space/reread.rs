@@ -73,8 +73,7 @@ impl LiveFile {
                 }
             }
         }
-        self.parsed = done.parsed;
-        self.stale = None;
+        self.reshape(done.parsed);
         true
     }
 }
@@ -103,15 +102,38 @@ impl LiveSpace {
                 }
             }
         }
+        self.follow_reshaped();
+    }
+
+    /// The order the lines came in follows the files whose lines are other rows
+    /// since their Log Format changed: a line's rows stand where its first stood.
+    pub(super) fn follow_reshaped(&mut self) {
+        for f in &mut self.files {
+            let (Some((first, was)), Some(now)) = (f.reshaped.take(), f.parsed.indexed.as_ref()) else { continue };
+            let arrived = std::mem::take(&mut self.arrived);
+            for (uid, seq) in arrived {
+                if uid != f.uid {
+                    self.arrived.push_back((uid, seq));
+                    continue;
+                }
+                let Some(row) = usize::try_from(seq - first).ok().filter(|&row| row < was.len()) else { continue };
+                let line = was.held_line_of(row);
+                if was.row_of_held_line(line) == row {
+                    self.arrived.extend((now.row_of_held_line(line)..now.row_of_held_line(line + 1)).map(|row| (uid, f.first + row as i64)));
+                }
+            }
+        }
     }
 
     /// Indexes here every file still to be indexed again.
     pub fn reread_here(&mut self) {
         for f in self.files.iter_mut().filter(|f| f.stale.is_some()) {
-            f.reindex();
+            let parsed = LiveFile::index(f.text.source(), &f.options);
+            f.reshape(parsed);
             self.rebuild = true;
             self.version += 1;
         }
+        self.follow_reshaped();
     }
 
     /// How much of the files to index again is read, in percent (None: there is none).

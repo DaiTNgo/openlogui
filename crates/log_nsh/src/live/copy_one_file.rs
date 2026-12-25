@@ -296,6 +296,18 @@ mod tests {
     }
 
     #[test]
+    fn each_record_of_a_line_is_copied_as_its_own_text() {
+        let records = [r#"{"body":{"stringValue":"one"}}"#, r#"{"body":{"stringValue":"two"}}"#];
+        let line = format!(r#"{{"resourceLogs":[{{"scopeLogs":[{{"logRecords":[{}]}}]}}]}}"#, records.join(","));
+        let d = Dir::new("records");
+        let log = d.file("api.json", &format!("plain\n{line}\nlast\n"));
+        let space = Space::open("s".into(), &[log], 4, 2).unwrap();
+        let out = d.0.join("copy.log");
+        write_files(&space, None, &out, &d.0.join("copy.side"), &AtomicU64::new(0)).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("plain\n{}\n{}\nlast\n", records[0], records[1]));
+    }
+
+    #[test]
     fn a_companion_reads_back_as_written() {
         let n = names(&["prod-1:app.log", "prod-2:worker.log"]);
         let rows = vec![0, 1, 1, 0, 1];

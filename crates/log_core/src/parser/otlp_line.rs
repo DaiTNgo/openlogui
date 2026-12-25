@@ -1,20 +1,53 @@
-//! The time, level and message of an OTLP JSON line (one line, one request, as the OpenTelemetry Collector's file
-//! exporter writes it): they are in its records, not in its top-level keys. The records themselves are read by
-//! `crate::telemetry::otlp`.
+//! The records of an OTLP JSON line (one line, one request, as the OpenTelemetry Collector's file exporter writes
+//! it): a line's time, level and message are in its records, not in its top-level keys. The Telemetry Model reads
+//! them by `crate::telemetry::otlp`.
 //!
-//! A line of several records takes the earliest time and the highest level of them, so it sorts where it starts
-//! and a Filter on ERROR finds every line that holds one. Spans give their start and metrics their data points'
-//! time; neither has a level.
+//! Indexing makes a row of each record of a line that has several (`index::records`); such a row is read again from
+//! its record alone (`record`). A log record gives its time (else the observed one), its severity and its body (else
+//! its event name); a span its start and name; a metric the earliest time of its data points and its name.
 //!
-//! Its message is what one record says: a log record's body (else its event name), of several the first of the
-//! highest level; a span's or a metric's name. The other records are not in the message, but they are in the line:
-//! Search and the Inspector read all of it.
+//! Where a line is read whole (one record, or a reading that keeps lines whole: a Reader Plugin, a changed
+//! template), it takes the earliest time and the highest level of its records and says what the first of the
+//! highest level says.
 
 use crate::model::LogLevel;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
-/// What a line's records say.
+/// What a record is. The number is kept with its row (`LineMeta::record`), so the row is read again without its line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum RecordKind {
+    Log = 1,
+    Span = 2,
+    Metric = 3,
+}
+
+impl RecordKind {
+    pub(crate) fn of(n: u8) -> Option<Self> {
+        [Self::Log, Self::Span, Self::Metric].into_iter().find(|k| *k as u8 == n)
+    }
+}
+
+/// One record of a line.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Record<'a> {
+    pub(crate) kind: RecordKind,
+    /// Its JSON, a stretch of the line.
+    pub(crate) text: &'a str,
+    /// Nanoseconds since 1970, and the number as written.
+    time: Option<(u64, &'a str)>,
+    level: Option<OtlpLevel<'a>>,
+    /// Never empty.
+    says: Option<&'a str>,
+    /// The JSON of the resource and of the scope it is under, stretches of the
+    /// line: the same for its neighbours. None when the line has none there,
+    /// and for a record read alone (`record`).
+    pub(crate) resource: Option<&'a str>,
+    pub(crate) scope: Option<&'a str>,
+}
+
+/// What a line's records say together.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct OtlpLine<'a> {
     /// Seconds since 1970 (UTC, as it stands), and the number as written.
@@ -22,8 +55,6 @@ pub(super) struct OtlpLine<'a> {
     pub(super) level: Option<OtlpLevel<'a>>,
     /// A stretch of the line, escapes as written; None when no record says anything.
     pub(super) message: Option<&'a str>,
-    /// The records of the line: log records, spans and metrics.
-    pub(super) records: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,45 +65,90 @@ pub(super) enum OtlpLevel<'a> {
     Named(&'static str),
 }
 
-/// `text` read as an OTLP line; `None` when it is not one.
-pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
+/// The records of `line` when it has at least two: then each is a row of its own (`index::records`).
+pub(crate) fn several(line: &str) -> Option<Vec<Record<'_>>> {
+    records(line.trim()).filter(|r| r.len() > 1)
+}
+
+/// The records of `text`, in the order of the line; `None` when it is not an OTLP line.
+pub(crate) fn records(text: &str) -> Option<Vec<Record<'_>>> {
     if !crate::telemetry::otlp::is_otlp_first_line(text) {
         return None;
     }
     let request: Request = serde_json::from_str(text).ok()?;
-    let mut found = Found::default();
-    for scope in request.logs.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for l in scope.records.iter().flatten() {
-            found.records += 1;
-            found.time(l.time.and_then(nanos).or_else(|| l.observed.and_then(nanos)));
-            let level = l.text.and_then(string).filter(|t| !t.is_empty()).map(OtlpLevel::Written).or_else(|| l.number.and_then(severity).map(OtlpLevel::Named));
-            found.level(level);
-            found.says(level.map_or(0, OtlpLevel::rank), l.body.and_then(body).or_else(|| l.event.and_then(string)));
+    let mut out = Vec::new();
+    for r in request.logs.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Log, r.resource, s.scope, &s.records)?;
         }
     }
-    for scope in request.spans.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for s in scope.spans.iter().flatten() {
-            found.records += 1;
+    for r in request.spans.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Span, r.resource, s.scope, &s.spans)?;
+        }
+    }
+    for r in request.metrics.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Metric, r.resource, s.scope, &s.metrics)?;
+        }
+    }
+    out.sort_by_key(|r| r.text.as_ptr() as usize);
+    Some(out)
+}
+
+/// Adds the `records` under a resource and a scope; None when one does not read.
+fn add<'a>(out: &mut Vec<Record<'a>>, kind: RecordKind, resource: Option<&'a RawValue>, scope: Option<&'a RawValue>, records: &Option<Vec<&'a RawValue>>) -> Option<()> {
+    for r in records.iter().flatten() {
+        out.push(Record { resource: resource.and_then(object), scope: scope.and_then(object), ..read_record(kind, r.get())? });
+    }
+    Some(())
+}
+
+/// The record `text` is, read as `records` read it with its line. One that no longer reads (the file was written
+/// over) says nothing.
+pub(super) fn record(kind: RecordKind, text: &str) -> Record<'_> {
+    read_record(kind, text).unwrap_or(Record { kind, text, time: None, level: None, says: None, resource: None, scope: None })
+}
+
+fn read_record(kind: RecordKind, text: &str) -> Option<Record<'_>> {
+    let (time, level, says) = match kind {
+        RecordKind::Log => {
+            let l: LogRecord = serde_json::from_str(text).ok()?;
+            let written = l.text.and_then(string).filter(|t| !t.is_empty()).map(OtlpLevel::Written);
+            (
+                l.time.and_then(nanos).or_else(|| l.observed.and_then(nanos)),
+                written.or_else(|| l.number.and_then(severity).map(OtlpLevel::Named)),
+                l.body.and_then(body).or_else(|| l.event.and_then(string)),
+            )
+        }
+        RecordKind::Span => {
+            let s: Span = serde_json::from_str(text).ok()?;
+            (s.start.and_then(nanos), None, s.name.and_then(string))
+        }
+        RecordKind::Metric => {
+            let m: Metric = serde_json::from_str(text).ok()?;
+            let points = [&m.gauge, &m.sum, &m.histogram, &m.exponential, &m.summary].into_iter().flatten().flat_map(|p| p.points.iter().flatten());
+            (points.filter_map(|p| p.time.and_then(nanos)).min_by_key(|t| t.0), None, m.name.and_then(string))
+        }
+    };
+    Some(Record { kind, text, time, level, says: says.filter(|m| !m.is_empty()), resource: None, scope: None })
+}
+
+impl<'a> OtlpLine<'a> {
+    pub(super) fn of(records: &[Record<'a>]) -> Self {
+        let mut found = Found::default();
+        for r in records {
+            let earliest = found.time(r.time);
             // The name of the span that gives the time, else of the first.
-            if found.time(s.start.and_then(nanos)) {
+            if r.kind == RecordKind::Span && earliest {
                 found.message = None;
             }
-            found.says(0, s.name.and_then(string));
+            found.level(r.level);
+            found.says(r.level.map_or(0, OtlpLevel::rank), r.says);
         }
+        let time = found.time.map(|(ns, text)| ((ns / 1_000_000_000) as f64 + (ns / 1_000 % 1_000_000) as f64 / 1e6, text));
+        Self { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m) }
     }
-    for scope in request.metrics.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for m in scope.metrics.iter().flatten() {
-            found.records += 1;
-            found.says(0, m.name.and_then(string));
-            for points in [&m.gauge, &m.sum, &m.histogram, &m.exponential, &m.summary].into_iter().flatten() {
-                for p in points.points.iter().flatten() {
-                    found.time(p.time.and_then(nanos));
-                }
-            }
-        }
-    }
-    let time = found.time.map(|(ns, text)| ((ns / 1_000_000_000) as f64 + (ns / 1_000 % 1_000_000) as f64 / 1e6, text));
-    Some(OtlpLine { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m), records: found.records })
 }
 
 impl OtlpLevel<'_> {
@@ -92,7 +168,6 @@ struct Found<'a> {
     time: Option<(u64, &'a str)>,
     level: Option<(u8, OtlpLevel<'a>)>,
     message: Option<(u8, &'a str)>,
-    records: u32,
 }
 
 impl<'a> Found<'a> {
@@ -104,7 +179,7 @@ impl<'a> Found<'a> {
     }
 
     fn says(&mut self, rank: u8, message: Option<&'a str>) {
-        if let Some(m) = message.filter(|m| !m.is_empty() && self.message.is_none_or(|(had, _)| rank > had)) {
+        if let Some(m) = message.filter(|_| self.message.is_none_or(|(had, _)| rank > had)) {
             self.message = Some((rank, m));
         }
     }
@@ -117,6 +192,11 @@ impl<'a> Found<'a> {
             self.level = Some((rank, l));
         }
     }
+}
+
+/// The text of a JSON object; None for null or another value.
+fn object(v: &RawValue) -> Option<&str> {
+    Some(v.get()).filter(|t| t.starts_with('{'))
 }
 
 /// The text between the quotes of a string.
@@ -158,14 +238,18 @@ struct Request<'a> {
 
 #[derive(Deserialize)]
 struct ResourceLogs<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeLogs")]
     scopes: Option<Vec<ScopeLogs<'a>>>,
 }
 
 #[derive(Deserialize)]
 struct ScopeLogs<'a> {
+    #[serde(borrow)]
+    scope: Option<&'a RawValue>,
     #[serde(borrow, rename = "logRecords")]
-    records: Option<Vec<LogRecord<'a>>>,
+    records: Option<Vec<&'a RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +288,8 @@ struct AnyValue<'a> {
 
 #[derive(Deserialize)]
 struct ResourceSpans<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeSpans")]
     scopes: Option<Vec<ScopeSpans<'a>>>,
 }
@@ -211,7 +297,9 @@ struct ResourceSpans<'a> {
 #[derive(Deserialize)]
 struct ScopeSpans<'a> {
     #[serde(borrow)]
-    spans: Option<Vec<Span<'a>>>,
+    scope: Option<&'a RawValue>,
+    #[serde(borrow)]
+    spans: Option<Vec<&'a RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -224,6 +312,8 @@ struct Span<'a> {
 
 #[derive(Deserialize)]
 struct ResourceMetrics<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeMetrics")]
     scopes: Option<Vec<ScopeMetrics<'a>>>,
 }
@@ -231,7 +321,9 @@ struct ResourceMetrics<'a> {
 #[derive(Deserialize)]
 struct ScopeMetrics<'a> {
     #[serde(borrow)]
-    metrics: Option<Vec<Metric<'a>>>,
+    scope: Option<&'a RawValue>,
+    #[serde(borrow)]
+    metrics: Option<Vec<&'a RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -364,18 +456,6 @@ mod tests {
         // The text is all still there.
         assert_eq!(entry(&line).raw_line.as_str(), line);
         assert_eq!(message(&logs(r#"{"severityNumber":17},{"body":{"stringValue":"two"}}"#)), "two");
-    }
-
-    #[test]
-    fn a_line_counts_the_records_its_message_leaves_out() {
-        let more = |line: &str| entry(line).more_records();
-        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}}"#)), 0);
-        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}},{},{"severityNumber":17,"body":{"stringValue":"three"}}"#)), 2);
-        assert_eq!(more(r#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"}]},{"spans":[{"name":"b"}]}]}]}"#), 1);
-        assert_eq!(more(r#"{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"a"},{"name":"b"}]}]}]}"#), 1);
-        // None says anything: the message is the whole line, and nothing is left out.
-        assert_eq!(more(&logs("{},{}")), 0);
-        assert_eq!(more("2026-12-08 10:00:01.000 INFO api heartbeat ok"), 0);
     }
 
     #[test]

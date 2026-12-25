@@ -202,12 +202,22 @@ impl Kept {
 
 /// One Bookmark as kept: the files of the view it was made on, and its lines
 /// as (place in `paths`, line in that file).
-#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Saved {
     pub list: u32,
     pub note: String,
     pub paths: Vec<PathBuf>,
     pub lines: Vec<(usize, usize)>,
+    /// Where each of `lines` is in its file, to find it again whatever rows the
+    /// file is read as: the line's number (1-based, the lines the Scope dropped
+    /// counted) and which record of it (None: the whole line). Empty: written
+    /// before, and `lines` alone says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub at: Vec<(usize, Option<u32>)>,
+    /// Lines with no row now: (place in `paths`, line number, record). Record
+    /// `Some(0)`: written before, the number is the old row plus one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<(usize, usize, Option<u32>)>,
     /// The agent that made it; None: the user (and files written before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,

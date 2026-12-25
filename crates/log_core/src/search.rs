@@ -12,6 +12,27 @@ enum Engine {
     Regex(ScanRegex),
 }
 
+/// What of a Search the texts around a record row hold (its resource and its scope): the Phrases of a
+/// Search Expression, or whether a regex matches.
+#[derive(Clone, Default)]
+pub(crate) struct Around(Vec<bool>);
+
+impl Around {
+    /// Take in what another text holds.
+    pub(crate) fn add(&mut self, other: &Around) {
+        if self.0.len() < other.0.len() {
+            self.0.resize(other.0.len(), false);
+        }
+        for (a, &b) in self.0.iter_mut().zip(&other.0) {
+            *a |= b;
+        }
+    }
+
+    pub(crate) fn any(&self) -> bool {
+        self.0.contains(&true)
+    }
+}
+
 /// A Search ready to run on lines: a Search Expression or one regex, and the
 /// color of each of its Phrases (one color for a regex).
 pub struct Compiled {
@@ -64,6 +85,23 @@ impl Compiled {
         match &self.engine {
             Engine::Expr(m) => m.is_match(line),
             Engine::Regex(r) => r.is_match(line),
+        }
+    }
+
+    /// What `text`, a resource or a scope, holds of the Search.
+    pub(crate) fn around(&self, text: &str) -> Around {
+        Around(match &self.engine {
+            Engine::Expr(m) => m.phrases_in(text),
+            Engine::Regex(r) => vec![r.is_match(text)],
+        })
+    }
+
+    /// Whether a record row is a Match: its text `line` and what is `around` it, together. A Phrase or a
+    /// regex match is in one of the texts, never across two.
+    pub(crate) fn is_match_around(&self, line: &str, around: &Around) -> bool {
+        match &self.engine {
+            Engine::Expr(m) => m.is_match_with(line, &around.0),
+            Engine::Regex(r) => around.any() || r.is_match(line),
         }
     }
 

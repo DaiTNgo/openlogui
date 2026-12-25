@@ -1871,3 +1871,213 @@ fn many_lines_read_with_another_log_format_before_they_are_indexed_again() {
     let p = s.prepare(8, 2).unwrap();
     assert_eq!(s.commit(p).unwrap().parsed(0, 1)[0].level(), "");
 }
+
+// ── OTLP lines of several records (otlp-records/02) ─────────────────────────
+
+/// An OTLP line of the log records `(second, level, body)`.
+fn otlp(records: &[(usize, &str, &str)]) -> String {
+    let records: Vec<String> = records.iter().map(|(sec, level, body)| format!(r#"{{"timeUnixNano":"{}000000000","severityText":"{level}","body":{{"stringValue":"{body}"}}}}"#, 1_796_724_000 + sec)).collect();
+    format!(r#"{{"resourceLogs":[{{"resource":{{}},"scopeLogs":[{{"scope":{{}},"logRecords":[{}]}}]}}]}}"#, records.join(","))
+}
+
+/// Line `n`: three INFO records `n.0` to `n.2`, a second each.
+fn three(n: usize) -> String {
+    let says: Vec<String> = (0..3).map(|i| format!("{n}.{i}")).collect();
+    otlp(&[(n * 3, "INFO", &says[0]), (n * 3 + 1, "INFO", &says[1]), (n * 3 + 2, "INFO", &says[2])])
+}
+
+fn otlp_space(window: usize) -> (LiveSpace, async_channel::Sender<SourceEvent>, async_channel::Receiver<SourceCommand>) {
+    let (f, tx, rx) = fake(window);
+    let mut s = LiveSpace::new("api".into(), Limits { window, step: 6, full: 1000 });
+    s.add(f);
+    (s, tx, rx)
+}
+
+/// What the index of a file says, against one built from scratch.
+fn same_as_from_scratch(f: &LiveFile) {
+    let (has, want) = (f.parsed.indexed.as_ref().unwrap(), LiveFile::index(f.text.source(), &f.options).indexed.unwrap());
+    let says = |x: &crate::index::file::IndexedFile| (0..x.len()).map(|n| (x.meta(n), x.line_number(n), x.record_place(n))).collect::<Vec<_>>();
+    assert_eq!(says(has), says(&want));
+}
+
+#[test]
+fn the_live_window_drops_whole_lines_of_several_records() {
+    let (mut s, tx, _rx) = otlp_space(10);
+    append(&tx, (0..4).map(three).collect());
+    s.pump();
+    assert_eq!(s.files[0].held(), 9, "12 rows are over the window by two: the oldest line goes whole");
+    let sp = s.build(8, 2).unwrap();
+    assert_eq!(msgs(&sp).first().unwrap(), "1.0");
+    assert_eq!(s.files[0].first, 3);
+    assert_eq!(s.arrived.len(), 9);
+    same_as_from_scratch(&s.files[0]);
+    // A plain line above, one record below: the cut is at a line of one row too.
+    append(&tx, vec![lines(0, 1).remove(0), three(4)]);
+    s.pump();
+    let sp = s.build(8, 2).unwrap();
+    assert_eq!(s.files[0].held(), 10);
+    assert_eq!(msgs(&sp).first().unwrap(), "2.0");
+    same_as_from_scratch(&s.files[0]);
+}
+
+#[test]
+fn a_line_with_more_records_than_the_window_is_shown_whole() {
+    let (mut s, tx, _rx) = otlp_space(2);
+    append(&tx, vec![three(0), three(1)]);
+    s.pump();
+    assert_eq!(msgs(&s.build(8, 2).unwrap()), ["1.0", "1.1", "1.2"]);
+    assert!(s.files[0].older_left, "the Break above says older lines are left");
+    assert!(!s.files[0].keep_window(&s.limits), "nothing more to drop, pump after pump");
+}
+
+#[test]
+fn load_more_puts_the_rows_of_older_lines_above_and_the_row_in_view_keeps_its_place() {
+    let (mut s, tx, rx) = otlp_space(100);
+    append(&tx, vec![three(8), three(9)]);
+    tx.try_send(SourceEvent::Break { kind: BreakKind::LeftWindow }).unwrap();
+    s.pump();
+    let sp = s.build(8, 2).unwrap();
+    let (row, key) = key_of(&sp, "9.1");
+    assert_eq!(row, 4);
+    // Six rows more: the source counts lines, so it is asked for as many more lines.
+    assert_eq!(s.load_more(None), (1, 0));
+    assert_eq!(rx.try_recv().unwrap(), SourceCommand::SetWindow(8));
+    s.files[0].breaks.insert(3, "here".into());
+    backfill(&tx, (2..8).map(three).collect());
+    s.pump();
+    let sp = s.build(8, 2).unwrap();
+    assert_eq!(msgs(&sp).len(), 24);
+    assert_eq!(key_of(&sp, "9.1"), (22, key));
+    assert_eq!(s.files[0].breaks.keys().copied().collect::<Vec<_>>(), [21], "the Break stays above line 9");
+    assert!(s.files[0].loading.is_none() && s.files[0].older_left);
+    same_as_from_scratch(&s.files[0]);
+}
+
+/// Lines of several records give the rows Load more was to read before the
+/// source read all the lines it was asked for: it is told to stop.
+#[test]
+fn load_more_stops_the_source_once_it_has_its_rows() {
+    let batch = crate::live::remote::BACKFILL_BATCH;
+    let (mut f, _tx, rx) = fake(100);
+    feed(&mut f, vec![three(3 * batch)]);
+    (f.window, f.source_window, f.loading) = (12_003, 12_001, Some((3, 12_000)));
+    f.apply(SourceEvent::Backfill { lines: (0..batch).map(three).collect(), generation: 0, bytes: vec![] }, &Limits::default());
+    assert_eq!(f.held(), 3 * batch + 3);
+    assert!(f.loading.is_none() && f.older_left);
+    assert_eq!(rx.try_recv().unwrap(), SourceCommand::SetWindow(batch + 1));
+}
+
+#[test]
+fn received_takes_every_record_once_by_its_own_time() {
+    let (mut s, tx, tx2, _, _) = received(100);
+    append(&tx, vec![otlp(&[(1, "INFO", "a1"), (3, "INFO", "a3"), (5, "INFO", "a5")])]);
+    append(&tx2, vec![otlp(&[(2, "INFO", "b2"), (4, "INFO", "b4")])]);
+    s.pump();
+    assert_eq!(msgs(&s.build(8, 2).unwrap()), ["a1", "b2", "a3", "b4", "a5"]);
+    append(&tx, vec![three(0)]);
+    s.pump();
+    assert_eq!(msgs(&s.build(8, 2).unwrap())[5..], ["0.0", "0.1", "0.2"], "a later tick goes last");
+}
+
+/// A file whose Scope hides INFO.
+fn no_info(f: &mut LiveFile) {
+    let mut scope = crate::scope::Scope::default();
+    scope.set_value("level", "INFO", crate::filter::ValueState::Hide);
+    f.set_scope(Arc::new(scope.compile()));
+}
+
+fn rows_said(f: &LiveFile) -> Vec<(String, Option<u32>)> {
+    let x = f.parsed.indexed.as_ref().unwrap();
+    (0..x.len()).map(|n| (x.entry(n).unwrap().payload().to_string(), x.record_place(n))).collect()
+}
+
+#[test]
+fn a_scope_drops_records_of_a_line_as_they_come() {
+    let mixed = |n: usize| otlp(&[(n, "INFO", &format!("i{n}")), (n + 1, "ERROR", &format!("e{n}")), (n + 2, "INFO", "noise"), (n + 3, "WARN", &format!("w{n}"))]);
+    let (mut f, _tx, _rx) = fake(100);
+    no_info(&mut f);
+    feed(&mut f, vec![three(0), mixed(10), "    at A.b".into()]);
+    let want = |ns: &[usize]| ns.iter().flat_map(|n| [(format!("e{n}"), Some(1)), (format!("w{n}"), Some(3))]).collect::<Vec<_>>();
+    let mut has = rows_said(&f);
+    assert_eq!(has.pop().unwrap().1, None, "a line after a record kept goes with it");
+    assert_eq!(has, want(&[10]));
+    assert_eq!((f.dropped(), f.held(), f.held_outside()), (1, 3, 0));
+    // Older lines above, and the window: what was dropped stays dropped.
+    f.apply(SourceEvent::Backfill { lines: vec![mixed(4), mixed(7)], generation: 0, bytes: vec![] }, &Limits::default());
+    assert_eq!(rows_said(&f)[..6], want(&[4, 7, 10]));
+    same_as_from_scratch(&f);
+    assert!(f.drop_oldest(1));
+    assert_eq!(rows_said(&f)[..4], want(&[7, 10]));
+    same_as_from_scratch(&f);
+}
+
+#[test]
+fn a_narrowed_scope_drops_the_records_held_when_asked() {
+    let (mut f, _tx, _rx) = fake(100);
+    feed(&mut f, vec![otlp(&[(1, "INFO", "a"), (2, "ERROR", "b")]), three(2), otlp(&[(9, "WARN", "c"), (10, "INFO", "d")])]);
+    f.breaks.insert(5, "here".into());
+    no_info(&mut f);
+    assert_eq!((f.held(), f.held_outside()), (7, 5));
+    let outside: Vec<bool> = (0..7).map(|n| super::file::is_outside(f.uid, f.first + n)).collect();
+    assert_eq!(outside, [true, false, true, true, true, false, true]);
+    assert_eq!(f.drop_outside(), 5);
+    assert_eq!(rows_said(&f), [("b".to_string(), Some(1)), ("c".to_string(), Some(0))]);
+    assert_eq!(f.breaks.keys().copied().collect::<Vec<_>>(), [1]);
+    assert_eq!(f.held_outside(), 0);
+}
+
+#[test]
+fn records_dropped_while_paused_stay_dropped_when_resumed() {
+    let (mut s, tx, _rx) = otlp_space(100);
+    no_info(&mut s.files[0]);
+    append(&tx, vec![lines(0, 1).remove(0), otlp(&[(1, "ERROR", "first")])]);
+    s.pump();
+    s.pause();
+    append(&tx, vec![three(1), otlp(&[(9, "INFO", "a"), (10, "ERROR", "b")])]);
+    s.pump();
+    s.resume();
+    s.pump();
+    assert_eq!(rows_said(&s.files[0]), [("first".to_string(), None), ("b".to_string(), Some(1))]);
+}
+
+/// A Log Format's template reads whole lines: the rows, their Breaks and the
+/// order the lines came in follow, both ways.
+#[test]
+fn a_log_format_change_makes_other_rows_of_the_same_lines() {
+    let (mut s, tx, _rx) = otlp_space(100);
+    append(&tx, vec![three(0), three(1)]);
+    s.pump();
+    s.files[0].breaks.insert(3, "between".into());
+    let next = s.files[0].next_seq();
+    let whole = IndexOptions { whole_lines: true, ..s.files[0].options.clone() };
+    let parsed = LiveFile::index(s.files[0].text.source(), &whole);
+    s.files[0].reshape(parsed);
+    s.follow_reshaped();
+    assert_eq!((s.files[0].held(), s.files[0].breaks.keys().copied().collect::<Vec<_>>()), (2, vec![1]));
+    assert_eq!(arrived(&s).iter().map(|a| a.1).collect::<Vec<_>>(), [next, next + 1], "no place means another row");
+    s.files[0].reindex();
+    let parsed = LiveFile::index(s.files[0].text.source(), &whole);
+    s.files[0].parsed = parsed;
+    let split = LiveFile::index(s.files[0].text.source(), &s.files[0].options);
+    s.files[0].reshape(split);
+    s.follow_reshaped();
+    assert_eq!((s.files[0].held(), s.files[0].breaks.keys().copied().collect::<Vec<_>>()), (6, vec![3]));
+    assert_eq!(s.arrived.len(), 6);
+}
+
+#[test]
+fn a_sleeping_file_of_records_wakes_with_the_same_rows() {
+    let dir = TempDir::new("otlp-sleep");
+    let (f, tx, _rx) = cached_fake(100, &dir.0);
+    let mut s = LiveSpace::new("api".into(), Limits { window: 100, step: 6, full: 1000 });
+    s.add(f);
+    append(&tx, vec![three(0), three(1)]);
+    tx.try_send(SourceEvent::Checkpoint { generation: 0, inode: Some(1), server_end: 1, head_hash: 1, tail_hash: 1 }).unwrap();
+    append(&tx, vec![three(2)]);
+    s.pump();
+    let before = rows_said(&s.files[0]);
+    s.sleep();
+    assert_eq!(s.files[0].held(), 6, "the line after the Checkpoint is sent again");
+    s.files[0].wake(Err("no source".into()), false, 100);
+    assert_eq!(rows_said(&s.files[0]), before[..6]);
+}

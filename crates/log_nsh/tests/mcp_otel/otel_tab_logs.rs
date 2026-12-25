@@ -78,7 +78,7 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
 
-    // Lines 3, 4 and 5: a log of the first trace on no span, a trace of only
+    // Lines 3, 4 and 5 (rows 4, 5 and 6: line 1 is two spans): a log of the first trace on no span, a trace of only
     // logs, a log of no trace.
     let text = format!(
         "{SPANS}{}\n{}\n{}\n",
@@ -86,7 +86,7 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
         log_line("33333333333333333333333333333333", "lost trace"),
         log_line("", "boot"),
     );
-    let mut app = open(&root, "orphans", &text, 5);
+    let mut app = open(&root, "orphans", &text, 6);
     wait_until(&mut app, "the traces", |a| shows(a, "otel-trace-1"));
     // As tall as it gets: the details' list draws only the lines in sight.
     app.drag("id:bv-splitter", Point { x: Points(0.0), y: Points(-3000.0) }, DragOptions::default()).unwrap();
@@ -101,7 +101,7 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     wait_until(&mut app, "cleared", |a| has(a, "2 traces"));
 
     // The log's line in the Main View chooses the trace and its group of logs.
-    app.press("id:msg-3").unwrap();
+    app.press("id:msg-4").unwrap();
     wait_until(&mut app, "the group of logs", |a| has(a, "These log records name no span of this trace that was read.") && has(a, "retry queued"));
     assert!(has(&app, "Logs with no span (1)") && shows(&app, "otel-log-2-0"), "{:?}", texts(&app));
     assert!(has(&app, "These log records name no span of this trace that was read."), "{:?}", texts(&app));
@@ -125,9 +125,9 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     assert!(has(&app, "2025-12-16 15:46:40.900Z") && !has(&app, "1765900000900000000"), "{:?}", texts(&app));
     drop(app);
 
-    // Two records in the first line: its MESSAGE is one's, and says that there is another.
+    // Two records in the first line: a row each.
     let two = log_line("", "a").replace(r#"{"timeUnixNano""#, r#"{"severityNumber":17,"body":{"stringValue":"declined"}},{"timeUnixNano""#);
-    let app = open(&root, "two_logs", &format!("{two}\n{}\n", log_line("", "b")), 2);
-    assert!(has(&app, "declined") && has(&app, "+1") && shows(&app, "more-1") && !shows(&app, "more-2"), "{:?}", texts(&app));
+    let app = open(&root, "two_logs", &format!("{two}\n{}\n", log_line("", "b")), 3);
+    assert!(has(&app, "declined") && has(&app, "a") && has(&app, "b") && shows(&app, "msg-3") && !shows(&app, "more-1"), "{:?}", texts(&app));
     drop(app);
 }

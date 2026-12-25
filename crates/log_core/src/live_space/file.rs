@@ -6,6 +6,7 @@ use crate::index::BytesSource;
 use crate::index::file::Extended;
 use crate::index::file::IndexedFile;
 use crate::index::indexing::IndexOptions;
+use crate::index::kept_records::KeptRecords;
 use crate::index::source::ByteSource as Bytes;
 use crate::live::BreakKind;
 use crate::live::SourceCommand;
@@ -90,7 +91,21 @@ pub struct LiveFile {
     /// Breaks drawn above lines (by position in the file), with their text.
     pub breaks: BTreeMap<usize, String>,
     /// Lines asked of the source: the Live Window, or more after Load more.
+    /// Counted in rows, as what is held is: a line may be several (`index::records`).
     pub window: usize,
+    /// The lines its source was asked to read, which counts lines: `window`,
+    /// but for a file with lines of several rows.
+    pub(super) source_window: usize,
+    /// The records kept of its lines that the Scope kept only in part (read by `options`).
+    pub(super) kept_records: Arc<KeptRecords>,
+    /// Those of the batch `keep` judged last, by place in it, until its lines are added.
+    pub(super) partly: Partly,
+    /// The rows held when it went to sleep, whose Line Index is let go.
+    pub(super) rows_asleep: usize,
+    /// Its lines are other rows since its Log Format changed (a line of
+    /// several records is one row with a template): what was the first row's
+    /// place, and the Line Index then (`LiveSpace::follow_reshaped`).
+    pub(super) reshaped: Option<(i64, Arc<IndexedFile>)>,
     /// Older lines are on the Device and not held.
     pub(super) older_left: bool,
     pub(super) earlier: Option<EarlierFile>,
@@ -103,7 +118,7 @@ pub struct LiveFile {
     pub(super) loading: Option<(usize, usize)>,
     pub lost: Option<Lost>,
     /// What came while Paused, applied on Resume.
-    pub(super) pending: VecDeque<SourceEvent>,
+    pub(super) pending: VecDeque<(SourceEvent, Partly)>,
     /// New lines in `pending`.
     pub waiting: usize,
     /// The lines of the Append and Tail events in `pending` were judged by the Scope
@@ -165,6 +180,9 @@ pub(super) fn joined(lines: &[String]) -> Vec<u8> {
     b
 }
 
+/// The lines of a batch the Scope kept only in part (`Kept::partly`).
+pub(super) type Partly = Vec<(usize, Vec<u32>)>;
+
 /// The next [`LiveFile::uid`]. Far above the places a Static Log Space's
 /// `Space::row_key` uses for its files, so a key is never both.
 pub(super) static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
@@ -221,8 +239,9 @@ impl LiveFile {
     pub fn new(name: String, device: String, what: Follow, handle: SourceHandle, options: IndexOptions, window: usize) -> Self {
         let arrival = Arc::new(crate::index::arrival::ArrivalTable::new());
         let scope = options.scope.clone();
-        let options = IndexOptions { arrival: Some(arrival.clone()), scope: Arc::default(), ..options };
-        let keeper = LineKeeper::new(scope, options.format.clone(), options.config.clone());
+        let kept_records = Arc::new(KeptRecords::default());
+        let options = IndexOptions { arrival: Some(arrival.clone()), kept_records: Some(kept_records.clone()), scope: Arc::default(), ..options };
+        let keeper = LineKeeper::new(scope, options.format.clone(), options.config.clone(), options.splits());
         let text = Text::Memory(Arc::new(BytesSource::new(Vec::new())));
         let parsed = Self::index(text.source(), &options);
         LiveFile {
@@ -248,6 +267,11 @@ impl LiveFile {
             parsed,
             breaks: BTreeMap::new(),
             window,
+            source_window: window,
+            kept_records,
+            partly: Partly::new(),
+            rows_asleep: 0,
+            reshaped: None,
             older_left: false,
             earlier: None,
             generations: BTreeMap::new(),
@@ -399,21 +423,52 @@ impl LiveFile {
             return false;
         }
         self.reads = id;
-        self.options = IndexOptions { arrival: Some(self.arrival.clone()), ..crate::formats::options_of(format) };
-        self.keeper.read_with(self.options.format.clone(), self.options.config.clone());
+        self.options = IndexOptions { arrival: Some(self.arrival.clone()), kept_records: Some(self.kept_records.clone()), ..crate::formats::options_of(format) };
+        self.keeper.read_with(self.options.format.clone(), self.options.config.clone(), self.options.splits());
         self.readings += 1;
         if later && self.parsed.len() > REREAD_AT_ONCE {
             self.parsed = self.parsed.read_as(self.options.clone());
             self.stale = Some(Stale::new(self.text.source().len().unwrap_or(0)));
         } else {
-            self.reindex();
+            let parsed = Self::index(self.text.source(), &self.options);
+            self.reshape(parsed);
         }
         true
+    }
+
+    /// Takes the same lines read with another Log Format. When a line is other
+    /// rows with it, what is kept by row goes to the line's first row now,
+    /// and every row gets a new place among all the file ever held, so that a
+    /// place never means another row.
+    pub(super) fn reshape(&mut self, parsed: ParsedFile) {
+        let end = self.next_seq();
+        let was = std::mem::replace(&mut self.parsed, parsed);
+        self.stale = None;
+        let rows = self.parsed.len();
+        if self.asleep {
+            // No Line Index was there to tell the rows by: a Break stays at the end at most.
+            if rows != std::mem::replace(&mut self.rows_asleep, rows) {
+                self.breaks = std::mem::take(&mut self.breaks).into_iter().map(|(at, t)| (at.min(rows), t)).collect();
+                self.first = end;
+            }
+            return;
+        }
+        let (Some(was), Some(now)) = (was.indexed, self.parsed.indexed.clone()) else { return };
+        if !was.has_records() && !now.has_records() {
+            return;
+        }
+        let moved = |row: usize| now.row_of_held_line(was.held_line_of(row.min(was.len())));
+        self.breaks = std::mem::take(&mut self.breaks).into_iter().map(|(at, t)| (moved(at), t)).collect();
+        self.generations = std::mem::take(&mut self.generations).into_iter().map(|(at, name)| (moved(at), name)).collect();
+        self.reshaped = Some((self.first, was));
+        self.first = end;
+        self.publish_held_outside();
     }
 
     /// Its lines indexed again from what it holds, here.
     pub(super) fn reindex(&mut self) {
         self.parsed = Self::index(self.text.source(), &self.options);
+        self.rows_asleep = self.parsed.len();
         self.stale = None;
     }
 
@@ -467,9 +522,24 @@ impl LiveFile {
         }
     }
 
+    /// The rows held: its lines, or their records where a line has several.
     pub fn held(&self) -> usize {
-        // Asleep, its Line Index is let go: its Remote Cache counts them.
-        if self.asleep { self.text.line_count() } else { self.parsed.len() }
+        // Asleep, its Line Index is let go.
+        if self.asleep { self.rows_asleep } else { self.parsed.len() }
+    }
+
+    /// The lines held, as its source and its text count them.
+    pub(super) fn held_lines(&self) -> usize {
+        match &self.parsed.indexed {
+            _ if self.asleep => self.text.line_count(),
+            Some(f) => f.held_lines(),
+            None => self.parsed.len(),
+        }
+    }
+
+    /// The first row of line `line` of those held.
+    fn row_of_line(&self, line: usize) -> usize {
+        self.parsed.indexed.as_ref().map_or(line, |f| f.row_of_held_line(line))
     }
 
     /// Its lines have no time of their own, so each shows the time the app
@@ -610,6 +680,7 @@ impl LiveFile {
             return (lines, bytes);
         }
         let kept = self.keeper.filter(lines, &bytes);
+        self.partly = kept.partly;
         self.dropped += kept.dropped;
         self.carry += kept.lead_bytes;
         let mut lens = kept.lens;
@@ -630,6 +701,7 @@ impl LiveFile {
             return (lines, bytes);
         }
         let kept = self.keeper.restarted().filter(lines, &bytes);
+        self.partly = kept.partly;
         self.dropped += kept.dropped;
         let mut lens = kept.lens;
         if let Some(first) = lens.first_mut() {
@@ -653,8 +725,8 @@ impl LiveFile {
     /// in force does not keep (worked out once per Scope change).
     pub(super) fn publish_held_outside(&self) {
         let seqs = match self.held_under_scope() {
-            Some(kept) if kept.dropped > 0 => {
-                let mut kept_at = kept.from.iter().copied().peekable();
+            Some((_, rows)) if rows.len() < self.held() => {
+                let mut kept_at = rows.into_iter().peekable();
                 (0..self.held())
                     .filter(|&i| {
                         while kept_at.next_if(|&k| k < i).is_some() {}
@@ -669,10 +741,10 @@ impl LiveFile {
     }
 
     /// The lines held read again under the Scope now in force: those it
-    /// keeps and those it does not. `None` when there is nothing to tell
+    /// keeps, and the rows held of them, sorted. `None` when there is nothing to tell
     /// (the Scope keeps everything, the file is asleep or cannot be written,
     /// or its lines have an Arrival Time and no time of their own).
-    pub(super) fn held_under_scope(&self) -> Option<crate::scope::Kept> {
+    pub(super) fn held_under_scope(&self) -> Option<(crate::scope::Kept, Vec<usize>)> {
         if self.keeper.keeps_all() || self.asleep || self.cache_error.is_some() || self.arrival.is_arrival() {
             return None;
         }
@@ -681,23 +753,32 @@ impl LiveFile {
         let bytes = source.read_range(0, n).unwrap_or_default();
         let held: Vec<String> = bytes
             .split(|&b| b == b'\n')
-            .take(self.held())
+            .take(self.held_lines())
             .map(|l| String::from_utf8_lossy(l.strip_suffix(b"\r").unwrap_or(l)).into_owned())
             .collect();
-        Some(self.keeper.restarted().filter(held, &[]))
+        let kept = self.keeper.restarted().filter_of(held, &[], |line| self.kept_records.of(line));
+        let mut partly = kept.partly.iter().peekable();
+        let mut rows = Vec::with_capacity(kept.lines.len());
+        for (i, &line) in kept.from.iter().enumerate() {
+            let records = partly.next_if(|(at, _)| *at == i).map(|(_, records)| records);
+            let place = |row| self.parsed.indexed.as_ref().and_then(|f| f.record_place(row));
+            rows.extend((self.row_of_line(line)..self.row_of_line(line + 1)).filter(|&row| records.is_none_or(|r| place(row).is_none_or(|p| r.contains(&p)))));
+        }
+        Some((kept, rows))
     }
 
-    /// How many of the lines held the Scope now in force does not keep.
+    /// How many of the rows held the Scope now in force does not keep.
     pub fn held_outside(&self) -> u64 {
-        self.held_under_scope().map_or(0, |k| k.dropped)
+        self.held_under_scope().map_or(0, |(_, rows)| (self.held() - rows.len()) as u64)
     }
 
     /// Drops the lines held that the Scope does not keep, at once, whatever
     /// the kind of source (the user asked: "Drop them now"). Returns how many
     /// went.
     pub fn drop_outside(&mut self) -> u64 {
-        let Some(kept) = self.held_under_scope() else { return 0 };
-        if kept.dropped == 0 {
+        let Some((kept, rows)) = self.held_under_scope() else { return 0 };
+        let gone = (self.held() - rows.len()) as u64;
+        if gone == 0 {
             return 0;
         }
         let end = self.next_seq();
@@ -712,13 +793,15 @@ impl LiveFile {
             self.cache_failed(&e);
             return 0;
         }
+        self.kept_records.reframe(0, 0);
+        self.kept_records.add(0, kept.partly);
         self.reindex();
         if let Some(old) = old {
             old.release();
         }
         self.text.retry_removals();
         // Breaks and Generations stay above the lines they were above.
-        let moved = |at: usize| kept.from.partition_point(|&f| f < at);
+        let moved = |at: usize| rows.partition_point(|&row| row < at);
         self.breaks = std::mem::take(&mut self.breaks).into_iter().map(|(at, t)| (moved(at), t)).collect();
         self.generations = std::mem::take(&mut self.generations)
             .into_iter()
@@ -730,12 +813,13 @@ impl LiveFile {
         }
         self.dropped += kept.dropped;
         publish_outside(self.uid, Vec::new());
-        kept.dropped
+        gone
     }
 
     /// Lines at the end. Returns whether the rows before them changed too
     /// (the last line was cut without its line break and read again).
     pub(super) fn push(&mut self, lines: &[String], lens: &[u32]) -> bool {
+        let partly = std::mem::take(&mut self.partly);
         if lines.is_empty() {
             return false;
         }
@@ -743,6 +827,8 @@ impl LiveFile {
             self.cache_failed(&e);
             return false;
         }
+        // Before the lines are indexed, which read it.
+        self.kept_records.add(self.held_lines(), partly);
         let Some(indexed) = self.parsed.indexed.clone() else { return true };
         loop {
             match indexed.extend() {
@@ -758,14 +844,16 @@ impl LiveFile {
     }
 
     /// Makes `change` to what is held, read again; the Breaks move by `by`
-    /// lines. A Remote Cache that cannot be written leaves what is held as
+    /// lines (their rows are counted here). A Remote Cache that cannot be written leaves what is held as
     /// it was, and the file reads no further.
     pub(super) fn set(&mut self, change: Change<'_>, by: isize) {
-        let end = self.next_seq();
+        let (end, held) = (self.next_seq(), self.held());
+        let partly = std::mem::take(&mut self.partly);
+        let clears = matches!(change, Change::Clear);
         // The Live Window: the lines that go are read first, so the Line Index can lose them alone.
         let leaving = match change {
             // (While its index is of another Log Format it is read again whole.)
-            Change::DropTop(k) if self.stale.is_none() => self.parsed.indexed.clone().and_then(|f| f.leaving(k).map(|removed| (f, removed))),
+            Change::DropTop(k) if self.stale.is_none() => self.parsed.indexed.clone().and_then(|f| f.leaving(f.row_of_held_line(k)).map(|removed| (f, removed))),
             _ => None,
         };
         let old = match self.text.change(change) {
@@ -776,7 +864,10 @@ impl LiveFile {
             }
         };
         // The Arrival Times follow their lines before the Line Index is built again.
-        self.arrival.reframe(by, self.text.line_count());
+        let lines = self.text.line_count();
+        self.arrival.reframe(by, lines);
+        self.kept_records.reframe(by, lines);
+        self.kept_records.add(0, partly);
         match leaving.and_then(|(f, removed)| f.without_first(&removed, self.text.source())) {
             Some(f) => self.parsed = ParsedFile::from_indexed(f),
             None => self.reindex(),
@@ -787,6 +878,7 @@ impl LiveFile {
             old.release();
         }
         self.text.retry_removals();
+        let by = if clears { 0 } else { self.held() as isize - held as isize };
         // Nothing held (cleared, read again from scratch): the next line comes after every earlier one.
         self.first = if self.held() == 0 { end } else { self.first - by as i64 };
         self.breaks = std::mem::take(&mut self.breaks)
@@ -812,10 +904,36 @@ impl LiveFile {
         self.set(Change::Prepend { lines, lens, earlier }, lines.len() as isize);
     }
 
-    /// Lets the oldest `k` lines go.
-    pub(super) fn drop_oldest(&mut self, k: usize) {
+    /// Lets the oldest `rows` rows go, and the rest of the line they end in;
+    /// never the newest line, however many rows it is. Returns whether any went.
+    pub(super) fn drop_oldest(&mut self, rows: usize) -> bool {
+        let through = self.parsed.indexed.as_ref().map_or(rows, |f| rows.checked_sub(1).map_or(0, |last| f.held_line_of(last) + 1));
+        let k = through.min(self.held_lines().saturating_sub(1));
+        if k == 0 {
+            return false;
+        }
         self.set(Change::DropTop(k), -(k as isize));
         self.older_left = true;
+        true
+    }
+
+    /// Asks its source for `lines` lines in all.
+    pub(super) fn ask(&mut self, lines: usize) {
+        self.source_window = lines;
+        self.send(SourceCommand::SetWindow(lines));
+    }
+
+    /// After older lines came: Load more ends once it has the rows it was to
+    /// read. Lines of several rows reach that before the source read the lines
+    /// it was asked for: then it is told to read no more.
+    fn loaded_enough(&mut self) {
+        let enough = self.loading.map_or(self.held() >= self.window, |(from, want)| self.held() >= from + want);
+        if enough {
+            self.loading = None;
+        }
+        if enough && self.held() > self.held_lines() && self.held_lines() < self.source_window {
+            self.ask(self.held_lines());
+        }
     }
 
     /// Reads on a new source from scratch: what is held goes.
@@ -827,6 +945,7 @@ impl LiveFile {
         self.breaks.clear();
         self.generations.clear();
         self.window = window;
+        self.source_window = window;
         self.older_left = false;
         self.loading = None;
         self.cleared = None;
@@ -886,7 +1005,7 @@ impl LiveFile {
                 let (lines, bytes) = if self.pre_kept { (lines, bytes) } else { self.keep(lines, bytes) };
                 let from = self.held();
                 // Before the lines are indexed, which read their times from it.
-                self.arrival.batch(from, &lines, arrival_ms, self.options.format.as_deref());
+                self.arrival.batch(self.held_lines(), &lines, arrival_ms, self.options.format.as_deref());
                 self.since_checkpoint += lines.len();
                 let structural = self.push(&lines, &bytes);
                 self.errors += self.errors_from(from);
@@ -899,21 +1018,18 @@ impl LiveFile {
                 // A batch shorter than asked for reached the file's first line,
                 // whatever the Scope kept of it.
                 let read = lines.len();
+                let asked = self.source_window.saturating_sub(self.held_lines()).min(crate::live::remote::BACKFILL_BATCH);
                 let (lines, bytes) = self.keep_older(lines, bytes);
-                let n = lines.len();
-                if n > 0 {
+                if !lines.is_empty() {
                     self.prepend(&lines, &bytes, None);
                 }
-                let asked = self.window.saturating_sub(self.held() - n).min(crate::live::remote::BACKFILL_BATCH);
                 if read < asked {
                     self.older_left = false;
                     self.loading = None;
-                } else if self.held() >= self.window {
-                    self.older_left = true;
-                }
-                if let Some((from, want)) = self.loading {
-                    if self.held() >= from + want {
-                        self.loading = None;
+                } else {
+                    self.loaded_enough();
+                    if self.held_lines() >= self.source_window {
+                        self.older_left = true;
                     }
                 }
                 true
@@ -923,13 +1039,14 @@ impl LiveFile {
                     return false;
                 }
                 let (lines, bytes) = self.keep_older(lines, bytes);
-                let n = lines.len();
                 // The lines below these came from the file of the oldest
                 // line held until now, not always the file followed.
                 let below = self.top_file().to_string();
-                if n > 0 {
+                let held = self.held();
+                if !lines.is_empty() {
                     self.prepend(&lines, &bytes, start.as_ref().map(|s| s.name.as_str()));
                 }
+                let n = self.held() - held;
                 // A Rotated File the Scope kept nothing of has no Break.
                 if let Some(s) = start.filter(|_| n > 0) {
                     self.breaks.insert(n, format!("{} · {} ends here; the lines below are {below}", self.shown_label(), s.name));
@@ -937,10 +1054,8 @@ impl LiveFile {
                 }
                 // Load more reads the rest of a Rotated File read in part.
                 self.older_left = !reached_start;
-                if let Some((from, want)) = self.loading {
-                    if self.held() >= from + want {
-                        self.loading = None;
-                    }
+                if self.loading.is_some() {
+                    self.loaded_enough();
                 }
                 true
             }
@@ -1087,14 +1202,16 @@ impl LiveFile {
         self.loading = None;
         self.lost = None;
         self.asked = false;
-        let held = self.held();
+        let lines = self.held_lines();
+        self.rows_asleep = self.held();
         // A Log Terminal sends no Checkpoint: nothing it sent is sent again.
-        let k = if self.what == Follow::Terminal { 0 } else { self.since_checkpoint.min(held) };
+        let k = if self.what == Follow::Terminal { 0 } else { self.since_checkpoint.min(lines) };
         if k > 0 {
             match self.text.drop_bottom(k) {
                 Ok(()) => {
                     // A Break below the lines dropped stays at the end.
-                    let end = held - k;
+                    let end = self.row_of_line(lines - k);
+                    self.rows_asleep = end;
                     self.breaks = std::mem::take(&mut self.breaks).into_iter().fold(BTreeMap::new(), |mut m, (pos, t)| {
                         m.entry(pos.min(end)).and_modify(|x: &mut String| {
                             x.push_str(" · ");
@@ -1102,7 +1219,8 @@ impl LiveFile {
                         }).or_insert(t);
                         m
                     });
-                    self.arrival.reframe(0, end);
+                    self.arrival.reframe(0, lines - k);
+                    self.kept_records.reframe(0, lines - k);
                 }
                 Err(e) => self.cache_failed(&e),
             }
@@ -1156,8 +1274,7 @@ impl LiveFile {
             if self.what == Follow::Terminal {
                 drop = whole_runs(&self.breaks, drop, held);
             }
-            self.drop_oldest(drop);
-            return true;
+            return self.drop_oldest(drop);
         }
         false
     }
