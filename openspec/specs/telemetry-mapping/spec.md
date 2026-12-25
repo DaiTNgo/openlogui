@@ -46,7 +46,7 @@ Bộ đọc SHALL giữ trong bản ghi đầy đủ: `droppedAttributesCount`, 
 ### Requirement: Mỗi bản ghi của dòng OTLP là một hàng
 Khi một dòng OTLP JSON có từ hai bản ghi trở lên (Log Record, span hoặc metric), mỗi bản ghi SHALL là một hàng riêng, theo thứ tự trong dòng. Chữ của hàng SHALL là đúng đoạn JSON của bản ghi như dòng ghi, không có phần đầu của dòng (resource, scope) hay bản ghi khác. Các hàng của một dòng SHALL có chung số dòng trong file. Scope SHALL xét từng bản ghi; dòng chỉ được tính là bị bỏ khi mọi bản ghi của nó bị bỏ. Hàng của bản ghi SHALL NOT là Continuation Line; không có time thì SHALL lấy time mới nhất phía trên.
 
-Điều này SHALL chỉ áp dụng khi file đọc bằng Auto-detect hoặc bằng Log Format dựng sẵn "OTLP JSON Lines" chưa bị sửa template, và không có Reader Plugin. Dòng có một bản ghi, dòng không có bản ghi nào và dòng không phải JSON trọn vẹn SHALL vẫn là một hàng là cả dòng.
+Điều này SHALL áp dụng cho mọi dòng đọc bằng Auto-detect, kể cả khi file có Log Format mà template không khớp dòng đó (file `*.jsonl` mở bằng "JSON Lines"), và cho Log Format dựng sẵn "OTLP JSON Lines" chưa bị sửa template. Dòng khớp template của Log Format, và file có Reader Plugin, SHALL NOT bị tách. Dòng có một bản ghi, dòng không có bản ghi nào và dòng không phải JSON trọn vẹn SHALL vẫn là một hàng là cả dòng.
 
 #### Scenario: Một dòng nhiều Log Record
 - **WHEN** dòng 1 là `resourceLogs` có một bản ghi INFO lúc 10:00:01 và một bản ghi ERROR lúc 10:00:02

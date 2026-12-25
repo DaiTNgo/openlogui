@@ -528,6 +528,18 @@ mod tests {
     }
 
     #[test]
+    fn a_record_is_copied_as_its_own_text_and_exported_with_its_number() {
+        let records: Vec<String> = ["one", "two", "three"].iter().map(|b| format!(r#"{{"body":{{"stringValue":"{b}"}}}}"#)).collect();
+        let sp = shared(&format!("plain\n{{\"resourceLogs\":[{{\"scopeLogs\":[{{\"logRecords\":[{}]}}]}}]}}\n", records.join(",")));
+        assert_eq!(crate::marks::lines_text_in(&sp, &[1, 3]), format!("{}\n{}", records[0], records[2]));
+        let md = bookmarks_markdown_in(&sp, &[bookmark(&[2], "")], "s", &[]);
+        assert!(md.contains("## Step 1 · api.log : 2, record 2 of 3"), "{md}");
+        assert!(md.contains(&format!("2, record 2 of 3  {}", records[1])), "{md}");
+        let cells = sp.space.out_rows(&[3], &["line".to_string()], false);
+        assert_eq!(cells[0].cells, ["2, record 3 of 3"]);
+    }
+
+    #[test]
     fn a_long_line_is_not_cut_in_the_markdown() {
         let long = format!("2026-12-08 10:00:00.000 ERROR {}", "x".repeat(600));
         let sp = shared(&long);

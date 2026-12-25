@@ -45,7 +45,7 @@ fn settle(app: &mut Headless, ms: u64) {
 
 /// The number in the gutter of row `row` (`pre`: "fp-" for the Focus Tab's) is `said`.
 fn numbered(app: &Headless, pre: &str, row: usize, said: &str) -> bool {
-    count(app, &format!("id:{pre}number-{row} >> text:{said}")) > 0
+    count(app, &format!("id:{pre}gutter-{row} >> text:{said}")) > 0
 }
 
 /// Whether a gutter is labelled as record `record` of `of` of line `line`.
@@ -183,7 +183,7 @@ fn the_inspector_shows_the_record_then_resource_and_scope_once() {
     let root = folder("inspector");
     let mut app = start(&root, log(&root));
     let heads = |app: &Headless| (count(app, "id:inspector-resource-head"), count(app, "id:inspector-scope-head"));
-    let said = |app: &Headless, line: usize, record: u32, of: u32| count(app, &format!("id:inspector-record >> text:Line {line}, record {record} of {of}")) > 0;
+    let said = |app: &Headless, line: usize, record: u32, of: u32| count(app, &format!("id:inspector >> text:Line {line}, record {record} of {of}")) > 0;
 
     app.press("id:msg-1").unwrap();
     app.press_key("mod+i").unwrap();
@@ -222,6 +222,31 @@ fn the_inspector_shows_the_record_then_resource_and_scope_once() {
     settle(&mut app, 600);
     assert_eq!(heads(&app), (0, 0), "{:?}", texts(&app));
     assert_eq!(count(&app, "id:inspector-record"), 0);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A Bookmark on a record is on that record again when its Log Space is opened again (ticket otlp-records/05).
+#[test]
+fn a_bookmark_stays_on_its_record() {
+    let _serial = crate::serial();
+    let root = folder("bookmark");
+    let mut app = start(&root, log(&root));
+    app.press("id:bottom-view").unwrap();
+    settle(&mut app, 200);
+    app.press("id:gutter-3").unwrap();
+    app.press_key("b").unwrap();
+    settle(&mut app, 1200);
+    let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("cfg/spaces.json")).unwrap()).unwrap();
+    assert_eq!(written["spaces"][0]["bookmarks"][0]["at"], serde_json::json!([[1, 3]]), "{written}");
+    app.press("id:close-tab-1").unwrap();
+    settle(&mut app, 300);
+    app.press("id:space-1").unwrap();
+    settle(&mut app, 1500);
+    // The Bookmarks group, folded to its name until it is asked for.
+    app.press_key("mod+shift+b").unwrap();
+    settle(&mut app, 300);
+    assert_eq!((count(&app, "id:bm-1-line-1-3"), count(&app, "id:bm-card-2")), (1, 0), "{:?}", texts(&app));
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }

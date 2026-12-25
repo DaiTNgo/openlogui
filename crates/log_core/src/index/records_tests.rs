@@ -101,10 +101,10 @@ fn each_record_of_two_resources_and_two_scopes_is_a_row() {
     assert_same_index(&text);
     let f = indexed(&text, options(None));
     let e = entries(&f);
-    let said: Vec<_> = e[1..5].iter().map(|e| (e.payload().to_string(), e.level, e.timestamp as u64 % 100, e.index, e.parent, e.more_records())).collect();
+    let said: Vec<_> = e[1..5].iter().map(|e| (e.payload().to_string(), e.level, e.timestamp as u64 % 100, e.index, e.parent)).collect();
     assert_eq!(
         said,
-        [("one", LogLevel::Info, 1), ("two", LogLevel::Error, 2), ("three", LogLevel::Warn, 3), ("four", LogLevel::Info, 0)].map(|(m, l, t)| (m.to_string(), l, t, 2, None, 0))
+        [("one", LogLevel::Info, 1), ("two", LogLevel::Error, 2), ("three", LogLevel::Warn, 3), ("four", LogLevel::Info, 0)].map(|(m, l, t)| (m.to_string(), l, t, 2, None))
     );
     // The lines below keep their own numbers.
     assert_eq!((e[0].index, e[5].index), (1, 3));
@@ -151,15 +151,19 @@ fn a_line_of_one_record_none_or_no_whole_json_stays_a_row() {
 fn a_file_read_by_a_plugin_or_a_template_keeps_its_lines() {
     let text = format!("{}\n", logs(&[log(1, "INFO", "a"), log(2, "ERROR", "b")]));
     let whole = indexed(&text, IndexOptions { whole_lines: true, ..options(None) });
-    assert_eq!((whole.len(), whole.entry(0).unwrap().more_records()), (1, 1));
+    assert_eq!(whole.len(), 1);
     let mut format = crate::formats::built_in(crate::formats::OTLP_FORMAT_ID).unwrap();
     // As it ships, its records are rows.
     assert_eq!(indexed(&text, crate::formats::options_of(Some(&format))).len(), 2);
     format.reader = Some(crate::log_format::ReaderRef::Plugin(Default::default()));
     assert_eq!(indexed(&text, crate::formats::options_of(Some(&format))).len(), 1);
     format.reader = None;
-    format.template = "%{TIMESTAMP:timestamp} %{GREEDY:message}".into();
+    format.template = "{%{GREEDY:message}".into();
     assert_eq!(indexed(&text, crate::formats::options_of(Some(&format))).len(), 1);
+    // A template that does not match the line leaves it to Auto-detect: `*.jsonl` opens with JSON Lines.
+    let json = crate::formats::built_in("builtin-json-lines").unwrap();
+    let f = indexed(&text, crate::formats::options_of(Some(&json)));
+    assert_eq!((f.len(), f.entry(1).unwrap().payload().to_string(), f.entry(1).unwrap().level), (2, "b".to_string(), LogLevel::Error));
     // The two readings are not one Index Cache.
     assert_ne!(cache::content_key(&options(None)), cache::content_key(&IndexOptions { whole_lines: true, ..options(None) }));
 }
@@ -422,4 +426,27 @@ fn a_scope_that_drops_the_first_record_of_a_resource_keeps_its_texts() {
 fn a_line_of_one_record_is_searched_as_before() {
     let text = format!("{}\n", logs(&[log(1, "INFO", "only")]));
     assert_eq!(found(indexed(&text, options(None)), "api && only && resourceLogs", false), [0]);
+}
+
+/// A Bookmark finds its row by the line's number and the record, whatever the Scope drops.
+#[test]
+fn a_row_is_found_by_its_line_and_record() {
+    let line = logs(&["one", "two", "three"].map(|b| log(1, "INFO", b)));
+    let text = format!("before\n{line}\nafter\n");
+    let f = indexed(&text, options(None));
+    let of = |l, r| f.row_of_file_line(l, r);
+    assert_eq!([of(1, None), of(2, Some(1)), of(2, Some(3)), of(3, None), of(4, None)], [Some(0), Some(1), Some(3), Some(4), None]);
+    // Kept for the whole line: its first record. Kept for a record of a line that is one row now: that row.
+    assert_eq!((of(2, None), of(3, Some(2))), (Some(1), Some(4)));
+    // Kept by its row while each line was one: the first record of that line.
+    assert_eq!([0, 1, 2].map(|row| f.row_of_unsplit(row)), [Some(0), Some(1), Some(4)]);
+
+    let mut scope = Scope::default();
+    scope.set_value("message", "two", ValueState::Hide);
+    let f = indexed(&text, IndexOptions { scope: Arc::new(scope.compile()), ..options(None) });
+    assert_eq!((f.row_of_file_line(2, Some(3)), f.row_of_file_line(2, Some(2)), f.row_of_file_line(3, None)), (Some(2), None, Some(3)));
+    // What the Scope dropped then cannot be told: no row is guessed.
+    assert_eq!(f.row_of_unsplit(1), None);
+    // A file with no split line: its rows are as they were.
+    assert_eq!(indexed("a\nb\n", options(None)).row_of_unsplit(1), Some(1));
 }

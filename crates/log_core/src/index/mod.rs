@@ -30,8 +30,8 @@ pub use source::{BytesSource, ChainSource, DiskSource, ByteSource};
 
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::otlp_line::RecordKind;
-use crate::parser::text::{LineParser, parse_line_with, record_event};
+use crate::parser::otlp_line::{Record, RecordKind};
+use crate::parser::text::{LineParser, otlp_event, parse_line_with, record_event};
 use std::borrow::Cow;
 use std::io;
 use std::ops::Range;
@@ -163,14 +163,15 @@ impl FileIndex {
     /// Add the next line, its bytes with its line break: a row, or one for each of its records.
     fn push_line(&mut self, bytes: &[u8], format: Option<&CompiledFormat>) {
         let text = String::from_utf8_lossy(line_index::line_text(bytes));
-        let Some(records) = format.is_none().then(|| records::split(&text)).flatten() else {
+        let read = records::read(&text, format);
+        let Some(records) = read.as_ref().filter(|r| r.len() > 1) else {
             self.lines.push(bytes.len() as u64);
-            self.meta.push(raw_meta(&text, format));
+            self.meta.push(raw_meta(&text, read.as_deref(), format));
             return;
         };
-        let (head, lens) = records::stretches(&text, &records, bytes.len() as u64);
+        let (head, lens) = records::stretches(&text, records, bytes.len() as u64);
         let count = records.len() as u32;
-        let runs = records::runs(&text, &records);
+        let runs = records::runs(&text, records);
         self.records.push(records::SplitLine::new(self.len(), self.lines.end(), bytes.len() as u64, count, (0..count).collect(), runs));
         self.lines.skip(head);
         for (record, len) in records.iter().zip(lens) {
@@ -244,8 +245,12 @@ impl FileIndex {
 }
 
 /// What a line's text says of itself, read as the app's parser reads it.
-fn raw_meta(line: &Cow<'_, str>, format: Option<&CompiledFormat>) -> RawMeta {
-    let event = parse_line_with(0, line, format);
+/// `records` are those of an OTLP line, when they were read.
+fn raw_meta(line: &Cow<'_, str>, records: Option<&[Record]>, format: Option<&CompiledFormat>) -> RawMeta {
+    let event = match records {
+        Some(records) => otlp_event(0, records, line),
+        None => parse_line_with(0, line, format),
+    };
     let entry = LogEntry::from_event(event);
     RawMeta { not_utf8: matches!(line, Cow::Owned(_)), ..RawMeta::of_entry(&entry) }
 }

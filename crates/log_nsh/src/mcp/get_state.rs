@@ -525,9 +525,14 @@ fn bookmarks(w: Ws) -> Value {
                         let rows: Vec<Value> = b
                             .rows
                             .iter()
-                            .map(|&n| match sp.as_ref().and_then(|sp| sp.space.at(n).map(|(f, line)| (sp.space.files.get(f).map(|x| x.name.clone()), line))) {
-                                Some((source, line)) => json!({ "row": n, "source": source, "line": line + 1 }),
-                                None => json!({ "row": n }),
+                            .map(|&n| {
+                                let found = sp.as_ref().and_then(|sp| Some((sp.space.file_name(n).map(str::to_string), sp.space.line_in_file(n)?, sp.space.record_number(n))));
+                                let Some((source, line, record)) = found else { return json!({ "row": n }) };
+                                let mut row = json!({ "row": n, "source": source, "line": line });
+                                if let Some((i, of)) = record {
+                                    row["record"] = json!({ "n": i, "of": of });
+                                }
+                                row
                             })
                             .collect();
                         let gone_lines: Vec<Value> = b.gone.iter().map(|g| json!({ "file": g.file, "seq": g.seq, "line": g.line, "name": g.name })).collect();
@@ -565,7 +570,7 @@ fn kept_bookmarks(w: Ws) -> Value {
                     let cards: Vec<Value> = e
                         .bookmarks
                         .iter()
-                        .map(|s| json!({ "list": s.list, "note": s.note, "by": s.by.clone().unwrap_or_else(|| "user".into()), "files": s.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>(), "lines": s.lines.len() }))
+                        .map(|s| json!({ "list": s.list, "note": s.note, "by": s.by.clone().unwrap_or_else(|| "user".into()), "files": s.paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>(), "lines": s.lines.len() + s.lost.len() }))
                         .collect();
                     json!({ "space": e.id, "space_name": e.name, "bookmarks": cards })
                 })

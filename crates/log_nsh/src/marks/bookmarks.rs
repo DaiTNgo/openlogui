@@ -182,7 +182,9 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
     // adds rows at the end does not make the line again (its `when(can_x)` too).
     let Some(sp) = w.file.get_untracked() else { return view() };
     let (line, _) = sp.space.raw(row).unwrap_or_default();
-    let num = sp.space.place(row).map_or(row + 1, |(_, l)| l + 1);
+    let num = sp.space.line_in_file(row).unwrap_or(row + 1);
+    // The records of a line share its number: each row is named apart.
+    let name = sp.space.record_number(row).map_or_else(|| num.to_string(), |(n, _)| format!("{num}-{n}"));
     let paint = crate::marks::markers::paint_of(w, row, &line);
     let (id, k) = (c.id, c.k);
     view()
@@ -192,12 +194,12 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .opacity(if dim { alpha::DISABLED } else { 1.0 })
         .cursor_pointer()
         .hover_soft()
-        .test_id(&format!("bm-{k}-line-{num}"))
+        .test_id(&format!("bm-{k}-line-{name}"))
         .on_press(move || crate::spaces::show::show_line(w, row))
         .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
-            remove_btn("Remove this line from the bookmark", format!("bm-{k}-x-{num}"))
+            remove_btn("Remove this line from the bookmark", format!("bm-{k}-x-{name}"))
                 .icon_color(theme().faint())
                 .in_row()
                 .on_press(move || crate::marks::actions::set_bookmark_rows(w, id, rows_of(w, id).into_iter().filter(|&r| r != row).collect()))

@@ -23,7 +23,8 @@ use crate::column::FieldMaxChars;
 use crate::filter_index::{ChunkColumns, FilterIndex, LineFacts, Overflowed};
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::text::{LineConfig, parse_line_with, record_event};
+use crate::parser::otlp_line::Record;
+use crate::parser::text::{LineConfig, otlp_event, parse_line_with, record_event};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -69,10 +70,10 @@ pub struct IndexOptions {
 }
 
 impl IndexOptions {
-    /// Whether an OTLP line of several records is a row for each of them:
-    /// Auto-detect reads the lines (a Log Format's template reads a line).
+    /// Whether an OTLP line of several records is a row for each of them (but
+    /// for a line the Log Format's template reads: `records::read`).
     pub(crate) fn splits(&self) -> bool {
-        self.format.is_none() && !self.whole_lines
+        !self.whole_lines
     }
 }
 
@@ -184,9 +185,11 @@ pub(crate) fn index_all_utf16(source: &dyn ByteSource, options: &IndexOptions) -
 }
 
 /// A line's metadata and facts, read the fast way when the file locked on
-/// it and the line allows, else by the app's parser.
+/// it and the line allows, else by the app's parser. `records` are those of an
+/// OTLP line, when they were read.
 fn read_line(
     text: &str,
+    records: Option<&[Record]>,
     options: &IndexOptions,
     locked: bool,
     each: &mut dyn FnMut(RawMeta, &LineFacts, Option<&str>),
@@ -206,7 +209,10 @@ fn read_line(
             return true;
         }
     }
-    let event = parse_line_with(0, text, options.format.as_deref());
+    let event = match records {
+        Some(records) => otlp_event(0, records, text),
+        None => parse_line_with(0, text, options.format.as_deref()),
+    };
     let mut entry = LogEntry::from_event(event);
     entry.extra = options.config.extra_spans(&entry);
     let facts = LineFacts::of_entry(&entry);
@@ -232,7 +238,7 @@ fn decide_lock(head: &[u8], options: &IndexOptions) -> bool {
         let text = String::from_utf8_lossy(line_text(bytes));
         let Some(fast) = fast::read_line(&text, &options.config) else { continue };
         let mut same = false;
-        read_line(&text, options, false, &mut |_, slow, _| same = *slow == fast);
+        read_line(&text, None, options, false, &mut |_, slow, _| same = *slow == fast);
         if !same {
             return false;
         }
@@ -448,7 +454,8 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
         let text = String::from_utf8_lossy(line_text(bytes));
         let not_utf8 = matches!(text, Cow::Owned(_));
         let at = arrival.as_mut().and_then(|cursor| cursor.at(block.first_line + i));
-        if let Some(found) = options.splits().then(|| records::split(&text)).flatten() {
+        let found = options.splits().then(|| records::read(&text, options.format.as_deref())).flatten();
+        if let Some(found) = found.as_ref().filter(|found| found.len() > 1) {
             let entries: Vec<(RawMeta, LogEntry)> = found
                 .iter()
                 .map(|record| {
@@ -460,13 +467,14 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
                     (RawMeta { record: Some(record.kind), arrival: at.is_some(), ..RawMeta::of_entry(&entry) }, entry)
                 })
                 .collect();
-            let (head, lens) = records::stretches(&text, &found, len);
+            let (head, lens) = records::stretches(&text, found, len);
             let rows = lens.into_iter().zip(&entries).map(|(len, (raw, entry))| (len, *raw, LineFacts::of_entry(entry), entry.payload()));
             let only = options.kept_records.as_ref().and_then(|k| k.of(block.first_line + i));
-            collect.take_records(start - len, len, head, only, records::runs(&text, &found), rows);
+            collect.take_records(start - len, len, head, only, records::runs(&text, found), rows);
             continue;
         }
-        read_line(&text, options, locked, &mut |raw, facts, message| match at {
+        // The records of a line that stays one row are read once, not again by the parser.
+        read_line(&text, found.as_deref(), options, locked, &mut |raw, facts, message| match at {
             // A line with an Arrival Time: that is its time, whatever its text says.
             Some(us) => {
                 let shown = super::arrival::arrival_text(us);

@@ -294,6 +294,10 @@ impl LineParser {
         self.format = format;
     }
 
+    pub(crate) fn format(&self) -> Option<&CompiledFormat> {
+        self.format.as_deref()
+    }
+
     pub(crate) fn set_parent(&mut self, parent: Option<usize>) {
         self.parent = parent;
     }
@@ -686,7 +690,6 @@ pub(crate) fn otlp_event<'a>(index: usize, records: &[otlp_line::Record<'a>], ra
         None => {}
     }
     event.counted_time = found.time.is_some();
-    event.more_records = found.message.map_or(0, |_| found.records.saturating_sub(1));
     if found.time.is_some() { event } else { event.without_time() }
 }
 

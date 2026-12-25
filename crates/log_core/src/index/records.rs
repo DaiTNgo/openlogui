@@ -9,6 +9,7 @@
 use super::cache::bin::{Bad, Read, Reader, Writer};
 use super::file::IndexedFile;
 use super::line_index::line_text;
+use crate::log_format::CompiledFormat;
 use crate::parser::otlp_line::{self, Record};
 use std::borrow::Cow;
 use std::ops::Range;
@@ -18,11 +19,24 @@ pub(crate) fn row_text(bytes: &[u8], record: bool) -> &[u8] {
     if record { &bytes[..crate::parser::text::container_end(bytes, 0)] } else { line_text(bytes) }
 }
 
-/// The records of the line `text` when each is a row of its own: there are at least two. A line that is not UTF-8
-/// (its `text` was made up) is no JSON, and stays whole.
-pub(crate) fn split<'a>(text: &'a Cow<'_, str>) -> Option<Vec<Record<'a>>> {
+/// The records of the OTLP line `text`, however many; with at least two each is a row of its own. A line that is not
+/// UTF-8 (its `text` was made up) is no JSON; one the template of `format` reads is that format's. One the template
+/// does not match is read by Auto-detect, so it is split: a `*.jsonl` file opens with the JSON Lines format.
+pub(crate) fn read<'a>(text: &'a Cow<'_, str>, format: Option<&CompiledFormat>) -> Option<Vec<Record<'a>>> {
     let Cow::Borrowed(line) = text else { return None };
-    otlp_line::several(line)
+    read_line(line, format)
+}
+
+/// The records of a line known to be UTF-8, when each is a row of its own.
+pub(crate) fn split_line<'a>(line: &'a str, format: Option<&CompiledFormat>) -> Option<Vec<Record<'a>>> {
+    read_line(line, format).filter(|r| r.len() > 1)
+}
+
+fn read_line<'a>(line: &'a str, format: Option<&CompiledFormat>) -> Option<Vec<Record<'a>>> {
+    if !crate::telemetry::otlp::is_otlp_first_line(line) || format.is_some_and(|f| f.read(line).is_some()) {
+        return None;
+    }
+    otlp_line::records(line.trim())
 }
 
 /// Where the parts of a split line start in it: `text` is the line, `len` its bytes with its line break. The bytes
@@ -117,6 +131,11 @@ pub struct RecordTable {
 impl RecordTable {
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
+    }
+
+    /// Whether every record of every split line is a row: the Scope dropped none.
+    pub(super) fn all_kept(&self) -> bool {
+        self.lines.iter().all(|l| l.rows == l.records as usize)
     }
 
     /// Add a line after those there are.

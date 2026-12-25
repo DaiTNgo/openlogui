@@ -104,6 +104,7 @@ impl<'a> LineTest<'a> {
 
     /// Gives `hit` the place in `rows` of each wanted row of `block`: the
     /// bytes of `rows`, one after the other.
+    #[cfg(test)]
     pub(crate) fn block(&self, block: &[u8], rows: &RowSpans, hit: impl FnMut(usize)) {
         self.block_near(block, rows, &[], hit)
     }

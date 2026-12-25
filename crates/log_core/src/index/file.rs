@@ -230,10 +230,46 @@ impl IndexedFile {
     /// nothing of it (blocking).
     pub fn found_by_resource(&self, row: usize, search: &crate::search::Compiled) -> bool {
         let under = self.indexed.data.read().file.records.under(row, row + 1);
-        let around = under.iter().flat_map(|u| u.texts.iter().flatten()).any(|t| {
-            self.source.read_range(t.start, (t.end - t.start) as usize).is_ok_and(|b| search.around(&String::from_utf8_lossy(&b)).any())
-        });
-        around && self.line(row).is_some_and(|t| !search.is_match(&t) && search.ranges(&t).is_empty())
+        let mut around = crate::search::Around::default();
+        for t in under.iter().flat_map(|u| u.texts.iter().flatten()) {
+            if let Ok(b) = self.source.read_range(t.start, (t.end - t.start) as usize) {
+                around.add(&search.around(&String::from_utf8_lossy(&b)));
+            }
+        }
+        around.any() && self.line(row).is_some_and(|t| search.ranges(&t).is_empty() && search.is_match_around(&t, &around))
+    }
+
+    /// The row of line `line` of the file (1-based, as [`Self::numbering`] numbers
+    /// it) that is record `record` of it (1-based). With no record, or when the
+    /// line is one row: that row, or its first. None: the Scope dropped it, or
+    /// the file has no such line.
+    pub fn row_of_file_line(&self, line: usize, record: Option<u32>) -> Option<usize> {
+        let data = self.indexed.data.read();
+        let file = &data.file;
+        let (mut lo, mut hi) = (0, file.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if file.file_line(mid) < line as u64 { lo = mid + 1 } else { hi = mid }
+        }
+        if lo >= file.len() || file.file_line(lo) != line as u64 {
+            return None;
+        }
+        match (file.records.of_row(lo), record) {
+            (Some(split), Some(record)) => (split.row..split.row + split.rows).find(|&row| split.record_of(row) == record),
+            _ => Some(lo),
+        }
+    }
+
+    /// The row that is now the line that was row `row` while each line was one
+    /// row: its first record. None when that cannot be told: a line is several
+    /// rows and the Scope dropped something, which it judged by whole lines then.
+    pub fn row_of_unsplit(&self, row: usize) -> Option<usize> {
+        let data = self.indexed.data.read();
+        let file = &data.file;
+        if file.records.is_empty() {
+            return Some(row);
+        }
+        (file.skips.is_empty() && file.records.all_kept()).then(|| file.records.row_of_line(row))
     }
 
     /// Row `n`'s number in its file (1-based, the lines the Scope dropped
@@ -1020,7 +1056,7 @@ mod tests {
                 &|n| {
                     sel_seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &|s| s.contains("target-token"),
+                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected_sel: Vec<usize> = selected.iter().copied().filter(|n| n % 11 == 0).collect();

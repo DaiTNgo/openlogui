@@ -13,7 +13,6 @@ use crate::filter::{ColumnFilter, FilterState, ValueState, ValueTest};
 use crate::filter_index::{ViewIndexRead, column_value};
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::otlp_line;
 use crate::parser::text::{LineConfig, LineParser, record_event};
 use crate::pattern::mask::Analyzed;
 use crate::pattern::template::Template;
@@ -461,7 +460,7 @@ impl LineKeeper {
         for (i, line) in lines.into_iter().enumerate() {
             let len = if known { bytes[i] } else { line.len() as u32 + 1 };
             self.seen += 1;
-            let records = self.splits.then(|| otlp_line::several(&line)).flatten();
+            let records = self.splits.then(|| crate::index::records::split_line(&line, self.parser.format())).flatten();
             let keeps = if let Some(records) = &records {
                 let left = left(i);
                 let mut kept = Vec::new();

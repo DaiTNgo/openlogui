@@ -74,7 +74,7 @@ pub fn rows(sp: &SharedSpace, list: &[Bookmark], paint: impl Fn(usize, &str) -> 
             Part::Gone { line, .. } => Row::Gone { num: line },
             Part::Line { row, can_x, .. } => {
                 let text = sp.space.raw(row).map(|(t, _)| t.to_string()).unwrap_or_default();
-                let num = sp.space.place(row).map_or(row + 1, |(_, l)| l + 1);
+                let num = sp.space.line_in_file(row).unwrap_or(row + 1);
                 let paint = paint(row, &text);
                 Row::Line { num, text, paint, can_x }
             }

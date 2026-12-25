@@ -353,9 +353,6 @@ pub struct LogEntry {
     /// Raw unparsed line content: the one copy of the line's text. The time,
     /// level text, tag and payload are read from it by `spans`.
     pub raw_line: Text,
-    /// How many records of the line its message leaves out (an OTLP line of several).
-    #[serde(skip)]
-    pub(crate) more_records: u32,
     /// Texts that are not stretches of `raw_line`: only entries made by hand
     /// (`LogEntry::new`, a setter) have them; a parsed entry reads its texts
     /// from `raw_line` and has none.
@@ -409,7 +406,6 @@ impl LogEntry {
             extra: Spans::default(),
             parent: None,
             arrival: None,
-            more_records: 0,
             raw_line: raw_line.into(),
             own: Some(std::sync::Arc::new(OwnTexts {
                 time_str: time_str.into(),
@@ -481,12 +477,6 @@ impl LogEntry {
         self.arrival = Some(crate::index::arrival::arrival_text(us).into());
     }
 
-    /// How many records of the line its message leaves out: an OTLP line holds a whole request, and its
-    /// message is what one of its records says.
-    pub fn more_records(&self) -> u32 {
-        self.more_records
-    }
-
     /// Whether the time of this line is an Arrival Time, not one written in it.
     pub fn is_arrival(&self) -> bool {
         self.arrival.is_some()
@@ -549,7 +539,6 @@ impl LogEntry {
             extra: Spans::default(),
             parent: event.parent,
             arrival: None,
-            more_records: event.more_records,
             raw_line: event.raw_line.into(),
             own,
             markers: Vec::new(),

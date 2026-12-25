@@ -1297,7 +1297,7 @@ mod tests {
         e.sources = vec![SourceSpec::Local("/x/api.log".into()), SourceSpec::Local("/x/db.log".into())];
         e.names = vec!["api.log".into(), "db.log".into()];
         e.part_views.insert(1, ViewState { det_cols: vec!["req".into()], ..ViewState::default() });
-        e.bookmarks = vec![Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into()], lines: vec![(0, 3)], by: None }];
+        e.bookmarks = vec![Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into()], lines: vec![(0, 3)], by: None, ..Default::default() }];
         round_trip(&e);
         round_trip(&TabRef { pinned: true, ..TabRef::user(7, Some(1)) });
         round_trip(&TabRef { watch: true, ..TabRef::user(7, None) });

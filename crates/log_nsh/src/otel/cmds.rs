@@ -312,6 +312,7 @@ fn diagnostics(cx: &Ctx) -> Result<Value, String> {
         .enumerate()
         .map(|(i, g)| {
             let plugin = crate::otel::reader::file_plugin(&ss.space, g.first.file as usize).map(|n| crate::formats::plugins_page::plugin_label(&n));
+            let (line, record) = place_said(&ss.space, g.first);
             json!({
                 "index": i,
                 "level": if g.level == Level::Error { "error" } else { "warning" },
@@ -319,7 +320,8 @@ fn diagnostics(cx: &Ctx) -> Result<Value, String> {
                 "reason": g.reason.to_string(),
                 "lines": g.count,
                 "first_file": g.first.file,
-                "first_line": g.first.line,
+                "first_line": line,
+                "first_record": record,
                 "plugin": plugin,
                 "text": super::traces::diag_text(plugin.as_deref(), g),
             })
@@ -335,9 +337,17 @@ fn diagnostics(cx: &Ctx) -> Result<Value, String> {
 
 // ----- going to a line -----------------------------------------------------------------
 
+/// The number of the line `at` is (1-based, as read_rows gives it), and which record of it, `{n, of}`
+/// (null: the whole line).
+fn place_said(space: &crate::spaces::timeline::Space, at: log_core::telemetry::Src) -> (u64, Value) {
+    let row = space.row_of(at.file as usize, at.line as usize);
+    let line = row.and_then(|n| space.line_in_file(n)).map_or(at.line + 1, |n| n as u64);
+    (line, row.and_then(|n| space.record_number(n)).map_or(Value::Null, |(n, of)| json!({ "n": n, "of": of })))
+}
+
 /// `otel.go_to_line`: the Main View of the tab goes to a trace's, a span's or a diagnostic's line.
 fn go_to_line(cx: &Ctx) -> Result<Value, String> {
-    let (m, _) = model_of(cx)?;
+    let (m, ss) = model_of(cx)?;
     settle(&m);
     let snap = m.snapshot();
     let (at, what) = if let Some(n) = cx.arg("diagnostic").and_then(Value::as_u64) {
@@ -354,7 +364,8 @@ fn go_to_line(cx: &Ctx) -> Result<Value, String> {
         (r.span.src, format!("span {} of trace {id}", r.span.span_id))
     };
     let row = super::traces::jump_to(cx, at)?;
-    Ok(json!({ "row": row, "went_to": what, "file": at.file, "line": at.line }))
+    let (line, record) = place_said(&ss.space, at);
+    Ok(json!({ "row": row, "went_to": what, "file": at.file, "line": line, "record": record }))
 }
 
 // ----- the tab's filter and sort -------------------------------------------------------
