@@ -374,7 +374,7 @@ pub fn theme_overlay(w: Ws) -> impl IntoElement {
                     choose(w, &name);
                     t.open.set(false);
                 };
-                let row = overlay_row(format!("theme-{id}"), ui(it.name), it.variant, on_row, press);
+                let row = overlay_row(format!("theme-{id}"), ui(it.name), if it.variant { RowLead::Indent } else { RowLead::Nothing }, on_row, press);
                 v = v.child(row.label(label).child(overlay_tag(it.note)).child(overlay_tag(it.from)));
             }
             v.child(view().px_2().pt_2().child(note(THEME_LICENSE, NoteTone::Hint).test_id("theme-license")))

@@ -15,6 +15,7 @@ use super::actions::run;
 use super::actions::run_place;
 use super::actions::run_selected;
 use super::actions::to_settings;
+use super::places::Found;
 use super::places::Place;
 use super::places::Places;
 use super::rank::hits;
@@ -32,7 +33,7 @@ pub(super) enum Row {
     Head(&'static str),
     Cmd(Command, Vec<bool>),
     Set(Setting, Vec<bool>),
-    Place(Place, Vec<bool>),
+    Place(Found, Vec<bool>),
 }
 
 
@@ -68,8 +69,8 @@ pub(super) fn rows_in(w: Ws, here: Here, places: Places) -> (Vec<Row>, usize, us
     sets.sort_by_key(|x| x.2);
     let (nc, ns) = (cmds.len(), sets.len());
     let spaces = matching(places.spaces, &words);
-    let listed: Vec<String> = spaces.iter().map(|(p, _)| p.key.clone()).collect();
-    let recent = matching(places.recent.into_iter().filter(|p| !p.went_into.iter().any(|k| listed.contains(k))).collect(), &words);
+    let listed = |id: &u64| spaces.iter().any(|(f, _)| f.place == Place::Space(*id));
+    let recent = matching(places.recent.into_iter().filter(|f| !f.went_into.iter().any(listed)).collect(), &words);
     let mut cmd_rows: Vec<Row> = cmds.into_iter().map(|(c, m, _)| Row::Cmd(c, m)).collect();
     // Under the Log Spaces the commands need a heading of their own.
     if !spaces.is_empty() && !cmd_rows.is_empty() {
@@ -87,14 +88,14 @@ pub(super) fn rows_in(w: Ws, here: Here, places: Places) -> (Vec<Row>, usize, us
 }
 
 /// The [`MAX_PLACES`] places whose name has every word, ranked as commands are.
-fn matching(places: Vec<Place>, words: &[String]) -> Vec<(Place, Vec<bool>)> {
-    let mut found: Vec<(Place, Vec<bool>, usize)> = places.into_iter().filter_map(|p| hits(&p.name, words).map(|(m, f)| (p, m, f))).collect();
+fn matching(places: Vec<Found>, words: &[String]) -> Vec<(Found, Vec<bool>)> {
+    let mut found: Vec<(Found, Vec<bool>, usize)> = places.into_iter().filter_map(|p| hits(&p.name, words).map(|(m, f)| (p, m, f))).collect();
     found.sort_by_key(|x| x.2);
     found.into_iter().take(MAX_PLACES).map(|(p, m, _)| (p, m)).collect()
 }
 
 /// `places` under the heading `head`; nothing when there are none.
-fn group(head: &'static str, places: Vec<(Place, Vec<bool>)>) -> Vec<Row> {
+fn group(head: &'static str, places: Vec<(Found, Vec<bool>)>) -> Vec<Row> {
     if places.is_empty() {
         return Vec::new();
     }
@@ -248,7 +249,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         let c = c.clone();
         move || run(w, &c)
     };
-    let mut row = overlay_row(format!("pal-{}", c.id.replace('.', "-")), name_text(&name, cut, mask), false, move || on_row, press).label(name.clone());
+    let mut row = overlay_row(format!("pal-{}", c.id.replace('.', "-")), name_text(&name, cut, mask), RowLead::Nothing, move || on_row, press).label(name.clone());
     if let Some(on) = c.on {
         row = row.child(if on(w) { chip("On", theme().ok_text(), theme().ok_soft()) } else { chip("Off", theme().hint(), theme().muted) });
     }
@@ -279,22 +280,15 @@ fn set_row(w: Ws, s: Setting, mask: Vec<bool>, on_row: bool) -> View {
     m.extend(mask);
     let name_line = name_text(&name, "Settings: ".len(), &m);
     let press = move || to_settings(w, SettingsJump::Setting(s.key));
-    overlay_row(format!("pal-setting-{}", s.key), name_line, false, move || on_row, press).label(name).child(overlay_tag(s.page))
+    overlay_row(format!("pal-setting-{}", s.key), name_line, RowLead::Nothing, move || on_row, press).label(name).child(overlay_tag(s.page))
 }
 
 /// A Log Space or a Recent Open: its icon (if it has one), name and detail.
-fn place_row(w: Ws, pl: Place, mask: &[bool], on_row: bool) -> View {
-    let name_line = name_text(&pl.name, 0, mask);
-    let id = format!("pal-{}", pl.key);
-    let press = {
-        let pl = pl.clone();
-        move || run_place(w, &pl)
-    };
-    let row = match pl.glyph {
-        Some(glyph) => overlay_icon_row(id, glyph, name_line, move || on_row, press),
-        None => overlay_row(id, name_line, false, move || on_row, press),
-    };
-    row.label(pl.name.clone()).child(overlay_detail(pl.detail.clone()))
+fn place_row(w: Ws, f: Found, mask: &[bool], on_row: bool) -> View {
+    let lead = f.glyph.map_or(RowLead::Nothing, RowLead::Icon);
+    let place = f.place;
+    let press = move || run_place(w, &place);
+    overlay_row(format!("pal-{}", f.key), name_text(&f.name, 0, mask), lead, move || on_row, press).label(f.name.clone()).child(overlay_detail(f.detail))
 }
 
 /// No command has what is typed: offer to search the settings for it.

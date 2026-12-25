@@ -4,6 +4,7 @@ use crate::ws::SettingsJump;
 use crate::command::Command;
 use crate::command::ctx::Ctx;
 use super::card::Row;
+use super::places;
 use super::places::Place;
 use super::card::pickable;
 use super::card::rows;
@@ -17,6 +18,7 @@ pub fn open(w: Ws) {
     p.q.set(String::new());
     p.sel.set(0);
     p.open.set(true);
+    places::ask_unpacked(w);
 }
 
 /// Closing forgets what was typed.
@@ -44,10 +46,9 @@ pub fn run(w: Ws, c: &Command) {
 
 /// Goes to a place from the palette: it closes first. Under the window's owner,
 /// as what opens may outlive the row pressed. Not kept in Recently used (commands only).
-pub(super) fn run_place(w: Ws, p: &Place) {
-    let go = p.go.clone();
+pub(super) fn run_place(w: Ws, place: &Place) {
     close(w);
-    w.root.run(|| go(w));
+    w.root.run(|| places::go(w, place));
 }
 
 /// Opens the Settings tab where `to` says.
@@ -61,7 +62,7 @@ fn run_row(w: Ws, r: &Row) {
     match r {
         Row::Cmd(c, _) => run(w, c),
         Row::Set(s, _) => to_settings(w, SettingsJump::Setting(s.key)),
-        Row::Place(p, _) => run_place(w, p),
+        Row::Place(f, _) => run_place(w, &f.place),
         Row::Head(_) => {}
     }
 }

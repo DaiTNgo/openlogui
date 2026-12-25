@@ -13,7 +13,7 @@
 //! A setting whose name matches shows under "Settings" and opens the Settings
 //! tab at it (`Palette::jump` says where: the Settings page reads it). When no
 //! command matches, "Search settings for …" does the same with the words.
-//! Typing also finds [`Places`], which `shell/` hands over: Log Spaces (listed
+//! Typing also finds places (`places.rs`): Log Spaces (listed
 //! before the commands) and Recent Opens (after the settings), at most
 //! [`MAX_PLACES`](state::MAX_PLACES) of each.
 //! ↑ ↓ pick a row, Enter or a press runs it, Esc or the backdrop closes.
@@ -52,5 +52,4 @@ pub use crate::command::Command;
 pub(crate) use crate::ws::SettingsJump;
 pub(crate) use crate::kit::stroke_of;
 pub use state::Palette;
-pub(crate) use places::{Place, Places};
 

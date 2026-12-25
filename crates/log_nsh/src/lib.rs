@@ -137,8 +137,6 @@ pub fn App() -> impl IntoElement {
     shell::device_asks::install(w);
     // Log Space dock and menu, the user's tab (mcp-parity 05): Commands for agents.
     live::space_group::register(w);
-    // The Command Palette finds Log Spaces and Recent Opens too.
-    w.palette.set_places(shell::cmds::palette_places);
     // Tests of the MCP tools reach the window through a bridge of their own.
     #[cfg(feature = "testing")]
     mcp::rows::testing::install(w);

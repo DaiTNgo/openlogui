@@ -4,17 +4,10 @@
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::{Ctx, NO_LOG};
 use crate::command::Command;
-use crate::files::paths::{Recent, Verb};
-use crate::kit::os_words::LOCAL_DEVICE;
-use crate::kit::plural;
 use crate::live::space_group::{files_of, int_arg, names_arg};
-use crate::palette::{Place, Places};
-use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
+use crate::spaces::entry::SpaceKind;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
-use nsh_icon_lucide::Lucide;
 use serde_json::{Value, json};
-use std::path::Path;
-use std::rc::Rc;
 
 /// Edit: Undo (⌘Z) and the status bar note's other button, for an agent (no key of their own: ⌘Z is the root's).
 pub fn edit() -> Vec<Command> {
@@ -90,96 +83,11 @@ fn open_recent(cx: &Ctx) -> Result<Value, String> {
     if let (Some(device), true) = (&r.device, cx.actor.is_some()) {
         crate::mcp::gate::gate(w, crate::mcp::Level::Devices, Some(device))?;
     }
-    if let Some(why) = cannot_open(w, &r) {
+    if let Some(why) = crate::live::open_picker::cannot_open(w, &r) {
         return Err(if r.device.is_some() { format!("{why}: run devices.connect first") } else { why });
     }
     crate::live::open_picker::reopen(w, r.clone());
     Ok(json!({ "index": i, "name": r.name, "verb": r.verb.label().to_ascii_lowercase(), "device": r.device }))
-}
-
-/// Why the Recent entry `r` cannot be opened now: its Device is not connected, or a file
-/// of this computer is gone. The Command and the palette's row both ask it.
-fn cannot_open(w: Ws, r: &Recent) -> Option<String> {
-    match &r.device {
-        Some(device) => (w.dev.rt_of(device).conn != crate::devices::Conn::On).then(|| format!("{device} is not connected")),
-        None => r.paths.iter().find(|p| !p.exists()).map(|p| format!("no file at {}", p.display())),
-    }
-}
-
-/// The Log Spaces and Recent Opens the Command Palette finds by name (`Palette::set_places`).
-pub fn palette_places(w: Ws) -> Places {
-    let recent = w.recent.get();
-    w.spaces.with(|entries| Places {
-        spaces: entries.iter().map(space_place).collect(),
-        recent: recent.iter().enumerate().map(|(i, r)| recent_place(i, r, entries)).collect(),
-    })
-}
-
-/// The key of the palette's row of Log Space `id`.
-fn space_key(id: u64) -> String {
-    format!("space-{id}")
-}
-
-/// A Log Space: Enter shows its tab, as `workspace.show` does.
-fn space_place(e: &SpaceEntry) -> Place {
-    let id = e.id;
-    let files = e.loaded.as_ref().map_or(e.sources.len(), |sp| sp.files.len());
-    Place {
-        key: space_key(id),
-        name: e.name.clone(),
-        detail: if e.kind.is_live() { "Live".to_string() } else { plural(files, "file") },
-        // As its row in the Log Spaces dock.
-        glyph: Some(if files > 1 { Lucide::Archive } else { Lucide::File }),
-        went_into: Vec::new(),
-        what: String::new(),
-        go: Rc::new(move |w| {
-            crate::spaces::agent_groups::follow_off(w);
-            crate::live::open_entry::open_entry(w, id, None);
-        }),
-    }
-}
-
-/// Recent entry `i`: Enter does what one click in the picker's Recent does.
-fn recent_place(i: usize, r: &Recent, entries: &[SpaceEntry]) -> Place {
-    let again = r.clone();
-    Place {
-        key: format!("recent-{i}"),
-        name: crate::live::open_picker::recent_name(r),
-        detail: format!("{} · {}", r.verb.label(), r.place()),
-        glyph: None,
-        went_into: entries.iter().filter(|e| went_into(r, e)).map(|e| space_key(e.id)).collect(),
-        what: format!("{:?} {:?} {:?}", r.device, r.paths, r.glob),
-        go: Rc::new(move |w| match cannot_open(w, &again) {
-            Some(why) => w.say(why),
-            None => crate::live::open_picker::reopen(w, again.clone()),
-        }),
-    }
-}
-
-/// Whether `e` holds what `r` opened: the same kind, and its files (or its glob) among `e`'s sources.
-fn went_into(r: &Recent, e: &SpaceEntry) -> bool {
-    if e.kind.is_live() != (r.verb == Verb::Follow) || r.paths.is_empty() {
-        return false;
-    }
-    let device = r.device.as_deref();
-    if let (Some(device), Some(glob)) = (device, &r.glob) {
-        if e.sources.iter().any(|s| matches!(s, SourceSpec::LiveGlob { device: d, dir, pattern, .. } if d == device && format!("{dir}{pattern}") == *glob)) {
-            return true;
-        }
-    }
-    // An Archive is read as its Unpacked Files: its Log Space is named after it.
-    if device.is_none() && e.name == r.name && r.paths.iter().all(|p| crate::live::open_picker::is_archive_name(&p.to_string_lossy())) {
-        return true;
-    }
-    r.paths.iter().all(|p| {
-        e.sources.iter().any(|s| match s {
-            SourceSpec::Local(q) => device.is_none() && q == p,
-            // A local file followed is a Remote File of this computer.
-            SourceSpec::RemoteFile { device: d, path, .. } => d == device.unwrap_or(LOCAL_DEVICE) && Path::new(path) == p,
-            SourceSpec::RemoteCopy { device: d, path, .. } => Some(d.as_str()) == device && Path::new(path) == p,
-            _ => false,
-        })
-    })
 }
 
 /// Remove Log Space.
