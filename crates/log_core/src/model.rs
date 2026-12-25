@@ -431,7 +431,8 @@ impl LogEntry {
         self.span_text(name).unwrap_or("")
     }
 
-    /// The time as written in the line (empty when it has none); an Arrival
+    /// The time as written in the line (empty when it has none), or the date
+    /// for one written as a count of nanoseconds (an OTLP line); an Arrival
     /// Time as the cell shows it (`index::arrival::arrival_text`).
     pub fn time_str(&self) -> &str {
         if let Some(arrival) = &self.arrival {
@@ -514,13 +515,15 @@ impl LogEntry {
         let level = LogLevel::of_text(level_text);
         // An event can have texts its spans do not give (a JSON level its
         // key could not be placed for): keep them. A parsed line rarely does.
-        let own = (event.span_text("timestamp").unwrap_or("") != event.time_str
+        let date = event.counted_time.then(|| crate::parser::time::date_text(event.timestamp));
+        let time_str = date.as_deref().unwrap_or(event.time_str);
+        let own = (event.span_text("timestamp").unwrap_or("") != time_str
             || event.span_text("message").unwrap_or("") != event.message
             || module_span.unwrap_or("") != tag
             || level_span.unwrap_or("") != level_text)
             .then(|| {
                 std::sync::Arc::new(OwnTexts {
-                    time_str: event.time_str.into(),
+                    time_str: time_str.into(),
                     tag: tag.into(),
                     level_text: level_text.into(),
                     payload: event.message.into(),

@@ -228,6 +228,14 @@ fn read_timestamp_chrono(text: &str) -> Option<f64> {
     None
 }
 
+/// `seconds` since 1970 as a date in UTC, to the millisecond (`2025-12-16 15:46:40.380Z`): the time text of a line
+/// that has only a count.
+pub(crate) fn date_text(seconds: f64) -> String {
+    // Through µs: a double is a little under or over the millisecond it stands for.
+    let at = chrono::DateTime::from_timestamp_micros(crate::index::meta::micros(seconds));
+    at.map(|at| at.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

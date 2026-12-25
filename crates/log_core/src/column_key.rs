@@ -112,7 +112,9 @@ impl ColumnKey {
             ColumnKey::RequestId => entry.request_id.as_deref().unwrap_or(""),
             ColumnKey::TraceId => entry.trace_id.as_deref().unwrap_or(""),
             ColumnKey::Message => entry.payload(),
-            ColumnKey::Timestamp => entry.span_text(self.key()).unwrap_or(""),
+            // What the cell shows, but of an Arrival Time: the line has none.
+            ColumnKey::Timestamp if entry.is_arrival() => entry.span_text(self.key()).unwrap_or(""),
+            ColumnKey::Timestamp => entry.time_str(),
         };
         if v.is_empty() { None } else { Some(v) }
     }
