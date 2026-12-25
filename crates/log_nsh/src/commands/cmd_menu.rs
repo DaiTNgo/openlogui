@@ -2,19 +2,14 @@
 //! An option chosen here is written to the command's file at once; its tab, if
 //! one was opened, follows. A built-in has Shortcut, Pin and Duplicate only.
 
-use super::model::Source;
-use super::model::TermCmd;
-use super::run::Run;
-use super::store::{self, CmdText};
-use super::tab;
-use crate::commands::{copy, delete, find, model, move_into, pinned, set_dialog, sets, toggle_pin};
+use super::actions::{rename, set_ask, set_types, whole};
+use super::model::{Source, TermCmd};
+use crate::commands::{copy, delete, move_into, pinned, set_dialog, sets, toggle_pin};
 use crate::kit::*;
 use crate::ws::*;
 use log_core::device::Kind;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
-
-const BAD_NAME: &str = "A name is letters, digits, - and _";
 
 /// The items after "Run…": Rename…, Move to Set, Shortcut…, Pin, Ask before running, Connection Types, Duplicate, Delete.
 pub(crate) fn items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
@@ -34,10 +29,7 @@ pub(crate) fn items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
     items.push(MenuItem::new("Pin to the Terminal").checked(pinned(w, &c.name)).on_select(move || toggle_pin(w, &name)));
     if !built {
         let x = c.clone();
-        items.push(MenuItem::new("Ask before running").checked(c.ask).on_select(move || {
-            let ask = !x.ask;
-            write(w, &x, |t| t.ask = ask);
-        }));
+        items.push(MenuItem::new("Ask before running").checked(c.ask).on_select(move || set_ask(w, &x, !x.ask)));
         items.push(MenuItem::submenu("Connection Types", type_items(w, &c)));
     }
     items.push(MenuItem::separator());
@@ -60,9 +52,9 @@ fn move_items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
         let (x, f) = (c.clone(), s.file.clone());
         to.push(MenuItem::new(s.label()).checked(own).on_select(move || move_into(w, &x, &f)));
     }
-    let name = c.name.clone();
+    let x = c.clone();
     to.push(MenuItem::separator());
-    to.push(MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, Some(name.clone()))));
+    to.push(MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, Some(x.clone()))));
     to
 }
 
@@ -78,7 +70,7 @@ fn type_items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
                 .disabled(next.is_none())
                 .on_select(move || {
                     if let Some(types) = flipped(&x.types, k) {
-                        write(w, &x, |t| t.types = types);
+                        set_types(w, &x, types);
                     }
                 })
         })
@@ -97,39 +89,6 @@ fn flipped(types: &[Kind], k: Kind) -> Option<Vec<Kind>> {
     Some(if next == offered { Vec::new() } else { next })
 }
 
-/// `c` as the files hold it now, with its steps (a built-in as it is).
-pub(super) fn whole(w: Ws, c: &TermCmd) -> TermCmd {
-    w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
-}
-
-fn text_of(c: &TermCmd) -> CmdText {
-    CmdText { name: c.name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: c.key.clone(), types: c.types.clone(), ask: c.ask }
-}
-
-/// Writes an option of `c` to its file; a tab opened on it follows.
-fn write(w: Ws, c: &TermCmd, change: impl FnOnce(&mut CmdText)) {
-    let Some(file) = c.from.file() else { return };
-    let mut text = text_of(&whole(w, c));
-    change(&mut text);
-    let done = store::put(file, Some(&c.name), &text);
-    w.cmds.drafts.update(|m| {
-        if let Some(d) = m.get_mut(&c.name).filter(|d| d.file.as_deref() == Some(file)) {
-            match &done {
-                Ok(()) => {
-                    d.types = text.types.clone();
-                    d.ask = text.ask;
-                    d.bad.clear();
-                }
-                Err(e) => d.bad = e.clone(),
-            }
-        }
-    });
-    match done {
-        Ok(()) => crate::commands::reload_now(w),
-        Err(e) => w.say(e),
-    }
-}
-
 // ----- Rename… ------------------------------------------------------------------
 
 fn open_rename(w: Ws, c: &TermCmd) {
@@ -145,55 +104,10 @@ fn back(w: Ws) {
 /// Save (Enter): renames, or says why not under the field.
 fn confirm(w: Ws) {
     let Some(c) = w.cmds.renaming.get_untracked() else { return };
-    let name = w.cmds.rename_text.get_untracked().trim().trim_start_matches('/').to_string();
-    match rename(w, &c, &name) {
+    match rename(w, &c, &w.cmds.rename_text.get_untracked()) {
         Ok(()) => back(w),
         Err(e) => w.cmds.rename_bad.set(Some(e)),
     }
-}
-
-/// Gives `c` the name `name`; the pin and what it last printed follow it.
-fn rename(w: Ws, c: &TermCmd, name: &str) -> Result<(), String> {
-    if name == c.name {
-        return Ok(());
-    }
-    if name.is_empty() || !name.chars().all(|x| x.is_alphanumeric() || x == '-' || x == '_') {
-        return Err(BAD_NAME.to_string());
-    }
-    if find(w, name).is_some() || model::builtins().iter().any(|b| b.name == name) {
-        return Err(format!("/{name} is already a command"));
-    }
-    let Some(file) = c.from.file() else { return Err(format!("/{} is built in: it cannot be renamed", c.name)) };
-    // A run goes on under the name it started with.
-    if w.cmds.runs.with_untracked(|m| m.get(&c.name).is_some_and(Run::running)) {
-        return Err(format!("/{} is running: stop it, then rename it", c.name));
-    }
-    let draft_file = w.cmds.drafts.with_untracked(|m| m.get(&c.name).map(|d| d.file.clone()));
-    if draft_file.as_ref().is_some_and(|f| f.as_deref() == Some(file)) {
-        return tab::save(w, &c.name, Some(name));
-    }
-    let mut text = text_of(&whole(w, c));
-    text.name = name.to_string();
-    store::put(file, Some(&c.name), &text)?;
-    if pinned(w, &c.name) {
-        toggle_pin(w, &c.name);
-        toggle_pin(w, name);
-    }
-    // A tab of another command of the old name keeps what it printed.
-    if draft_file.is_none() {
-        w.cmds.runs.update(|m| {
-            if let Some(r) = m.remove(&c.name) {
-                m.insert(name.to_string(), r);
-            }
-        });
-    }
-    if !w.pages.with_untracked(|v| v.contains(&Page::Command(name.to_string()))) {
-        w.cmds.drafts.update(|m| {
-            m.remove(name);
-        });
-    }
-    crate::commands::reload_now(w);
-    Ok(())
 }
 
 /// The "Rename Command" dialog's layer.

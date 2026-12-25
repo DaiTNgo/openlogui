@@ -21,15 +21,10 @@ use crate::commands::Draft;
 use crate::commands::cmd_menu;
 use crate::commands::engine;
 use crate::commands::model;
-use crate::commands::pinned;
-use crate::commands::sets;
-use crate::commands::store;
-use crate::commands::toggle_pin;
 use crate::commands::why_not;
-use crate::ws::Page;
 use crate::ws::Ws;
-use super::model::TermCmd;
-use super::store::CmdText;
+use super::actions::{command_at, set_field};
+use super::model::{TermCmd, args_for, vars_of};
 use nsh_core::prelude::*;
 
 use log_core::device::Kind as DevKind;
@@ -60,118 +55,29 @@ const RUN_W: f32 = size::NAME_SM_W * 0.6;
 /// Rows of the Script field before it grows: the form is the script.
 const SCRIPT_ROWS: u32 = 10;
 
-/// The values a script takes, in order: `{service}`, not `{args}` / `{1}` / `{device}`.
-pub fn vars_of(script: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut rest = script;
-    while let Some(i) = rest.find('{') {
-        rest = &rest[i + 1..];
-        let Some(j) = rest.find('}') else { break };
-        let v = &rest[..j];
-        if !v.is_empty() && v.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') && v != "args" && v != "device" && v != "user" && !v.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|x| x == v) {
-            out.push(v.to_string());
-        }
-        rest = &rest[j + 1..];
-    }
-    out
-}
-
-/// What the command takes, from its script; a script of `{1}` / `{args}` keeps what it had.
-fn args_for(script: &str, had: &str) -> String {
-    let v = vars_of(script);
-    if v.is_empty() { if script.contains("{1}") || script.contains("{args}") { had.to_string() } else { String::new() } } else { v.iter().map(|x| format!("<{x}>")).collect::<Vec<_>>().join(" ") }
-}
-
 fn draft(w: Ws, page: &str) -> Option<Draft> {
     w.cmds.drafts.with(|m| m.get(page).cloned())
 }
 
 /// The command as the files hold it now (`None` once it is gone).
 fn current(w: Ws, d: &Draft) -> Option<TermCmd> {
-    match &d.file {
-        None => model::builtins().into_iter().find(|c| c.name == d.name),
-        Some(f) => sets(w).into_iter().find(|s| &s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == d.name)),
-    }
-}
-
-/// Writes the draft of tab `page` to its file; with `rename` (a name already
-/// checked) the tab, the pin and what it last printed follow it. Why the file
-/// could not be written is said in the head, and given back.
-pub(super) fn save(w: Ws, page: &str, rename: Option<&str>) -> Result<(), String> {
-    let Some(mut d) = draft(w, page) else { return Ok(()) };
-    let Some(file) = d.file.clone() else { return Ok(()) };
-    let mut name = rename.map_or_else(|| d.name.clone(), str::to_string);
-    d.args = args_for(&d.script, &d.args);
-    let text = CmdText { name: name.clone(), args: d.args.clone(), about: d.about.clone(), run: d.script.lines().map(str::to_string).collect(), key: d.key.clone(), types: d.types.clone(), ask: d.ask };
-    let done = store::put(&file, Some(&d.name), &text);
-    match &done {
-        Ok(()) => d.bad.clear(),
-        Err(e) => {
-            d.bad = e.clone();
-            name = d.name.clone();
-        }
-    }
-    let old = d.name.clone();
-    d.name = name.clone();
-    if old != name {
-        // The pin follows the name.
-        if pinned(w, &old) {
-            toggle_pin(w, &old);
-            toggle_pin(w, &name);
-        }
-        let (op, np) = (Page::Command(page.to_string()), Page::Command(name.clone()));
-        w.cmds.drafts.update(|m| {
-            m.remove(page);
-            m.insert(name.clone(), d);
-        });
-        w.cmds.runs.update(|m| {
-            if let Some(r) = m.remove(page) {
-                m.insert(name.clone(), r);
-            }
-        });
-        w.pages.update(|v| {
-            for p in v.iter_mut() {
-                if *p == op {
-                    *p = np.clone();
-                }
-            }
-        });
-        if w.page.with(|p| p.as_ref() == Some(&op)) {
-            w.page.set(Some(np));
-        }
-    } else {
-        w.cmds.drafts.update(|m| {
-            m.insert(page.to_string(), d);
-        });
-    }
-    crate::commands::reload_now(w);
-    done
-}
-
-fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
-    w.cmds.drafts.update(|m| {
-        if let Some(d) = m.get_mut(page) {
-            f(d);
-        }
-    });
-    // A failure is said in the head.
-    let _ = save(w, page, None);
+    command_at(w, d.file.as_deref(), &d.name)
 }
 
 /// The fields keep their own text: the files read again do not build them anew
-/// (the cursor stays). Under the head, the view the tab is on: the form, or
+/// (the cursor stays), unless another program or ⌘Z changed the command. Under the head, the view the tab is on: the form, or
 /// what the command printed when it ran from here ([`result_body`]).
 pub fn page(w: Ws, name: String) -> View {
     if untracked(|| draft(w, &name)).is_none() {
         return empty_state("This command is no longer open.", NoteTone::Hint, "cmd-closed", Vec::new());
     }
     let page = name;
-    // Only which view shows: typing in the form does not build it anew.
+    // Which view shows, and which text of the file: typing in the form does not build it anew.
     let pv = page.clone();
-    let shown = computed(move || w.cmds.drafts.with(|m| m.get(&pv).map(|d| d.view).unwrap_or_default()));
+    let shown = computed(move || w.cmds.drafts.with(|m| m.get(&pv).map(|d| (d.view, d.rev)).unwrap_or_default()));
     let ps = page.clone();
     let switch = segments("View", vec![segment(CmdView::Edit, "Edit", "cmd-view-edit"), segment(CmdView::Result, "Result", "cmd-view-result")])
-        .value(move || shown.get())
+        .value(move || shown.get().0)
         .on_change(move |v| {
             w.cmds.drafts.update(|m| {
                 if let Some(d) = m.get_mut(&ps) {
@@ -201,7 +107,7 @@ pub fn page(w: Ws, name: String) -> View {
         .child(view().flex_none().child(run_button(w, page.clone())))
         .child(view().flex_none().child(more));
     let pb = page.clone();
-    let body = dynamic(move || match shown.get() {
+    let body = dynamic(move || match shown.get().0 {
         CmdView::Edit => untracked(|| edit_body(w, pb.clone())),
         CmdView::Result => untracked(|| result_body(w, pb.clone())),
     });
@@ -262,10 +168,13 @@ fn run_button(w: Ws, page: String) -> impl IntoElement {
     let state = computed(move || -> Option<(Act, Option<String>, Option<String>)> {
         w.cmds.loaded().with(|_| ());
         let d = draft(w, &p1)?;
+        // A run can be stopped whatever became of its command or its Set.
+        if let Some((true, _)) = ran.get() {
+            return Some((Act::Stop, None, None));
+        }
         let c = current(w, &d)?;
         let set = w.cmds.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
         let act = match ran.get() {
-            Some((true, _)) => Act::Stop,
             Some((false, false)) if d.view == CmdView::Result => Act::Again,
             _ => Act::Run,
         };
@@ -799,18 +708,6 @@ mod tests {
         assert_eq!(head_words("My commands", true, &[DevKind::Adb]), "My commands · asks before running · ADB only");
         assert_eq!(head_words("ops", false, &[DevKind::Ssh, DevKind::Adb]), "ops");
         assert_eq!(head_words("Project", false, &[DevKind::Telnet]), "Project · runs nowhere");
-    }
-
-    #[test]
-    fn a_script_takes_its_named_values() {
-        assert_eq!(vars_of("sudo systemctl restart {service}\nsystemctl status {service} | head -{n}"), vec!["service", "n"]);
-        assert!(vars_of("echo {1} {args} {device}").is_empty());
-        // `{user}` is the Device's, as `{device}`: never asked.
-        assert!(vars_of("ssh {user}@{device} uptime").is_empty());
-        assert_eq!(args_for("chown {user} {path}", ""), "<path>");
-        assert_eq!(args_for("restart {service}", ""), "<service>");
-        assert_eq!(args_for("curl -d order={1}", "<order>"), "<order>");
-        assert_eq!(args_for("df -h", "<x>"), "");
     }
 
     #[test]

@@ -2,19 +2,29 @@
 
 use nsh_core::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use crate::commands::load_pins;
 use super::run::Run;
 
-use super::model::{CmdSet, Loaded, TermCmd};
+use super::model::{CmdSet, Loaded, TermCmd, args_for};
+use super::store::CmdText;
 
-/// The open New Set or Edit Set dialog, as it opened (what is typed and ticked is in [`Cmds`]).
+/// The open New Command dialog (its Script and Name, as typed, are in [`Cmds`]).
 #[derive(Clone, PartialEq, Debug)]
-pub struct SetForm {
-    /// The Set edited (`None`: a new one).
-    pub edit: Option<CmdSet>,
-    /// The command that moves into the new Set once it is made.
-    pub for_cmd: Option<String>,
+pub struct NewForm {
+    /// The Name was typed in: it no longer follows the Script.
+    pub named: bool,
+    /// The Set it goes in, by file.
+    pub set: PathBuf,
+}
+
+/// The open Set dialog, as it opened (what is typed and ticked is in [`Cmds`]).
+#[derive(Clone, PartialEq, Debug)]
+pub enum SetForm {
+    /// New Set, and the command that moves into it once it is made.
+    New { then_move: Option<TermCmd> },
+    /// Edit Set, of this one.
+    Edit(CmdSet),
 }
 
 /// What a Commands tab shows: the form that edits the command, or what it
@@ -27,7 +37,8 @@ pub enum CmdView {
 }
 
 /// What a Commands tab is editing: the command's file and saved name, and the
-/// fields as typed.
+/// fields as typed. The file is the truth: only while `bad` says that it could
+/// not be written does this hold text that is in no file.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Draft {
     pub file: Option<PathBuf>,
@@ -42,6 +53,8 @@ pub struct Draft {
     pub ask: bool,
     /// Why the file could not be written.
     pub bad: String,
+    /// Goes up when the fields are taken from the file again: the form is made anew.
+    pub rev: u64,
     pub view: CmdView,
     /// The Device it runs on from this tab, once chosen (for this run of the app).
     pub dev: Option<String>,
@@ -59,25 +72,76 @@ pub struct Draft {
     pub opened: Vec<String>,
 }
 
+impl Draft {
+    /// The fields of `c`, as its file holds it.
+    pub fn of(c: &TermCmd) -> Self {
+        Draft {
+            file: c.from.file().map(Path::to_path_buf),
+            name: c.name.clone(),
+            about: c.about.clone(),
+            script: c.run.join("\n"),
+            args: c.args.clone(),
+            key: c.key.clone(),
+            types: c.types.clone(),
+            ask: c.ask,
+            ..Draft::default()
+        }
+    }
+
+    /// The command as typed.
+    pub fn text(&self) -> CmdText {
+        CmdText {
+            name: self.name.clone(),
+            args: args_for(&self.script, &self.args),
+            about: self.about.clone(),
+            run: self.script.lines().map(str::to_string).collect(),
+            key: self.key.clone(),
+            types: self.types.clone(),
+            ask: self.ask,
+        }
+    }
+
+    /// Whether the fields say what `x` says (a blank line of a script is in no file).
+    pub fn same_text(&self, x: &Draft) -> bool {
+        let steps = |d: &Draft| d.script.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect::<Vec<_>>();
+        steps(self) == steps(x) && self.about == x.about && self.args == x.args && self.key == x.key && self.types == x.types && self.ask == x.ask
+    }
+
+    /// Takes the fields of `x`; what belongs to the tab stays.
+    pub fn take_text(&mut self, x: Draft) {
+        *self = Draft {
+            rev: self.rev + 1,
+            view: self.view,
+            dev: self.dev.take(),
+            picking: self.picking.take(),
+            asking: self.asking.take(),
+            confirm: self.confirm.take(),
+            last_args: std::mem::take(&mut self.last_args),
+            last_spec: std::mem::take(&mut self.last_spec),
+            opened: std::mem::take(&mut self.opened),
+            ..x
+        };
+    }
+}
+
 /// The Commands dock's state, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct Cmds {
     pub(in crate::commands) q: Signal<String>,
     /// The Sets folded in the dock, by file (`None`: Built in); kept while the app runs.
     pub(in crate::commands) folded: Signal<BTreeSet<Option<PathBuf>>>,
-    /// The New Command dialog: open, its Script and Name, whether the Name was typed in, its Set (by file).
-    pub(in crate::commands) new_open: Signal<bool>,
+    /// The New Command dialog, and its Script and Name as typed.
+    pub(in crate::commands) new_form: Signal<Option<NewForm>>,
     pub(in crate::commands) new_script: Signal<String>,
     pub(in crate::commands) new_name: Signal<String>,
-    pub(in crate::commands) new_named: Signal<bool>,
-    pub(in crate::commands) new_set: Signal<PathBuf>,
     /// The New Set / Edit Set dialog, and what it holds: the new Set's name, "Only these", the
-    /// Devices ticked, the Projects ticked.
+    /// Devices ticked, the Projects ticked, why it was refused.
     pub(in crate::commands) set_form: Signal<Option<SetForm>>,
     pub(in crate::commands) set_name: Signal<String>,
     pub(in crate::commands) set_only: Signal<bool>,
     pub(in crate::commands) set_devs: Signal<Vec<String>>,
     pub(in crate::commands) set_projects: Signal<Vec<PathBuf>>,
+    pub(in crate::commands) set_bad: Signal<Option<String>>,
     /// The commands pinned above the Terminal's prompt, by name.
     pub(in crate::commands) pins: Signal<Vec<String>>,
     /// The Commands tabs, by the name in their page.
@@ -120,16 +184,15 @@ impl Cmds {
             apps,
             q: signal(String::new()),
             folded: signal(BTreeSet::new()),
-            new_open: signal(false),
+            new_form: signal(None),
             new_script: signal(String::new()),
             new_name: signal(String::new()),
-            new_named: signal(false),
-            new_set: signal(PathBuf::new()),
             set_form: signal(None),
             set_name: signal(String::new()),
             set_only: signal(false),
             set_devs: signal(Vec::new()),
             set_projects: signal(Vec::new()),
+            set_bad: signal(None),
             pins: signal(load_pins()),
             drafts: signal(BTreeMap::new()),
             saving: signal(None),

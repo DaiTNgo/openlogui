@@ -9,7 +9,7 @@
 //! `.toml` dropped on the list becomes a Set used here.
 
 use nsh_icon_lucide::Lucide;
-use crate::commands::cmd_menu::{self, whole};
+use crate::commands::cmd_menu;
 use crate::commands::edit;
 use crate::commands::engine;
 use crate::commands::import;
@@ -23,6 +23,8 @@ use crate::commands::why_not;
 use crate::ws::Page;
 use crate::ws::Ws;
 use std::path::Path;
+use super::actions::whole;
+use super::model::file_name;
 use super::model::CmdSet;
 use super::model::Loaded;
 use super::model::SetKind;
@@ -53,9 +55,11 @@ pub fn panel(w: Ws) -> View {
 pub fn add_menu(w: Ws, at: Point<Points>) {
     let others = set_menu::other_sets(w);
     let none = others.is_empty();
+    // Off, it says why in its own words: a second line shows only on macOS.
+    let other = if none { MenuItem::new("Use a Set from another Project… (there is none)").disabled(true) } else { MenuItem::submenu("Use a Set from another Project…", others) };
     let items = vec![
         MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, None)),
-        MenuItem::submenu("Use a Set from another Project…", others).disabled(none),
+        other,
         MenuItem::new("Import Set from file…").subtitle(".toml").on_select(move || import_dialog(w)),
     ];
     let _ = popup_menu_at(items, at);
@@ -88,7 +92,7 @@ fn list(w: Ws) -> View {
     // What the rows show, without the commands' steps: a keystroke in a Script
     // is saved and read back at once and changes only those, so the rows are
     // not made again. What a press needs of a command beyond this, its steps,
-    // is asked for then ([`cmd_menu::whole`]). The helpers below read `loaded`
+    // is asked for then ([`whole`]). The helpers below read `loaded`
     // untracked: this memo is what makes the list run again.
     let snap = computed(move || w.cmds.loaded().with(|l| l.without_steps()));
     // Focus goes to a neighbor row when the focused command is deleted or removed from the Project (the rows' own order).
@@ -161,10 +165,6 @@ fn group(w: Ws, g: Group, filtering: bool, root: Option<&Path>, devs: Vec<log_co
         }
         v
     }))
-}
-
-fn file_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 /// "Open commands.toml" (the Set's file, by its name) under a file that could not be read.

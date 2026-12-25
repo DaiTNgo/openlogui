@@ -1,7 +1,7 @@
 //! A Command Set's menu: the ⋯ of its row in the dock and a right click on it.
 
 use super::actions::{copy_set, delete_set, export_set, remove_here, sets, use_here};
-use super::model::{CmdSet, SetKind};
+use super::model::{CmdSet, SetKind, file_name};
 use crate::ws::*;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
@@ -16,10 +16,9 @@ pub(crate) fn items(w: Ws, s: &CmdSet) -> Vec<MenuItem> {
         MenuItem::separator(),
     ];
     // A Set whose file is not made yet has nothing to open.
-    if s.file.exists() {
+    if s.made {
         let file = s.file.clone();
-        let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        items.push(MenuItem::new(format!("Open {name}")).on_select(move || open_file(w, file.clone())));
+        items.push(MenuItem::new(format!("Open {}", file_name(&file))).on_select(move || open_file(w, file.clone())));
     }
     let (export, copy) = (s.clone(), s.clone());
     items.push(MenuItem::new("Export file…").on_select(move || export_set(w, &export)));
@@ -39,7 +38,7 @@ pub(crate) fn other_sets(w: Ws) -> Vec<MenuItem> {
         .into_iter()
         .filter(|s| s.kind == SetKind::Named && !s.here)
         .map(|s| {
-            let used: Vec<String> = s.projects.iter().map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).collect();
+            let used: Vec<String> = s.projects.iter().map(|p| file_name(p)).collect();
             let used = if used.is_empty() { "no Project yet".to_string() } else { format!("in {}", used.join(", ")) };
             MenuItem::new(format!("{} · {used}", s.name)).on_select(move || use_here(w, &s))
         })

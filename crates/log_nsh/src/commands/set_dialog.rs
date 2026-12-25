@@ -1,42 +1,38 @@
 //! The New Set and Edit Set dialogs.
 
-use super::actions::{change, find, move_into, project_root, set_name_ok, set_taken};
-use super::cmds::add_set;
-use super::model::{self, CmdSet, SetKind};
+use super::actions::{create_set, project_root, same_items, save_set, set_name_ok, set_taken};
+use super::model::{CmdSet, SetKind, TermCmd, file_name};
 use super::state::SetForm;
-use super::store;
-use crate::command::ctx::Ctx;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::device::Device;
 use nsh_core::prelude::*;
-use serde_json::json;
 use std::path::PathBuf;
 
 /// Over this many rows the Devices scroll.
 const SCROLLS_OVER: usize = 6;
 
-/// New Set…: `for_cmd`, the command that moves into it once made (Move to Set › New Set…).
-pub(crate) fn open_new(w: Ws, for_cmd: Option<String>) {
+/// New Set…: `then_move`, the command that moves into it once made (Move to Set › New Set…).
+pub(crate) fn open_new(w: Ws, then_move: Option<TermCmd>) {
     if let Err(e) = project_root(w) {
         return w.say(e);
     }
-    let c = w.cmds;
-    c.set_name.set(String::new());
-    c.set_only.set(false);
-    c.set_devs.set(Vec::new());
-    c.set_projects.set(Vec::new());
-    c.set_form.set(Some(SetForm { edit: None, for_cmd }));
+    open(w, SetForm::New { then_move }, Vec::new(), Vec::new());
 }
 
 /// Edit Set….
 pub(crate) fn open_edit(w: Ws, s: &CmdSet) {
+    open(w, SetForm::Edit(s.clone()), s.devices.clone(), s.projects.clone());
+}
+
+fn open(w: Ws, form: SetForm, devices: Vec<String>, projects: Vec<PathBuf>) {
     let c = w.cmds;
     c.set_name.set(String::new());
-    c.set_only.set(!s.devices.is_empty());
-    c.set_devs.set(s.devices.clone());
-    c.set_projects.set(s.projects.clone());
-    c.set_form.set(Some(SetForm { edit: Some(s.clone()), for_cmd: None }));
+    c.set_only.set(!devices.is_empty());
+    c.set_devs.set(devices);
+    c.set_projects.set(projects);
+    c.set_bad.set(None);
+    c.set_form.set(Some(form));
 }
 
 fn close(w: Ws) {
@@ -68,7 +64,7 @@ fn ready(w: Ws) -> bool {
     if c.set_only.get() && c.set_devs.with(|d| d.is_empty()) {
         return false;
     }
-    if c.set_form.with(|f| f.as_ref().is_some_and(|f| f.edit.is_some())) {
+    if c.set_form.with(|f| matches!(f, Some(SetForm::Edit(_)))) {
         return true;
     }
     let name = c.set_name.get();
@@ -79,9 +75,9 @@ fn ready(w: Ws) -> bool {
 fn changed(w: Ws) -> bool {
     let c = w.cmds;
     let Some(form) = c.set_form.get_untracked() else { return false };
-    match form.edit {
-        Some(s) => untracked(|| chosen(w)) != s.devices || c.set_projects.get_untracked() != s.projects || c.set_only.get_untracked() == s.devices.is_empty(),
-        None => !c.set_name.with_untracked(|n| n.is_empty()) || c.set_only.get_untracked() || !c.set_devs.with_untracked(|d| d.is_empty()),
+    match form {
+        SetForm::Edit(s) => !same_items(&untracked(|| chosen(w)), &s.devices) || !same_items(&c.set_projects.get_untracked(), &s.projects) || c.set_only.get_untracked() == s.devices.is_empty(),
+        SetForm::New { .. } => !c.set_name.with_untracked(|n| n.is_empty()) || c.set_only.get_untracked() || !c.set_devs.with_untracked(|d| d.is_empty()),
     }
 }
 
@@ -93,37 +89,14 @@ fn confirm(w: Ws) {
         return;
     }
     let devs = untracked(|| chosen(w));
-    match form.edit {
-        None => create(w, devs, form.for_cmd),
-        Some(s) => save(w, &s, devs),
+    let done = match form {
+        SetForm::New { then_move } => create_set(w, &c.set_name.get_untracked(), &devs, then_move.as_ref()),
+        SetForm::Edit(s) => save_set(w, &s, &devs, &c.set_projects.get_untracked()),
+    };
+    match done {
+        Ok(()) => close(w),
+        Err(e) => c.set_bad.set(Some(e)),
     }
-}
-
-/// The same run as "Commands: Add Set…" with the name and Devices given; then
-/// the command that asked for the Set moves into it.
-fn create(w: Ws, devs: Vec<String>, for_cmd: Option<String>) {
-    let name = w.cmds.set_name.get_untracked().trim().to_string();
-    match add_set(&Ctx::shown(w).with_args(json!({ "name": name, "devices": devs }))) {
-        Ok(_) => {
-            close(w);
-            if let Some(cmd) = for_cmd.and_then(|n| find(w, &n)) {
-                move_into(w, &cmd, &model::sets_dir().join(format!("{name}.toml")));
-            }
-        }
-        Err(e) => w.say(e),
-    }
-}
-
-/// Save: the Devices and, for a named Set, the Projects, as one step of ⌘Z.
-fn save(w: Ws, s: &CmdSet, devs: Vec<String>) {
-    let projects = (s.kind == SetKind::Named).then(|| w.cmds.set_projects.get_untracked());
-    if devs != s.devices || projects.as_ref().is_some_and(|p| *p != s.projects) {
-        let f = s.file.clone();
-        if !change(w, &[&s.file], format!("Saved {}", s.label()), || store::set_meta(&f, projects.as_deref(), Some(&devs))) {
-            return;
-        }
-    }
-    close(w);
 }
 
 /// The dialog's layer.
@@ -148,23 +121,26 @@ pub(crate) fn overlay(w: Ws) -> impl IntoElement {
 fn card(w: Ws) -> View {
     let c = w.cmds;
     let Some(form) = c.set_form.get_untracked() else { return view() };
-    let title = match &form.edit {
-        None => "New Set".to_string(),
-        Some(s) => format!("Edit {}", s.label()),
+    let (title, label, id) = match &form {
+        SetForm::New { .. } => ("New Set".to_string(), "Create Set", "cmds-set-create"),
+        SetForm::Edit(s) => (format!("Edit {}", s.label()), "Save", "cmds-set-save"),
     };
     let mut card = dialog_card(size::DIALOG_MD).test_id("cmds-set-dialog").child(dialog_title(title));
-    if form.edit.is_none() {
-        card = card.child(name_field(w));
-    }
-    if let Some(n) = &form.for_cmd {
-        card = card.child(note(format!("/{n} moves into it."), NoteTone::Muted).test_id("cmds-set-moves"));
-    }
-    card = card.child(runs_on(w, form.edit.as_ref()));
-    if let Some(s) = form.edit.as_ref().filter(|s| s.kind == SetKind::Named) {
-        card = card.child(used_in(w, s));
-    }
-    let (label, id) = if form.edit.is_none() { ("Create Set", "cmds-set-create") } else { ("Save", "cmds-set-save") };
-    card.child(dialog_foot(vec![
+    card = match &form {
+        SetForm::New { then_move } => {
+            let card = card.child(name_field(w));
+            let card = match then_move {
+                Some(x) => card.child(note(format!("/{} moves into it.", x.name), NoteTone::Muted).test_id("cmds-set-moves")),
+                None => card,
+            };
+            card.child(runs_on(w, &[]))
+        }
+        SetForm::Edit(s) => {
+            let card = card.child(runs_on(w, &s.devices));
+            if s.kind == SetKind::Named { card.child(used_in(w, s)) } else { card }
+        }
+    };
+    card.child(message_slot("cmds-set", move || c.set_bad.get(), || None)).child(dialog_foot(vec![
         btn("Cancel", "cmds-set-cancel").on_press(move || close(w)),
         btn(label, id).primary(true).disabled(move || !ready(w)).on_press(move || confirm(w)),
     ]))
@@ -217,15 +193,15 @@ fn why_not_offered(w: Ws, x: &str) -> String {
 }
 
 /// "Every Device" or "Only these": the saved Devices that run commands, and
-/// what the Set already names and they do not offer.
-fn runs_on(w: Ws, s: Option<&CmdSet>) -> View {
+/// what the Set already names (`named`) and they do not offer.
+fn runs_on(w: Ws, named: &[String]) -> View {
     let c = w.cmds;
     let devs: Vec<Device> = w.dev.list().get_untracked().into_iter().filter(|d| d.kind.runs_commands()).collect();
     let mut rows: Vec<(String, Option<String>)> = Vec::new();
-    for x in s.map(|s| s.devices.clone()).unwrap_or_default() {
-        if !devs.iter().any(|d| d.name == x) {
-            let why = untracked(|| why_not_offered(w, &x));
-            rows.push((x, Some(why)));
+    for x in named {
+        if !devs.iter().any(|d| d.name == *x) {
+            let why = untracked(|| why_not_offered(w, x));
+            rows.push((x.clone(), Some(why)));
         }
     }
     rows.extend(devs.into_iter().map(|d| (d.name, None)));
@@ -273,7 +249,7 @@ fn used_in(w: Ws, s: &CmdSet) -> View {
     }
     let mut list = view();
     for p in all {
-        let shown = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let shown = file_name(&p);
         let shown = if root.as_ref() == Some(&p) { format!("{shown} (this Project)") } else { shown };
         let (at, x) = (p.clone(), p.clone());
         list = list.child(

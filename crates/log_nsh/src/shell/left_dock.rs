@@ -542,7 +542,7 @@ pub fn left_dock(w: Ws) -> View {
                     // ▾: New Set, a Set of another Project, a Set from a file.
                     let main = btn("New Command…", "cmds-new").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus);
                     return split_btn(main, "More ways to add commands", "cmds-add-more").on_press(
-                        move || crate::commands::new_dialog::open(w, None),
+                        move || crate::commands::new_command(w),
                         move |arrow| arrow.on_press_at(move |at| crate::commands::dock::add_menu(w, at)),
                     );
                 }

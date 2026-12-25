@@ -415,9 +415,17 @@ fn commands_run_from_where_they_are_managed() {
     until(&mut app, "following", |a| has(a, "following /var/log/api/api.log") && status(a) == "Running on stg-1");
     settle(&mut app, 300);
     assert_eq!(cancelled(), 0, "still running on the Device");
+    // Its file cannot be read any more: Stop is still there (commands-redesign 08).
+    let mine_file = cfg.join("commands.toml");
+    let whole = std::fs::read_to_string(&mine_file).unwrap();
+    std::fs::write(&mine_file, "[[command]\nbroken").unwrap();
+    settle(&mut app, 2500);
+    assert!(!shows(&app, "id:cmds-row-follow") && has(&app, "Stop"), "{:?}", texts(&app));
     click(&mut app, "cmd-try");
     until(&mut app, "stopped", |a| status(a) == "Stopped on stg-1");
     until(&mut app, "the fake saw the exec cancelled", |_| cancelled() == 1);
+    std::fs::write(&mine_file, whole).unwrap();
+    until(&mut app, "read again", |a| shows(a, "id:cmds-row-follow"));
     // Run again, then close its tab while it runs: ended the same.
     click(&mut app, "cmd-try");
     until(&mut app, "following again", |a| status(a) == "Running on stg-1" && ran(&fake).iter().filter(|c| *c == FOLLOW).count() == 2);

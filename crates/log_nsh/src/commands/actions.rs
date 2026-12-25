@@ -4,10 +4,13 @@ use crate::ws::{Page, Ws};
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
+use super::run::Run;
 use super::store::CmdText;
 use crate::commands::Draft;
+use crate::commands::Undo;
 use crate::commands::model;
 use crate::commands::store;
+use log_core::device::Kind;
 
 // ----- pins ------------------------------------------------------------------
 
@@ -44,13 +47,16 @@ pub fn pins(w: Ws) -> Vec<TermCmd> {
 
 // ----- undo ------------------------------------------------------------------
 
-/// The files `fs` as they are now (to put back).
-fn snapshot(fs: &[&Path]) -> Vec<(PathBuf, Option<String>)> {
+/// Files as they were, to put back (`None`: the file was not there).
+pub type Files = Vec<(PathBuf, Option<String>)>;
+
+/// The files `fs` as they are now.
+fn snapshot(fs: &[&Path]) -> Files {
     fs.iter().map(|f| (f.to_path_buf(), std::fs::read_to_string(f).ok())).collect()
 }
 
 /// Puts files back as they were (⌘Z, or the note's Undo).
-pub fn restore(w: Ws, files: Vec<(PathBuf, Option<String>)>) {
+pub fn restore(w: Ws, files: Files) {
     for (f, text) in files {
         match text {
             Some(t) => log_core::files::config_file::write_to(&f, &t),
@@ -79,12 +85,19 @@ pub(crate) fn change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce() ->
 
 /// [`change`] that gives back why it failed instead of saying it.
 pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let before = written(w, fs, change)?;
+    did(w, &done, Undo::Files(before));
+    Ok(())
+}
+
+/// Runs `change` on files `fs` and reads them again: the files as they were.
+/// When it fails they are put back, and why is given.
+fn written(w: Ws, fs: &[&Path], change: impl FnOnce() -> Result<(), String>) -> Result<Files, String> {
     let before = snapshot(fs);
     match change() {
         Ok(()) => {
             crate::commands::reload_now(w);
-            w.did(format!("{done} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Files(before));
-            Ok(())
+            Ok(before)
         }
         Err(e) => {
             // The first line only: the message may quote a part of the file.
@@ -93,6 +106,11 @@ pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce(
             Err(e)
         }
     }
+}
+
+/// Says `done` with Undo (⌘Z).
+fn did(w: Ws, done: &str, undo: Undo) {
+    w.did(format!("{done} · Undo {}", crate::kit::key_label("mod+z")), undo);
 }
 
 // ----- what the dock and the tab show -------------------------------------------
@@ -104,6 +122,17 @@ pub fn sets(w: Ws) -> Vec<CmdSet> {
 /// The Set file a new command goes in: "My commands".
 pub fn mine(w: Ws) -> PathBuf {
     w.cmds.loaded().with(|l| l.user.clone())
+}
+
+/// The command `name` of the Set file `file` (`None`: a built-in) as the files
+/// hold it now; `None` once it is gone.
+pub(super) fn command_at(w: Ws, file: Option<&Path>, name: &str) -> Option<TermCmd> {
+    w.cmds.loaded().with(|l| l.command_at(file, name))
+}
+
+/// `c` as the files hold it now, with its steps (the dock's rows hold a command without them).
+pub(super) fn whole(w: Ws, c: &TermCmd) -> TermCmd {
+    untracked(|| command_at(w, c.from.file(), &c.name)).unwrap_or_else(|| c.clone())
 }
 
 /// Why `c` (of `set`) cannot run here, or `None` when it can. The Log
@@ -122,29 +151,230 @@ pub fn why_not(w: Ws, set: Option<&CmdSet>, c: &TermCmd) -> Option<String> {
 
 // ----- the Commands tab -----------------------------------------------------------
 
+/// The Commands tab of `name` is open.
+fn is_open(w: Ws, name: &str) -> bool {
+    w.pages.with_untracked(|v| v.contains(&Page::Command(name.to_string())))
+}
+
+/// What the Commands tab of `name` holds, when it is the command of `file`:
+/// two Sets may each have one of that name.
+fn draft_of(w: Ws, file: Option<&Path>, name: &str) -> Option<Draft> {
+    w.cmds.drafts.with_untracked(|m| m.get(name).filter(|d| d.file.as_deref() == file).cloned())
+}
+
+fn is_running(w: Ws, name: &str) -> bool {
+    w.cmds.runs.with_untracked(|m| m.get(name).is_some_and(Run::running))
+}
+
 /// Opens the Commands tab of `c` (a built-in opens to read).
 pub fn edit(w: Ws, c: &TermCmd) {
-    let d = Draft {
-        file: c.from.file().map(Path::to_path_buf),
-        name: c.name.clone(),
-        about: c.about.clone(),
-        script: c.run.join("\n"),
-        args: c.args.clone(),
-        key: c.key.clone(),
-        types: c.types.clone(),
-        ask: c.ask,
-        ..Draft::default()
-    };
-    // Its Set is unfolded in the dock, so the row of the tab that shows is seen.
-    if w.cmds.folded.with_untracked(|f| f.contains(&d.file)) {
-        w.cmds.folded.update(|f| {
-            f.remove(&d.file);
+    open_tab(w, c);
+}
+
+/// [`edit`]; `false` when the tab shows a running command of the same name
+/// and another Set, which keeps it.
+pub(super) fn open_tab(w: Ws, c: &TermCmd) -> bool {
+    // The file may have changed since it was last looked at.
+    crate::commands::reload_now(w);
+    let c = whole(w, c);
+    let file = c.from.file().map(Path::to_path_buf);
+    let held = w.cmds.drafts.with_untracked(|m| m.get(&c.name).cloned());
+    let same = held.as_ref().is_some_and(|d| d.file == file);
+    if held.is_some() && !same {
+        if is_running(w, &c.name) {
+            w.say(format!("Another /{} is running in this tab: stop it first", c.name));
+            crate::ws::show_page(w, Page::Command(c.name.clone()));
+            return false;
+        }
+        // What the other one printed is not this one's.
+        w.cmds.runs.update(|m| {
+            m.remove(&c.name);
         });
     }
-    w.cmds.drafts.update(|m| {
-        m.entry(c.name.clone()).or_insert(d);
-    });
+    // Its Set is unfolded in the dock, so the row of the tab that shows is seen.
+    if w.cmds.folded.with_untracked(|f| f.contains(&file)) {
+        w.cmds.folded.update(|f| {
+            f.remove(&file);
+        });
+    }
+    if !(same && is_open(w, &c.name)) {
+        // The text is the file's; the Device and the values typed last stay with the command,
+        // the Devices to let go with the tab.
+        let held = held.unwrap_or_default();
+        let mut d = Draft { rev: held.rev + 1, opened: held.opened, ..Draft::of(&c) };
+        if same {
+            (d.dev, d.last_args, d.last_spec) = (held.dev, held.last_args, held.last_spec);
+        }
+        w.cmds.drafts.update(|m| {
+            m.insert(c.name.clone(), d);
+        });
+    }
     crate::ws::show_page(w, Page::Command(c.name.clone()));
+    true
+}
+
+/// The open tabs take the text of their files again where it changed outside
+/// them (another program, ⌘Z). One whose text could not be written keeps it.
+pub(super) fn follow_files(w: Ws) {
+    let now: Vec<(String, Draft)> = w.cmds.drafts.with_untracked(|m| {
+        m.iter()
+            .filter(|(name, d)| d.bad.is_empty() && d.file.is_some() && is_open(w, name))
+            .filter_map(|(name, d)| {
+                let now = Draft::of(&untracked(|| command_at(w, d.file.as_deref(), &d.name))?);
+                (!d.same_text(&now)).then(|| (name.clone(), now))
+            })
+            .collect()
+    });
+    if now.is_empty() {
+        return;
+    }
+    w.cmds.drafts.update(|m| {
+        for (name, now) in now {
+            if let Some(d) = m.get_mut(&name) {
+                d.take_text(now);
+            }
+        }
+    });
+}
+
+// ----- writing one command -------------------------------------------------------
+
+/// What is typed in the form of tab `page`: kept, and written to its file at
+/// once. Why it could not be written is said in the tab's head.
+pub(super) fn set_field(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
+    let Some(mut d) = w.cmds.drafts.with_untracked(|m| m.get(page).cloned()) else { return };
+    f(&mut d);
+    if let Some(file) = d.file.clone() {
+        let text = d.text();
+        d.bad = store::put(&file, Some(&d.name), &text).err().unwrap_or_default();
+        d.args = text.args;
+    }
+    w.cmds.drafts.update(|m| {
+        m.insert(page.to_string(), d);
+    });
+    crate::commands::reload_now(w);
+}
+
+/// The command `name` of `file` to change and write: the file's, or what its
+/// tab holds while that is not written yet.
+fn text_now(w: Ws, file: &Path, name: &str) -> Result<CmdText, String> {
+    // The file may have changed since it was last looked at.
+    crate::commands::reload_now(w);
+    if let Some(d) = draft_of(w, Some(file), name).filter(|d| !d.bad.is_empty() && is_open(w, name)) {
+        return Ok(d.text());
+    }
+    untracked(|| command_at(w, Some(file), name)).map(|c| CmdText::from(&c)).ok_or_else(|| format!("/{name} is gone from its file"))
+}
+
+/// Ask before running, on or off.
+pub(super) fn set_ask(w: Ws, c: &TermCmd, ask: bool) {
+    let said = if ask { format!("/{} asks before running", c.name) } else { format!("/{} no longer asks before running", c.name) };
+    change_options(w, c, said, ask, c.types.clone());
+}
+
+/// The Connection Types it runs on (none: every type).
+pub(super) fn set_types(w: Ws, c: &TermCmd, types: Vec<Kind>) {
+    let on = if types.is_empty() { "SSH and ADB Devices".to_string() } else { format!("{} Devices only", types.iter().map(|k| k.label()).collect::<Vec<_>>().join(", ")) };
+    change_options(w, c, format!("/{} runs on {on}", c.name), c.ask, types);
+}
+
+fn change_options(w: Ws, c: &TermCmd, said: String, ask: bool, types: Vec<Kind>) {
+    let Some(file) = c.from.file() else { return };
+    let was = Undo::Options { file: file.to_path_buf(), name: c.name.clone(), ask: c.ask, types: c.types.clone() };
+    match set_options(w, file, &c.name, ask, types) {
+        Ok(()) => did(w, &said, was),
+        Err(e) => w.say(e),
+    }
+}
+
+/// Writes the options of the command `name` of `file`; its tab follows. Text
+/// typed there and not written yet is written with them.
+pub(super) fn set_options(w: Ws, file: &Path, name: &str, ask: bool, types: Vec<Kind>) -> Result<(), String> {
+    let text = CmdText { ask, types, ..text_now(w, file, name)? };
+    store::put(file, Some(name), &text)?;
+    w.cmds.drafts.update(|m| {
+        if let Some(d) = m.get_mut(name).filter(|d| d.file.as_deref() == Some(file)) {
+            d.ask = text.ask;
+            d.types = text.types;
+            d.bad.clear();
+        }
+    });
+    crate::commands::reload_now(w);
+    Ok(())
+}
+
+/// `typed` as a command's name, or why it cannot be a new one's.
+pub(super) fn check_name(w: Ws, typed: &str) -> Result<String, String> {
+    let name = typed.trim().trim_start_matches('/');
+    if !model::name_ok(name) {
+        return Err(model::BAD_NAME.to_string());
+    }
+    if find(w, name).is_some() {
+        return Err(format!("/{name} is already a command"));
+    }
+    Ok(name.to_string())
+}
+
+/// Rename…: gives `c` the name `typed`, or says why not.
+pub(super) fn rename(w: Ws, c: &TermCmd, typed: &str) -> Result<(), String> {
+    if typed.trim().trim_start_matches('/') == c.name {
+        return Ok(());
+    }
+    let name = check_name(w, typed)?;
+    let Some(file) = c.from.file() else { return Err(format!("/{} is built in: it cannot be renamed", c.name)) };
+    set_name(w, file, &c.name, &name)?;
+    did(w, &format!("Renamed /{} to /{name}", c.name), Undo::Renamed { file: file.to_path_buf(), from: c.name.clone(), to: name });
+    Ok(())
+}
+
+/// Writes the name `to` for the command `from` of `file`; its pin, its tab and
+/// what it last printed follow.
+pub(super) fn set_name(w: Ws, file: &Path, from: &str, to: &str) -> Result<(), String> {
+    let held = || draft_of(w, Some(file), from);
+    // A run goes on under the name it started with.
+    if held().is_some() && is_running(w, from) {
+        return Err(format!("/{from} is running: stop it, then rename it"));
+    }
+    let text = CmdText { name: to.to_string(), ..text_now(w, file, from)? };
+    // The pin is by name: the one of a command that hides this one is not its.
+    let pin = pinned(w, from) && untracked(|| find(w, from)).is_some_and(|c| c.from.file() == Some(file));
+    store::put(file, Some(from), &text)?;
+    if pin {
+        toggle_pin(w, from);
+        if !pinned(w, to) {
+            toggle_pin(w, to);
+        }
+    }
+    if let Some(mut d) = held() {
+        d.name = to.to_string();
+        d.args = text.args;
+        d.bad.clear();
+        w.cmds.drafts.update(|m| {
+            m.remove(from);
+            m.insert(to.to_string(), d);
+        });
+        w.cmds.runs.update(|m| {
+            // What an earlier command of the new name printed is not this one's.
+            m.remove(to);
+            if let Some(r) = m.remove(from) {
+                m.insert(to.to_string(), r);
+            }
+        });
+        let (old, new) = (Page::Command(from.to_string()), Page::Command(to.to_string()));
+        if w.pages.with_untracked(|v| v.contains(&old)) {
+            w.pages.update(|v| {
+                v.retain(|p| *p != new);
+                for p in v.iter_mut().filter(|p| **p == old) {
+                    *p = new.clone();
+                }
+            });
+        }
+        if w.page.with_untracked(|p| p.as_ref() == Some(&old)) {
+            w.page.set(Some(new));
+        }
+    }
+    crate::commands::reload_now(w);
+    Ok(())
 }
 
 /// A name not taken by a built-in or another command of this Project.
@@ -161,12 +391,7 @@ pub fn new_command(w: Ws) {
 /// Create: writes `text` into the Set file `f` and opens its tab; says so with Undo.
 pub(super) fn add_command(w: Ws, f: &Path, text: CmdText) -> Result<(), String> {
     let name = text.name.clone();
-    let before = snapshot(&[f]);
-    if let Err(e) = store::put(f, None, &text) {
-        restore(w, before);
-        return Err(e);
-    }
-    crate::commands::reload_now(w);
+    let before = written(w, &[f], || store::put(f, None, &text))?;
     // A filter that would hide the new command goes.
     let q = w.cmds.q.get_untracked().to_lowercase();
     if !q.is_empty() && !name.to_lowercase().contains(&q) {
@@ -174,10 +399,10 @@ pub(super) fn add_command(w: Ws, f: &Path, text: CmdText) -> Result<(), String> 
     }
     // What an earlier command of this name left in a tab is not this one's.
     forget(w, &name);
-    if let Some(c) = sets(w).into_iter().find(|s| s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == name)) {
+    if let Some(c) = untracked(|| command_at(w, Some(f), &name)) {
         edit(w, &c);
     }
-    w.did(format!("Added /{name} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Made { files: before, name });
+    did(w, &format!("Added /{name}"), Undo::Made { files: before, file: f.to_path_buf(), name });
     Ok(())
 }
 
@@ -191,10 +416,13 @@ fn forget(w: Ws, name: &str) {
     });
 }
 
-/// Closes the Commands tab of a command that is gone.
-pub(super) fn close_tab(w: Ws, name: &str) {
-    crate::ws::close_page(w, &Page::Command(name.to_string()));
-    forget(w, name);
+/// Closes the Commands tab of the command `name` of `file`, which is gone; one
+/// of another Set's command of that name stays.
+pub(super) fn close_tab(w: Ws, file: &Path, name: &str) {
+    if draft_of(w, Some(file), name).is_some() {
+        crate::ws::close_page(w, &Page::Command(name.to_string()));
+        forget(w, name);
+    }
 }
 
 /// Delete: the command leaves its file (⌘Z puts it back); its tab closes.
@@ -209,7 +437,7 @@ pub(crate) fn try_delete(w: Ws, c: &TermCmd) -> Result<(), String> {
     let Some(f) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be deleted", c.name)) };
     let name = c.name.clone();
     try_change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ()))?;
-    close_tab(w, &name);
+    close_tab(w, &f, &name);
     Ok(())
 }
 
@@ -232,19 +460,27 @@ pub(crate) fn try_move_into(w: Ws, c: &TermCmd, to: &Path) -> Result<(), String>
     if target.is_some_and(|s| s.cmds.iter().any(|x| x.name == c.name)) {
         return Err(format!("{label} has a /{} already: rename one of them first", c.name));
     }
-    let text = CmdText { name: c.name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: c.key.clone(), types: c.types.clone(), ask: c.ask };
-    let name = c.name.clone();
-    let to2 = to.to_path_buf();
-    try_change(w, &[&from, to], format!("/{name} moved to {label}"), || {
-        store::put(&to2, None, &text)?;
-        store::remove(&from, &name).map(|_| ())
-    })?;
+    let text = text_now(w, &from, &c.name)?;
+    let files = written(w, &[&from, to], || put_across(&from, to, &text))?;
+    move_tab(w, &c.name, &from, to);
+    did(w, &format!("/{} moved to {label}", c.name), Undo::Moved { files, name: c.name.clone(), from, to: to.to_path_buf() });
+    Ok(())
+}
+
+/// Writes `text` in the Set file `to` and takes it out of `from`.
+fn put_across(from: &Path, to: &Path, text: &CmdText) -> Result<(), String> {
+    store::put(to, None, text)?;
+    store::remove(from, &text.name).map(|_| ())
+}
+
+/// The Commands tab of the command `name` of `from` is now that of `to`'s.
+pub(super) fn move_tab(w: Ws, name: &str, from: &Path, to: &Path) {
     w.cmds.drafts.update(|m| {
-        if let Some(d) = m.get_mut(&name).filter(|d| d.file.as_ref() == Some(&from)) {
+        if let Some(d) = m.get_mut(name).filter(|d| d.file.as_deref() == Some(from)) {
             d.file = Some(to.to_path_buf());
+            d.bad.clear();
         }
     });
-    Ok(())
 }
 
 /// Duplicate: a copy in the same Set (a built-in's in My commands), opened in its tab.
@@ -271,11 +507,14 @@ fn copy_into(w: Ws, c: &TermCmd, to: Source) -> Result<TermCmd, String> {
         Source::User(_) => "My commands".to_string(),
         _ => sets(w).into_iter().find(|s| s.file == f).map(|s| s.label()).unwrap_or_default(),
     };
+    crate::commands::reload_now(w);
     let name = free_name(w, &format!("{}-copy", c.name));
-    let text = CmdText { name: name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask };
-    let f2 = f.clone();
-    try_change(w, &[&f], format!("Made /{name} in {label}: change it there"), || store::put(&f2, None, &text))?;
-    Ok(TermCmd { name, args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: String::new(), types: c.types.clone(), ask: c.ask, from: to })
+    let copy = TermCmd { name: name.clone(), key: String::new(), from: to, ..whole(w, c) };
+    let files = written(w, &[&f], || store::put(&f, None, &CmdText::from(&copy)))?;
+    // What an earlier command of this name left in a tab is not this one's.
+    forget(w, &name);
+    did(w, &format!("Made /{name} in {label}: change it there"), Undo::Made { files, file: f, name });
+    Ok(copy)
 }
 
 // ----- Sets --------------------------------------------------------------------
@@ -301,6 +540,63 @@ pub(super) fn project_root(w: Ws) -> Result<PathBuf, String> {
     w.cmds.loaded().with_untracked(|l| l.root.clone()).ok_or_else(|| format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()))
 }
 
+/// Makes the Set `name`, used in this Project and run on `devices` (none:
+/// every Device), and moves `then_move` into it: one step of ⌘Z.
+pub(super) fn create_set(w: Ws, name: &str, devices: &[String], then_move: Option<&TermCmd>) -> Result<(), String> {
+    let name = name.trim();
+    if !set_name_ok(name) {
+        return Err(format!("\"{name}\" cannot be a Set's name: letters, digits, spaces, - _ and ., not first"));
+    }
+    if set_taken(w, name) {
+        return Err(format!("You have a Set named {name} already"));
+    }
+    if let Some(d) = devices.iter().find(|d| w.dev.get(d).is_none()) {
+        return Err(format!("there is no Device \"{d}\""));
+    }
+    let root = project_root(w)?;
+    let f = model::sets_dir().join(format!("{name}.toml"));
+    let made = format!("Made the Set {name} in {}", crate::commands::project_name(w));
+    let Some((c, from)) = then_move.and_then(|c| Some((c, c.from.file()?))) else {
+        return try_change(w, &[&f], made, || store::create(&f, &[root], devices));
+    };
+    let text = text_now(w, from, &c.name)?;
+    let files = written(w, &[&f, from], || {
+        store::create(&f, &[root], devices)?;
+        put_across(from, &f, &text)
+    })?;
+    move_tab(w, &c.name, from, &f);
+    did(w, &format!("{made}, with /{}", c.name), Undo::Moved { files, name: c.name.clone(), from: from.to_path_buf(), to: f });
+    Ok(())
+}
+
+/// Edit Set…'s Save: writes what is not as it was in `was`, the Set as the
+/// dialog opened on it. What others changed in it since stays.
+pub(super) fn save_set(w: Ws, was: &CmdSet, devices: &[String], projects: &[PathBuf]) -> Result<(), String> {
+    crate::commands::reload_now(w);
+    let Some(now) = sets(w).into_iter().find(|s| s.file == was.file) else {
+        return Err(format!("{} is gone: its file was deleted", was.label()));
+    };
+    let devs = (!same_items(devices, &was.devices)).then_some(devices);
+    let used = (was.kind == SetKind::Named && !same_items(projects, &was.projects)).then(|| {
+        let mut v: Vec<PathBuf> = now.projects.into_iter().filter(|p| projects.contains(p) || !was.projects.contains(p)).collect();
+        for p in projects {
+            if !was.projects.contains(p) && !v.contains(p) {
+                v.push(p.clone());
+            }
+        }
+        v
+    });
+    if devs.is_none() && used.is_none() {
+        return Ok(());
+    }
+    try_change(w, &[&was.file], format!("Saved {}", was.label()), || store::set_meta(&was.file, used.as_deref(), devs))
+}
+
+/// The same items, whatever their order (ticked off and on again, one goes last).
+pub(super) fn same_items<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && a.iter().all(|x| b.contains(x))
+}
+
 /// Use here: the Set is used in this Project too.
 pub fn use_here(w: Ws, set: &CmdSet) {
     if let Err(e) = try_use_here(w, set) {
@@ -321,7 +617,7 @@ pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
 
 /// Remove from this Project: the Set stays, used elsewhere.
 pub fn remove_here(w: Ws, set: &CmdSet) {
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return };
+    let Ok(root) = project_root(w) else { return };
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
     change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
@@ -366,19 +662,14 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
         Ok((c, _)) => c,
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else {
-        return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
-    };
+    let root = project_root(w)?;
     let base = model::set_name(path);
     let name = if set_taken(w, &base) { (2..).map(|i| format!("{base}-{i}")).find(|n| !set_taken(w, n)).expect("free") } else { base };
     let f = model::sets_dir().join(format!("{name}.toml"));
-    let before = snapshot(&[&f]);
-    let written = std::fs::create_dir_all(model::sets_dir()).and_then(|_| log_core::fs_util::write_atomic(&f, text.as_bytes())).map_err(|e| e.to_string()).and_then(|_| store::set_meta(&f, Some(&[root]), None));
-    if let Err(e) = written {
-        restore(w, before);
-        return Err(e);
-    }
-    crate::commands::reload_now(w);
+    let before = written(w, &[&f], || {
+        std::fs::create_dir_all(model::sets_dir()).and_then(|_| log_core::fs_util::write_atomic(&f, text.as_bytes())).map_err(|e| e.to_string())?;
+        store::set_meta(&f, Some(&[root]), None)
+    })?;
     let n = cmds.len();
     let warn: Vec<String> = w.cmds.loaded().with(|l| cmds.iter().filter_map(|c| l.cmds.iter().find(|x| x.name == c.name).filter(|x| x.from.file() != Some(&f)).map(|x| format!("/{} is hidden by the {}'s", c.name, l.set_of(&x.from).map(|s| s.label()).unwrap_or_default()))).collect());
     let count = crate::kit::plural(n, "command");
@@ -388,7 +679,7 @@ pub(crate) fn import_file(w: Ws, path: &Path) -> Result<String, String> {
     } else {
         format!("Added {name} ({count}): {}", warn.join(" · "))
     };
-    w.did(said, crate::commands::Undo::Files(before));
+    w.did(said, Undo::Files(before));
     Ok(name)
 }
 
@@ -408,13 +699,10 @@ pub fn name_for(line: &str) -> String {
 
 /// Save: the `!` line becomes a command of My commands.
 pub fn save_line(w: Ws, line: &str, name: &str) {
-    let name = name.trim().trim_start_matches('/').to_string();
-    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
-        return w.say("A command's name is letters, digits, - and _".into());
-    }
-    if find(w, &name).is_some() || model::builtins().iter().any(|b| b.name == name) {
-        return w.say(format!("/{name} is already a command: choose another name"));
-    }
+    let name = match check_name(w, name) {
+        Ok(n) => n,
+        Err(e) => return w.say(e),
+    };
     let f = mine(w);
     let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![line.trim_start_matches('!').trim().to_string()], ..CmdText::default() };
     let f2 = f.clone();
@@ -426,6 +714,12 @@ pub fn save_line(w: Ws, line: &str, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ticked_list_is_the_same_in_any_order() {
+        assert!(same_items(&["a", "b"], &["b", "a"]));
+        assert!(!same_items(&["a"], &["a", "b"]) && !same_items(&["a", "c"], &["a", "b"]));
+    }
 
     #[test]
     fn a_line_is_saved_as_its_first_word() {

@@ -15,10 +15,8 @@
 
 use crate::commands::CmdView;
 use crate::commands::Draft;
-use crate::commands::edit;
+use super::actions::{command_at, open_tab};
 use crate::commands::engine;
-use crate::commands::model;
-use crate::commands::sets;
 use crate::commands::why_not;
 use crate::ws::Page;
 use crate::ws::Ws;
@@ -159,10 +157,7 @@ fn set_draft(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
 /// The command of tab `page` as the files hold it now.
 fn command(w: Ws, page: &str) -> Option<TermCmd> {
     let d = draft(w, page)?;
-    match &d.file {
-        None => model::builtins().into_iter().find(|c| c.name == d.name),
-        Some(f) => sets(w).into_iter().find(|s| &s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == d.name)),
-    }
+    command_at(w, d.file.as_deref(), &d.name)
 }
 
 /// Why `c` does not run from here, or `None`.
@@ -188,7 +183,9 @@ pub fn run_in_tab(w: Ws, c: &TermCmd, shown: Option<String>) {
     if let Some(y) = why_not_run(w, c) {
         return w.say(y);
     }
-    edit(w, c);
+    if !open_tab(w, c) {
+        return;
+    }
     set_draft(w, &c.name, |d| d.view = CmdView::Result);
     choose(w, &c.name, true, false, shown);
 }

@@ -12,30 +12,30 @@ use nsh_testing::Headless;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-fn texts(app: &Headless) -> Vec<String> {
+pub fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
 }
 
-fn shows(app: &Headless, sel: &str) -> bool {
+pub fn shows(app: &Headless, sel: &str) -> bool {
     app.screen().count(sel).unwrap_or(0) > 0
 }
 
-fn settle(app: &mut Headless, ms: u64) {
+pub fn settle(app: &mut Headless, ms: u64) {
     app.wait(Duration::from_millis(ms)).unwrap();
 }
 
-fn press(app: &mut Headless, id: &str) {
+pub fn press(app: &mut Headless, id: &str) {
     app.press(&format!("id:{id}")).unwrap_or_else(|e| panic!("{id}: {e}\n{:?}", texts(app)));
     settle(app, 200);
 }
 
-fn type_in(app: &mut Headless, id: &str, text: &str) {
+pub fn type_in(app: &mut Headless, id: &str, text: &str) {
     app.clear(&format!("id:{id}")).unwrap();
     app.type_text(&format!("id:{id}"), text).unwrap();
     settle(app, 200);
 }
 
-fn value(app: &Headless, id: &str) -> String {
+pub fn value(app: &Headless, id: &str) -> String {
     app.screen().input_text(&format!("id:{id}")).unwrap().unwrap_or_default().to_string()
 }
 
@@ -43,7 +43,7 @@ fn can_press(app: &Headless, id: &str) -> bool {
     app.screen().enabled(&format!("id:{id}")).unwrap()
 }
 
-fn key(app: &mut Headless, k: &str) {
+pub fn key(app: &mut Headless, k: &str) {
     app.press_key(k).unwrap();
     settle(app, 200);
 }
@@ -56,28 +56,28 @@ fn palette(app: &mut Headless, q: &str, id: &str) {
 }
 
 /// The item `item` of the menu a right click on `id` opens.
-fn menu_of(app: &mut Headless, id: &str, item: &str) {
+pub fn menu_of(app: &mut Headless, id: &str, item: &str) {
     app.right_click(&format!("id:{id}")).unwrap();
     settle(app, 100);
     app.choose_menu_item(item).unwrap_or_else(|e| panic!("{item}: {e}"));
     settle(app, 200);
 }
 
-fn read(f: &Path) -> String {
+pub fn read(f: &Path) -> String {
     std::fs::read_to_string(f).unwrap_or_default()
 }
 
 /// The app on a log of the Project `shop`, with the Commands dock: SSH Devices prod-2 (tag
 /// prod) and stg-1, a Browser Device, /smoke in the Project, /deploy in My commands, and the
 /// Set "ops" used here, which names a tag and a Device that is gone.
-struct Setup {
-    app: Headless,
-    root: PathBuf,
-    proj: PathBuf,
-    cfg: PathBuf,
+pub struct Setup {
+    pub app: Headless,
+    pub root: PathBuf,
+    pub proj: PathBuf,
+    pub cfg: PathBuf,
 }
 
-fn setup(tag: &str) -> Setup {
+pub fn setup(tag: &str) -> Setup {
     let root = std::env::temp_dir().join(format!("log_nsh_cmd_dialogs_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let proj = root.join("shop");

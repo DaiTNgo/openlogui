@@ -12,7 +12,7 @@
 //! Project), and named Sets in `command-sets/` of the config folder, each used
 //! in the Projects it lists and run on the Devices it lists. Every change is
 //! written to its file at once ([`store`]) and taken back with ⌘Z (the files
-//! as they were, [`restore`]). The Terminal reads the files again.
+//! as they were, [`Undo`]). The Terminal reads the files again.
 
 mod undo;
 pub use undo::Undo;
@@ -39,6 +39,6 @@ pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 
-pub(crate) use actions::{copy, delete, edit, find, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, why_not};
+pub(crate) use actions::{copy, delete, edit, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, save_line, sets, show_dock, toggle_pin, why_not};
 pub(crate) use cmds::{import_dialog, install};
 pub(crate) use state::{CmdView, Cmds, Draft};
