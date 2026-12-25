@@ -4,7 +4,7 @@
 use super::shell::{focus_term, shell_input};
 use super::{Conn, side};
 use crate::kit::*;
-use crate::kit::ansi::PasteMode;
+use crate::kit::ansi::ProgramModes;
 use crate::kit::tokens::AppTheme;
 use crate::ws::*;
 use log_core::device::ShellIn;
@@ -92,7 +92,7 @@ fn encode(text: &str, bracketed: bool) -> String {
 }
 
 /// Paste of the Shell's menu: the clipboard's text goes the way of the shortcut's.
-pub(crate) fn paste_clipboard(w: Ws, name: &str, mode: &PasteMode) {
+pub(crate) fn paste_clipboard(w: Ws, name: &str, mode: &ProgramModes) {
     let (name, mode) = (name.to_string(), mode.clone());
     // The window's: the menu that asked closes meanwhile.
     w.root.run(|| {

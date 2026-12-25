@@ -146,7 +146,10 @@ pub(super) fn term_api(name: &str) -> Option<std::rc::Rc<TerminalApi>> {
 pub(super) fn write_term(name: &str, bytes: &[u8]) {
     side(name, |s| {
         s.transcript.extend_from_slice(bytes);
-        replay::keep_last(&mut s.transcript, TRANSCRIPT_MAX);
+        // Cut now and then, not on every write: a cut moves all that stays.
+        if s.transcript.len() > TRANSCRIPT_MAX + TRANSCRIPT_MAX / 4 {
+            replay::keep_last(&mut s.transcript, TRANSCRIPT_MAX);
+        }
     });
     if let Some(api) = term_api(name) {
         api.write_bytes(bytes);
