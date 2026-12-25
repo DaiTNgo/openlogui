@@ -22,6 +22,7 @@ use nsh_base::{MenuEvent, menu, theme};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
+use std::borrow::Borrow;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -83,9 +84,9 @@ fn state_color(s: &State) -> AdaptiveColor {
     }
 }
 
-/// What the Transfers of the Device say in the bar.
+/// What the Transfers of one Device (the status bar) or of several (the title bar) say.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Phase {
+pub(crate) enum Phase {
     Running,
     /// Ended well a moment ago.
     Done,
@@ -94,18 +95,20 @@ enum Phase {
 }
 
 #[derive(Clone, PartialEq, Debug)]
-struct Progress {
-    phase: Phase,
+pub(crate) struct Progress {
+    pub(crate) phase: Phase,
     /// All up, all down, or `None`: both.
-    up: Option<bool>,
+    pub(crate) up: Option<bool>,
     /// `app.log`, `3 files`, `Install shop.apk`.
-    what: String,
-    pct: u8,
+    pub(crate) what: String,
+    pub(crate) pct: u8,
     speed: Option<u64>,
+    /// The Transfers it speaks of, by id (unique across Devices: one counter gives them).
+    pub(crate) ids: Vec<u64>,
 }
 
 impl Progress {
-    fn icon(&self) -> nsh_icon::Icon {
+    pub(crate) fn icon(&self) -> nsh_icon::Icon {
         match (self.phase, self.up) {
             (Phase::Done, _) => Lucide::Check,
             (Phase::Failed, _) => Lucide::CircleAlert,
@@ -116,7 +119,7 @@ impl Progress {
     }
 
     /// The whole of it, for the tooltip and screen readers (with no number that ticks).
-    fn said(&self) -> String {
+    pub(crate) fn said(&self) -> String {
         let doing = match (self.phase, self.up) {
             (Phase::Failed, _) => return self.what.clone(),
             (Phase::Running, Some(true)) => "Uploading",
@@ -130,7 +133,7 @@ impl Progress {
     }
 
     /// The percentage, and the speed where there is room.
-    fn numbers(&self, speed: bool) -> String {
+    pub(crate) fn numbers(&self, speed: bool) -> String {
         match self.speed.filter(|_| speed) {
             Some(b) => format!("{}% · {}/s", self.pct, format_bytes(b)),
             None => format!("{}%", self.pct),
@@ -162,9 +165,16 @@ fn pct_of(ts: &[&Transfer]) -> u8 {
     pct.min(100) as u8
 }
 
-/// What the bar shows of `all`. `from` is the first Transfer of the run now going on: those of it that
-/// ended still count, so the percentage does not fall as each file ends. It is forgotten when the run ends.
-fn progress(all: &[Transfer], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
+/// A failure not seen in its Transfers panel yet (`seen`: the Device's `fails_seen`).
+pub(crate) fn unseen_failure(t: &Transfer, seen: &[u64]) -> bool {
+    t.finished && !t.cancelled && t.error.is_some() && !seen.contains(&t.id)
+}
+
+/// What a bar shows of `all`, of one Device or of several. `from` is the first Transfer of the run now going
+/// on: those of it that ended still count, so the percentage does not fall as each file ends. It is forgotten
+/// when the run ends.
+pub(crate) fn progress<T: Borrow<Transfer>>(all: &[T], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
+    let all: Vec<&Transfer> = all.iter().map(Borrow::<Transfer>::borrow).collect();
     let first = all.iter().filter(|t| t.running()).map(|t| t.id).min();
     let going = first.is_some();
     let start = match (from.get(), first) {
@@ -173,23 +183,34 @@ fn progress(all: &[Transfer], seen: &[u64], from: &Cell<Option<u64>>, now: u64) 
     };
     from.set(start);
     let good = |t: &&Transfer| !t.editing && !t.cancelled && t.error.is_none();
-    let run: Vec<&Transfer> = all.iter().filter(|t| start.is_some_and(|s| t.id >= s)).filter(good).collect();
+    let run: Vec<&Transfer> = all.iter().copied().filter(|t| start.is_some_and(|s| t.id >= s)).filter(good).collect();
     let up = |ts: &[&Transfer]| ts.first().map(|t| t.up).filter(|up| ts.iter().all(|t| t.up == *up));
+    let ids = |ts: &[&Transfer]| ts.iter().map(|t| t.id).collect::<Vec<_>>();
     if going {
         let speeds: Vec<u64> = all.iter().filter(|t| t.running() && !t.waiting).filter_map(|t| t.speed(now)).collect();
-        return Some(Progress { phase: Phase::Running, up: up(&run), what: what_of(&run), pct: pct_of(&run), speed: (!speeds.is_empty()).then(|| speeds.iter().sum()) });
+        return Some(Progress { phase: Phase::Running, up: up(&run), what: what_of(&run), pct: pct_of(&run), speed: (!speeds.is_empty()).then(|| speeds.iter().sum()), ids: ids(&run) });
     }
-    let failed = all.iter().filter(|t| t.finished && !t.cancelled && t.error.is_some() && !seen.contains(&t.id)).count();
-    if failed > 0 {
+    let failed: Vec<&Transfer> = all.iter().copied().filter(|t| unseen_failure(t, seen)).collect();
+    if !failed.is_empty() {
         from.set(None);
-        return Some(Progress { phase: Phase::Failed, up: None, what: format!("{} failed", plural(failed, "transfer")), pct: 0, speed: None });
+        return Some(Progress { phase: Phase::Failed, up: None, what: format!("{} failed", plural(failed.len(), "transfer")), pct: 0, speed: None, ids: ids(&failed) });
     }
     if all.iter().any(|t| t.fresh) {
-        let ended: Vec<&Transfer> = if run.is_empty() { all.iter().filter(|t| t.fresh).collect() } else { run };
-        return Some(Progress { phase: Phase::Done, up: up(&ended), what: what_of(&ended), pct: 100, speed: None });
+        let ended: Vec<&Transfer> = if run.is_empty() { all.iter().copied().filter(|t| t.fresh).collect() } else { run };
+        return Some(Progress { phase: Phase::Done, up: up(&ended), what: what_of(&ended), pct: 100, speed: None, ids: ids(&ended) });
     }
     from.set(None);
     None
+}
+
+/// A press on what a bar says of Transfers: the right dock of `name`'s tab shows them.
+pub(crate) fn show_transfers(w: Ws, name: &str) {
+    w.dev.update(name, |rt| {
+        rt.dock = true;
+        rt.panel = DPanel::Transfers;
+        rt.view = DView::Shell;
+    });
+    w.dock_front.set(Dock::Right);
 }
 
 /// A menu that opens upwards from an item of the bar.
@@ -371,14 +392,7 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
                     .child(ui(move || get(&|p| p.numbers(!no_speed.get()))).text_color(theme().fg_2()).test_id("dev-xnumbers"))
             });
         }
-        chip.on_press(move || {
-            devs.update(&n, |rt| {
-                rt.dock = true;
-                rt.panel = DPanel::Transfers;
-                rt.view = DView::Shell;
-            });
-            w.dock_front.set(Dock::Right);
-        })
+        chip.on_press(move || show_transfers(w, &n))
         .tooltip(tip_live(move || get(&|p| if p.phase == Phase::Running { format!("{} · {}", p.said(), p.numbers(true)) } else { p.said() })))
     }))
 }
@@ -523,6 +537,17 @@ mod tests {
         assert_eq!(progress(&[bad.clone()], &[], &from, 0).unwrap().what, "1 transfer failed");
         assert_eq!(progress(&[bad], &[1], &from, 0), None);
         assert_eq!(progress(&[Transfer { finished: true, cancelled: true, ..t(2, true, 5, 10) }], &[], &from, 0), None);
+    }
+
+    #[test]
+    fn several_devices_are_one_sum() {
+        let from = Cell::new(None);
+        let (a, b) = (vec![t(1, false, 100, 100)], vec![t(2, false, 0, 300)]);
+        let all: Vec<&Transfer> = a.iter().chain(&b).collect();
+        let both = progress(&all, &[], &from, 0).unwrap();
+        assert_eq!((both.what.as_str(), both.pct, both.ids), ("2 files", 25, vec![1, 2]));
+        let bad = Transfer { finished: true, error: Some("No space".into()), ..t(3, true, 5, 10) };
+        assert_eq!(progress(&[&bad], &[], &Cell::new(None), 0).unwrap().ids, vec![3]);
     }
 
     #[test]

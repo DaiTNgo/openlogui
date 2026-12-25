@@ -44,6 +44,7 @@ pub fn title(w: Ws) -> TitleBarElement {
     // when they come into full screen; Windows caption buttons; GNOME buttons), the minimum height of the
     // system's title bar area and the window drag. The look (height, ground, line) is ours; our own
     // padding sits on the inner row and adds to the controls' room.
+    let width = BarWidth::new(computed(|| false));
     title_bar()
         .h(px(size::TITLE_BAR_H))
         .bg(theme().muted)
@@ -62,6 +63,7 @@ pub fn title(w: Ws) -> TitleBarElement {
                 .pr(px(sp::MD))
                 // Empty parts of the row drag the window too (the bar's own drag sits under this row).
                 .window_drag(true)
+                .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0))
             .child(view().min_w(px(0.0)).px_2().py_1().rounded_md().hover_bg().label("Project").test_id("project").child(ui(move || SharedString::from(project.get())).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD)))
             // The shown Log Space, once there is one: the start page has none to name.
             .child(when(move || w.file.with(|f| f.is_some()), move || view().min_w(px(0.0)).flex_row().items_center().gap_1().child(ui("/").text_color(theme().ghost())).child(
@@ -78,6 +80,7 @@ pub fn title(w: Ws) -> TitleBarElement {
                     .child(ui(move || SharedString::from(if crate::live::shown(w).is_some() { "live" } else { "static" })).text_xs().text_color(theme().muted_foreground)),
             )))
             .child(spacer())
+            .child(super::title_transfers::item(w, width))
             .child(
                 btn(Some(w.palette.shortcut(log_core::keymap::Command::CommandPalette)).filter(|s| !s.is_empty()).unwrap_or_else(|| "Commands".into()), "palette-button")
                     .appearance(crate::kit::Appearance::Subtle)
