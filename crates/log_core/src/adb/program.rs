@@ -209,7 +209,7 @@ pub fn restart_server(program: &Program, port: Option<u16>, verbose: bool) -> Re
 /// usual folders that answers `version`. Prints the path on the first line,
 /// then `adb version`'s output; prints nothing when none answers.
 pub fn remote_find_command(variable: Option<&str>) -> String {
-    let quote = crate::remote::shell_quote;
+    let quote = crate::remote_command::shell_quote;
     let list = match variable.map(str::trim).filter(|v| !v.is_empty()) {
         Some(v) => quote(v),
         None => [
@@ -238,7 +238,7 @@ pub fn parse_remote_found(stdout: &str) -> Option<(String, ProgramVersion)> {
 /// `adb start-server` on an SSH Device, with `-P` when its adb server is on
 /// another port.
 pub fn remote_start_command(adb_path: &str, port: u16) -> String {
-    let adb = crate::remote::shell_quote(adb_path);
+    let adb = crate::remote_command::shell_quote(adb_path);
     if port == 5037 { format!("{adb} start-server") } else { format!("{adb} -P {port} start-server") }
 }
 

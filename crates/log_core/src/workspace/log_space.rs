@@ -9,7 +9,7 @@
 use crate::filter::FilterState;
 use crate::local_path::{self, PathStyle};
 use crate::palette::HighlightColor;
-use crate::remote::command::PresetFields;
+use crate::remote_command::PresetFields;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ops::Range;

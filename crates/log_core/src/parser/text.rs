@@ -92,7 +92,7 @@ struct LogcatLayoutRe {
 /// In the order of design decision 5: threadtime, time, studio, brief, thread,
 /// process, tag. `-v long` is told apart on its own (`is_long_logcat`).
 static LOGCAT_LAYOUTS: LazyLock<Vec<LogcatLayoutRe>> = LazyLock::new(|| {
-    use crate::adb::advanced::{LogcatLayout, STUDIO_FORMAT_ID};
+    use crate::logcat::{LogcatLayout, STUDIO_FORMAT_ID};
     let d = DETECT_DATE;
     let id = |l: LogcatLayout| l.format_id().expect("the layout has a format");
     let layout = |id: &'static str, pattern: String, min: usize| LogcatLayoutRe { id, re: Regex::new(&pattern).unwrap(), min };
@@ -147,7 +147,7 @@ fn is_long_logcat(lines: &[&str]) -> bool {
 pub fn detect_logcat_format<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
     let lines: Vec<&str> = lines.into_iter().take(DETECT_LINES).map(str::trim).filter(|l| !l.starts_with("---------")).collect();
     if is_long_logcat(&lines) {
-        return crate::adb::advanced::LogcatLayout::Long.format_id();
+        return crate::logcat::LogcatLayout::Long.format_id();
     }
     let judged: Vec<&str> = lines.iter().copied().filter(|l| !l.is_empty()).take(DETECT_JUDGED).collect();
     if judged.is_empty() {
@@ -1150,7 +1150,7 @@ mod tests {
 #[cfg(test)]
 mod logcat_layout_detect_tests {
     use super::*;
-    use crate::adb::advanced::{LogcatLayout, STUDIO_FORMAT_ID};
+    use crate::logcat::{LogcatLayout, STUDIO_FORMAT_ID};
     use crate::log_format::{LOGCAT_BRIEF_TEMPLATE, LOGCAT_LONG_TEMPLATE, compile_template};
 
     fn id(l: LogcatLayout) -> Option<&'static str> {

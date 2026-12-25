@@ -4,7 +4,8 @@
 
 use super::compress::{AsyncBridge, Compression, decoder};
 use super::copy::{self, CopyMeta, GenerationMeta, StopReason};
-use super::{ConnectError, RemoteHub, RemoteSession, ServerStore, shell_quote};
+use super::{ConnectError, RemoteHub, RemoteSession, ServerStore};
+use crate::remote_command::shell_quote;
 use crate::live::backward::START_SLACK_SECS;
 use crate::live::line_time::line_timestamp;
 use crate::live::splitter::{LineSplitter, decode_line};

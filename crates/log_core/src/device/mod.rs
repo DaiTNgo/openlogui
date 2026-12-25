@@ -383,7 +383,7 @@ pub struct Device {
     pub logcat_buffers: Vec<String>,
     /// ADB: the Advanced options a new Logcat of it starts with (Device
     /// Settings › Logcat › Advanced…); all defaults: a plain Logcat.
-    pub logcat_advanced: crate::adb::advanced::LogcatAdvanced,
+    pub logcat_advanced: crate::logcat::LogcatAdvanced,
     /// ADB: the adb server it goes through (Device Settings › adb server).
     pub adb_server: AdbHost,
     /// ADB: "any USB device" or "any emulator" of its server, instead of one serial or address.
@@ -883,8 +883,8 @@ pub struct Extra {
     pub logcat_buffers: Vec<String>,
     /// ADB: the Logcat's Advanced options (`Device::logcat_advanced`); older
     /// files have none, and all defaults write nothing.
-    #[serde(default, skip_serializing_if = "crate::adb::advanced::LogcatAdvanced::is_default")]
-    pub logcat_advanced: crate::adb::advanced::LogcatAdvanced,
+    #[serde(default, skip_serializing_if = "crate::logcat::LogcatAdvanced::is_default")]
+    pub logcat_advanced: crate::logcat::LogcatAdvanced,
     /// ADB: the adb server it goes through (`Device::adb_server`); older
     /// files have none and read as This Computer.
     #[serde(default, skip_serializing_if = "AdbHost::is_local")]

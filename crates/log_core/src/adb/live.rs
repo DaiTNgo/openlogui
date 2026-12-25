@@ -22,8 +22,8 @@ use crate::live::source::{BreakKind, Inbox, LineSource, Outbox, SourceCommand, S
 use crate::live::splitter::LineSplitter;
 use crate::live::supervisor::{Connector, Served, Supervised, supervise, wait_for_command};
 use crate::model::Stream;
-use crate::remote::command::{logcat_reads_kernel, logcat_without_kernel};
-use crate::remote::{ConnectError, ExecEvent, PresetFields, shell_quote};
+use crate::remote::{ConnectError, ExecEvent};
+use crate::remote_command::{PresetFields, logcat_reads_kernel, logcat_without_kernel, shell_quote};
 
 /// How long one try waits for the device to be ready before it counts as
 /// failed (and is tried again).

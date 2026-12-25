@@ -903,7 +903,7 @@ impl Exec for SshRemote {
         // Linux has /proc; elsewhere (a Mac, BSD) lsof knows.
         let cmd = format!("readlink /proc/{pid}/cwd 2>/dev/null || lsof -a -p {pid} -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'");
         // csh does not know `2>`.
-        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&cmd));
+        let cmd = format!("exec /bin/sh -c {}", crate::remote_command::shell_quote(&cmd));
         let out = self.hub.handle().block_on(s.exec(&cmd)).ok()?;
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
         (!text.is_empty()).then(|| if text.ends_with('/') { text } else { format!("{text}/") })
@@ -912,7 +912,7 @@ impl Exec for SshRemote {
     fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
         let id = d.server_id.clone().filter(|_| pid != 0)?;
         // csh does not know `2>`.
-        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
+        let cmd = format!("exec /bin/sh -c {}", crate::remote_command::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
         let store = Store::load().servers;
         let out = self.hub.handle().block_on(async {
             tokio::time::timeout(FOREGROUND_WITHIN, async { self.hub.session_with(&store, &id, false).await.ok()?.exec(&cmd).await.ok() }).await.ok().flatten()

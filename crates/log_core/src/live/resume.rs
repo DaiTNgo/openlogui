@@ -6,7 +6,7 @@
 //! never the local clock, never converted to another Server's time (L8).
 
 use crate::model::Stream;
-use crate::remote::command::{PresetFields, Start};
+use crate::remote_command::{PresetFields, Start};
 use std::collections::{HashMap, VecDeque};
 
 /// The boundary keeps at most this many lines; more and resuming is given up.

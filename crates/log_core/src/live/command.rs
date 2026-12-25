@@ -15,9 +15,10 @@ use super::source::{
 };
 use super::splitter::LineSplitter;
 use super::supervisor::{Connector, Served, SshConnector, Supervised, supervise, wait_for_command};
-use crate::adb::advanced::LogcatShape;
+use crate::logcat::LogcatShape;
 use crate::model::Stream;
-use crate::remote::{ConnectError, ExecEvent, ExecStream, PresetFields, RemoteHub, RemoteSession, ServerStore};
+use crate::remote::{ConnectError, ExecEvent, ExecStream, RemoteHub, RemoteSession, ServerStore};
+use crate::remote_command::PresetFields;
 use crate::workspace::log_space::RemoteTarget;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -897,7 +898,7 @@ struct Proof {
 #[cfg(test)]
 mod dateless_logcat_tests {
     use super::*;
-    use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+    use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
 
     fn logcat(advanced: LogcatAdvanced) -> PresetFields {
         PresetFields::Logcat { buffers: "main,system,crash".into(), lines: 500, advanced }
