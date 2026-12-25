@@ -1,8 +1,8 @@
-//! What both servers that mine a Log Space need of it: the Scan's sources,
-//! the time of a row, and what a typed "new since" time reads as.
+//! What mining the Line Patterns of a Log Space needs of it, for both servers: the
+//! Scan's sources, the time of a row, and what a typed "new since" time reads as.
 
-use super::scan::{LineSource, PatternLine};
-use crate::space::Space;
+use super::Space;
+use crate::pattern::scan::{LineSource, PatternLine};
 use std::ops::Range;
 use std::sync::Arc;
 

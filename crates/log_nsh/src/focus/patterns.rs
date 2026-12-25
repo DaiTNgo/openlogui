@@ -33,7 +33,7 @@ use log_core::filter::FilterPass;
 use log_core::pattern::counts::{SPARK, Walk};
 use log_core::pattern::drain::PatternId;
 use log_core::pattern::list::{self as ordering, Item, Narrow, Sort};
-use log_core::pattern::of_space::{own_time, read_since, sources_of};
+use log_core::space::patterns::{own_time, read_since, sources_of};
 use log_core::pattern::recount::{self, Refresher};
 use log_core::pattern::scan::{LineSource, PatternScan, Progress};
 use log_core::pattern::template::Template;
