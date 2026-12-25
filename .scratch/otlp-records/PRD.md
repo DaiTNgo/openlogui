@@ -2,7 +2,7 @@
 
 **Goal:** an OTLP JSON line that holds several records shows as several rows, each with its own time, level and MESSAGE, so that Patterns, Filter, Search and the counts are about records.
 
-**Status:** asked for by the user on 2026-12-25 (spec and tickets only). No code changed yet. One choice is the user's: see "Open question".
+**Status:** asked for by the user on 2026-12-25 (spec and tickets only). No code changed yet.
 
 ## Problem today
 
@@ -17,7 +17,8 @@ One line of such a file is one request of many records (the Collector batches th
 
 - A log record, a span or a metric is a row: time, level and MESSAGE by the rules of `telemetry-mapping` for one record. No earliest time, no highest level, no `+N`.
 - The rows of a line are in the order of the line. By time, and merged with other files, they sort as any row does.
-- **The text of a row is its record** (`{"timeUnixNano":…,"body":…}`), exactly as written. That is what Search reads, what a copy and an export give, and what a Marker is painted on.
+- **The text of a row is its record** (`{"timeUnixNano":…,"body":…}`), exactly as written. That is what a copy and an export give, and what a Marker is painted on.
+- **Search reads the record, its resource and its scope.** A Match in the resource counts for every record under it, so a Search for `service.name` finds what it finds today. Such a row may have nothing painted in it: the Inspector shows the Match.
 - The Gutter shows the line's number in the file on the first row of the line that is shown; the rows after it have none. Its label, the Inspector and a Bookmark export say "Line 12, record 3 of 8".
 - The Inspector shows the record, and under it, once, what the line says for all its records: resource and scope.
 - The OpenTelemetry tab goes to the row of the record, not to the line.
@@ -44,7 +45,7 @@ One line of such a file is one request of many records (the Collector batches th
 | `IndexedFile::extend` | A last line without a line break is read again when it grows: today one row is popped. All rows of that line must go, and the row before gives back the head's bytes |
 | `IndexedFile::without_first`, live limits | A cut inside a line leaves records with no start. Cut at the first row of a line, or read again |
 | `index/scan.rs` `FileTexts`, `split_lines` | Splits by line break, not by length |
-| `LineTest::block` | Finds candidates in the raw bytes; the test of the row must end at the object, or the next head gives false Matches |
+| `LineTest::block` | Finds candidates in the raw bytes; the test of the row must end at the object, or the next head gives false Matches. With 06, a candidate in a head is one for all the rows under it |
 | `Space::in_time_order` | True for any space of one file. Records of one line are often out of order (one stretch per resource), so finding a time by halves would miss |
 | `otel/reader.rs` | Reads rows as whole requests, both at first and when a record is read again for its details |
 | `Space::file_numbered`, `numbering` | Count one row a line apart from skips |
@@ -55,18 +56,15 @@ One line of such a file is one request of many records (the Collector batches th
 - **Split in the index, not in the view.** Everything after it (merge, Filter, Search, Patterns, Bookmarks, agents) works on rows and needs no notion of records.
 - **Rejected: write a file with a line per record** and open that. Nothing else would change, but the file is on disk twice with its resource repeated for each record, line numbers and copies are not the file's, and a followed file needs a second pipeline.
 - **Rejected: rows that open and close under their line.** Patterns, Filter and Search would still be about lines.
-- **Rejected: every row holds the whole line** and says which record it is. A Search for one record's text would match all records of the line, and each row read would parse the whole line.
+- **Rejected: every row holds the whole line** and says which record it is. A Search for one record's text would match all records of the line, also those under another resource, and each row read would parse the whole line.
 - **No setting.** The old reading has no use of its own once the Inspector shows resource and scope.
 - An ADR records this in ticket 01 (next free number; 0054 is taken).
 
-## Open question
+## Decided by the user
 
-**Should Search find the text of the resource (such as `service.name`)?** Today it does, because a row is the whole line.
+2026-12-25: **Search also finds the text of the resource**, and a Match there counts for every record under it. Asked for with the cost known: one word can match thousands of rows. The scope follows the same rule, so nothing a Search finds today in it is lost (not asked; say so if it should be otherwise).
 
-- **Recommended: no.** Search reads the record only, so every Match is in the text of its row. A line of one record still matches on its resource, since its row is the whole line; so the same word may be found in one line and not in another. To make up for it, `service.name` becomes a Filterable Column (ticket 06), which is the better tool for "only this service".
-- The other way: a Match in the resource counts for each record of it. Nothing found today is lost, but a row can match with nothing painted in it, and one word can match thousands of rows.
-
-Tickets 01 to 05 do not depend on the answer; 06 does.
+Left out: `service.name` as a Filterable Column. It was offered in place of this and is not needed for it; it can be a change of its own.
 
 ## Tickets
 
@@ -77,7 +75,7 @@ Tickets 01 to 05 do not depend on the answer; 06 does.
 | 03 | Line numbers, and the Inspector shows resource and scope | 01 |
 | 04 | The OpenTelemetry tab links record and row | 01 |
 | 05 | Bookmarks, copies and agents know records; `+N` goes | 01, 03 |
-| 06 | Service as a column (after the open question) | 01 |
-| 07 | Measure, and look at it in the app | 01 to 05 |
+| 06 | Search finds a record by its resource | 01, 03 |
+| 07 | Measure, and look at it in the app | 01 to 06 |
 
-01 to 05 go into main together: with 01 alone the OpenTelemetry tab reads records as broken requests.
+01 to 06 go into main together: with 01 alone the OpenTelemetry tab reads records as broken requests, and a Search loses the resource.

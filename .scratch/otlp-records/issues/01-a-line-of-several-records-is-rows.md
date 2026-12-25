@@ -17,6 +17,6 @@
 - [ ] A one-file space whose rows are not in time order says so in `in_time_order`, so Go to Time and the Time Range are right
 - [ ] The table is in the Index Cache; `INDEX_CACHE_VERSION` goes up
 - [ ] `index_source` and the parallel Indexing give the same index, whatever the block size
-- [ ] Tests: logs of two resources and two scopes; spans; metrics; one record; no records; cut JSON; `\r\n`; no last line break; a Scope that drops the first, a middle, the last and every record; a Search for text that is only in the head finds no split row; an ordinary log gives the index it gave before
+- [ ] Tests: logs of two resources and two scopes; spans; metrics; one record; no records; cut JSON; `\r\n`; no last line break; a Scope that drops the first, a middle, the last and every record; the text of a row has nothing of the head or of the next record (06 adds the resource to Search); an ordinary log gives the index it gave before
 - [ ] `openspec/specs/telemetry-mapping/spec.md`: the rules for several records of a line go, one row per record comes
 - [ ] The ADR, and `CONTEXT.md`: a word for a row that is a record (check it against Chunked Record and Log Record)
