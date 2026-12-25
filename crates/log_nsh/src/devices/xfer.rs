@@ -9,7 +9,6 @@ use crate::devices::set_list_focus;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device::FileEntry;
-use log_core::device::Kind;
 use log_core::device;
 use log_core::remote::download::local_paths;
 use log_core::unpack::Platform;
@@ -450,7 +449,7 @@ pub fn file_as(w: Ws, name: &str, up: bool, what: String, local: PathBuf, remote
 /// "Installed" or the device's reason. Cancel stops it. Over ADB only.
 pub fn install(w: Ws, name: &str, paths: Vec<PathBuf>) {
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Adb {
+    if !d.kind.is_android() {
         w.say(format!("{name} cannot install apps"));
         return;
     }

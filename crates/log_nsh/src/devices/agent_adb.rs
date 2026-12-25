@@ -5,7 +5,7 @@
 //! save the address they found on the Device, as Settings does once Save is pressed.
 
 use crate::ws::Ws;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 use super::cmds::{allowed, connected, device_of, save_device};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 fn adb_device(cx: &Ctx, what: &str) -> Result<Device, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Adb {
+    if !d.kind.is_android() {
         return Err(format!("{what} is for ADB Devices: {} connects with {}", d.name, d.kind.label()));
     }
     Ok(d)

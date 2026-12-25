@@ -188,7 +188,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
         d.jump = match j.as_str() {
             "" => None,
             j if j == d.name => return Err("a Device cannot be its own Jump Server".into()),
-            j => Some(cx.w.dev.get(j).filter(|x| x.kind == Kind::Ssh).map(|x| x.name).ok_or_else(|| format!("there is no SSH Device \"{j}\" to go through"))?),
+            j => Some(cx.w.dev.get(j).filter(|x| x.kind.can_be_jump_server()).map(|x| x.name).ok_or_else(|| format!("there is no SSH Device \"{j}\" to go through"))?),
         };
     }
     if let Some(tags) = cx.arg("tags").and_then(Value::as_array) {
@@ -210,7 +210,7 @@ fn apply_fields(cx: &Ctx, d: &mut Device) -> Result<(), String> {
         d.log_command = t;
     }
     if cx.arg("logcat_buffers").is_some() || cx.arg("logcat_app").is_some() {
-        if d.kind != Kind::Adb {
+        if !d.kind.is_android() {
             return Err("`logcat_buffers` and `logcat_app` are for ADB Devices".into());
         }
     }
@@ -358,7 +358,7 @@ fn test_device(cx: &Ctx) -> Result<Value, String> {
     cx.shared_note(format!("Testing {}", d.name));
     let slot = cx.later();
     let (w, name) = (cx.w, d.name.clone());
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         let ep = super::browser::endpoint_of(&d);
         w.root.run(|| {
             spawn(async move {
@@ -549,7 +549,7 @@ fn disconnect(cx: &Ctx) -> Result<Value, String> {
 fn open_browser(cx: &Ctx) -> Result<Value, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    if d.kind != Kind::Browser {
+    if !d.kind.has_tabs() {
         return Err(format!("{} connects with {}: only a Device Browser opens a browser", d.name, d.kind.label()));
     }
     super::browser::open_a_browser(cx.w, &d.name, d.browser_path.clone(), d.port, nsh_core::prelude::signal(super::browser::Note::None));

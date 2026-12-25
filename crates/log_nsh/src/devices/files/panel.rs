@@ -10,7 +10,6 @@ use crate::devices::files::list_box;
 use crate::devices::files::path_row;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use log_core::device::Kind;
 use log_core::device;
 use nsh_core::keymap::When;
 use super::selection;
@@ -49,15 +48,15 @@ pub(super) fn files_of(devs: Devs, name: &str) -> Memo<Rt> {
     })
 }
 
-/// Whether the Device `name` is reached over SSH (Edit…, Open in Shell).
+/// Whether the Device `name` has all of Device Files, as SSH does (Edit…, Open in Shell).
 pub(super) fn is_ssh(devs: Devs, name: &str) -> bool {
-    devs.get(name).is_some_and(|d| d.kind == Kind::Ssh)
+    devs.get(name).is_some_and(|d| d.kind.has_full_files())
 }
 
 /// Whether the Device `name` is an ADB one: the Logcat row, Install APK…,
 /// and no Rename, New file or "Files follows the Shell's folder".
 pub(super) fn is_adb(devs: Devs, name: &str) -> bool {
-    devs.get(name).is_some_and(|d| d.kind == Kind::Adb)
+    devs.get(name).is_some_and(|d| d.kind.is_android())
 }
 
 /// The keys of the list (`crate::devices::list_key`), bound only while the list was

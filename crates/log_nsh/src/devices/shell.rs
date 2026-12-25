@@ -13,7 +13,6 @@ use crate::devices::trust;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device::Foreground;
-use log_core::device::Kind;
 use log_core::device::ShellEnd;
 use log_core::device::ShellIn;
 use log_core::device;
@@ -317,7 +316,7 @@ pub fn sync_cwd(w: Ws, name: &str, now: bool) {
         return;
     }
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Ssh {
+    if !d.kind.has_full_files() {
         return;
     }
     let Some(pid) = side(name, |s| s.pid.as_ref().map(|p| p.load(Ordering::SeqCst))) else { return };

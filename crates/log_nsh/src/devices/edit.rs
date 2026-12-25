@@ -28,7 +28,6 @@ use crate::devices::base;
 use nsh_core::prelude::*;
 use crate::ws::{Page, ToastAction};
 use crate::ws::Ws;
-use log_core::device::Kind;
 use log_core::device;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -453,7 +452,7 @@ fn row_set(w: Ws, name: &str, tid: u64, f: impl FnOnce(&mut Transfer)) {
 /// opened, and uploaded as it is saved. A file already edited is only opened again.
 pub fn edit(w: Ws, name: &str, remote_path: &str) {
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Ssh {
+    if !d.kind.has_full_files() {
         w.say(format!("{name} cannot Edit files: only an SSH Device can. Open a copy reads it."));
         return;
     }

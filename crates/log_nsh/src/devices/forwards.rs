@@ -4,7 +4,7 @@
 //! all of them are off when the app starts.
 
 use super::{Conn, blocking};
-use log_core::device::{self, Device, Kind};
+use log_core::device::{self, Device};
 use nsh_core::prelude::*;
 use crate::kit::*;
 use crate::ws::*;
@@ -66,7 +66,7 @@ pub fn toggle(w: Ws, name: &str, rule_id: &str) {
 }
 
 fn switch_on(w: Ws, name: &str, rule: Forward) {
-    if !w.dev.get(name).is_some_and(|d| d.kind == Kind::Ssh) {
+    if !w.dev.get(name).is_some_and(|d| d.kind.has_forwards()) {
         return;
     }
     w.dev.update(name, |rt| {

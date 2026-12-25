@@ -100,7 +100,7 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
     crate::diagnostics::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
     let generation = begin_connecting(w, name, shell, was_lost);
     // A browser has no sign-in, Shell or Files: its hub is the connection.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         browser::connect(w, &d, generation, was_lost);
         return;
     }
@@ -308,7 +308,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
             return;
         }
         // ADB: the apps of the device, for the App field of the Logcat row in its Files.
-        if d.kind == Kind::Adb {
+        if d.kind.is_android() {
             adb_app::seed(w, &d);
         }
     }
@@ -417,7 +417,7 @@ fn end_connection(w: Ws, name: &str) {
 pub fn reconnect(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     end_connection(w, name);
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         release(w, name);
         super::open(w, name);
         return;
@@ -512,7 +512,7 @@ pub fn release(w: Ws, name: &str) {
     crate::diagnostics::activity::record("live-disconnect", "a device".to_string());
     let Some(d) = w.dev.get(name) else { return };
     // A browser's connection is its hub: it ends with the Device's.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         browser::drop_hub(name);
         return;
     }
@@ -599,7 +599,7 @@ fn retry_later(w: Ws, name: &str) {
     // any time); over Wi-Fi, the SSH backoff for about five minutes.
     // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
     let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
-    let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
+    let limit = match d.kind { Kind::Adb if !usb => 12, Kind::Adb | Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => 5 };
     let (waits, generation) = side(name, |s| (s.waits, s.conn_gen));
     if d.asks || (!usb && waits >= limit) {
         w.dev.update(name, |rt| rt.retry = Retry::Stopped);

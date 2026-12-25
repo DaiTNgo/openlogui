@@ -369,10 +369,10 @@ fn test_device(w: Ws, key: &str, d: Device) {
         r.get()
     });
     // A Browser is reached by its debugging port, not through `Remote`: no steps and no questions.
-    if d.kind == Kind::Browser {
+    if d.kind.has_tabs() {
         return test_port(w, key, run, d);
     }
-    let at = if d.kind == Kind::Adb && !d.adb_serial.trim().is_empty() { d.adb_serial.trim().to_string() } else { format!("{}:{}", d.host.trim(), d.port) };
+    let at = match d.kind { Kind::Adb if !d.adb_serial.trim().is_empty() => d.adb_serial.trim().to_string(), Kind::Adb | Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => format!("{}:{}", d.host.trim(), d.port) };
     w.dev.test.set(Some(Tested { key: key.to_string(), run, status: Note::Working(format!("Testing {at}…")), tried: d.clone() }));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<ConnEvent>();
     // The name the draft itself asks under: another is a Jump Server's.

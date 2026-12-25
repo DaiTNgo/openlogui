@@ -17,7 +17,7 @@ use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use crate::kit::{Appearance, key_label};
 use crate::ws::*;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 use log_core::remote::RuleState;
 use nsh_base::{MenuEvent, menu, theme};
 use nsh_core::overlay::{Align, Placement};
@@ -342,7 +342,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
             })
         },
     );
-    let ssh = devs.get(&name).is_some_and(|d| d.kind == Kind::Ssh);
+    let ssh = devs.get(&name).is_some_and(|d| d.kind.has_forwards());
     // Disconnect and Reconnect ask above the state, whose menu held them.
     let state_at = element_ref();
     let mut at_left = view().child(view().flex_none().element_ref(&state_at).child(state_item).child(super::ending_at(w, &name, super::EndFrom::State, state_at))).child(addr);
@@ -357,6 +357,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::device::Kind;
 
     #[test]
     fn retrying_is_said_only_while_another_try_comes() {

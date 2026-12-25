@@ -103,7 +103,7 @@ pub(super) fn host_with_suggestions(v: View, w: Ws, name: &str, host_row: View) 
     if name != ADDING {
         return v.child(host_row).child(settings::slot(w, name, &["set-host"], || None));
     }
-    let jumps: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind == log_core::device::Kind::Ssh).map(|o| o.name.clone()).collect());
+    let jumps: Vec<String> = w.dev.list.with_untracked(|l| l.iter().filter(|o| o.kind.can_be_jump_server()).map(|o| o.name.clone()).collect());
     let fills = Rc::new(ssh_config::config_host_fills(&jumps));
     if fills.is_empty() {
         return v.child(host_row).child(settings::slot(w, name, &["set-host"], || None));

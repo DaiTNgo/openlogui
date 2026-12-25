@@ -7,7 +7,7 @@
 //! (`xfer::delete`: a folder with all it holds, progress in the tab).
 
 use crate::ws::Ws;
-use log_core::device::{Device, Kind};
+use log_core::device::Device;
 use log_core::unpack::{Platform, local_file_name};
 use super::cmds::{allowed, connected, device_of};
 use super::*;
@@ -92,7 +92,7 @@ fn answer(slot: crate::command::ctx::Later, body: Value) -> impl FnOnce(Result<(
 
 pub(super) fn rename(cx: &Ctx) -> Result<Value, String> {
     let d = target(cx, "devices.rename")?;
-    if d.kind == Kind::Adb {
+    if !d.kind.has_full_files() {
         return Err(format!("{} cannot rename files over adb", d.name));
     }
     let from = path_arg(cx)?;

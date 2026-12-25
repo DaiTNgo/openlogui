@@ -246,23 +246,20 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     let n = name.to_string();
     let v = view().gap_1();
     let mut v = address(v, w, &n, &d);
-    if d.kind == Kind::Ssh {
-        v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n), w, &n), w, &n);
-    }
-    if d.kind == Kind::Telnet {
-        v = v
-            .child(section("Log command"))
-            .child(draft_field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
-            .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
-    }
-
-    // A Browser: its program (Open a browser is under the address).
-    if d.kind == Kind::Browser {
-        v = browser_section(v, w, &n);
-    }
-    // ADB: which device (what adb sees, pairing, by hand), the adb server that sees it, and its Logcat's defaults.
-    if d.kind == Kind::Adb {
-        v = logcat_defaults(adb_server_part(adb_section(v, w, &n), w, &n), w, &n);
+    match d.kind {
+        Kind::Ssh => v = port_forwards(keepalive(route(sign_in(v, w, &n, &d), w, &n), w, &n), w, &n),
+        Kind::Telnet => {
+            v = v
+                .child(section("Log command"))
+                .child(draft_field(w, &n, "Command", "set-log-command", true, |d| d.log_command.clone(), |d, s| d.log_command = s.to_string()))
+                .child(note("Telnet sends the password and every line unencrypted. Use it only on a network you trust.", NoteTone::Warn).mt_1p5());
+        }
+        // Its program (Open a browser is under the address).
+        Kind::Browser => v = browser_section(v, w, &n),
+        // Which device (what adb sees, pairing, by hand), the adb server that sees it, and its Logcat's defaults.
+        Kind::Adb => v = logcat_defaults(adb_server_part(adb_section(v, w, &n), w, &n), w, &n),
+        // All of it is its address: the port and the speed.
+        Kind::Serial => {}
     }
 
     // A Device not saved yet: the name dialog asks its Tags and Agents, and it has no Source or Remove.
@@ -334,7 +331,7 @@ fn foot_bar(w: Ws, n: &str) -> View {
     // An ADB Device whose Logcat defaults are refused (Advanced…) is not saved.
     let blocked = computed({
         let name = name.clone();
-        move || draft(w, &name).is_some_and(|d| d.kind == Kind::Adb && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]).is_some())
+        move || draft(w, &name).is_some_and(|d| d.kind.is_android() && crate::devices::logcat_advanced::blocked_by(&d.logcat_advanced, "", &[]).is_some())
     });
     view()
         .flex_none()

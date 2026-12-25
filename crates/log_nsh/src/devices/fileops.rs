@@ -12,7 +12,6 @@ use crate::devices::shell_input;
 use crate::devices::side;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
-use log_core::device::Kind;
 use log_core::device::ShellIn;
 use log_core::device;
 use super::files_view;
@@ -28,7 +27,7 @@ pub fn delete(w: Ws, name: &str, files: Vec<(String, bool)>) {
 /// Rename… (F2) on the row `key` (a folder's ends in `/`): its name becomes a field.
 pub fn start_rename(w: Ws, name: &str, key: &str) {
     // `adb` has no rename (a Non-Goal of adb-files): say so rather than offer a name that is refused.
-    if w.dev.get(name).is_some_and(|d| d.kind == Kind::Adb) {
+    if w.dev.get(name).is_some_and(|d| !d.kind.has_full_files()) {
         w.say(format!("{name} cannot rename files over adb"));
         return;
     }
@@ -185,7 +184,7 @@ pub fn go_home(w: Ws, name: &str) {
         spawn(async move {
             let d2 = d.clone();
             // An ADB Device's home is where Files starts: `/sdcard/` (the phone has no home folder to ask for).
-            let home = if d.kind == Kind::Adb { d.home() } else { blocking(move || device::remote().need_files(&d2)?.home_dir(&d2)).await.ok().and_then(Result::ok).unwrap_or_else(|| d.home()) };
+            let home = if !d.kind.has_full_files() { d.home() } else { blocking(move || device::remote().need_files(&d2)?.home_dir(&d2)).await.ok().and_then(Result::ok).unwrap_or_else(|| d.home()) };
             list(w, &n, &home);
         })
     });
