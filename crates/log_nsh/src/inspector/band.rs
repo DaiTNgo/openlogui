@@ -16,9 +16,9 @@ const LOOK_AFTER: Duration = Duration::from_millis(120);
 
 
 /// The width of the band from which its rows stand side by side; with the
-/// fourth row of a Live Log Space, the wider one.
-const ONE_LINE: f32 = 420.0;
-const ONE_LINE_LIVE: f32 = 540.0;
+/// Break row of a Live Log Space, the wider one.
+const ONE_LINE: f32 = 560.0;
+const ONE_LINE_LIVE: f32 = 700.0;
 /// The height of one row of the band.
 const ROW_H: f32 = 18.0;
 
@@ -101,8 +101,8 @@ pub(super) fn time_band(w: Ws) -> View {
         if if live { with_break } else { plain } {
             return rows.into_iter().fold(strip.flex_row().items_center().gap_x_3().h(px(ROW_H + 9.0)), |v, s| v.child(band_item(w, s, false)));
         }
-        let slots: &[&[Kind]] = &[&[Kind::Prev], &[Kind::Module, Kind::Process], &[Kind::Next], &[Kind::Break]];
-        slots.iter().take(if live { 4 } else { 3 }).fold(strip.gap(px(1.0)), |v, kinds| {
+        let slots: &[&[Kind]] = &[&[Kind::Prev], &[Kind::Module, Kind::Process], &[Kind::Next], &[Kind::First], &[Kind::Break]];
+        slots.iter().take(if live { 5 } else { 4 }).fold(strip.gap(px(1.0)), |v, kinds| {
             let item = rows.iter().position(|s| kinds.contains(&s.kind)).map(|i| rows.remove(i));
             v.child(match item {
                 Some(s) => band_item(w, s, true),

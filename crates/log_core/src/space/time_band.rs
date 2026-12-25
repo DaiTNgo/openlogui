@@ -1,6 +1,6 @@
 //! How long between lines: the Time band of the Inspector (the current line against the line above
-//! it, the line above of the same MODULE (else of the same process), the line below it and, on a
-//! Live Log Space, the last Break). Timestamps are read from the Line Index
+//! it, the line above of the same MODULE (else of the same process), the line below it, the first
+//! line and, on a Live Log Space, the last Break). Timestamps are read from the Line Index
 //! (`Space::own_time`); a Continuation Line goes by its Parent Line's.
 //! No nsh in here.
 
@@ -74,8 +74,7 @@ pub fn look(space: &Space, n: usize, limit: usize) -> Back {
     }
 }
 
-/// Which line is the last row of the band measured from: none (a Static Log
-/// Space has no such row), or the last Break above (a Live one: the row drawn
+/// Whether the band has a row for a Break: not on a Static Log Space, else from the last Break above (a Live one: the row drawn
 /// under it, if any).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
@@ -90,6 +89,7 @@ pub enum Kind {
     Module,
     Process,
     Next,
+    First,
     Break,
 }
 
@@ -100,6 +100,7 @@ impl Kind {
             Kind::Module => "time-module",
             Kind::Process => "time-process",
             Kind::Next => "time-next",
+            Kind::First => "time-first",
             Kind::Break => "time-break",
         }
     }
@@ -143,7 +144,7 @@ pub struct Since {
 }
 
 /// The rows of row `n`'s Time band, in their fixed order: Prev, Module or
-/// Process, Next, Break. A row with nothing to measure against is left out.
+/// Process, Next, First, Break. A row with nothing to measure against is left out.
 /// `looked`: what the look back found (None while it runs). `process`: the
 /// name of the line's process, said in place of its `pid` when known.
 pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Back>, process: Option<&str>) -> Vec<Since> {
@@ -178,6 +179,8 @@ pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Back>, proce
     // The line below: how long until it, so measured the other way round.
     let after = next(space, n).and_then(|r| space.own_time(r).map(|to| Mark::At(r, Span::between(t, to))));
     push(Kind::Next, "Next line".into(), after);
+    let first = (0..base).find(|&r| space.own_time(r).is_some()).and_then(at);
+    push(Kind::First, "Since first line".into(), first);
     if let Origin::Break(Some(b)) = origin
         && b <= base
     {
@@ -220,15 +223,15 @@ mod tests {
     fn a_line_between_two_others() {
         let s = space(&[("api.log", ONE)]);
         let b = full(&s, 4, Origin::Static);
-        assert_eq!(said(&b), pairs(&[("Previous line", "+12 ms"), ("Previous API", "+252 ms"), ("Next line", "+14 m 30 s")]));
-        assert_eq!(b.iter().map(|s| s.mark.row()).collect::<Vec<_>>(), vec![Some(2), Some(1), Some(5)]);
+        assert_eq!(said(&b), pairs(&[("Previous line", "+12 ms"), ("Previous API", "+252 ms"), ("Next line", "+14 m 30 s"), ("Since first line", "+1.3 s")]));
+        assert_eq!(b.iter().map(|s| s.mark.row()).collect::<Vec<_>>(), vec![Some(2), Some(1), Some(5), Some(0)]);
     }
 
     #[test]
     fn what_has_nothing_to_measure_against_is_left_out() {
         let s = space(&[("api.log", ONE)]);
         assert_eq!(said(&full(&s, 0, Origin::Static)), pairs(&[("Next line", "+1 s")]), "the first line");
-        assert_eq!(said(&full(&s, 5, Origin::Static)), pairs(&[("Previous line", "+14 m 30 s"), ("Previous DB", "+14 m 30 s")]), "the last line");
+        assert_eq!(said(&full(&s, 5, Origin::Static)), pairs(&[("Previous line", "+14 m 30 s"), ("Previous DB", "+14 m 30 s"), ("Since first line", "+14 m 32 s")]), "the last line");
         let s = space(&[("plain.log", "just text\nmore text\n")]);
         assert_eq!(full(&s, 1, Origin::Static), Vec::new(), "no timestamp");
     }
@@ -258,8 +261,8 @@ mod tests {
         let worker = "2026-12-08 10:00:01.000 INFO plain one\n2026-12-08 10:00:02.500 INFO plain two\n";
         let s = space(&[("api.log", api), ("worker.log", worker)]);
         // Rows: api a, worker one, worker two, api b.
-        assert_eq!(said(&full(&s, 3, Origin::Static)), pairs(&[("Previous line", "+500 ms"), ("Previous API", "+3 s")]));
-        assert_eq!(full(&s, 2, Origin::Static).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![Kind::Prev, Kind::Next]);
+        assert_eq!(said(&full(&s, 3, Origin::Static)), pairs(&[("Previous line", "+500 ms"), ("Previous API", "+3 s"), ("Since first line", "+3 s")]));
+        assert_eq!(full(&s, 2, Origin::Static).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![Kind::Prev, Kind::Next, Kind::First]);
     }
 
     #[test]
@@ -271,7 +274,7 @@ mod tests {
         let options = crate::index::indexing::IndexOptions { format: Some(std::sync::Arc::new(format)), ..Default::default() };
         let parsed = ParsedFile::from_indexed(IndexedFile::index_now(source, options).unwrap());
         let s = Space::of_read("s".into(), vec![SpaceFile::read("p.log".into(), "p.log".into(), parsed)], crate::space::Reading::default(), 4, 2);
-        assert_eq!(said(&full(&s, 2, Origin::Static)), pairs(&[("Previous line", "+2 s"), ("Previous pid 7", "+3 s")]));
+        assert_eq!(said(&full(&s, 2, Origin::Static)), pairs(&[("Previous line", "+2 s"), ("Previous pid 7", "+3 s"), ("Since first line", "+3 s")]));
         let b = band(&s, 2, Origin::Static, Some(look(&s, 2, LOOK_BACK)), Some("com.example.maps"));
         assert_eq!((b[1].kind, b[1].label.as_str()), (Kind::Process, "Previous com.example.maps"));
     }

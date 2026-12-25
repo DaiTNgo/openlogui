@@ -106,6 +106,7 @@ fn since_last_break_on_a_live_log_space() {
     app.press("id:msg-3").unwrap();
     until(&mut app, "the band", |a| says(a, "time-prev", "+1 s"));
     assert!(!shows(&app, "time-break") && !shows(&app, "time-module") && !shows(&app, "time-next"), "{:?}", texts(&app));
+    assert!(says(&app, "time-first", "+2 s"), "a Live one too: {:?}", texts(&app));
 
     // A lost connection, back: a Break above the next line (10:00:40).
     fake.lose(APP);
