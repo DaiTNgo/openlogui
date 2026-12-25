@@ -167,22 +167,25 @@ fn device_row_menu() {
     let b = Store::load().devices().into_iter().find(|d| d.name == "board-01 copy").unwrap();
     assert_eq!((b.kind, b.serial_port.as_str(), b.tags.clone()), (Kind::Serial, "/dev/tty.usbserial-1410", vec!["lab".to_string()]));
 
-    // ---- Delete Device… asks on the row; Esc, a press elsewhere and Cancel keep the Device.
+    // ---- Delete Device… asks in a popover; Esc, a press elsewhere and Cancel keep the Device.
     let ask = |app: &mut Headless, n: &str| {
         app.right_click(&format!("id:dev-{n}")).unwrap();
         settle(app, 100);
         app.choose_menu_item("Delete Device…").unwrap();
         settle(app, 100);
         assert!(shows(app, &format!("id:dev-ask-delete-{n}")), "asks: {:?}", texts(app));
-        assert!(has(app, "Delete ") && has(app, n) && has(app, "This cannot be undone."), "{:?}", texts(app));
+        assert!(has(app, "Delete ") && has(app, n) && has(app, "This cannot be undone. Log Spaces keep the lines they have."), "{:?}", texts(app));
         assert!(shows(app, "id:dev-delete-go") && shows(app, "id:dev-delete-cancel"));
     };
+    let top = |app: &Headless| app.screen().layout("id:dev-prod-2 copy").unwrap().expect("the row").bounds.origin.y.0;
+    let before = top(&app);
     ask(&mut app, "nas");
+    assert_eq!(top(&app), before, "asking moves no row");
     app.press_key("escape").unwrap();
     settle(&mut app, 100);
     assert!(!shows(&app, "id:dev-ask-delete-nas") && shows(&app, "id:dev-nas"), "Esc cancels");
     ask(&mut app, "nas");
-    app.press("id:dev-prod-2 copy").unwrap();
+    app.press("id:dev-board-01").unwrap();
     settle(&mut app, 100);
     assert!(!shows(&app, "id:dev-ask-delete-nas") && shows(&app, "id:dev-nas"), "a press elsewhere cancels");
     ask(&mut app, "nas");
@@ -207,8 +210,8 @@ fn device_row_menu() {
     settle(&mut app, 300);
     app.press("id:set-delete").unwrap();
     settle(&mut app, 100);
-    assert!(has(&app, "Delete board-01 copy? This cannot be undone. Log Spaces keep the lines they have."), "{:?}", texts(&app));
-    app.press("id:set-delete-go").unwrap();
+    assert!(has(&app, "Delete ") && has(&app, "board-01 copy"), "{:?}", texts(&app));
+    app.press("id:dev-delete-go").unwrap();
     settle(&mut app, 300);
     assert!(!shows(&app, "id:dev-board-01 copy") && !shows(&app, "id:tab-page-device-board-01 copy"));
     assert!(has(&app, "Deleted board-01 copy"));
