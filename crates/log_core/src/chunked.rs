@@ -48,6 +48,12 @@ impl<T: Clone> Chunked<T> {
         self.chunks.iter().flat_map(|c| c.iter())
     }
 
+    /// Chunk `n`, in order: items `n * CHUNK..` (the last one may hold
+    /// fewer than [`CHUNK`]; none past it).
+    pub fn chunk(&self, n: usize) -> &[T] {
+        self.chunks.get(n).map_or(&[], |c| c.as_slice())
+    }
+
     pub fn push(&mut self, item: T) {
         match self.chunks.last_mut() {
             Some(last) if last.len() < CHUNK => Arc::make_mut(last).push(item),
@@ -135,6 +141,7 @@ mod tests {
         let mut c: Chunked<u64> = v.clone().into();
         assert_eq!(c.len(), n);
         assert!(c.iter().copied().eq(v.iter().copied()));
+        assert_eq!((c.chunk(1), c.chunk(2), c.chunk(3)), (&v[CHUNK..CHUNK * 2], &v[CHUNK * 2..], &[][..]));
         assert_eq!((c.get(0), c.get(CHUNK), c.get(n - 1), c.get(n)), (Some(&0), Some(&(CHUNK as u64)), Some(&(n as u64 - 1)), None));
         let tail = c.split_off(CHUNK + 3);
         assert_eq!(tail, v[CHUNK + 3..].to_vec());
