@@ -21,6 +21,8 @@ use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
 use crate::command::Command;
 use crate::ws::TabView;
+use log_core::pattern::slots::slot_names;
+use log_core::pattern::values::{MAX_VALUES, TOP};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -44,13 +46,14 @@ pub const LIST: &[Arg] = &[
     OVER,
     Arg::optional("sort", ArgKind::OneOf(&["count", "level", "first", "last"]), "count (default): most lines first; level: highest level first; first: started last first (what started late); last: seen last first (what is still happening)."),
     Arg::optional("find", ArgKind::Text, "Only patterns whose text contains this, in any case."),
+    Arg::optional("level", ArgKind::Text, "Only patterns whose highest level is one of these, separated by commas: fatal, error, warn, info, debug, verbose, none (no level)."),
     Arg::optional("since", ArgKind::Time, "New since: a time of the log (10:05, -15m back from the newest line, a date); patterns first seen at or after it are `new`."),
     Arg::optional("only_new", ArgKind::Bool, "true: only the new patterns (needs `since`)."),
     Arg::optional("limit", ArgKind::Int, "How many patterns to give (default 50, at most 500)."),
 ];
 
 /// What Patterns: Values takes.
-pub const VALUES: &[Arg] = &[ID, OVER];
+pub const VALUES: &[Arg] = &[ID, OVER, Arg::optional("limit", ArgKind::Int, "How many values per ∅ to give, most frequent first (default 10, at most 1000).")];
 
 /// What Patterns: Go to takes.
 pub const GO: &[Arg] = &[
@@ -126,11 +129,12 @@ fn model_of(w: Ws, sp: &SharedSpace) -> ByPtr<Model> {
     let sources = sources_of(&sp.space);
     let now: Vec<Seen> = sources.iter().enumerate().map(|(i, s)| Seen { key: sp.space.files.get(i).and_then(|f| f.row_key()), lines: s.lines() }).collect();
     let scope = crate::live::scope::scope_of(w, sp.id).compile().key().to_string();
+    let format = format_key(sp);
     let lineage = sp.space.lineage();
     let key = sp.key();
     let kept = KEPT.with(|k| k.borrow().clone());
     let own = HEADLESS.with(|h| h.borrow().get(&key).cloned());
-    for m in [kept, own].into_iter().flatten().filter(|m| m.key == key && m.scope == scope) {
+    for m in [kept, own].into_iter().flatten().filter(|m| m.key == key && m.scope == scope && m.format == format) {
         let Some(plan) = reconcile(&m.seen.borrow(), &now) else { continue };
         let same = m.lineage.get() == lineage && *m.seen.borrow() == now;
         if !same && !m.scanning() {
@@ -138,7 +142,7 @@ fn model_of(w: Ws, sp: &SharedSpace) -> ByPtr<Model> {
         }
         return m;
     }
-    let m = ByPtr(Rc::new(new_model(sp, scope, sources, now)));
+    let m = ByPtr(Rc::new(new_model(sp, scope, format, sources, now)));
     HEADLESS.with(|h| {
         let mut h = h.borrow_mut();
         if h.len() >= KEEP {
@@ -216,9 +220,29 @@ fn secs(t: Option<f64>) -> Value {
     t.map_or(Value::Null, |s| Value::String(full_time(s)))
 }
 
+/// The `level` argument: names separated by commas, empty for all levels.
+fn levels_of(typed: &str) -> Result<Vec<log_core::model::LogLevel>, String> {
+    use log_core::model::LogLevel::*;
+    typed
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| match s.to_ascii_lowercase().as_str() {
+            "fatal" => Ok(Fatal),
+            "error" => Ok(Error),
+            "warn" => Ok(Warn),
+            "info" => Ok(Info),
+            "debug" => Ok(Debug),
+            "verbose" => Ok(Verbose),
+            "none" => Ok(Unknown),
+            _ => Err(format!("`level` \"{s}\" is not one of fatal, error, warn, info, debug, verbose, none")),
+        })
+        .collect()
+}
+
 // ----- List ----------------------------------------------------------------------------------
 
-/// Patterns: List: the rows of the Patterns tab, as its sort, Find and New since narrow them.
+/// Patterns: List: the rows of the Patterns tab, as its sort, Find, level and New since narrow them.
 fn list(cx: &Ctx) -> Result<Value, String> {
     let r = match ready(cx)? {
         Ok(r) => r,
@@ -240,8 +264,9 @@ fn list(cx: &Ctx) -> Result<Value, String> {
     if only_new && since.is_none() {
         return Err("`only_new` needs `since`".into());
     }
-    let narrow = Narrow { find: cx.text("find").unwrap_or_default().to_string(), since, only_new };
-    let order = list::arrange(&snap.items, sort, &narrow);
+    let levels = levels_of(cx.text("level").unwrap_or_default())?;
+    let narrow = Narrow { find: cx.text("find").unwrap_or_default().to_string(), since, only_new, levels };
+    let order = ordering::arrange(&snap.items, sort, &narrow);
     let limit = cx.arg("limit").and_then(Value::as_i64).map_or(LIMIT, |n| (n.max(1) as usize).min(LIMIT_MAX));
     let table = r.m.table.read();
     let focus = r.v.filter.get_untracked();
@@ -263,7 +288,7 @@ fn list(cx: &Ctx) -> Result<Value, String> {
                 "level": Some(level_text(it.level)).filter(|l| !l.is_empty()),
                 "rhythm": it.counted.spark,
                 "wildcards": it.text.matches(WILD).count(),
-                "new": since.is_some() && list::is_new(it, since),
+                "new": since.is_some() && ordering::is_new(it, since),
                 "focused": focused,
                 "hideable": it.hideable,
                 "other": it.id.is_other(),
@@ -298,16 +323,16 @@ fn item_walk(snap: &Snapshot, id: PatternId) -> Result<(Item, Walk), String> {
     Ok((item, Walk::new(snap.rows.rows(id), &snap.counted)))
 }
 
-/// The values behind the wildcards of pattern `id` as the tab reads them.
-fn read_values(r: &Ready, snap: &Snapshot, id: PatternId) -> Result<(Item, Template, Values), String> {
+/// The values behind the wildcards of pattern `id` as the tab reads them, `limit` of each.
+fn read_values(r: &Ready, snap: &Snapshot, id: PatternId, limit: usize) -> Result<(Item, Template, Values), String> {
     let template = template_of(r, id)?;
     let (item, walk) = item_walk(snap, id)?;
     let of = walk.len();
-    let vals = tally_values(&r.sp.space, template.clone(), &walk, of);
+    let vals = tally_top(&r.sp.space, template.clone(), &walk, of, None, limit);
     Ok((item, template, vals))
 }
 
-/// Patterns: Values: what the ∅ of a pattern stand for (the tab's ∅ chip), most frequent first.
+/// Patterns: Values: what the ∅ of a pattern stand for (the tab's ∅ chip), most frequent first; each ∅ has its name, kind (varied, same or different on every line), number of distinct values and first value read.
 fn values(cx: &Ctx) -> Result<Value, String> {
     let r = match ready(cx)? {
         Ok(r) => r,
@@ -315,7 +340,9 @@ fn values(cx: &Ctx) -> Result<Value, String> {
     };
     let id = id_of(cx)?;
     let snap = snapshot_of(&r, over_of(cx));
-    let (item, template, vals) = read_values(&r, &snap, id)?;
+    let limit = cx.arg("limit").and_then(Value::as_i64).map_or(TOP, |n| (n.max(1) as usize).min(MAX_VALUES));
+    let (item, template, vals) = read_values(&r, &snap, id, limit)?;
+    let names = slot_names(&template);
     let slots: Vec<Value> = vals
         .slots
         .iter()
@@ -323,6 +350,10 @@ fn values(cx: &Ctx) -> Result<Value, String> {
         .map(|(n, s)| {
             json!({
                 "slot": n + 1,
+                "name": names.get(n),
+                "kind": s.kind.as_str(),
+                "distinct": s.distinct,
+                "first": s.first,
                 "lines": s.total,
                 "more_values": s.more,
                 "values": s.values.iter().map(|v| json!({
@@ -369,17 +400,17 @@ fn condition_of(cx: &Ctx, r: &Ready, id: PatternId) -> Result<(Template, String)
     let text = template.text();
     let Some(value) = cx.text("value") else { return Ok((template, text)) };
     let snap = snapshot_of(r, Over::Main);
-    let (_, _, vals) = read_values(r, &snap, id)?;
+    let (_, _, vals) = read_values(r, &snap, id, MAX_VALUES)?;
     let only = cx.arg("slot").and_then(Value::as_i64);
     for (n, slot) in vals.slots.iter().enumerate() {
         if only.is_some_and(|s| s != n as i64 + 1) {
             continue;
         }
         let Some(v) = slot.values.iter().find(|v| v.text == value) else { continue };
-        let fixed = v.fix.clone().and_then(|f| template.fixed(n, f)).ok_or_else(|| format!("the value \"{value}\" sits inside a word: only a whole-word ∅ can be fixed"))?;
+        let Some(fixed) = v.fix.clone().and_then(|f| template.fixed(n, f)) else { continue };
         return Ok((fixed, format!("{text} = {value}")));
     }
-    Err(format!("no ∅ of pattern {} has the value \"{value}\" among its most frequent (patterns.values lists them)", id.0))
+    Err(format!("no ∅ of pattern {} has the value \"{value}\" among its {MAX_VALUES} most frequent (patterns.values lists them, `limit` for more than {TOP})", id.0))
 }
 
 /// What Focus holds now, for the answer.

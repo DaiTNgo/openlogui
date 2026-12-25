@@ -24,6 +24,8 @@ const GUIDE_W: f32 = 2.0;
 /// How long the pointer rests on a strip before its line shows: a pointer that
 /// only passes over lights nothing. Its cursor changes at once.
 const LIT_AFTER: Duration = Duration::from_millis(150);
+/// A splitter's part less than this away from the size it had is not a change (a click).
+const MOVED: f32 = 0.5;
 
 thread_local! {
     /// The pointer's look while a handle is held (there is one pointer).
@@ -238,4 +240,55 @@ pub(crate) fn guide_line(id: &str, x: impl Fn() -> f32 + 'static, label_top: f32
         .pointer_events(PointerEvents::None)
         .test_id(id)
         .child(label)
+}
+
+/// The drag of a splitter: a divider that sets the size of the part beside it. Only `guide` moves, so
+/// nothing is drawn again until it is let go; the caller shows its `guide_line` while `held` says
+/// something is. `take` gives what is held and the size the part has, `to` where the pointer, `dx` from
+/// where it went down, puts it from that size, and `done` the size to keep: not for a click, Esc, or a
+/// splitter gone while held.
+pub(crate) fn split_drag<H: Copy + PartialEq + 'static>(
+    held: Signal<Option<H>>,
+    guide: Signal<f32>,
+    take: impl Fn() -> (H, f32) + 'static,
+    to: impl Fn(H, f32, f32) -> f32 + 'static,
+    done: impl Fn(H, f32) + 'static,
+) -> Drag {
+    let start = Rc::new(Cell::new(0.0f32));
+    let (moving, ending) = (start.clone(), start.clone());
+    Drag::new(
+        Cursor::ColResize,
+        move || {
+            let (what, size) = take();
+            start.set(size);
+            guide.set(size);
+            held.set(Some(what));
+            true
+        },
+        move |dx, _| {
+            let Some(what) = held.get_untracked() else { return };
+            let now = to(what, moving.get(), dx);
+            if guide.get_untracked() != now {
+                guide.set(now);
+            }
+        },
+        move |kept| {
+            // The splitter's view may be gone, its signals with it.
+            let Some(what) = held.try_get().flatten() else { return };
+            held.set(None);
+            let now = guide.get_untracked();
+            if kept && (now - ending.get()).abs() >= MOVED {
+                done(what, now);
+            }
+        },
+    )
+}
+
+/// A splitter's strip (`Drag::strip`): a double click on it calls `reset`. The caller places and names it.
+pub(crate) fn split_strip(drag: &Drag, reset: impl Fn() + 'static) -> View {
+    drag.strip().on_press(move |e: &PressEvent| {
+        if e.clicks == 2 {
+            reset();
+        }
+    })
 }

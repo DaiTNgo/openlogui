@@ -320,6 +320,14 @@ impl Analyzed {
     pub fn original_token<'a>(&self, message: &'a str, i: usize) -> &'a str {
         &message[self.masked.original(self.spans[i].clone())]
     }
+
+    /// What `message` (the one analyzed) has where the `nth` `∅` of token `i`
+    /// stands: the masked value, or a `∅` the message itself has.
+    pub fn original_wild<'a>(&self, message: &'a str, i: usize, nth: usize) -> Option<&'a str> {
+        let (off, _) = self.token(i).match_indices(WILD).nth(nth)?;
+        let at = self.spans[i].start + off;
+        Some(&message[self.masked.original(at..at + WILD_LEN)])
+    }
 }
 
 #[cfg(test)]

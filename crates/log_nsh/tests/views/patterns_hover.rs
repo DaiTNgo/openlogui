@@ -1,7 +1,7 @@
 //! The Patterns list's row hover and `∅` chips (headless, `nsh-testing`;
 //! change `line-patterns`, tasks 4.2 and 4.2a): hovering a pattern shows its
-//! first line as stored, and pressing a `∅` chip opens the values behind that
-//! wildcard. Its own test binary: the config folder and the open path are per
+//! first line as stored, and pressing a `∅` chip opens the details of the
+//! pattern on that wildcard. Its own test binary: the config folder and the open path are per
 //! process.
 
 use nsh_core::element::Root;
@@ -109,16 +109,15 @@ fn the_row_hover_and_the_chips() {
     seen.dedup();
     assert_eq!(seen.len(), 3, "each pattern shows its own first line: {seen:?}");
 
-    // A `∅` chip opens the values behind that wildcard: the connection pattern's ∅ is db1 and db2.
+    // A `∅` chip opens the details: every value of these wildcards differs on every line, so each is a line.
     app.hover("id:bottom-view").unwrap();
     settle(&mut app, 300);
     let row = (0..3).find(|i| shows(&app, &format!("id:patterns-chip-{i}-0"))).unwrap_or_else(|| panic!("no chip: {:?}", texts(&app)));
-    assert!(!shows(&app, "id:patterns-values"), "the values are read on request: {:?}", texts(&app));
+    assert!(!shows(&app, "id:patterns-details"), "the details open on request: {:?}", texts(&app));
     app.press(&format!("id:patterns-chip-{row}-0")).unwrap();
     settle(&mut app, 800);
     assert!(shows(&app, "id:patterns-values"), "{:?}", texts(&app));
-    assert!(shows(&app, "id:patterns-values-slot-0") && has(&app, "∅ 1"), "{:?}", texts(&app));
-    assert!(shows(&app, "id:patterns-value-0-0"), "the first value of the wildcard: {:?}", texts(&app));
+    assert!(shows(&app, "id:patterns-values-slot-0") && has(&app, "∅1"), "{:?}", texts(&app));
 
     // Another chip of a pattern with two (the request's id and time) marks its wildcard without reading again.
     if let Some(two) = (0..3).find(|i| shows(&app, &format!("id:patterns-chip-{i}-1"))) {
@@ -127,8 +126,8 @@ fn the_row_hover_and_the_chips() {
         assert!(shows(&app, "id:patterns-values-slot-1"), "{:?}", texts(&app));
     }
 
-    app.press("id:patterns-values-close").unwrap();
+    app.press("id:patterns-details-close").unwrap();
     settle(&mut app, 200);
-    assert!(!shows(&app, "id:patterns-values"), "{:?}", texts(&app));
+    assert!(!shows(&app, "id:patterns-details"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }

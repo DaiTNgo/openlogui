@@ -1,7 +1,7 @@
 //! The groups of the Widget Book. A builder goes in the group of its purpose, beside those it could be taken for.
 
 use super::{Group, item};
-use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
+use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, peek_bubble, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::{menu, theme};
@@ -201,6 +201,15 @@ fn segmented() -> Group {
                 let at = signal(0);
                 let rows = vec![segment(0, "threadtime", "g-d0"), segment(1, "brief", "g-d1"), segment(2, "long", "g-d2").disabled_because("needs Android 7")];
                 line().child(dropdown("Line layout", "g-d", rows).value(at).width(size::NAME_W).on_change(move |v| at.set(v)))
+            }),
+            item(&["dropdown.checked_by"], "Several of many: ticks, the menu stays open; the caller says what the trigger shows.", "", || {
+                let at = signal(Vec::<i32>::new());
+                let rows = vec![segment(0, "Error", "g-m0"), segment(1, "Warn", "g-m1"), segment(2, "Info", "g-m2")];
+                let many = dropdown("Level", "g-m", rows)
+                    .size(FieldSize::Small)
+                    .checked_by(move |v| at.with(|a| a.contains(v)))
+                    .shows(move || SharedString::from(format!("{} chosen", at.with(Vec::len))));
+                line().child(many.on_change(move |v| at.update(|a| if a.contains(&v) { a.retain(|x| *x != v) } else { a.push(v) })))
             }),
         ],
     }
@@ -443,6 +452,11 @@ fn bars_and_rows() -> Group {
                 let state = |form| bar_state(form, || SharedString::from("Live · prod-2"), theme().ok_text(), "r5");
                 wide().child(view().flex_row().items_center().gap_3().child(state(full)).child(state(compact)).child(bar_mark(Lucide::ArrowDownToLine, "Following", theme().ok_text(), theme().ok_soft(), "r6")))
             }),
+            item(&["share_row"], "A value with its share of the lines as a bar behind it; edged while what a press does is in force.", "", || {
+                let (on, flip) = flag(true);
+                let row = share_row("r-share", 0.6, move || on.get()).cursor_pointer().label("worker.queue").on_press(flip);
+                wide().child(row.child(ui("worker.queue").flex_1()).child(ui("374"))).child(share_row("r-share-off", 0.14, || false).child(ui("db.pool").flex_1()).child(ui("52")))
+            }),
             item(&["titles_row", "sort_title"], "Column titles over a list; one sorts by it.", "", || {
                 let by = signal(0);
                 wide().child(titles_row().child(sort_title(by, "NAME", Some(0), None, "r2")).child(sort_title(by, "COUNT", Some(1), Some(size::NAME_SM_W / 2.0), "r3")))
@@ -476,6 +490,10 @@ fn bars_and_rows() -> Group {
                 wide().child(disclosure_trigger(row_btn().h(px(size::ROW_H)).px_2().label("Advanced").on_press(flip), move || open.get()).child(ui("Advanced")))
             }),
             item(&["strip", "guide_line"], "A column's resize handle, and the line that follows the pointer.", "", || wide().h(px(DEMO_H)).relative().bg(theme().muted).child(strip(|| true)).child(guide_line("r4", || DEMO_W / 2.0, sp::XS, || DEMO_W / 2.0))),
+            item(&["split_strip", "split_drag"], "A splitter between two parts: the guide line moves, the size is set when let go; a double click puts the usual one back.", "", || {
+                let drag = split_drag(signal(None::<()>), signal(0.0f32), || ((), DEMO_W / 2.0), |_, start, dx| start + dx, |_, _| {});
+                wide().h(px(DEMO_H)).relative().bg(theme().muted).child(split_strip(&drag, || {}).left(px(DEMO_W / 2.0)))
+            }),
             item(&["drag_cursor"], "The pointer of a handle that is held, over the whole window: drag the strip.", "", || wide().h(px(DEMO_H)).relative().bg(theme().muted).child(Drag::new(nsh_core::Cursor::ColResize, || true, |_, _| {}, |_| {}).strip().left(px(DEMO_W / 2.0))).child(drag_cursor())),
         ],
     }
@@ -500,12 +518,13 @@ fn menus() -> Group {
             item(&["menu_choice_row"], "One of a few; a row off says why.", "", || {
                 line().child(menu_of("Set", || menu_list("m7").child(menu_choice_row("Mine", "every Project", true, true, "m8", || {})).child(menu_choice_row("prod", "not connected", false, false, "m9", || {}))))
             }),
-            item(&["tip", "tip_live", "tip_wrapped", "tip_bubble"], "One line; following a signal; the whole of a cut text; the bubble.", "tip is tip_live with a fixed text.", || {
+            item(&["tip", "tip_live", "tip_wrapped", "tip_bubble", "peek_bubble"], "One line; following a signal; the whole of a cut text; the bubble; a card of one width.", "tip is tip_live with a fixed text.", || {
                 line()
                     .child(btn("tip", "m10").on_press(|| {}).tooltip(tip("One line")))
                     .child(btn("tip_live", "m11").on_press(|| {}).tooltip(tip_live(|| SharedString::from("Follows a signal"))))
                     .child(btn("tip_wrapped", "m12").on_press(|| {}).tooltip(tip_wrapped("A long text that the page cuts is shown whole here, on as many lines as it takes to read all of it.")))
                     .child(btn("tip_bubble", "m13").on_press(|| {}).tooltip(tip_bubble().child(ui("Any content").text_color(theme().background))))
+                    .child(btn("peek_bubble", "m-peek").on_press(|| {}).tooltip(peek_bubble().child(ui("A card of values").text_color(theme().background))))
             }),
         ],
     }
