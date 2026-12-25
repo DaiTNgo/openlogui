@@ -1049,12 +1049,19 @@ fn a_trim_drops_only_the_lines_that_left_and_keeps_the_order_of_the_rest() {
     assert_eq!(s.files[0].held(), 10);
     let after = s.build(8, 2).unwrap();
     assert_eq!(msgs(&after), vec!["app 3", "app 4", "app 5", "app 6", "wrk 1", "wrk 2", "app 7", "app 8", "app 9", "app 10", "app 11", "app 12"]);
+    // What left, for those who keep rows by number.
+    let left = after.rows_trimmed(&before).unwrap();
+    assert_eq!((left.now_at(0), left.now_at(1), left.now_at(2), left.now_at(7)), (None, None, Some(0), Some(5)));
+    assert_eq!(left.now_of(&[0, 1, 3, 6]), vec![1, 4]);
+    assert_eq!((after.rows_trimmed(&after), before.rows_trimmed(&after)), (None, None), "nothing left; older lines came back");
     // The row of app 6 moved up two, its key stayed.
     assert_eq!((after.row_key(3), key), (key, Some((a, 5))));
     assert!(arrived(&s).iter().all(|&(u, seq)| u != a || seq >= 2), "{:?}", arrived(&s));
     assert_eq!(arrived(&s).iter().filter(|&&(u, _)| u == w).count(), 2);
     // Built again from the sequence (a switch there and back): the same rows.
     s.set_row_order(RowOrder::Time);
+    // By time wrk 1 and wrk 2 are among app's: not the same rows in the same order.
+    assert_eq!(s.build(8, 2).unwrap().rows_trimmed(&before), None);
     s.set_row_order(RowOrder::Received);
     assert_eq!(msgs(&s.build(8, 2).unwrap()), msgs(&after));
 }

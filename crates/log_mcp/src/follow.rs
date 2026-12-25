@@ -550,12 +550,7 @@ pub fn open(roots: &Roots, ask: OpenAsk, stop: &AtomicBool) -> Result<(Log, Stri
     lines.push(format!("files: {}", space.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")));
     match &space.reading.format {
         Some(f) => lines.push(format!("Log Format: {}", f.name)),
-        None => {
-            lines.push("No Log Format fits: read by Auto-detect. To name columns, open again with template, such as".into());
-            lines.push(format!("  {}", logs::EXAMPLE));
-            lines.push("first lines:".into());
-            lines.extend(logs::sample(&paths).iter().take(3).map(|l| format!("  {}", logs::clean(l, 300))));
-        }
+        None => lines.extend(logs::no_format(&paths)),
     }
     lines.extend(said);
     lines.extend(view.notes.iter().cloned());

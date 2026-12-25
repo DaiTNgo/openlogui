@@ -21,8 +21,10 @@ pub fn is_temp_name(name: &str) -> bool {
     name.ends_with(TEMP_SUFFIX)
 }
 
-/// Replace the file at `path` with `bytes`, whole. The folder must exist.
+/// Replace the file at `path` with `bytes`, whole. The folder must exist. A
+/// config file whose last read failed is kept beside it first ([`crate::damaged`]).
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    crate::damaged::keep_before_write(path)?;
     write_atomic_with(path, |out| out.write_all(bytes))
 }
 

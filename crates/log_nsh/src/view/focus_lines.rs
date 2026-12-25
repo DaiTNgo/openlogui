@@ -161,11 +161,11 @@ fn find_field(w: Ws) -> View {
     let count = mono(move || SharedString::from(count_now(w))).text_xs().text_color(theme().muted_foreground).test_id("fp-count");
     // ↑ ↓ only while there is a Find to step through.
     let finding = computed(move || !fp.find_binding().get().is_empty());
-    super::bar::query_field(q, field_input, Some(count), history::button(w, Which::Find), finding)
+    let history_btn = view().flex_none().child(history::control(w, Which::Find, find_box, FIND_HISTORY_W, || false));
+    super::bar::query_field(q, field_input, Some(count), history_btn, finding)
         .flex_1()
         .min_w(px(FIND_FIELD_MIN_W))
         .element_ref(&find_box)
-        .child(history::list(w, Which::Find, find_box, FIND_HISTORY_W))
 }
 
 /// Why the tab is empty; when only the Find Filter emptied it, the button that turns it off.

@@ -54,4 +54,6 @@ So neither the ground of today nor the `ring` token will do; `primary` does ever
 
 To run, from `crates/log_nsh`: `../../scripts/agent-cargo.sh cargo nextest run --test views focus_and_press kit_buttons widget_book props_only no_own_looks no_literals text_fits patterns_peek patterns_details`, then the screenshots.
 
-**2026-12-25, after the merge of the four branches:** compiled, and `focus_and_press` passes. Left: the screenshots. Tabs and the rows of the Keymap page have neither look yet.
+**2026-12-25, after the merge of the four branches:** compiled, and `focus_and_press` passes. Left: the screenshots.
+
+**2026-12-25, tabs and the Keymap page:** the tabs of the tab bar, the Agent Group chip, the tabs of the Bottom View and the rows of the Keymap page have the ring (inside the edge: they touch) and the pressed ground. `tabs_and_the_rows_of_the_keymap_page_have_both_looks` holds it, the Agent Group chip aside.

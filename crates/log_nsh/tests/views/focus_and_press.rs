@@ -17,7 +17,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 fn book() -> EngineConfig {
-    let mut config = EngineConfig::new(Root::of::<log_nsh::kit::WidgetBook>());
+    on_a_mac(Root::of::<log_nsh::kit::WidgetBook>())
+}
+
+fn on_a_mac(root: Root) -> EngineConfig {
+    let mut config = EngineConfig::new(root);
     config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1200.0), height: Points(900.0) };
     config.environment.window = config.viewport;
@@ -143,7 +147,7 @@ fn a_press_changes_the_ground_and_a_disabled_control_keeps_it() {
 
 // ---- the ring -----------------------------------------------------------------------------------------------
 
-/// The Widget Book on an engine whose batches are read here: `Screen` does not say the outlines.
+/// An app on an engine whose batches are read here: `Screen` does not say the outlines.
 struct Rings {
     engine: Engine,
     /// The next batch, waited for this long.
@@ -153,8 +157,8 @@ struct Rings {
 }
 
 impl Rings {
-    fn start() -> Self {
-        let (engine, batches) = nsh_testing::start(book()).unwrap();
+    fn start(config: EngineConfig) -> Self {
+        let (engine, batches) = nsh_testing::start(config).unwrap();
         let mut me = Rings { engine, next: Box::new(move |wait| batches.recv_timeout(wait).ok()), screen: Screen::default(), outlines: HashMap::new() };
         me.settle(500);
         me
@@ -181,6 +185,45 @@ impl Rings {
         self.outlines.get(&self.node(id)).filter(|o| o.width.0 > 0.0).map(|o| (o.width.0, o.offset.0, o.color.0))
     }
 
+    /// The control that has the focus and the press of `id`: itself, or the view around it (`nsh_base::Tab` has no
+    /// test id, so a tab of the tab bar is named by the box inside).
+    fn control(&self, id: &str, outer: bool) -> NodeId {
+        let node = self.node(id);
+        if outer { self.screen.layout_nodes().iter().find(|n| n.id == node).expect("it is laid out").parent } else { node }
+    }
+
+    fn press(&mut self, id: &str) {
+        self.engine.control().dispatch_event(self.node(id), EventKind::Press, EventPayload::None);
+        self.settle(300);
+    }
+
+    fn ground(&self, id: &str) -> Option<u32> {
+        self.screen.view_style(&format!("id:{id}")).unwrap().expect("it shows").background_color
+    }
+
+    /// `id` with the keyboard focus has the ring inside its edge, a press changes its ground, and nothing moves.
+    fn looks(&mut self, id: &str, outer: bool, primary: u32) {
+        let node = self.control(id, outer);
+        let (at, rest) = (self.at(id), self.ground(id));
+        assert_eq!(self.ring(id), None, "{id} has no focus yet");
+        self.engine.control().set_input_modality(InputModality::Keyboard);
+        self.engine.control().set_states(node, FOCUSED);
+        self.settle(100);
+        assert_eq!(self.ring(id), Some((2.0, -2.0, primary)), "{id}");
+        assert_eq!((self.at(id), self.ground(id)), (at, rest), "{id}: the focus moves nothing and leaves the ground");
+        self.engine.control().set_states(node, HOVERED);
+        self.settle(100);
+        let hover = self.ground(id);
+        self.engine.control().set_states(node, HOVERED | PRESSED);
+        self.settle(100);
+        let held = self.ground(id);
+        assert!(held.is_some() && held != rest && held != hover, "{id}: {rest:08x?}, under the pointer {hover:08x?}, pressed {held:08x?}");
+        assert_eq!(self.at(id), at, "{id}: the press moved it");
+        self.engine.control().set_states(node, 0);
+        self.settle(100);
+        assert_eq!((self.ring(id), self.ground(id)), (None, rest), "{id} is let go");
+    }
+
     fn at(&self, id: &str) -> [f32; 4] {
         let b = self.screen.layout(&format!("id:{id}")).unwrap().expect("it is laid out").bounds;
         [b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0]
@@ -190,7 +233,7 @@ impl Rings {
 #[test]
 fn the_keyboard_focus_is_a_ring_and_moves_nothing() {
     let _serial = crate::serial();
-    let mut app = Rings::start();
+    let mut app = Rings::start(book());
     let catalog = Catalog::load(None);
     let light = catalog.families()[0].pick(false).tokens();
     let (primary, page) = (rgba(light.color("primary").unwrap(), false), rgba(light.color("background").unwrap(), false));
@@ -223,4 +266,39 @@ fn the_keyboard_focus_is_a_ring_and_moves_nothing() {
             assert_eq!(app.ring(id), None, "{id} lost the focus");
         }
     }
+}
+
+#[test]
+fn tabs_and_the_rows_of_the_keymap_page_have_both_looks() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_focus_and_press_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("cfg")).unwrap();
+    let log = root.join("api.log");
+    std::fs::write(&log, "2026-12-08 10:00:01.000 INFO api starting\n").unwrap();
+    // SAFETY: set before the engine starts, under `serial()`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(log));
+    let mut app = Rings::start(on_a_mac(Root::of::<log_nsh::App>()));
+    app.settle(1500);
+    let primary = rgba(Catalog::load(None).families()[0].pick(false).tokens().color("primary").unwrap(), false);
+
+    if app.screen.count("id:bv-tab-insp").unwrap() == 0 {
+        app.press("bottom-view");
+    }
+    // The tab bar's, then the Bottom View's: the open group's tab, and a folded group.
+    app.looks("tab-1", true, primary);
+    for id in ["focus-tab-1", "bv-tab-insp"] {
+        app.looks(id, false, primary);
+    }
+
+    app.press("settings");
+    app.looks("tab-page-settings", true, primary);
+    app.looks("tab-1", true, primary);
+    app.press("set-page-keys");
+    app.looks("key-app.settings", false, primary);
+    // Waiting for its Shortcut, it has the chosen ground: the press lies over that.
+    app.press("key-app.settings");
+    app.looks("key-app.settings", false, primary);
+    let _ = std::fs::remove_dir_all(&root);
 }

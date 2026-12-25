@@ -35,6 +35,14 @@ fn bounds(app: &Headless, id: &str) -> (f32, f32) {
     (b.origin.x.0, b.size.width.0)
 }
 
+fn start() -> Headless {
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(1000.0) };
+    config.environment.window = config.viewport;
+    Headless::start(config).unwrap()
+}
+
 #[test]
 fn format_samples_and_widths_from_the_panel() {
     let _serial = crate::serial();
@@ -46,11 +54,7 @@ fn format_samples_and_widths_from_the_panel() {
     // SAFETY: tests take `serial()`, and this is set before the engine starts.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(path));
-    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
-    config.viewport = Size { width: Points(1400.0), height: Points(1000.0) };
-    config.environment.window = config.viewport;
-    let mut app = Headless::start(config).unwrap();
+    let mut app = start();
     wait_until(&mut app, "read", |a| has(a, "order placed"));
 
     app.press("id:panel-columns").unwrap();
@@ -69,4 +73,38 @@ fn format_samples_and_widths_from_the_panel() {
     assert!(shows(&app, "col-width-card"), "the card stays while stepping");
     app.press("id:cols-fit-all").unwrap();
     wait_until(&mut app, "fit again", |a| (bounds(a, "columns-head-level").1 - auto).abs() < 1.0);
+}
+
+/// A Detected Field switched on keeps its column under a Log Format that does not read it, so Columns keeps its switch.
+#[test]
+fn a_field_no_line_holds_can_be_switched_off() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_columns_gone_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("orders.log");
+    // As the built-in JSON Lines format reads them: `region` stays in the rest of the line.
+    std::fs::write(
+        &path,
+        r#"{"time":"2026-12-08T10:00:01.000Z","level":"INFO","msg":"order placed","region":"eu"}
+{"time":"2026-12-08T10:00:02.000Z","level":"ERROR","msg":"order failed","region":"eu"}
+"#,
+    )
+    .unwrap();
+    // SAFETY: tests take `serial()`, and this is set before the engine starts.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(path));
+    let mut app = start();
+    wait_until(&mut app, "read", |a| has(a, "order placed"));
+    app.press("id:panel-columns").unwrap();
+    wait_until(&mut app, "Columns", |a| shows(a, "col-det-region"));
+    app.press("id:col-det-region").unwrap();
+    wait_until(&mut app, "region on", |a| shows(a, "columns-head-region") && has(a, "eu"));
+
+    app.press("id:cols-format-change").unwrap();
+    app.choose_menu_item("JSON Lines").unwrap();
+    wait_until(&mut app, "no line holds region", |a| has(a, "no values"));
+    assert!(shows(&app, "columns-head-region") && shows(&app, "col-det-region"), "{:?}", app.screen().texts());
+    app.press("id:col-det-region").unwrap();
+    wait_until(&mut app, "region off", |a| !shows(a, "columns-head-region") && !shows(a, "col-det-region"));
 }

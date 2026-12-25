@@ -209,6 +209,25 @@ impl Marks {
     pub fn edit_text_sel(self, f: impl FnOnce(&mut Option<TextSel>)) {
         self.text_sel.update(f);
     }
+    /// The user selects these gutter lines (sorted): text selected before is no longer what ⌘C copies.
+    pub fn pick_lines(self, rows: Vec<usize>) {
+        if self.sel_text.with_untracked(Option::is_some) {
+            self.clear_text_selection();
+        }
+        self.select_lines(rows);
+    }
+    /// The row of the text selected in a cell or the Inspector (`sel_text` names it "row:cell").
+    pub(crate) fn sel_text_row(self) -> Option<usize> {
+        self.sel_text.with_untracked(|s| s.as_ref()?.0.split_once(':')?.0.parse().ok())
+    }
+    /// The rows were numbered again: the text selected is in row `row` now; `None`: its line left.
+    pub(crate) fn move_sel_text(self, row: Option<usize>) {
+        let Some((from, text)) = self.sel_text.get_untracked() else { return };
+        let moved = row.and_then(|n| Some((format!("{n}:{}", from.split_once(':')?.1), text)));
+        if self.sel_text.with_untracked(|s| *s != moved) {
+            self.sel_text.set(moved);
+        }
+    }
     /// The pointer is over this cell (None: over none).
     pub fn hover_cell(self, cell: Option<HoverCell>) {
         self.cell.set(cell);

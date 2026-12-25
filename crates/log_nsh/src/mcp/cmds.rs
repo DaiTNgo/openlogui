@@ -38,7 +38,8 @@ use crate::ws::{ViewId, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use std::cell::Cell;
-
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The arguments of `run_command`.
 #[derive(serde::Deserialize, rmcp::schemars::JsonSchema)]
@@ -270,8 +271,9 @@ fn touched(w: Ws, on: &On) {
 }
 
 /// Starts `run_command` on the UI thread: the Command ran (or its work
-/// started), or why nothing ran.
-fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
+/// started), or why nothing ran. `stops` is set when that work ends with the
+/// wait (`Ctx::while_waited`).
+fn start_run(w: Ws, a: RunCommand, stops: &AtomicBool) -> Result<Started, String> {
     let id = a.id.trim().to_string();
     let args = a.args.unwrap_or(Value::Null);
     gate(w, Level::Control, None)?;
@@ -331,6 +333,12 @@ fn start_run(w: Ws, a: RunCommand) -> Result<Started, String> {
         }
     }
     touched(w, &on);
+    // Work nobody needs without its answer ends with this call's wait, whose
+    // owner this runs under.
+    if let Some(gone) = cx.gone() {
+        stops.store(true, Ordering::Relaxed);
+        cleanup(move || gone.store(true, Ordering::Relaxed));
+    }
     // A Command that promised its answer for later: waited for.
     let wait = match cx.promised() {
         Some(l) => Wait::Later(l),
@@ -453,10 +461,13 @@ pub async fn run_command(ui: &WsHandle, a: RunCommand, who: &Who) -> Result<Valu
     let timeout = timeout_of(a.timeout_s) + if terminal { TERMINAL_GRACE } else { std::time::Duration::ZERO };
     let what = format!("\"{}\"", a.id.trim());
     let _busy = enter(ui, a.group.clone(), a.target.clone(), who).await?;
-    match ui.on_ui_until(move |w| start_run(w, a), run_done, timeout).await {
+    let stops = Arc::new(AtomicBool::new(false));
+    let ends = stops.clone();
+    match ui.on_ui_until(move |w| start_run(w, a, &ends), run_done, timeout).await {
         Ok(r) => r,
         // Still connecting to its Device: once the wait goes the run is not wanted, and runs nothing.
         Err(BridgeError::StillRunning) if terminal => Err(format!("{what} did not start within `timeout_s` (its Device was still connecting): it was cancelled and runs nothing. Call again, with a longer `timeout_s` if needed (at most {MAX_TIMEOUT_S}).")),
+        Err(BridgeError::StillRunning) if stops.load(Ordering::Relaxed) => Err(format!("{what} did not end within `timeout_s` and was stopped. Ask for less, or call again with a longer `timeout_s` (at most {MAX_TIMEOUT_S}).")),
         Err(BridgeError::StillRunning) => Err(still_running(&what)),
         Err(e) => Err(e.to_string()),
     }
@@ -665,6 +676,22 @@ mod tests {
         let out = run(&mut app, "sidebar.toggle_right").unwrap();
         assert!(out.get("message").is_none(), "an old note is not new: {out}");
         run(&mut app, "sidebar.toggle_right").unwrap();
+
+        // Work that is only for its answer is told to stop when the wait is over.
+        let told: Arc<std::sync::Mutex<Option<Arc<AtomicBool>>>> = Arc::default();
+        let keep = told.clone();
+        read(&mut app, move |w| {
+            w.palette.add(Command::view("test.never", "Test", "Never", move |cx: &Ctx| {
+                let _ = cx.later();
+                *keep.lock().unwrap() = Some(cx.while_waited());
+                Ok(Value::Null)
+            }))
+        });
+        let a = RunCommand { id: "test.never".into(), target: Some("user".into()), group: None, args: None, timeout_s: Some(1) };
+        let err = off_ui(&mut app, async move { run_command(&ui(), a, &Who::default()).await }).unwrap_err();
+        assert!(err.contains("was stopped"), "{err}");
+        settle(&mut app, 100);
+        assert!(told.lock().unwrap().as_ref().is_some_and(|f| f.load(Ordering::Relaxed)), "told to stop");
 
         // No target: refused, nothing moves.
         let a = RunCommand { id: "navigate.next_error".into(), target: None, group: None, args: None, timeout_s: None };

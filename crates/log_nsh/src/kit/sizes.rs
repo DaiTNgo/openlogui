@@ -67,6 +67,8 @@ pub(crate) mod size {
     pub const SWITCH_W: f32 = 24.0;
     pub const SWITCH_H: f32 = 14.0;
     pub const SWITCH_THUMB: f32 = 10.0;
+    /// A key cap: its height, and its least width.
+    pub const KEY_CAP: f32 = 18.0;
     /// Compact pill badge and status chip height.
     pub const BADGE_H: f32 = 18.0;
     /// The count over the corner of a button (`count_badge`).

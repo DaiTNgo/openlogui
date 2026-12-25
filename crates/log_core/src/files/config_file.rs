@@ -15,7 +15,7 @@ pub fn path(name: &str) -> PathBuf {
 
 /// What the config file `name` holds (None: there is none, or it cannot be read).
 pub fn read(name: &str) -> Option<String> {
-    crate::fail::read_text(&path(name), name)
+    crate::fail::read_config(&path(name), name)
 }
 
 /// Replaces the config file `name` with `text`, whole.

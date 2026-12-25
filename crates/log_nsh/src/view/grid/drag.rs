@@ -73,7 +73,7 @@ async fn follow(w: Ws, kind: ListKind, row_h: f32, id: u64) {
             if g.pane {
                 w.fp.select(rows.clone());
             }
-            w.marks.select_lines(rows);
+            w.marks.pick_lines(rows);
         }
         if !d.held {
             break;

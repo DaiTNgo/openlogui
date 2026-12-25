@@ -16,11 +16,11 @@ Or in a client's JSON configuration:
 { "mcpServers": { "logs": { "command": "/path/to/target/release/log_mcp", "args": ["--root", "/path/to/logs"] } } }
 ```
 
-`--root` may be repeated. Without one, and without `--devices`, the server does not start. It reads only files under these folders, symbolic links resolved, and writes nothing.
+`--root` may be repeated. Without one, and without `--devices`, the server does not start. It reads and lists only what is under these folders, symbolic links resolved, and writes nothing.
 
 ## Devices
 
-With `--devices` an agent also reads and follows logs on the SSH and ADB Devices saved in the app, the app closed or not. `open` takes `device` with `paths` (globs in the file's name) or `logcat: true` with `packages` and `buffers`; `list` gives the Devices, or the files of a folder. Only the newest `last_lines` (default 10,000) of each file are read, at most 10 files.
+With `--devices` an agent also reads and follows logs on the SSH and ADB Devices saved in the app, the app closed or not. `open` takes `device` with `paths` (globs in the file's name) or `logcat: true` with `packages` and `buffers`; `list` with `device` gives the files of a folder on it, and without arguments the Devices too. Only the newest `last_lines` (default 10,000) of each file are read, at most 10 files.
 
 - The user's switches hold, read from disk before each connection and every few seconds while a log is followed: Settings › Agents › Allow control and Allow devices, and "Agents may use this Device" on the Device.
 - A Device whose Route has or goes through a Proxy Command is never connected.
@@ -29,7 +29,7 @@ With `--devices` an agent also reads and follows logs on the SSH and ADB Devices
 
 ## Tools
 
-`open` (files or globs, merged by time), `read`, `search`, `count`, `patterns`, `wait`, `close`. `patterns` gives an overview of a large log (each kind of message, how often, first and last time), and the `pattern` id it gives picks the lines of one in `read` and `search`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`.
+`list` (the `--root` folders, or the files and folders in `dir`, newest first; an entry that is a link leading outside is counted, not described), `open` (files or globs, merged by time), `read`, `search`, `count`, `patterns`, `wait`, `close`. `patterns` gives an overview of a large log (each kind of message, how often, first and last time), and the `pattern` id it gives picks the lines of one in `read` and `search`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`. When no Log Format fits, it suggests the common layout that finds a module in most of the first lines, and never applies it unasked; it also says when no row has a module.
 
 At most 8 logs are open at once; a `read`, `search` or `count` stops after 30 s, and `patterns` then answers with the part read, saying so. Compressed files are not read. A log file can hold secrets: `--root` limits which files are read, not what is in them.
 

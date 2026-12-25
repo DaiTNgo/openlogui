@@ -828,7 +828,7 @@ impl Btn {
     /// The room around a label; an icon alone and a square box have none.
     fn spaced<E: Element>(&self, e: E) -> E {
         if self.label.is_none() || self.box_size.is_some() {
-            // An icon with a count beside it (⋯ "2 of 3").
+            // An icon with a count beside it.
             return if self.badge.is_some() { e.gap_1() } else { e };
         }
         if !self.solid() {

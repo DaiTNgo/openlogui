@@ -68,7 +68,7 @@ pub fn install(w: Ws, show_active: bool) {
         }
         Ok(None) => SpacesFile::empty().to_json(),
         Err(e) => {
-            w.say(format!("Could not read the saved Log Spaces ({e}): kept as spaces.json.bad"));
+            w.say(e);
             SpacesFile::empty().to_json()
         }
     };

@@ -43,6 +43,7 @@ mod device_rename;
 mod device_route;
 mod device_route_choices;
 mod device_row_menu;
+mod device_list_damaged;
 mod device_save_keeps_server;
 mod device_shell_again;
 mod device_shell_end;

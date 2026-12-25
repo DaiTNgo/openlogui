@@ -139,7 +139,7 @@ impl ListKind {
     /// How many places the list has (tracked).
     pub(crate) fn count(self, w: Ws) -> usize {
         match self {
-            ListKind::Main => crate::view::actions::line_count(w),
+            ListKind::Main => w.file.with(|f| f.as_ref().map_or(0, |f| w.live.list_rows(f.space.lineage(), f.space.len()))),
             ListKind::Bottom => w.fp.shown().with(|v| v.len()),
         }
     }
@@ -331,8 +331,14 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     .on_touch(move |e: &nsh_core::TouchEvent| super::drag::touch(w, kind, row_h, e))
     .test_id(kind.test_id());
     if !main {
-        // Room for the horizontal bar under the last row (`hbar_room`).
-        return list.footer(hbar_room(w, hscroll_w));
+        // Its rows keyed by their lines as the Main View's (below), so the line read stays when
+        // older ones leave (`Fp::rows_trimmed`). Room for the horizontal bar under the last row (`hbar_room`).
+        return list
+            .key_at(move |at| {
+                let line = fp.shown().with(|v| v.get(at).copied());
+                line.and_then(|n| file.with(|f| f.as_ref().and_then(|f| f.space.row_key(n)))).unwrap_or((0, line.map_or(-1 - at as i64, |n| n as i64)))
+            })
+            .footer(hbar_room(w, hscroll_w));
     }
     list
         // Each row's line: in a Live Log Space, what stays the same while rows

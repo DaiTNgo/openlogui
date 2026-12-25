@@ -51,6 +51,7 @@ mod command;
 pub mod kit;
 
 use crate::kit::size;
+use crate::kit::tokens::AppTheme;
 use crate::ws::Ws;
 
 use nsh_base::theme;
@@ -194,6 +195,7 @@ pub fn App() -> impl IntoElement {
     spaces::cleanup::install(w);
     // Files edited and not uploaded last time are kept; the rest of the edit folder goes.
     devices::edit::sweep(w);
+    shell::damaged_files::install(w);
     devices::watch_tabs(w);
     // The MCP Server follows its settings (off by default).
     mcp::install(w);
@@ -250,7 +252,7 @@ pub fn App() -> impl IntoElement {
                                 view()
                                     .h_full()
                                     .flex_none()
-                                    .child(view().h(px(size::text_h(size::COL_HEADER_H))).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
+                                    .child(view().h(px(size::text_h(size::COL_HEADER_H))).flex_none().bg(theme().sidebar).border_l(px(1.0)).border_b(px(1.0)).border_color(theme().border).border_l_color(theme().line_soft()))
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )

@@ -15,7 +15,7 @@ use log_core::pattern::list::{self, Narrow, Sort};
 use log_core::pattern::of_space::{read_since, sources_of};
 use log_core::pattern::recount;
 use log_core::pattern::scan::{LineSource, PatternScan, Progress};
-use log_core::pattern::table::PatternTable;
+use log_core::pattern::table::{PatternTable, level_rank};
 use log_core::pattern::RwLock;
 use log_core::row_count::escape;
 use log_core::row_set::RowSet;
@@ -28,6 +28,8 @@ const DEFAULT_LIMIT: usize = 20;
 /// How long a call waits for the Scan: under the call's 30 s, so what was read
 /// by then can still be counted and answered.
 pub(crate) const WAIT: Duration = Duration::from_secs(25);
+/// Rows looked at between two looks at the stop flag.
+const CHECK_STOP: usize = 4096;
 
 /// The patterns of one open log, once asked for.
 pub type Kept = Mutex<Option<Arc<Mined>>>;
@@ -106,6 +108,33 @@ fn level_name(level: Option<LogLevel>) -> &'static str {
     }
 }
 
+/// The highest level among `rows` and how many of them have it, from the
+/// levels the Line Index keeps: no line is read.
+fn worst_level(space: &Space, rows: &RowSet, stop: &AtomicBool) -> Result<(Option<LogLevel>, usize), String> {
+    let (mut worst, mut having): (Option<LogLevel>, usize) = (None, 0);
+    for (i, row) in rows.into_iter().enumerate() {
+        if i % CHECK_STOP == 0 && stop.load(Ordering::Relaxed) {
+            return Err("stopped".into());
+        }
+        let level = space.row_level(row).unwrap_or(LogLevel::Unknown);
+        if worst == Some(level) {
+            having += 1;
+        } else if worst.is_none_or(|w| level_rank(level) > level_rank(w)) {
+            (worst, having) = (Some(level), 1);
+        }
+    }
+    Ok((worst, having))
+}
+
+/// The level cell: the highest level, and how many of the `count` rows have it when not all do.
+fn level_cell(level: Option<LogLevel>, having: usize, count: usize) -> String {
+    match level_name(level) {
+        "" => String::new(),
+        name if having < count => format!("{name} {having}"),
+        name => name.into(),
+    }
+}
+
 /// The answer of `patterns` (blocking).
 pub fn patterns(log: &Log, pick: &Pick, ask: &Ask, stop: &AtomicBool) -> Result<String, String> {
     answer(&log.view()?, &log.patterns, pick, ask, WAIT, stop)
@@ -134,7 +163,15 @@ fn answer(view: &View, kept: &Kept, pick: &Pick, ask: &Ask, wait: Duration, stop
     let counted: RowSet = (&set).into_iter().filter(|&r| !space.row_time(r).is_some_and(|(_, continuation)| continuation)).collect();
     let time_of = |r: usize| space.row_time(r).and_then(|(own, _)| own).map(|us| us as f64 / 1e6);
     let recount = recount::recount(&table, &rows, &counted, &time_of);
-    let items = list::items(&table, &recount, &time_of);
+    let mut items = list::items(&table, &recount, &time_of);
+    // `items` has the level of all the pattern's lines, as the app shows it;
+    // here it is of the rows picked, as the count is.
+    let mut having = Vec::with_capacity(items.len());
+    for item in &mut items {
+        let (level, n) = worst_level(space, &rows.rows(item.id).intersect(&counted), stop)?;
+        item.level = level;
+        having.push(n);
+    }
     let narrow = Narrow { find: ask.find.clone().unwrap_or_default(), since, only_new: since.is_some(), ..Narrow::default() };
     let order = list::arrange(&items, sort, &narrow);
     let shown = order.len().min(ask.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, query::MAX_LIMIT));
@@ -161,7 +198,7 @@ fn answer(view: &View, kept: &Kept, pick: &Pick, ask: &Ask, wait: Duration, stop
     out.extend(view.notes.iter().cloned());
     out.extend(said);
     if shown > 0 {
-        out.push("id\tcount\tlevel\tfirst\tlast\tpattern".into());
+        out.push("id\tcount\thighest level (its rows, if not all)\tfirst\tlast\tpattern".into());
     }
     // The time as the row writes it, as `read` gives it.
     let time = |row: Option<usize>| row.and_then(|r| space.parsed(r, 1).pop()).map(|r| escape(&r.time().to_string())).unwrap_or_default();
@@ -171,7 +208,7 @@ fn answer(view: &View, kept: &Kept, pick: &Pick, ask: &Ask, wait: Duration, stop
             "{}\t{}\t{}\t{}\t{}\t{}",
             item.id.0,
             item.counted.count,
-            level_name(item.level),
+            level_cell(item.level, having[i], item.counted.count),
             time(item.counted.first),
             time(item.counted.last),
             escape(&item.text)

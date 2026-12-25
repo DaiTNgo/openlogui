@@ -79,7 +79,7 @@ impl Gutter {
         }
         if shift {
             let from = self.anchor.get_untracked().unwrap_or(at);
-            w.marks.select_lines(self.rows(from.min(at), from.max(at)));
+            w.marks.pick_lines(self.rows(from.min(at), from.max(at)));
         } else if add {
             let mut v = lines.get_untracked();
             match v.binary_search(&n) {
@@ -88,10 +88,10 @@ impl Gutter {
                 }
                 Err(i) => v.insert(i, n),
             }
-            w.marks.select_lines(v);
+            w.marks.pick_lines(v);
             self.anchor.set(Some(at));
         } else {
-            w.marks.select_lines(vec![n]);
+            w.marks.pick_lines(vec![n]);
             self.anchor.set(Some(at));
         }
         if self.pane {

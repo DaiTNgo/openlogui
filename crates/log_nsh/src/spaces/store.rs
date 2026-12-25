@@ -72,10 +72,11 @@ pub fn save_now(w: Ws) {
 }
 
 /// Reads `spaces.json`: None when there is none. A file that does not read
-/// is renamed `spaces.json.bad` (Err with what was wrong).
+/// is renamed `spaces.json.bad` (Err with what to say). One whose text cannot
+/// be read is kept by the next save (`log_core::damaged`).
 fn read_file() -> Result<Option<SpacesFile>, String> {
     let path = spaces_file();
-    let Some(text) = log_core::fail::read_text(&path, "saved Log Spaces") else { return Ok(None) };
+    let Some(text) = log_core::fail::read_config(&path, "saved Log Spaces") else { return Ok(None) };
     match SpacesFile::from_json(&text) {
         Ok(mut f) => {
             // What moved to the cache folder is read from there.
@@ -83,12 +84,17 @@ fn read_file() -> Result<Option<SpacesFile>, String> {
             Ok(Some(f))
         }
         Err(e) => {
-            let bad = path.with_extension("json.bad");
-            log::warn!("read saved Log Spaces failed: spaces.json ({}): {}; set aside as {}", path.display(), log_core::fail::json(&e), log_core::fail::file_name(&bad));
-            if let Err(re) = std::fs::rename(&path, &bad) {
-                log::warn!("set aside saved Log Spaces failed: spaces.json ({}): {}", path.display(), log_core::fail::describe(&re));
-            }
-            Err(e.to_string())
+            log::warn!("read saved Log Spaces failed: spaces.json ({}): {}", path.display(), log_core::fail::json(&e));
+            let kept = match log_core::damaged::set_aside(&path) {
+                Ok(bad) => format!("kept as {}", log_core::fail::file_name(&bad)),
+                Err(re) => {
+                    log::warn!("set aside saved Log Spaces failed: spaces.json ({}): {}", path.display(), log_core::fail::describe(&re));
+                    // Tried again before the first save, which fails when it still cannot move.
+                    log_core::damaged::found(&path, log_core::fail::json(&e));
+                    "left as it is".to_string()
+                }
+            };
+            Err(format!("Could not read the saved Log Spaces ({e}): {kept}"))
         }
     }
 }

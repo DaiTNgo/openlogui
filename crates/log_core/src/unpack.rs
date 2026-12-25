@@ -186,6 +186,25 @@ fn clean_part(part: &str, platform: Platform) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// The name a file of a server gets on this computer: on macOS and Linux as
+/// it is; on Windows as [`clean_part`] writes it, a `\` in it (one name on the
+/// server, two parts here) as `_` too.
+pub fn local_file_name(name: &str, platform: Platform) -> String {
+    match platform {
+        Platform::Unix => name.to_string(),
+        Platform::Windows => clean_part(&name.replace('\\', "_"), platform).unwrap_or_else(|| "_".to_string()),
+    }
+}
+
+/// `name` as names are compared on `platform`: `App.log` and `app.log` are one
+/// file on Windows.
+pub fn name_key(name: &str, platform: Platform) -> String {
+    match platform {
+        Platform::Unix => name.to_string(),
+        Platform::Windows => name.to_lowercase(),
+    }
+}
+
 /// A name inside an Archive as a path below the folder it is unpacked to: no
 /// way out of that folder (`..`, `.`, `/`, `C:\` and `\\server\` are dropped),
 /// and on Windows `<>:"|?*` and control characters become `_`, a reserved

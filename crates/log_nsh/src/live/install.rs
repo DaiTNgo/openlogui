@@ -25,7 +25,8 @@ pub fn viewed(w: Ws, rows: Option<(usize, usize)>) {
         w.live.view_rows.set(rows);
     }
     let last = rows.map(|(_, last)| last);
-    let n = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.len()));
+    // The rows the list has: fewer than the build's in the frame after a trim.
+    let n = w.file.with(|f| f.as_ref().map_or(0, |f| w.live.list_rows(f.space.lineage(), f.space.len())));
     let at_end = n == 0 || last.is_some_and(|l| l + 1 >= n);
     if w.live.at_end.get_untracked() != at_end {
         w.live.at_end.set(at_end);

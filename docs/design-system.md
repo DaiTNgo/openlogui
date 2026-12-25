@@ -26,7 +26,7 @@ Read it before you change anything the user sees. The general rules are NSH's De
 | Which component for what | `docs/agents/add-a-feature.md`, "Widgets" |
 | Icons and the meaning of each | `CONTEXT.md`, "Icons"; ADR-0046 |
 | Words used in the UI | `CONTEXT.md` |
-| Shortcuts | ADR-0053 |
+| Shortcuts | ADR-0053; drawn with `key_caps`, plain text in menus and tooltips |
 | Questions, notes, the next step | ADR-0054 |
 | How a bar gives way when narrow | ADR-0050 |
 | Why widgets come from nsh-base | ADR-0047 |

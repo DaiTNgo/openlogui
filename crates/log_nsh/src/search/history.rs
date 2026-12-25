@@ -11,11 +11,12 @@
 //!
 //! The list opens from the clock icon in the field only (or the Keymap
 //! commands "Search: Show History", "Focus Find: Show History"), below the
-//! field: ↑↓ pick an entry, Enter uses it, Esc or a press outside closes it.
+//! field: ↑↓ pick an entry, Enter uses it; Esc, a press outside or the clock
+//! again closes it.
 //! While it is closed, the field's keys keep their meaning.
 
 use nsh_icon_lucide::Lucide;
-use nsh_base::theme;
+use nsh_base::{PopoverElement, PopoverEvent, popover, theme};
 use log_core::files::config_file::{esc, unesc};
 use crate::kit::*;
 use crate::search::Compiled;
@@ -143,7 +144,7 @@ pub fn file() -> PathBuf {
 }
 
 fn load() -> (History, History) {
-    std::fs::read_to_string(file()).map_or_else(|_| (History::default(), History::default()), |t| from_text(&t))
+    log_core::fail::read_config(&file(), "search history").map_or_else(|| (History::default(), History::default()), |t| from_text(&t))
 }
 
 /// The two histories and the list (one field of `Ws`).
@@ -363,27 +364,29 @@ pub fn use_entry(w: Ws, which: Which, i: usize) {
     f.focus();
 }
 
-/// The clock in the field: opens its list; faint while the history is empty.
-pub fn button(w: Ws, which: Which) -> View {
+/// The clock in the field and its list, below `anchor` (the field). The clock
+/// opens the list and closes it again; it is faint while the history is empty.
+/// It is the popover's trigger, so a press on it is not a press outside. While
+/// `hidden`, there is no clock and the list still opens (the Command).
+pub fn control(w: Ws, which: Which, anchor: ElementRef, width: f32, hidden: impl Fn() -> bool + 'static) -> PopoverElement {
     let h = w.hist.of(which);
     let empty = move || h.with(|h| h.items.is_empty());
     let open = move || w.hist.open.get() == Some(which);
-    ibtn(Lucide::RotateCcwClock, "History", format!("{}-button", which.id()))
-        // Pressed, it leaves the keyboard in the field: no blur, so what is
-        // being typed is not written (the field was not left).
-        .no_focus()
-        .no_tip()
-        .icon_size(size::ICON)
-        .checked(open)
-        .on_press(move || toggle(w, which))
-        .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 }) // style-ok: only this button is faint while it still opens
-}
-
-/// The list of `which`, below `anchor` (the field), while it is open.
-pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
-    // Out of the flow: the list is an overlay on `anchor`, so its holder takes
-    // no room and no gap in the row it sits in.
-    view().absolute().child(when(move || w.hist.open.get() == Some(which), move || {
+    let button = move || {
+        if hidden() {
+            return view();
+        }
+        ibtn(Lucide::RotateCcwClock, "History", format!("{}-button", which.id()))
+            // Pressed, it leaves the keyboard in the field: no blur, so what is
+            // being typed is not written (the field was not left).
+            .no_focus()
+            .no_tip()
+            .icon_size(size::ICON)
+            .checked(open)
+            .on_press(move || toggle(w, which))
+            .opacity(move || if empty() && !open() { alpha::DIM } else { 1.0 }) // style-ok: only this button is faint while it still opens
+    };
+    let list = when(open, move || {
         let Hist { at, hover, .. } = w.hist;
         let h = w.hist.of(which);
         let len = move || h.with_untracked(|h| h.items.len());
@@ -465,8 +468,21 @@ pub fn list(w: Ws, which: Which, anchor: ElementRef, width: f32) -> View {
                     .child(ui("Clear history").text_xs().text_color(theme().muted_foreground)),
             )
         });
-        crate::kit::overlay::popover_at(&anchor, Placement::Bottom, Align::Start, 4.0, move || close(w), compact_card().width(width).test_id(id).child(rows))
-    }))
+        compact_card().width(width).test_id(id).child(rows)
+    });
+    popover()
+        .open(move || Some(open()))
+        .anchor(anchor)
+        .placement(Placement::Bottom)
+        .align(Align::Start)
+        .offset(Points(4.0))
+        .on_open_change(move |e: &PopoverEvent| match e {
+            PopoverEvent::OpenChange(false, _) => close(w),
+            PopoverEvent::OpenChange(true, _) => show(w, which),
+            _ => {}
+        })
+        .trigger(view().flex_none().focusable(false).child(dynamic(button)))
+        .child(list)
 }
 
 #[cfg(test)]
