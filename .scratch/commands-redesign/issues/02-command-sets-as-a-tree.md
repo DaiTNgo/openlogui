@@ -6,7 +6,7 @@ Today Set names are upper case captions, the Project's in green; every command n
 
 **Blocked by:** 01
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] Order: the Project's Set, the named Sets, My commands, Built in. Which command wins when two share a name does not change
 - [x] A Set's row: chevron, its name as written, where it is limited in muted text, the number of its commands at the end. "every Project" is not said; the Project's Set shows `.logviewer/commands.toml`

@@ -15,6 +15,8 @@ pub(crate) const OVERLAY_HEAD_H: f32 = size::LINE_LG;
 
 /// The widest the note beside the field gets, so the field keeps its room.
 const NOTE_MAX_W: f32 = 220.0; // token-ok: the search overlay's own width
+/// The widest an [`overlay_detail`] gets, so the row's name keeps its room.
+const DETAIL_MAX_W: f32 = 260.0; // token-ok: the search overlay's own width
 
 /// The overlay's card, `width` pt wide: put it in a `dialog`.
 pub(crate) fn overlay_card(width: f32) -> View {
@@ -59,20 +61,36 @@ pub(crate) fn overlay_head(label: impl IntoReactive<SharedString>) -> View {
     view().h(px(OVERLAY_HEAD_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(label))
 }
 
+/// What leads an [`overlay_row`], before its name.
+#[derive(Clone, Copy)]
+pub(crate) enum RowLead {
+    Nothing,
+    /// Room that sets it under the row before it.
+    Indent,
+    /// The icon of an object found by its name.
+    Icon(Icon),
+}
+
 /// A row of the list, chosen while `selected` (the arrow keys move it, and screen readers hear it). `name`
-/// takes what is left; put [`overlay_tag`]s and buttons after it. `indent` sets it under the row before it.
-/// `id` is its test id.
-pub(crate) fn overlay_row(id: impl AsRef<str>, name: Text, indent: bool, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+/// takes what is left; put [`overlay_tag`]s and buttons after it. `id` is its test id.
+pub(crate) fn overlay_row(id: impl AsRef<str>, name: Text, lead: RowLead, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
     let mut row = list_row(id.as_ref()).size(RowSize::Large).rounded().selected(selected).on_press(press);
-    if indent {
-        row = row.child(view().w(px(sp::LG)).flex_none());
-    }
+    row = match lead {
+        RowLead::Nothing => row,
+        RowLead::Indent => row.child(view().w(px(sp::LG)).flex_none()),
+        RowLead::Icon(glyph) => row.child(icon(glyph, size::ICON_SM).text_color(move || theme().faint())),
+    };
     row.child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
 }
 
 /// A faint word after a row's name: where it comes from, what is special about it.
 pub(crate) fn overlay_tag(t: impl IntoReactive<SharedString>) -> Text {
     ui(t).text_xs().text_color(move || theme().faint())
+}
+
+/// An [`overlay_tag`] that may be long (a folder, a Device's path): cut with "…" before the name is.
+pub(crate) fn overlay_detail(t: impl IntoReactive<SharedString>) -> Text {
+    overlay_tag(t).max_w(px(DETAIL_MAX_W)).truncate()
 }
 
 /// A strip between the list and the foot (a sample of what is under the cursor).

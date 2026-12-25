@@ -1,7 +1,7 @@
 # command-palette Specification
 
 ## Purpose
-Command Palette: một ô nổi để chạy bất kỳ Command nào bằng cách gõ tên, mở bằng ⇧⌘P (hoặc F1, ⌘K). Mỗi Command hiện kèm Shortcut của nó, lấy từ Keymap; cách đổi Shortcut do trang Keymap của spec `settings` quy định.
+Command Palette: một ô nổi để chạy bất kỳ Command nào bằng cách gõ tên, mở bằng ⇧⌘P (hoặc F1, ⌘K). Mỗi Command hiện kèm Shortcut của nó, lấy từ Keymap. Gõ tên cũng tìm ra Log Space và Recent Open. Cách đổi Shortcut do trang Keymap của spec `settings` quy định.
 
 ## Requirements
 
@@ -45,6 +45,17 @@ Khi người dùng gõ, Command Palette SHALL chỉ giữ các Command có tên 
 - **WHEN** người dùng gõ "wrap"
 - **THEN** "Workspace: Open Files…" không hiện ra, dù các chữ w, r, a, p có lần lượt trong tên của nó
 
+### Requirement: Tìm Log Space và Recent Open theo tên
+Khi người dùng gõ, Command Palette SHALL tìm cả Log Space và Recent Open, khớp tên theo cùng cách như Command. Các nhóm SHALL theo thứ tự: "Log Spaces", các Command, "Settings", "Recent" (ở tab không phải log, "Settings" đứng trước các Command). Mỗi nhóm Log Spaces và Recent SHALL có tối đa 5 dòng. Dòng Log Space SHALL có icon, tên, và "Live" hoặc số file. Dòng Recent SHALL có tên, động từ (Open hoặc Follow) và Device hoặc thư mục. Recent Open đã mở vào một Log Space đang được liệt kê SHALL NOT có dòng riêng. Enter hoặc bấm vào dòng Log Space SHALL hiện tab của nó, mở tab mới nếu nó chưa có. Enter hoặc bấm vào dòng Recent SHALL làm đúng như một lần bấm trong Recent của Open picker; nếu Device chưa kết nối hay file không còn, thanh trạng thái SHALL nói lý do và không mở gì. Khi ô gõ trống, hai nhóm này SHALL NOT hiện; "Recently used" chỉ giữ Command. Số ở đáy Command Palette chỉ đếm Command và cài đặt.
+
+#### Scenario: Tìm Log Space
+- **WHEN** có Log Space "Checkout errors" và người dùng gõ "err"
+- **THEN** "Checkout errors" đứng dưới "Log Spaces", trên "Navigate: Next Error", và Enter hiện tab của nó
+
+#### Scenario: Recent của Device chưa kết nối
+- **WHEN** người dùng chọn một Recent của Device "prod-2" đang không kết nối
+- **THEN** thanh trạng thái ghi "prod-2 is not connected" và không có Log Space nào được mở
+
 ### Requirement: Chỉ hiện Command dùng được ở tab đang xem
 Command Palette SHALL chỉ hiện các Command dùng được ở tab đang xem. Ở tab Settings, tab Device hay tab Log Format, các Command chỉ dùng được trên log (Marker, Highlight, Bookmark, Navigate, Search, Inspector, Live, Log Format của file) SHALL bị ẩn, và đáy Command Palette SHALL ghi rằng các lệnh của log đang bị ẩn. Ô gõ SHALL ghi tab mà Command Palette đang làm việc, ví dụ "in api-prod" hay "in Settings".
 
@@ -60,7 +71,7 @@ Khi chuột ở trên một dòng, dòng đó SHALL hiện nút bàn phím. Bấ
 - **THEN** tab Settings mở ở trang Keymap, dòng "Bookmark: add lines" đang chờ phím mới, và không có Bookmark nào được tạo
 
 ### Requirement: Không có Command nào khớp
-Khi không có Command nào khớp chữ đã gõ, Command Palette SHALL nói rõ là không có lệnh nào khớp, và SHALL có nút "Search settings for …" mở tab Settings với ô Search settings đã điền sẵn chữ đó.
+Khi không có Command nào khớp chữ đã gõ (dù có Log Space hay Recent Open khớp), Command Palette SHALL nói rõ là không có lệnh nào khớp, và SHALL có nút "Search settings for …" mở tab Settings với ô Search settings đã điền sẵn chữ đó.
 
 #### Scenario: Gõ tên một cài đặt
 - **WHEN** người dùng gõ "density" vào Command Palette

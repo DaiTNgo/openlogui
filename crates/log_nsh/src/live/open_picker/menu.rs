@@ -13,7 +13,7 @@ use nsh_core::prelude::*;
 /// still needs a choice opens the picker on that section alone.
 pub(crate) fn open_menu(w: Ws, trigger: View) -> View {
     let open = w.open_menu;
-    // nsh's open dialog takes files or folders, never both: a folder has its own row.
+    // nsh's open dialog takes files or folders, never both: this one takes files.
     let list = menu_list("open-menu")
         .child(menu_row_with(
             crate::kit::os_words::browse_label_here(),
