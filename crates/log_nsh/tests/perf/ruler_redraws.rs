@@ -188,5 +188,30 @@ fn the_ruler_is_made_again_only_when_its_marks_change() {
     assert!((1..=4).contains(&c.ruler_mark_builds), "six batches: marks made {} times", c.ruler_mark_builds);
     settle(&mut app, 1500);
     assert_eq!(log_nsh::diagnostics::probe::take().ruler_mark_builds, 0, "nothing left waiting");
+
+    // A rule pinned to the ruler, no Filter: a batch counts about its own rows into the Highlight
+    // lane (up to a block of 64 again), not every row held.
+    app.press("id:panel-highlights").unwrap();
+    until(&mut app, "hl-new", |a| shows(a, "hl-new"));
+    app.press("id:hl-new").unwrap();
+    app.clear("id:hl-new-input").unwrap();
+    app.type_text("id:hl-new-input", "LEVEL = ERROR").unwrap();
+    settle(&mut app, 100);
+    app.press("id:hl-add").unwrap();
+    settle(&mut app, 600);
+    let pin = (1..=20).map(|i| format!("id:hl-pin-{i}")).find(|id| app.screen().count(id).unwrap_or(0) > 0).expect("a pin button");
+    log_nsh::diagnostics::probe::take();
+    app.press(&pin).unwrap();
+    settle(&mut app, 1500);
+    assert!(log_nsh::diagnostics::probe::take().ruler_highlight_builds >= 1, "pinned: the Highlight lane is drawn");
+    log_nsh::diagnostics::probe::take_runs();
+    log_nsh::diagnostics::probe::take_spans();
+    fake.grow(APP, &(0..3).map(|i| line(ROWS + i)).collect::<String>());
+    until(&mut app, "the batch under a pinned rule", |a| lines_shown(a, end + 3));
+    settle(&mut app, 600);
+    let read = log_nsh::diagnostics::probe::take_runs().lane_hit_rows;
+    assert!((3..=200).contains(&read), "a batch of 3 rows on {end}: the Highlight lane read {read}");
+    let full = log_nsh::diagnostics::probe::take_spans().iter().filter(|s| s.0 == "ruler.count_pinned").count();
+    assert_eq!(full, 0, "every row counted again");
     let _ = std::fs::remove_dir_all(&root);
 }

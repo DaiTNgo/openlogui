@@ -416,6 +416,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press_key("mod+j").unwrap();
     settle(&mut app, 150);
     assert!(shows(&app, "id:focus") && !shows(&app, "id:bv-col-1") && !shows(&app, "id:terminal"), "{:?}", texts(&app));
+    log_core::files::config_file::flush();
     assert!(std::fs::read_to_string(cfg.join("bottom_view.tsv")).unwrap().contains("col.terminal\t1"), "its place is kept");
     app.press("id:tab-2").unwrap();
     until(&mut app, "split again", |a| shows(a, "id:bv-col-1 >> id:terminal"));
@@ -487,7 +488,8 @@ fn terminal_commands_shell_and_shortcuts() {
     assert!(shows(&app, "id:cmd-saved") && has(&app, "My commands"), "{:?}", texts(&app));
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Sign in").unwrap();
-    settle(&mut app, 200);
+    // Written a moment after the last key.
+    settle(&mut app, 500);
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("about = \"Sign in\"") && mine.contains("name = \"deploy\""), "{mine}");
 

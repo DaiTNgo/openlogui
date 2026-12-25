@@ -584,7 +584,8 @@ pub fn keep_lists(w: Ws) {
     load_tabs(w);
     effect(move || {
         let text = tabs_now(w).to_text();
-        log_core::files::config_file::write_to(&tabs_file(), &text);
+        let _t = crate::diagnostics::probe::timed("write.bottom_tabs");
+        log_core::files::config_file::write_later(tabs_file(), text);
     });
     // Out of sight, a rename ends as Esc ends it: its field does not come back with the group, taking the keyboard.
     effect(move || {

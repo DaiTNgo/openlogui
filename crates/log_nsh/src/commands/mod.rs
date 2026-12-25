@@ -11,7 +11,8 @@
 //! own (`.logviewer/commands.toml`), "My commands" (the user's file, in every
 //! Project), and named Sets in `command-sets/` of the config folder, each used
 //! in the Projects it lists and run on the Devices it lists. Every change is
-//! written to its file at once ([`store`]) and taken back with ⌘Z (the files
+//! written to its file at once, what is typed a moment after the last key or before
+//! anything needs the file ([`write_waiting`]), by [`store`], and taken back with ⌘Z (the files
 //! as they were, [`Undo`]). The Terminal reads the files again.
 
 mod undo;
@@ -39,6 +40,6 @@ pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 
-pub(crate) use actions::{copy, delete, edit, import, import_file, load_pins, move_into, name_line, saved_last, edit_at, unsave, new_command, pinned, pins, save_line, sets, show_dock, toggle_pin, why_not};
+pub(crate) use actions::{copy, delete, edit, import, import_file, load_pins, move_into, name_line, saved_last, edit_at, unsave, new_command, pinned, pins, save_line, sets, show_dock, toggle_pin, why_not, write_waiting};
 pub(crate) use cmds::{import_dialog, install};
 pub(crate) use state::{CmdView, Cmds, Draft};

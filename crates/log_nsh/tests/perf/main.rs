@@ -17,6 +17,7 @@ mod batch_cost;
 mod column_resize_cost;
 mod filter_change_latency;
 mod column_resize_redraws;
+mod effect_cost;
 mod file_order_latency;
 mod live_batch_ui_work;
 mod live_keep_place_flood;

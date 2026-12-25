@@ -72,6 +72,7 @@ fn palette(app: &mut Headless, q: &str, id: &str) {
 }
 
 fn kept(cfg: &Path) -> String {
+    log_core::files::config_file::flush();
     std::fs::read_to_string(cfg.join("bottom_view.tsv")).unwrap_or_default()
 }
 
@@ -442,6 +443,7 @@ fn the_bottom_view() {
     assert!(kept(&cfg).contains(&format!("bottom_h\t{h}")), "{}", kept(&cfg));
     assert!(shows(&app, "id:fp-bookmarks-2"), "lists kept: {:?}", texts(&app));
     assert!(shows(&app, "id:focus-tab-1") && !shows(&app, "id:focus-tab-2"), "one Focus Tab again: {:?}", texts(&app));
+    log_core::files::config_file::flush();
     let kept_tabs = std::fs::read_to_string(cfg.join("bottom_tabs.tsv")).unwrap_or_default();
     assert!(!kept_tabs.contains("tab\t") && kept_tabs.contains("lists\t"), "{kept_tabs}");
     // A group moves whole: both Bookmarks lists are tabs of its column, none

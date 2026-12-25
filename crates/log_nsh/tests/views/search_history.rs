@@ -311,6 +311,7 @@ fn search_and_find_keep_their_histories() {
     assert!(clock.origin.x.0 >= field.origin.x.0 && clock.origin.x.0 + clock.size.width.0 <= field.origin.x.0 + field.size.width.0, "the clock is in the field: {clock:?} {field:?}");
 
     // What the next run reads.
+    log_core::files::config_file::flush();
     let kept = std::fs::read_to_string(cfg.join("history.tsv")).unwrap();
     assert_eq!(kept, "search\t0\ttimeout\nfind\t0\tuser=42\nfind\t0\tcheckout\nfind\t0\tseed-find\n", "history.tsv");
 

@@ -167,6 +167,8 @@ fn list_on_ui(w: Ws, a: ListCommands) -> Result<Value, String> {
         None => w.shown.get_untracked(),
         Some(t) => resolve(w, Some(t), a.group.as_deref(), false)?.view,
     };
+    // Whether a Terminal Command asks is read from its file.
+    crate::commands::write_waiting(w);
     let cmds: Vec<Command> = w.palette.commands().get_untracked();
     // The Log Terminal's own Commands are not listed: an agent never sees them.
     let list: Vec<Value> = cmds.iter().filter(|c| !crate::live::terminal::is_log_terminal_command(&c.id)).map(|c| describe(w, view, c)).collect();

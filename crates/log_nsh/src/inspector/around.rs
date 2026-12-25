@@ -7,6 +7,7 @@ use super::panel::{Block, Look, piece, pretty_on};
 use crate::bottom::FpTab;
 use crate::kit::*;
 use crate::marks::CellAt;
+use crate::search::SameSearch;
 use crate::spaces::Build;
 use crate::ws::*;
 use log_core::pretty_json::{self, Piece, PrettyRow};
@@ -37,7 +38,8 @@ struct Around {
 /// The resource and scope of the block's head when it is a record; nothing for
 /// any other line. Another record under the same two needs no reading, so
 /// nothing moves or is drawn again; one under others never shows these. A read for a row no longer current is dropped.
-pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
+/// `search`: the Search that paints, as the text above reads it.
+pub(super) fn around(w: Ws, block: Memo<Block>, search: Memo<SameSearch>) -> View {
     let head: Memo<Option<(usize, Under)>> = computed(move || {
         let (build, rows) = block.get()?;
         let row = *rows.first()?;
@@ -88,13 +90,14 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
     });
     view().flex_none().child(dynamic(move || {
         let Some(a) = shown.get() else { return view() };
+        let _t = crate::diagnostics::probe::timed("inspector.around");
         let mut out = view().px_3p5().pb_2p5().gap_2().test_id("inspector-around");
         let mut hits = 0usize;
         if let Some(json) = a.resource {
-            out = out.child(part(w, head, "resource", "Resource", json, &mut hits));
+            out = out.child(part(w, head, search, "resource", "Resource", json, &mut hits));
         }
         if let Some(json) = a.scope {
-            out = out.child(part(w, head, "scope", "Instrumentation scope", json, &mut hits));
+            out = out.child(part(w, head, search, "scope", "Instrumentation scope", json, &mut hits));
         }
         out
     }))
@@ -102,11 +105,12 @@ pub(super) fn around(w: Ws, block: Memo<Block>) -> View {
 
 /// One of them: its heading, and its JSON painted as the record's text is, but
 /// for Markers. Pretty lays it out the same way.
-fn part(w: Ws, head: Memo<Option<(usize, Under)>>, name: &'static str, title: &'static str, json: Arc<str>, hits: &mut usize) -> View {
+#[allow(clippy::too_many_arguments)]
+fn part(w: Ws, head: Memo<Option<(usize, Under)>>, search: Memo<SameSearch>, name: &'static str, title: &'static str, json: Arc<str>, hits: &mut usize) -> View {
     let pretty = pretty_on(w);
     let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
     let pal = crate::kit::tokens::Palette::now();
-    let hl = w.search.found().with(|f| f.compiled.clone());
+    let hl = search.get().0;
     let look = Look::of(&pal, &json, syntax, hl.as_deref(), Vec::new());
     let shown = if pretty { pretty_json::rows(&json) } else { vec![PrettyRow { range: 0..json.len(), depth: 0 }] };
     let mut pieces = Vec::new();

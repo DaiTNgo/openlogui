@@ -97,8 +97,8 @@ pub fn count_by_prefix(range: Range<usize>, stretches: usize, before: impl Fn(us
 /// rows), in `stretches` equal stretches of it and in all; `level(r)` is 0
 /// other, 1 warn, 2 error. For the rows a Filter lets through: reads the level
 /// of those rows only (a byte each), once.
-/// Rows the ruler's pass-lane counters read (`PassLevels` / `PassHits`, from scratch or by
-/// `extend`), for the `perf` probe of `log_nsh`. `testing` builds only.
+/// Rows the ruler's pass-lane counters read (`PassLevels` / `PassHits` / `PaintHits`, from
+/// scratch or by `extend`), for the `perf` probe of `log_nsh`. `testing` builds only.
 #[cfg(feature = "testing")]
 pub mod lane_probe {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -291,6 +291,75 @@ impl PassHits {
     }
 }
 
+/// The rows a pinned Highlight Rule painted among all rows (no Filter), as running totals: a
+/// Live batch reads the bytes of the rows it added. A total per 64 rows, not
+/// one per row nor the rows themselves: 1/16 of a byte a row, however many rows are painted, and
+/// a count over a stretch reads at most a block at each of its ends. Equals `count_pinned` over
+/// the same bytes, in any number of stretches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaintHits {
+    /// The hits in the first `i` blocks, at `i`. Whole blocks only: the rows after them are read
+    /// when the stretches are counted, and again when their block is full.
+    before: Vec<u32>,
+    /// Which bytes are hits.
+    keep: [bool; 256],
+}
+
+impl PaintHits {
+    const BLOCK: usize = 64;
+
+    /// Nothing counted yet, for the rules at the places `pinned`.
+    pub fn new(pinned: &[u8]) -> Self {
+        PaintHits { before: vec![0], keep: keep_of(pinned) }
+    }
+
+    /// How many rows are counted (whole blocks).
+    pub fn done(&self) -> usize {
+        (self.before.len() - 1) * Self::BLOCK
+    }
+
+    /// Counts the rows of `paints` after those counted, and says how many it read. The caller
+    /// knows that the bytes of the rows counted are as they were (else `cut`, or `new`). None,
+    /// and nothing changed, when `paints` has fewer rows than were counted: count again.
+    pub fn extend(&mut self, paints: &[u8]) -> Option<usize> {
+        let new = paints.get(self.done()..)?;
+        let mut hits = self.before[self.before.len() - 1];
+        for block in new.chunks_exact(Self::BLOCK) {
+            hits += self.hits_in(block);
+            self.before.push(hits);
+        }
+        #[cfg(feature = "testing")]
+        lane_probe::hits(new.len());
+        Some(new.len())
+    }
+
+    /// Rows from `n` on moved (`Space::rows_shared_with`): their counts go.
+    pub fn cut(&mut self, n: usize) {
+        self.before.truncate(n / Self::BLOCK + 1);
+    }
+
+    /// The hits in each of `stretches` stretches of the rows of `paints`, the bytes counted last.
+    pub fn stretches(&self, paints: &[u8], stretches: usize) -> Vec<u32> {
+        count_by_prefix(0..paints.len(), stretches, |r| {
+            let block = (r / Self::BLOCK).min(self.before.len() - 1);
+            (self.before[block] + self.hits_in(&paints[block * Self::BLOCK..r])) as usize
+        })
+    }
+
+    fn hits_in(&self, paints: &[u8]) -> u32 {
+        paints.iter().filter(|b| self.keep[**b as usize]).count() as u32
+    }
+}
+
+/// Which bytes of a paint are places in `pinned`.
+fn keep_of(pinned: &[u8]) -> [bool; 256] {
+    let mut keep = [false; 256];
+    for p in pinned {
+        keep[*p as usize] = true;
+    }
+    keep
+}
+
 pub fn count_rows(rows: impl Iterator<Item = usize>, total: usize, stretches: usize) -> Vec<u32> {
     let mut out = vec![0u32; stretches];
     if stretches == 0 {
@@ -311,10 +380,7 @@ pub fn count_pinned(paints: &[u8], pinned: &[u8], range: Range<usize>, stretches
     if stretches == 0 || pinned.is_empty() {
         return out;
     }
-    let mut keep = [false; 256];
-    for p in pinned {
-        keep[*p as usize] = true;
-    }
+    let keep = keep_of(pinned);
     let len = range.len();
     for (i, byte) in paints[range.clone()].iter().enumerate() {
         if keep[*byte as usize] {
@@ -517,6 +583,54 @@ mod tests {
         assert_eq!(p.stretches(10, 1), vec![3]);
         let q = PassHits::from_rows(&rows, 6, |_| Some(true));
         assert_eq!(q.done(), 2, "row 9 is past the total");
+    }
+
+    #[test]
+    fn paint_hits_grown_batch_by_batch_equal_a_full_count() {
+        let paints: Vec<u8> = (0..5000usize).map(|r| if r % 11 == 0 { 2 } else { (r % 5) as u8 }).collect();
+        let pinned = [2u8, 4];
+        let mut grown = PaintHits::new(&pinned);
+        // Batches that end inside a block, at its edge, and that fill none.
+        for total in [0usize, 1, 63, 64, 65, 150, 160, 4000, 4992, 5000] {
+            let now = &paints[..total];
+            assert!(grown.extend(now).is_some(), "bytes grown at their end extend");
+            for n in [0usize, 1, 8, 37, 180, 1024] {
+                assert_eq!(grown.stretches(now, n), count_pinned(now, &pinned, 0..total, n), "{total} rows, {n} stretches");
+            }
+        }
+        assert!(grown.stretches(&paints, 8).iter().sum::<u32>() > 0, "not vacuous");
+    }
+
+    #[test]
+    fn paint_hits_read_about_the_rows_of_the_batch() {
+        let paints = vec![1u8; 101_000];
+        let mut p = PaintHits::new(&[1]);
+        assert_eq!(p.extend(&paints[..100_000]), Some(100_000));
+        let read = p.extend(&paints).unwrap();
+        assert!((1_000..1_000 + PaintHits::BLOCK).contains(&read), "{read} rows read for a batch of 1,000");
+    }
+
+    #[test]
+    fn paint_hits_refuse_fewer_rows_than_counted() {
+        let mut p = PaintHits::new(&[1]);
+        p.extend(&[1; 200]);
+        let before = p.clone();
+        assert_eq!(p.extend(&[1; 100]), None, "trimmed: count again");
+        assert_eq!(p, before);
+    }
+
+    #[test]
+    fn paint_hits_cut_where_rows_moved_equal_a_full_count() {
+        let old: Vec<u8> = (0..1000usize).map(|r| (r % 3) as u8).collect();
+        for n in [0usize, 1, 64, 500, 999, 1000, usize::MAX] {
+            let mut p = PaintHits::new(&[1]);
+            p.extend(&old);
+            // Rows from `n` on are others now, and more.
+            let new: Vec<u8> = (0..1100usize).map(|r| if r < n.min(1000) { old[r] } else { (r % 2) as u8 }).collect();
+            p.cut(n);
+            assert!(p.extend(&new).is_some());
+            assert_eq!(p.stretches(&new, 37), count_pinned(&new, &[1], 0..new.len(), 37), "cut at {n}");
+        }
     }
 
     #[test]
