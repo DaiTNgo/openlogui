@@ -569,7 +569,7 @@ impl IndexedFile {
         range: std::ops::Range<usize>,
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        test: &crate::line_test::LineTest,
+        test: &super::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         let end = range.end.min(self.len());
         if range.start >= end {
@@ -601,7 +601,7 @@ impl IndexedFile {
         lines: &[usize],
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        test: &crate::line_test::LineTest,
+        test: &super::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         if lines.is_empty() {
             return Some(Vec::new());
@@ -1043,7 +1043,7 @@ mod tests {
                 &|n| {
                     seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
+                &crate::index::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected: Vec<usize> = (0..indexed.len()).filter(|n| n % 11 == 0).collect();
@@ -1060,7 +1060,7 @@ mod tests {
                 &|n| {
                     sel_seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
+                &crate::index::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected_sel: Vec<usize> = selected.iter().copied().filter(|n| n % 11 == 0).collect();
@@ -1069,7 +1069,7 @@ mod tests {
         assert!(indexed.cached_entry(0).is_none(), "scan_selected_raw must not pollute RowCache");
 
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
-        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
+        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::index::line_test::LineTest::each(&|_| true)).is_none());
+        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &crate::index::line_test::LineTest::each(&|_| true)).is_none());
     }
 }

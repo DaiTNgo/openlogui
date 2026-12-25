@@ -10,6 +10,7 @@ pub mod file;
 pub mod handles;
 pub mod indexing;
 pub mod line_index;
+pub(crate) mod line_test;
 pub mod meta;
 pub mod kept_records;
 pub mod records;

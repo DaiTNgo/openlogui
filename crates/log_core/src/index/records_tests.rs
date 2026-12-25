@@ -5,7 +5,7 @@ use super::file::{Extended, IndexedFile};
 use super::indexing::{IndexOptions, IndexedData, Outcome, index_all};
 use super::{ByteSource, BytesSource, index_source, read_lines};
 use crate::filter::ValueState;
-use crate::line_test::LineTest;
+use crate::index::line_test::LineTest;
 use crate::model::{LogEntry, LogLevel};
 use crate::scope::Scope;
 use std::io::Write;

@@ -41,7 +41,6 @@ pub mod hl_template_store;
 pub mod index;
 pub mod index_cache;
 pub mod keymap;
-mod line_test;
 pub mod live;
 pub mod live_space;
 pub mod local_path;

@@ -6,7 +6,7 @@ use crate::archive::{FileSource, read_source};
 use crate::breaks::BreakMark;
 use crate::column::FieldMaxChars;
 use crate::index::file::IndexedFile;
-use crate::line_test::LineTest;
+use crate::index::line_test::LineTest;
 use crate::model::LogEntry;
 use crate::rows::RowRef;
 use crate::text::Text;
