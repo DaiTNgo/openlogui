@@ -146,14 +146,15 @@ pub(crate) fn sort_title<S: Copy + PartialEq + 'static>(sort: Signal<S>, label: 
     }
 }
 
-/// A dock panel's head: its name, a summary, its action.
-pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
-    head_row(view().child(head_name(name)), sum, action)
+/// A dock panel's head: its name, a summary, the [`head_picker`](crate::kit::head_picker) of its saved sets, its action.
+/// In a narrow dock the picker gives way first, down to its least width; only then is the summary cut.
+pub(crate) fn panel_head(name: &'static str, sum: impl IntoReactive<SharedString>, picker: Option<View>, action: Option<View>) -> View {
+    head_row(view().child(head_name(name)), sum, picker, action)
 }
 
 /// [`panel_head`] whose name says more about the panel: a tooltip the pointer and the keyboard's focus show,
 /// and screen readers read after the name. `<id>` is the name's test id.
-pub(crate) fn panel_head_hinted(name: &'static str, hint: &'static str, id: &str, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
+pub(crate) fn panel_head_hinted(name: &'static str, hint: &'static str, id: &str, sum: impl IntoReactive<SharedString>, picker: Option<View>, action: Option<View>) -> View {
     let name_box = view()
         .flex_none()
         .rounded_sm()
@@ -164,14 +165,14 @@ pub(crate) fn panel_head_hinted(name: &'static str, hint: &'static str, id: &str
         .tooltip(crate::kit::overlay::tip_wrapped(hint))
         .test_id(id)
         .child(head_name(name));
-    head_row(name_box, sum, action)
+    head_row(name_box, sum, picker, action)
 }
 
 fn head_name(name: &'static str) -> Text {
     ui(name).text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme().foreground)
 }
 
-fn head_row(name: View, sum: impl IntoReactive<SharedString>, action: Option<View>) -> View {
+fn head_row(name: View, sum: impl IntoReactive<SharedString>, picker: Option<View>, action: Option<View>) -> View {
     let mut h = view()
         .h(px(size::TAB_BAR_H))
         .flex_none()
@@ -183,9 +184,12 @@ fn head_row(name: View, sum: impl IntoReactive<SharedString>, action: Option<Vie
         .border_color(theme().cell_line())
         .test_id("panel-head")
         .child(name)
-        .child(ui(sum).flex_1().truncate().text_xs().text_color(theme().faint()).test_id("panel-sum"));
+        .child(ui(sum).flex_grow(1.0).flex_shrink(1.0).min_w(px(0.0)).truncate().text_xs().text_color(theme().faint()).test_id("panel-sum"));
+    if let Some(p) = picker {
+        h = h.child(p);
+    }
     if let Some(a) = action {
-        h = h.child(a);
+        h = h.child(a.flex_none());
     }
     h
 }

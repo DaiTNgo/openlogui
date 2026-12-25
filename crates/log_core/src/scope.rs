@@ -183,6 +183,11 @@ impl Scope {
         self.off = true;
     }
 
+    /// The Scope on again after [`Self::show_all`], with the conditions it kept.
+    pub fn turn_on(&mut self) {
+        self.off = false;
+    }
+
     /// Whether this Scope may keep a line that `old` did not: some value or
     /// text it shows is new, or one `old` hid is no longer hidden, or it is
     /// off. Sure of the opposite only when it is a narrowing of `old` in
@@ -745,6 +750,11 @@ mod tests {
         assert!(!scope.is_empty(), "the conditions are kept");
         scope.set_value("module", "net", ValueState::Hide);
         assert!(!scope.off && scope.is_applied());
+        scope.show_all();
+        let off = scope.clone();
+        scope.turn_on();
+        assert!(scope.is_applied() && scope.condition_count() == 2, "the conditions it kept");
+        assert!(!scope.may_keep_more_than(&off), "a narrowing: nothing is read again for it");
         // `off` is not saved.
         scope.show_all();
         let saved = serde_json::to_string(&scope).unwrap();

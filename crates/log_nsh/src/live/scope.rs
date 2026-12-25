@@ -35,7 +35,7 @@ pub enum LibUndo {
 }
 
 /// ⌘Z of a change to the library.
-pub fn put_library_back(u: LibUndo) {
+pub fn put_library_back(w: Ws, u: LibUndo) {
     lib::update(|s| match u {
         LibUndo::Created(id) => {
             s.delete(id);
@@ -62,6 +62,7 @@ pub fn put_library_back(u: LibUndo) {
             s.set_default(was);
         }
     });
+    w.live.saved_epoch.update(|n| *n += 1);
 }
 
 /// The format key Saved Scopes of Log Space `id` hang under (None: it is not read).
@@ -81,7 +82,19 @@ pub fn saved_list(w: Ws, id: u64) -> Vec<(ScopeId, String, bool, bool)> {
     })
 }
 
+/// The name of the Saved Scope whose conditions the Scope shown has now (on or off), tracked.
+pub fn saved_name(w: Ws) -> Option<String> {
+    w.live.saved_epoch.get();
+    // The format, so which library, is known once the Log Space is read.
+    w.file.with(|_| ());
+    let (id, _) = w.shown_key.get()?;
+    let scope = scope_tracked(w, id);
+    let key = format_key(w, id)?;
+    lib::with(|s| s.matching(&key, &scope).and_then(|x| s.get(x)).map(|x| x.name.clone()))
+}
+
 fn done(w: Ws, text: String, u: LibUndo) {
+    w.live.saved_epoch.update(|n| *n += 1);
     w.did(text, crate::live::Undo::SavedScopes(u));
 }
 
@@ -282,6 +295,14 @@ pub fn hide_text(w: Ws, id: u64, text: &str) -> bool {
 /// "Show all lines": the Scope off, its conditions kept.
 pub fn show_all_lines(w: Ws, id: u64) -> bool {
     change(w, id, Scope::show_all, |_| "Scope off: every new line is kept".to_string())
+}
+
+/// The Scope on again after [`show_all_lines`]: a narrowing, so lines held outside it stay until dropped (ADR-0040).
+pub fn turn_on(w: Ws, id: u64) -> bool {
+    change(w, id, Scope::turn_on, |outside| match outside {
+        0 => "Scope on: its conditions apply again".to_string(),
+        n => format!("Scope on: its conditions apply again · {} held stay", crate::kit::plural(n as usize, "line")),
+    })
 }
 
 /// Clear all of the Scope section: every condition but the ticks of the sources.

@@ -29,6 +29,7 @@ mod diagnostics;
 mod dock_columns;
 mod dock_conditions;
 mod dock_frame;
+mod dock_saved_scopes;
 mod error_log;
 mod filter_highlights;
 mod filter_values;
