@@ -98,7 +98,7 @@ fn flipped(types: &[Kind], k: Kind) -> Option<Vec<Kind>> {
 }
 
 /// `c` as the files hold it now, with its steps (a built-in as it is).
-fn whole(w: Ws, c: &TermCmd) -> TermCmd {
+pub(super) fn whole(w: Ws, c: &TermCmd) -> TermCmd {
     w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 

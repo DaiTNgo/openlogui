@@ -65,13 +65,6 @@ pub struct Cmds {
     pub(in crate::commands) q: Signal<String>,
     /// The Sets folded in the dock, by file (`None`: Built in); kept while the app runs.
     pub(in crate::commands) folded: Signal<BTreeSet<Option<PathBuf>>>,
-    /// The Set whose menu shows (by file).
-    pub(in crate::commands) set_menu: Signal<Option<PathBuf>>,
-    /// + Add Set: open, the new Set's name, the Devices ticked, the command that goes in it.
-    pub(in crate::commands) add_open: Signal<bool>,
-    pub(in crate::commands) add_name: Signal<String>,
-    pub(in crate::commands) add_devs: Signal<Vec<String>>,
-    pub(in crate::commands) add_for: Signal<Option<String>>,
     /// The New Command dialog: open, its Script and Name, whether the Name was typed in, its Set (by file).
     pub(in crate::commands) new_open: Signal<bool>,
     pub(in crate::commands) new_script: Signal<String>,
@@ -127,11 +120,6 @@ impl Cmds {
             apps,
             q: signal(String::new()),
             folded: signal(BTreeSet::new()),
-            set_menu: signal(None),
-            add_open: signal(false),
-            add_name: signal(String::new()),
-            add_devs: signal(Vec::new()),
-            add_for: signal(None),
             new_open: signal(false),
             new_script: signal(String::new()),
             new_name: signal(String::new()),

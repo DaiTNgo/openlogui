@@ -9,7 +9,7 @@
 //! `.toml` dropped on the list becomes a Set used here.
 
 use nsh_icon_lucide::Lucide;
-use crate::commands::cmd_menu;
+use crate::commands::cmd_menu::{self, whole};
 use crate::commands::edit;
 use crate::commands::engine;
 use crate::commands::import;
@@ -18,7 +18,7 @@ use crate::commands::model;
 use crate::commands::new_dialog;
 use crate::commands::pinned;
 use crate::commands::set_dialog;
-use crate::commands::set_menu;
+use crate::commands::set_menu::{self, open_file};
 use crate::commands::why_not;
 use crate::ws::Page;
 use crate::ws::Ws;
@@ -88,7 +88,7 @@ fn list(w: Ws) -> View {
     // What the rows show, without the commands' steps: a keystroke in a Script
     // is saved and read back at once and changes only those, so the rows are
     // not made again. What a press needs of a command beyond this, its steps,
-    // is asked for then ([`whole`]). The helpers below read `loaded`
+    // is asked for then ([`cmd_menu::whole`]). The helpers below read `loaded`
     // untracked: this memo is what makes the list run again.
     let snap = computed(move || w.cmds.loaded().with(|l| l.without_steps()));
     // Focus goes to a neighbor row when the focused command is deleted or removed from the Project (the rows' own order).
@@ -161,17 +161,6 @@ fn group(w: Ws, g: Group, filtering: bool, root: Option<&Path>, devs: Vec<log_co
         }
         v
     }))
-}
-
-/// Opens a file in the app the system gives it; says so when it could not.
-fn open_file(w: Ws, p: PathBuf) {
-    w.root.run(|| {
-        spawn(async move {
-            if let Err(e) = nsh_core::element::open_path(p.clone()).await {
-                w.say(format!("Could not open {}: {e}", p.display()));
-            }
-        })
-    });
 }
 
 fn file_name(p: &Path) -> String {
@@ -380,11 +369,6 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
         }))
         .child(mono(args).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground))
         .child(row_end(move || hover.get() || focus.get(), rest, actions))
-}
-
-/// `c` as the files hold it now, with its steps (the rows are made without them).
-fn whole(w: Ws, c: &TermCmd) -> TermCmd {
-    w.cmds.loaded().with_untracked(|l| l.sets.iter().flat_map(|s| &s.cmds).find(|x| x.name == c.name && x.from == c.from).cloned()).unwrap_or_else(|| c.clone())
 }
 
 /// A command's menu (its ⋯ and a right click on its row): Run…, then the list of its tab's ⋯.

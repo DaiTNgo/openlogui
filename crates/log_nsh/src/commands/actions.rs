@@ -229,7 +229,12 @@ pub(crate) fn try_move_into(w: Ws, c: &TermCmd, to: &Path) -> Result<(), String>
     if from == to {
         return Ok(());
     }
-    let label = sets(w).into_iter().find(|s| s.file == to).map(|s| s.label()).unwrap_or_default();
+    let target = sets(w).into_iter().find(|s| s.file == to);
+    let label = target.as_ref().map(|s| s.label()).unwrap_or_default();
+    // Writing it there would replace the other one.
+    if target.is_some_and(|s| s.cmds.iter().any(|x| x.name == c.name)) {
+        return Err(format!("{label} has a /{} already: rename one of them first", c.name));
+    }
     let text = CmdText { name: c.name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: c.key.clone(), types: c.types.clone(), ask: c.ask };
     let name = c.name.clone();
     let to2 = to.to_path_buf();
@@ -289,32 +294,6 @@ pub fn set_taken(w: Ws, name: &str) -> bool {
     n.eq_ignore_ascii_case("mine") || sets(w).iter().any(|s| s.kind == SetKind::Named && s.name.eq_ignore_ascii_case(n))
 }
 
-/// Create Set: a new named Set in this Project, run on the Devices ticked; a
-/// command that asked for it (`+ New Set…` in its tab) moves into it.
-pub fn create_set(w: Ws) {
-    let c = w.cmds;
-    let name = c.add_name.get_untracked().trim().to_string();
-    if !set_name_ok(&name) || set_taken(w, &name) {
-        return;
-    }
-    let devs = c.add_devs.get_untracked();
-    // The same run as "Commands: Add Set…" with the name and Devices given.
-    match add_set(&Ctx::shown(w).with_args(json!({ "name": name, "devices": devs }))) {
-        Ok(_) => {
-            c.add_open.set(false);
-            c.add_name.set(String::new());
-            c.add_devs.set(Vec::new());
-            if let Some(cmd) = c.add_for.get_untracked() {
-                c.add_for.set(None);
-                if let Some(tc) = find(w, &cmd) {
-                    move_into(w, &tc, &model::sets_dir().join(format!("{name}.toml")));
-                }
-            }
-        }
-        Err(e) => w.say(e),
-    }
-}
-
 /// A command of this Project by name, wherever it is (a hidden one too).
 pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
     crate::commands::all(w).into_iter().find(|c| c.name == name).or_else(|| sets(w).into_iter().flat_map(|s| s.cmds).find(|c| c.name == name))
@@ -349,34 +328,6 @@ pub fn remove_here(w: Ws, set: &CmdSet) {
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
     change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
-}
-
-/// Turns the Project `p` on or off for a named Set ("Used in").
-pub fn flip_project(w: Ws, set: &CmdSet, p: &Path) {
-    let mut v = set.projects.clone();
-    match v.iter().position(|x| x == p) {
-        Some(i) => {
-            v.remove(i);
-        }
-        None => v.push(p.to_path_buf()),
-    }
-    let f = set.file.clone();
-    change(w, &[&set.file], format!("{} is in {}", set.name, crate::kit::plural(v.len(), "Project")), || store::set_meta(&f, Some(&v), None));
-}
-
-/// Ticks or unticks a Device a Set runs on (none ticked: every Device).
-pub fn flip_device(w: Ws, set: &CmdSet, d: &str) {
-    let mut v = set.devices.clone();
-    match v.iter().position(|x| x == d) {
-        Some(i) => {
-            v.remove(i);
-        }
-        None => v.push(d.to_string()),
-    }
-    let mut s2 = set.clone();
-    s2.devices = v.clone();
-    let f = set.file.clone();
-    change(w, &[&set.file], format!("{} runs on {}", set.label(), s2.scope()), || store::set_meta(&f, None, Some(&v)));
 }
 
 /// Delete Set: its file goes, in every Project.

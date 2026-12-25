@@ -47,7 +47,7 @@ pub(crate) fn other_sets(w: Ws) -> Vec<MenuItem> {
 }
 
 /// Opens a file in the app the system gives it; says so when it could not.
-fn open_file(w: Ws, p: PathBuf) {
+pub(super) fn open_file(w: Ws, p: PathBuf) {
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = nsh_core::element::open_path(p.clone()).await {
