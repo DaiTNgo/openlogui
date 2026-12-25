@@ -45,6 +45,32 @@ pub(crate) fn field() -> Input {
     framed(text_input()).h(px(FieldSize::Medium.height()))
 }
 
+/// The filter over a dock's list, the same in every dock: the search mark and a small field. `label` is its
+/// placeholder and what screen readers say.
+pub(crate) fn dock_filter(id: impl AsRef<str>, label: &'static str, typed: Signal<String>) -> View {
+    let field = field()
+        .sized(FieldSize::Small)
+        .words()
+        .flex_1()
+        .min_w(px(0.0))
+        .placeholder(label)
+        .label(label)
+        .value(typed)
+        .on_change(move |s: &str| typed.set(s.to_string()))
+        .test_id(id.as_ref());
+    view()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .px_2()
+        .pt_2()
+        .pb_1()
+        .test_id("dock-filter")
+        .child(icon(Lucide::Search, size::ICON_SM).text_color(theme().faint()))
+        .child(field)
+}
+
 /// A field of several lines, `rows` high at first; it grows with its text.
 pub(crate) fn text_area(rows: u32) -> Input {
     // Padding and both edges around the lines.

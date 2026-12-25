@@ -1,13 +1,14 @@
 //! How long between lines: the Time band of the Inspector (the current line against the line above
-//! it, the line above of the same MODULE, of the same file, and the first
-//! line or the last Break). Timestamps are read from the Line Index
+//! it, the line above of the same MODULE (else of the same process), the line below it and, on a
+//! Live Log Space, the last Break). Timestamps are read from the Line Index
 //! (`Space::own_time`); a Continuation Line goes by its Parent Line's.
 //! No nsh in here.
 
 use crate::duration_fmt::Span;
 use super::Space;
 
-/// How far back the Time band looks for a line of the same MODULE or file.
+/// How far back the Time band looks for a line of the same MODULE or process
+/// (and how far down for the next line with a time).
 pub const LOOK_BACK: usize = 200_000;
 
 // ----- the Time band ----------------------------------------------------------
@@ -35,33 +36,50 @@ pub fn back(space: &Space, base: usize, limit: usize, mut hit: impl FnMut(usize)
     if stop == 0 { Back::Absent } else { Back::TooFar }
 }
 
-/// What the looks back in the background found for a row of the band.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Looked {
-    /// The line above of the same MODULE (Absent when the row has none).
-    pub module: Back,
-    /// The line above of the same file (Absent in a one-file view).
-    pub file: Back,
+/// The nearest row below row `n` (by its timed row) with a timestamp of its own.
+pub fn next(space: &Space, n: usize) -> Option<usize> {
+    let base = space.timed_row(n)?;
+    (base + 1..space.len().min(base.saturating_add(LOOK_BACK))).find(|&r| space.own_time(r).is_some())
 }
 
-/// The looks back for row `n` (by its timed row), over at most `limit` rows
-/// each (blocking: lines are read again for their MODULE).
-pub fn look(space: &Space, n: usize, limit: usize) -> Looked {
-    let Some(base) = space.timed_row(n) else { return Looked { module: Back::Absent, file: Back::Absent } };
-    let m = space.module_of(base);
-    let module = if m.is_empty() { Back::Absent } else { back(space, base, limit, |r| space.module_of(r) == m) };
-    let file = match space.at(base) {
-        Some((f, _)) if space.is_merged() => back(space, base, limit, |r| space.at(r).is_some_and(|(g, _)| g == f)),
-        _ => Back::Absent,
-    };
-    Looked { module, file }
+/// What a line shares with the lines it is measured against: its MODULE, else
+/// (a Log Format without one) its process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    Module(String),
+    /// A `pid`, and the file it was read in: one `pid` on two Devices is two processes.
+    Process(String, usize),
 }
 
-/// The fourth row of the band: the first line (a Static Log Space), or the
-/// last Break above (a Live one: the row drawn under it, if any).
+/// The [`Key`] of row `n`, when it has one (blocking: its line is read again).
+pub fn key_of(space: &Space, n: usize) -> Option<Key> {
+    let module = space.module_of(n);
+    if !module.is_empty() {
+        return Some(Key::Module(module));
+    }
+    let pid = space.pid_of(n);
+    if pid.is_empty() {
+        return None;
+    }
+    space.at(n).map(|(f, _)| Key::Process(pid, f))
+}
+
+/// The look back for the line above of the same [`Key`] as row `n` (by its
+/// timed row), over at most `limit` rows (blocking: lines are read again).
+pub fn look(space: &Space, n: usize, limit: usize) -> Back {
+    let Some(base) = space.timed_row(n) else { return Back::Absent };
+    match key_of(space, base) {
+        Some(key) => back(space, base, limit, |r| key_of(space, r).as_ref() == Some(&key)),
+        None => Back::Absent,
+    }
+}
+
+/// Which line is the last row of the band measured from: none (a Static Log
+/// Space has no such row), or the last Break above (a Live one: the row drawn
+/// under it, if any).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    First,
+    Static,
     Break(Option<usize>),
 }
 
@@ -70,8 +88,8 @@ pub enum Origin {
 pub enum Kind {
     Prev,
     Module,
-    File,
-    First,
+    Process,
+    Next,
     Break,
 }
 
@@ -80,8 +98,8 @@ impl Kind {
         match self {
             Kind::Prev => "time-prev",
             Kind::Module => "time-module",
-            Kind::File => "time-file",
-            Kind::First => "time-first",
+            Kind::Process => "time-process",
+            Kind::Next => "time-next",
             Kind::Break => "time-break",
         }
     }
@@ -90,15 +108,12 @@ impl Kind {
 /// What a row of the band says after its label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// The row it is measured from, and how long since.
+    /// The row it is measured against, and how long between them.
     At(usize, Span),
     /// The look back is running: "…".
     Looking,
     /// Not found within the limit: "none nearby".
     NoneNearby,
-    /// Nothing to measure from (no timestamp, no line above, no MODULE, no
-    /// Break): "—". The row stays, so the band keeps its height.
-    Nothing,
 }
 
 impl Mark {
@@ -107,7 +122,6 @@ impl Mark {
             Mark::At(_, s) => s.signed(),
             Mark::Looking => "…".to_string(),
             Mark::NoneNearby => "none nearby".to_string(),
-            Mark::Nothing => "—".to_string(),
         }
     }
 
@@ -128,53 +142,46 @@ pub struct Since {
     pub mark: Mark,
 }
 
-/// The rows of row `n`'s Time band, in their fixed order: the same rows for
-/// every line of a Log Space (Prev, Module, File on a merged view, then First
-/// or Break), so moving the current line never moves the text under the band.
-/// A row with nothing to measure from says "—" ([`Mark::Nothing`]).
-/// `looked`: what the looks back found (None while they run).
-pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Looked>) -> Vec<Since> {
-    let base = space.timed_row(n);
-    let t = base.and_then(|b| space.own_time(b));
-    let at = |r: usize| match t {
-        Some(t) => space.own_time(r).map_or(Mark::Nothing, |from| Mark::At(r, Span::between(from, t))),
-        None => Mark::Nothing,
-    };
-    let found = |b: Option<Back>| match (t, b) {
-        (None, _) => Mark::Nothing,
-        (Some(_), None) => Mark::Looking,
-        (Some(_), Some(Back::At(r))) => at(r),
-        (Some(_), Some(Back::TooFar)) => Mark::NoneNearby,
-        (Some(_), Some(Back::Absent)) => Mark::Nothing,
-    };
+/// The rows of row `n`'s Time band, in their fixed order: Prev, Module or
+/// Process, Next, Break. A row with nothing to measure against is left out.
+/// `looked`: what the look back found (None while it runs). `process`: the
+/// name of the line's process, said in place of its `pid` when known.
+pub fn band(space: &Space, n: usize, origin: Origin, looked: Option<Back>, process: Option<&str>) -> Vec<Since> {
+    let Some(base) = space.timed_row(n) else { return Vec::new() };
+    let Some(t) = space.own_time(base) else { return Vec::new() };
+    let at = |r: usize| space.own_time(r).map(|from| Mark::At(r, Span::between(from, t)));
     let mut out = Vec::new();
-    let mut push = |kind: Kind, label: String, mark: Mark| out.push(Since { kind, label, mark });
-    let prev = match base {
-        Some(b) if t.is_some() => match back(space, b, LOOK_BACK, |_| true) {
-            Back::At(r) => at(r),
-            _ => Mark::Nothing,
-        },
-        _ => Mark::Nothing,
+    let mut push = |kind: Kind, label: String, mark: Option<Mark>| {
+        if let Some(mark) = mark {
+            out.push(Since { kind, label, mark });
+        }
     };
-    push(Kind::Prev, "Since previous line".into(), prev);
-    let m = space.module_of(base.unwrap_or(n));
-    let module_label = if m.is_empty() { "Since previous line of its module".to_string() } else { format!("Since previous {m} line") };
-    push(Kind::Module, module_label, if m.is_empty() { Mark::Nothing } else { found(looked.map(|l| l.module)) });
-    if space.is_merged() {
-        push(Kind::File, "Since previous line of this file".into(), found(looked.map(|l| l.file)));
+    let prev = match back(space, base, LOOK_BACK, |_| true) {
+        Back::At(r) => at(r),
+        _ => None,
+    };
+    push(Kind::Prev, "Previous line".into(), prev);
+    let same = || match looked {
+        None => Some(Mark::Looking),
+        Some(Back::At(r)) => at(r),
+        Some(Back::TooFar) => Some(Mark::NoneNearby),
+        Some(Back::Absent) => None,
+    };
+    match key_of(space, base) {
+        Some(Key::Module(m)) => push(Kind::Module, format!("Previous {m}"), same()),
+        Some(Key::Process(pid, _)) => {
+            let who = process.map_or_else(|| format!("pid {pid}"), str::to_string);
+            push(Kind::Process, format!("Previous {who}"), same());
+        }
+        None => {}
     }
-    match origin {
-        Origin::First => {
-            let first = base.and_then(|b| (0..b).find(|&r| space.own_time(r).is_some()));
-            push(Kind::First, "Since first line".into(), first.map_or(Mark::Nothing, at));
-        }
-        Origin::Break(b) => {
-            let from = match (b, base) {
-                (Some(b), Some(base)) if b <= base => (b..=base).find(|&r| space.own_time(r).is_some()),
-                _ => None,
-            };
-            push(Kind::Break, "Since last Break".into(), from.map_or(Mark::Nothing, at));
-        }
+    // The line below: how long until it, so measured the other way round.
+    let after = next(space, n).and_then(|r| space.own_time(r).map(|to| Mark::At(r, Span::between(t, to))));
+    push(Kind::Next, "Next line".into(), after);
+    if let Origin::Break(Some(b)) = origin
+        && b <= base
+    {
+        push(Kind::Break, "Since last Break".into(), (b..=base).find(|&r| space.own_time(r).is_some()).and_then(at));
     }
     out
 }
@@ -205,84 +212,76 @@ mod tests {
         v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
     }
 
-    #[test]
-    fn a_line_in_a_one_file_static_space() {
-        let s = space(&[("api.log", ONE)]);
-        let b = band(&s, 4, Origin::First, Some(look(&s, 4, LOOK_BACK)));
-        assert_eq!(said(&b), pairs(&[("Since previous line", "+12 ms"), ("Since previous API line", "+252 ms"), ("Since first line", "+1.3 s")]));
-        assert_eq!(b.iter().map(|s| s.mark.row()).collect::<Vec<_>>(), vec![Some(2), Some(1), Some(0)]);
-        let b = band(&s, 5, Origin::First, Some(look(&s, 5, LOOK_BACK)));
-        assert_eq!(said(&b), pairs(&[("Since previous line", "+14 m 30 s"), ("Since previous DB line", "+14 m 30 s"), ("Since first line", "+14 m 32 s")]));
+    fn full(s: &Space, n: usize, origin: Origin) -> Vec<Since> {
+        band(s, n, origin, Some(look(s, n, LOOK_BACK)), None)
     }
 
     #[test]
-    fn the_first_line_has_nothing_to_measure_from() {
+    fn a_line_between_two_others() {
         let s = space(&[("api.log", ONE)]);
-        let b = band(&s, 0, Origin::First, Some(look(&s, 0, LOOK_BACK)));
-        assert_eq!(said(&b), pairs(&[("Since previous line", "—"), ("Since previous DB line", "—"), ("Since first line", "—")]), "the same rows, nothing measured");
-        assert!(b.iter().all(|s| s.mark.row().is_none()));
+        let b = full(&s, 4, Origin::Static);
+        assert_eq!(said(&b), pairs(&[("Previous line", "+12 ms"), ("Previous API", "+252 ms"), ("Next line", "+14 m 30 s")]));
+        assert_eq!(b.iter().map(|s| s.mark.row()).collect::<Vec<_>>(), vec![Some(2), Some(1), Some(5)]);
+    }
+
+    #[test]
+    fn what_has_nothing_to_measure_against_is_left_out() {
+        let s = space(&[("api.log", ONE)]);
+        assert_eq!(said(&full(&s, 0, Origin::Static)), pairs(&[("Next line", "+1 s")]), "the first line");
+        assert_eq!(said(&full(&s, 5, Origin::Static)), pairs(&[("Previous line", "+14 m 30 s"), ("Previous DB", "+14 m 30 s")]), "the last line");
+        let s = space(&[("plain.log", "just text\nmore text\n")]);
+        assert_eq!(full(&s, 1, Origin::Static), Vec::new(), "no timestamp");
     }
 
     #[test]
     fn a_continuation_line_goes_by_its_parent_line() {
         let s = space(&[("api.log", ONE)]);
-        let looked = Some(look(&s, 3, LOOK_BACK));
-        assert_eq!(band(&s, 3, Origin::First, looked), band(&s, 2, Origin::First, looked));
-        assert_eq!(said(&band(&s, 3, Origin::First, looked))[0], ("Since previous line".to_string(), "+240 ms".to_string()));
-    }
-
-    #[test]
-    fn no_timestamp_the_same_rows_with_nothing() {
-        let s = space(&[("plain.log", "just text\nmore text\n")]);
-        let b = band(&s, 1, Origin::First, None);
-        assert_eq!(b.iter().map(|s| s.kind).collect::<Vec<_>>(), vec![Kind::Prev, Kind::Module, Kind::First]);
-        assert!(b.iter().all(|s| s.mark == Mark::Nothing), "{b:?}");
+        assert_eq!(full(&s, 3, Origin::Static), full(&s, 2, Origin::Static));
+        assert_eq!(said(&full(&s, 3, Origin::Static))[0], ("Previous line".to_string(), "+240 ms".to_string()));
     }
 
     #[test]
     fn looking_then_none_nearby() {
         let s = space(&[("api.log", ONE)]);
-        let b = band(&s, 4, Origin::First, None);
-        assert_eq!(b[1].mark, Mark::Looking);
-        assert_eq!(b[1].mark.text(), "…");
+        let b = band(&s, 4, Origin::Static, None, None);
+        assert_eq!((b[1].kind, b[1].mark.text()), (Kind::Module, "…".to_string()));
         // DB above row 5 is 3 rows up: a limit of 2 does not reach it.
         let looked = look(&s, 5, 2);
-        assert_eq!(looked.module, Back::TooFar);
-        let b = band(&s, 5, Origin::First, Some(looked));
-        assert_eq!((b[1].label.as_str(), b[1].mark.text(), b[1].mark.row()), ("Since previous DB line", "none nearby".to_string(), None));
+        assert_eq!(looked, Back::TooFar);
+        let b = band(&s, 5, Origin::Static, Some(looked), None);
+        assert_eq!((b[1].label.as_str(), b[1].mark.text(), b[1].mark.row()), ("Previous DB", "none nearby".to_string(), None));
     }
 
     #[test]
-    fn many_files_add_of_this_file_and_no_module_no_module_row() {
+    fn no_module_no_pid_no_row_and_many_files_add_none() {
         let api = "2026-12-08 10:00:00.000 INFO [API] a\n2026-12-08 10:00:03.000 INFO [API] b\n";
         let worker = "2026-12-08 10:00:01.000 INFO plain one\n2026-12-08 10:00:02.500 INFO plain two\n";
         let s = space(&[("api.log", api), ("worker.log", worker)]);
         // Rows: api a, worker one, worker two, api b.
-        let b = band(&s, 3, Origin::First, Some(look(&s, 3, LOOK_BACK)));
-        assert_eq!(
-            said(&b),
-            pairs(&[("Since previous line", "+500 ms"), ("Since previous API line", "+3 s"), ("Since previous line of this file", "+3 s"), ("Since first line", "+3 s")])
-        );
-        let b = band(&s, 2, Origin::First, Some(look(&s, 2, LOOK_BACK)));
-        assert_eq!(b.iter().map(|s| s.kind).collect::<Vec<_>>(), vec![Kind::Prev, Kind::Module, Kind::File, Kind::First], "no MODULE: its row stays");
-        assert_eq!(b[1].mark, Mark::Nothing);
-        // The look back answering "absent" keeps the row: "…" becomes "—".
-        let looking = band(&s, 0, Origin::First, None);
-        let answered = band(&s, 0, Origin::First, Some(look(&s, 0, LOOK_BACK)));
-        assert_eq!(looking.len(), answered.len());
-        assert_eq!(looking[1].mark, Mark::Looking);
-        assert_eq!(answered[1].mark, Mark::Nothing);
+        assert_eq!(said(&full(&s, 3, Origin::Static)), pairs(&[("Previous line", "+500 ms"), ("Previous API", "+3 s")]));
+        assert_eq!(full(&s, 2, Origin::Static).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![Kind::Prev, Kind::Next]);
+    }
+
+    #[test]
+    fn without_a_module_the_process_is_measured() {
+        use crate::index::file::IndexedFile;
+        let text = "2026-12-08 10:00:00.000 7 a\n2026-12-08 10:00:01.000 9 b\n2026-12-08 10:00:03.000 7 c\n";
+        let format = crate::log_format::compile_template("%{TIMESTAMP:timestamp} %{INT:pid} %{GREEDY:message}").unwrap();
+        let source = std::sync::Arc::new(crate::index::BytesSource::new(text.as_bytes().to_vec()));
+        let options = crate::index::indexing::IndexOptions { format: Some(std::sync::Arc::new(format)), ..Default::default() };
+        let parsed = ParsedFile::from_indexed(IndexedFile::index_now(source, options).unwrap());
+        let s = Space::of_read("s".into(), vec![SpaceFile::read("p.log".into(), "p.log".into(), parsed)], crate::space::Reading::default(), 4, 2);
+        assert_eq!(said(&full(&s, 2, Origin::Static)), pairs(&[("Previous line", "+2 s"), ("Previous pid 7", "+3 s")]));
+        let b = band(&s, 2, Origin::Static, Some(look(&s, 2, LOOK_BACK)), Some("com.example.maps"));
+        assert_eq!((b[1].kind, b[1].label.as_str()), (Kind::Process, "Previous com.example.maps"));
     }
 
     #[test]
     fn live_since_last_break_and_none_without_one() {
         let s = space(&[("app.log", ONE)]);
-        let b = band(&s, 5, Origin::Break(Some(2)), Some(look(&s, 5, LOOK_BACK)));
+        let b = full(&s, 5, Origin::Break(Some(2)));
         assert_eq!(b.last().map(|s| (s.kind, s.mark.text())), Some((Kind::Break, "+14 m 30 s".to_string())));
-        assert!(!b.iter().any(|s| s.kind == Kind::First));
-        let b = band(&s, 5, Origin::Break(None), Some(look(&s, 5, LOOK_BACK)));
-        assert!(!b.iter().any(|s| s.kind == Kind::First));
-        assert_eq!(b.last().map(|s| (s.kind, s.mark.clone())), Some((Kind::Break, Mark::Nothing)), "no Break: its row says —");
+        assert!(!full(&s, 5, Origin::Break(None)).iter().any(|s| s.kind == Kind::Break));
     }
 
     #[test]
@@ -296,11 +295,11 @@ mod tests {
         let rows = ViewRows::Merged(vec![pack(0, 0), pack(1, 0), pack(0, 1)].into());
         let s = Space::of_arrival_with("r".into(), files, rows, crate::space::Reading::default(), vec![None, None], 4, 2);
         assert_eq!(s.late(1), Some(2.0));
-        let b = band(&s, 1, Origin::First, Some(look(&s, 1, LOOK_BACK)));
-        assert_eq!(said(&b)[0], ("Since previous line".to_string(), "\u{2212}2 s".to_string()));
+        let b = full(&s, 1, Origin::Static);
+        assert_eq!(said(&b)[0], ("Previous line".to_string(), "\u{2212}2 s".to_string()));
         assert_eq!(b[0].mark.row(), Some(0));
         // The next row compares with the row above it, the Late Line.
-        let b = band(&s, 2, Origin::First, Some(look(&s, 2, LOOK_BACK)));
-        assert_eq!(said(&b)[0], ("Since previous line".to_string(), "+11 s".to_string()));
+        let b = full(&s, 2, Origin::Static);
+        assert_eq!(said(&b)[0], ("Previous line".to_string(), "+11 s".to_string()));
     }
 }

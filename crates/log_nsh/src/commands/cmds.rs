@@ -6,48 +6,29 @@ use crate::command::Command;
 use crate::ws::{Page, Ws};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
+use super::actions::create_set;
 use crate::commands::agent;
 use crate::commands::import_file;
-use crate::commands::model;
 use crate::commands::new_command;
-use crate::commands::set_name_ok;
-use crate::commands::set_taken;
 use crate::commands::show_dock;
-use crate::commands::store;
-use crate::commands::try_change;
 
-/// What Add Set… takes instead of its panel.
+/// What Add Set… takes instead of its dialog.
 const ADD_SET_ARGS: &[Arg] = &[
     Arg::required("name", ArgKind::Text, "The new Set's name (letters, digits, spaces, - _ .): its file in the config folder's command-sets."),
     Arg::optional("devices", ArgKind::Texts, "The Devices its commands run on, by name (none: every Device)."),
 ];
 
 /// Add Set…: a new named Set `name`, used in this Project and run on
-/// `devices`. Without, the Commands dock shows its Add Set panel; its
-/// Create Set calls this again with what was typed and ticked.
-pub(crate) fn add_set(cx: &Ctx) -> Result<Value, String> {
+/// `devices`. Without a name, the New Set dialog opens.
+fn add_set(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let Some(name) = cx.text("name").map(|n| n.trim().to_string()) else {
         show_dock(w);
-        w.cmds.add_open.set(true);
+        super::set_dialog::open_new(w, None);
         return Ok(Value::Null);
     };
-    if !set_name_ok(&name) {
-        return Err(format!("\"{name}\" cannot be a Set's name: letters, digits, spaces, - _ and ., not first"));
-    }
-    if set_taken(w, &name) {
-        return Err(format!("You have a Set named {name} already"));
-    }
     let devs: Vec<String> = cx.arg("devices").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    if let Some(d) = devs.iter().find(|d| w.dev.get(d).is_none()) {
-        return Err(format!("there is no Device \"{d}\""));
-    }
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else {
-        return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()));
-    };
-    let f = model::sets_dir().join(format!("{name}.toml"));
-    let f2 = f.clone();
-    try_change(w, &[&f], format!("Made the Set {name} in {}", crate::commands::project_name(w)), || store::create(&f2, &[root], &devs))?;
+    create_set(w, &name, &devs, None)?;
     Ok(json!({ "set": name, "devices": devs }))
 }
 
@@ -108,7 +89,7 @@ pub fn install(w: Ws) {
         *open.borrow_mut() = now;
         untracked(|| gone.iter().for_each(|n| super::run::closed(w, n)));
     });
-    w.palette.add(Command::shared("commands.new", "Commands", "New Command", new_command));
+    w.palette.add(Command::shared("commands.new", "Commands", "New Command…", new_command));
     w.palette.add(Command { asks: true, args: ADD_SET_ARGS, ..Command::view("commands.add_set", "Commands", "Add Set…", add_set) });
     w.palette.add(Command { asks: true, args: IMPORT_ARGS, ..Command::view("commands.import", "Commands", "Import Set from a File…", import_sets) });
     w.palette.add(Command::shared("commands.manage", "Commands", "Manage Commands", show_dock));

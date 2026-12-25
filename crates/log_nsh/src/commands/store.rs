@@ -3,6 +3,7 @@
 //! with `toml_edit`, so what the user wrote by hand (comments, order, other
 //! keys) stays.
 
+use super::model::TermCmd;
 use log_core::device::Kind;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
@@ -20,6 +21,12 @@ pub struct CmdText {
     pub types: Vec<Kind>,
     /// Ask before running, written as `ask = true`.
     pub ask: bool,
+}
+
+impl From<&TermCmd> for CmdText {
+    fn from(c: &TermCmd) -> Self {
+        CmdText { name: c.name.clone(), args: c.args.clone(), about: c.about.clone(), run: c.run.clone(), key: c.key.clone(), types: c.types.clone(), ask: c.ask }
+    }
 }
 
 fn read_doc(f: &Path) -> Result<DocumentMut, String> {
