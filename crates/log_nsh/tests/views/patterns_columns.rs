@@ -144,8 +144,6 @@ fn an_otlp_file_has_levels_and_times() {
     assert!(has(&app, "heartbeat") && has(&app, "1 pattern in 3 lines"), "{:?}", texts(&app));
     // 1765900001 is 15:46:41 UTC.
     assert!(texts(&app).iter().any(|t| t.contains("15:46:41")), "{:?}", texts(&app));
-    // The TIMESTAMP cell shows the date, not the nanoseconds of the line.
-    assert!(has(&app, "2025-12-16 15:46:41.000Z") && !has(&app, "1765900001000000000"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
 

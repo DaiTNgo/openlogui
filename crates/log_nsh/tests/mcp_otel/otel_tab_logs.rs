@@ -121,5 +121,7 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     let mut app = open(&root, "only_logs", &text, 2);
     wait_until(&mut app, "the empty tab", |a| shows(a, "otel-empty"));
     assert!(has(&app, "2 log records were read, but no spans."), "{:?}", texts(&app));
+    // The TIMESTAMP cell shows the date, not the nanoseconds of the line (ticket patterns-ux/10).
+    assert!(has(&app, "2025-12-16 15:46:40.900Z") && !has(&app, "1765900000900000000"), "{:?}", texts(&app));
     drop(app);
 }
