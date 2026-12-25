@@ -2,6 +2,7 @@
 
 use crate::spaces::SharedSpace;
 use crate::ws::*;
+use log_core::palette::Tone;
 use log_core::row_set::RowSet;
 use nsh_core::prelude::*;
 use std::cell::RefCell;
@@ -85,6 +86,9 @@ pub fn start(v: SearchView, w: Ws) {
     // comes while it runs does not restart it: it is followed by an append scan
     // over the rows it did not see, so a fast Live never scans from row 0 again.
     let inflight: Rc<RefCell<Option<(u64, u64, (String, bool))>>> = Default::default();
+    // The last valid Search compiled, and the tone its colors are made for. The effect runs at each
+    // Live batch: the same `Arc` given to `found` again is no change, so no reader of it runs.
+    let last: Rc<RefCell<Option<(Tone, Arc<Compiled>)>>> = Default::default();
     // Bumped when a scan ends and its Log Space grew meanwhile: runs the effect again.
     let again = signal(0u64);
     // The lines it looks among are the Log Space's (its key).
@@ -99,7 +103,19 @@ pub fn start(v: SearchView, w: Ws) {
         }
         let text = query.get();
         let rx = regex.get();
-        let compiled = Compiled::compile(&text, rx, crate::kit::colors::tone());
+        // Read at every run, so another tone compiles again, in its colors.
+        let tone = crate::kit::colors::tone();
+        let same = last.borrow().as_ref().filter(|(t, c)| *t == tone && c.compiled_from(&text, rx)).map(|(_, c)| c.clone());
+        let compiled = match same {
+            Some(c) => Ok(Some(c)),
+            None => {
+                let _t = crate::diagnostics::probe::timed("search.compile");
+                Compiled::compile(&text, rx, tone).map(|c| c.map(Arc::new))
+            }
+        };
+        if let Ok(Some(c)) = &compiled {
+            *last.borrow_mut() = Some((tone, c.clone()));
+        }
         // Only a Search that scans follows each Live batch (it scans the new rows). With no
         // Search it follows the build, which stays while a batch only adds rows. A wrong one
         // follows the Log Space: it is scanned for the last valid Search when another shows.
@@ -113,7 +129,7 @@ pub fn start(v: SearchView, w: Ws) {
         let key = sp.as_ref().map_or(0, |s| s.key());
         let bad = compiled.as_ref().err().cloned();
         // Wrong text leaves the last valid Search, and its scan, as they are (while the Log Space stays).
-        let step = scanner.next(compiled.map(|c| c.map(Arc::new)).map_err(|_| ()), &key);
+        let step = scanner.next(compiled.map_err(|_| ()), &key);
         untracked(|| {
             error.set(bad);
             let c = match step {

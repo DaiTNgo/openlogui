@@ -65,6 +65,8 @@ fn an_option_saves_the_text_that_could_not_be_written() {
     press(&mut app, "cmds-row-deploy");
     std::fs::write(&mine, "[[command]\nbroken").unwrap();
     type_in(&mut app, "cmd-script", "./typed.sh");
+    // Written a moment after the last key.
+    settle(&mut app, 400);
     assert!(shows(&app, "id:cmd-bad"), "{:?}", texts(&app));
     std::fs::write(&mine, OUTSIDE).unwrap();
     settle(&mut app, 2500);
@@ -143,6 +145,7 @@ fn undo_of_a_copy_closes_its_tab_and_of_a_move_brings_it_back() {
     undo(&mut app);
     assert_eq!(read(&mine), before);
     type_in(&mut app, "cmd-script", "./again.sh");
+    settle(&mut app, 400);
     assert!(read(&mine).contains("./again.sh") && !read(&cfg.join("command-sets/ops.toml")).contains("deploy"));
 
     // New Command then Rename: ⌘Z twice leaves no tab.

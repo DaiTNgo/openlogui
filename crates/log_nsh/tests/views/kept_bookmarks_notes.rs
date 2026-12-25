@@ -72,6 +72,7 @@ fn note(app: &Headless) -> Option<String> {
 
 /// The Bookmarks of the first Log Space in `spaces.json`, as (list, note).
 fn written(cfg: &Path) -> Vec<(u64, String)> {
+    log_core::files::config_file::flush();
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cfg.join("spaces.json")).unwrap()).unwrap();
     v["spaces"][0]["bookmarks"].as_array().unwrap().iter().map(|b| (b["list"].as_u64().unwrap(), b["note"].as_str().unwrap().to_string())).collect()
 }

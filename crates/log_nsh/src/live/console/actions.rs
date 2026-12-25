@@ -61,6 +61,8 @@ fn steps_of(w: Ws, line: &str, depth: usize) -> Result<Vec<Step>, String> {
 /// Runs a line typed in the Terminal (or a command's shortcut, or a pin): a
 /// command that asks before running (or runs one that does) asks first.
 pub fn run_line(w: Ws, line: String) {
+    // What was just typed in a Commands tab is what runs, and says whether it asks.
+    crate::commands::write_waiting(w);
     // Several Devices and none chosen: it asks which first ([`which_row`]),
     // unless it only changes the Terminal (`/clear`, `/help`: no Device).
     if let log_core::live::sources::TermPick::Ask(_) = untracked(|| pick(w)) {
@@ -183,6 +185,8 @@ pub(crate) fn stop(w: Ws) {
 
 /// Runs `line` now.
 fn run_now(w: Ws, line: String) {
+    // Again: it may have been typed while it was asked.
+    crate::commands::write_waiting(w);
     let typed = say_typed(w, &line);
     let steps = match steps_of(w, &line, 0) {
         Ok(s) => s,

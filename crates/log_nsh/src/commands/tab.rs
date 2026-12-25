@@ -3,7 +3,7 @@
 //! printed when it ran from here (a double click, or Run). The head, the same
 //! on both: `/name`, its Set and what differs from usual, Edit | Result, Run
 //! (Stop, Run again) and ⋯ ([`cmd_menu`]). The form: its script and what it
-//! does; it saves as you type, into the Set's `commands.toml`. A built-in
+//! does; it saves a moment after the last key, into the Set's `commands.toml`. A built-in
 //! opens to read. The result view: the Device it ran on and where it is, then
 //! each step and what it printed.
 //!
@@ -23,7 +23,7 @@ use crate::commands::engine;
 use crate::commands::model;
 use crate::commands::why_not;
 use crate::ws::Ws;
-use super::actions::{command_at, set_field};
+use super::actions::{command_at, set_field, write_waiting};
 use super::model::{TermCmd, args_for, vars_of};
 use nsh_core::prelude::*;
 
@@ -254,6 +254,9 @@ fn edit_body(w: Ws, page: String) -> View {
                         let s = s.to_string();
                         set_field(w, &ps, |d| d.script = s)
                     })
+                    .on_blur(move || {
+                        write_waiting(w);
+                    })
                     .test_id("cmd-script"),
             ))
             // The values it asks for, or how to write one.
@@ -279,6 +282,9 @@ fn edit_body(w: Ws, page: String) -> View {
                             let s = s.to_string();
                             set_field(w, &pa, |d| d.about = s)
                         })
+                        .on_blur(move || {
+                            write_waiting(w);
+                        })
                         .test_id("cmd-about"),
                 )
                 .mt_4(),
@@ -296,7 +302,10 @@ fn edit_body(w: Ws, page: String) -> View {
                     .gap_2()
                     .test_id("cmd-nowhere")
                     .child(note(said, NoteTone::Warn))
-                    .child(link_btn("Clear", "cmd-nowhere-clear").on_press(move || set_field(w, &p, |d| d.types.clear())))
+                    .child(link_btn("Clear", "cmd-nowhere-clear").on_press(move || {
+                        set_field(w, &p, |d| d.types.clear());
+                        write_waiting(w);
+                    }))
             }));
     }
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))

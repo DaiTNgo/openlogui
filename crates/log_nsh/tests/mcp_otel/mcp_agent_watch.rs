@@ -242,6 +242,7 @@ fn closes(fake: &FakeRemote, path: &str) -> usize {
 }
 
 fn saved(cfg: &Path) -> Value {
+    log_core::files::config_file::flush();
     serde_json::from_str(&std::fs::read_to_string(cfg.join("spaces.json")).unwrap()).unwrap()
 }
 

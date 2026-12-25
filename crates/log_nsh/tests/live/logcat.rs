@@ -185,7 +185,10 @@ fn follow_logcat_from_the_picker() {
     // its old name and tooltip, no note in Sources, nothing more saved for it.
     const NO_DATES: &str = "no dates on these lines: ordered by the time they arrived";
     const ON_DEVICE: &str = "filtered on the device: lines left out there cannot be shown";
-    let spaces_json = || std::fs::read_to_string(root.join("cfg").join("spaces.json")).unwrap_or_default();
+    let spaces_json = || {
+        log_core::files::config_file::flush();
+        std::fs::read_to_string(root.join("cfg").join("spaces.json")).unwrap_or_default()
+    };
     app.press("id:live-more").unwrap();
     app.choose_menu_item("Sources…").unwrap();
     until(&mut app, "the plain Logcat in Sources", |a| has(a, "pixel-7:logcat · com.example.mail"));

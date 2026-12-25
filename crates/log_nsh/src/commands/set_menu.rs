@@ -1,6 +1,6 @@
 //! A Command Set's menu: the ⋯ of its row in the dock and a right click on it.
 
-use super::actions::{copy_set, delete_set, export_set, remove_here, sets, use_here};
+use super::actions::{copy_set, delete_set, export_set, remove_here, sets, use_here, write_waiting};
 use super::model::{CmdSet, SetKind, file_name};
 use crate::ws::*;
 use nsh_core::element::desktop::MenuItem;
@@ -47,6 +47,7 @@ pub(crate) fn other_sets(w: Ws) -> Vec<MenuItem> {
 
 /// Opens a file in the app the system gives it; says so when it could not.
 pub(super) fn open_file(w: Ws, p: PathBuf) {
+    write_waiting(w);
     w.root.run(|| {
         spawn(async move {
             if let Err(e) = nsh_core::element::open_path(p.clone()).await {

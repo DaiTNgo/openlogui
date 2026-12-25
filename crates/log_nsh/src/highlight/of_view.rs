@@ -40,6 +40,7 @@ pub(crate) fn put_entry_highlights(w: Ws, put: Put, space: u64, h: SpaceHighligh
 /// the root component.
 pub(crate) fn install_window_rules(w: Ws) {
     effect(move || {
+        let _t = crate::diagnostics::probe::timed("spaces.window_rules");
         crate::kit::tokens::track();
         let _ = w.groups.templates().get();
         let _ = w.shown.get();

@@ -161,8 +161,10 @@ fn scope_panel(w: Ws) -> View {
     // What the Scope did to the lines read, and "Drop N lines" while some held lie outside it. A memo: every Live
     // batch sets `w.file`, and the button must not be built again while the counts stay.
     let counts = computed(move || {
-        let _ = w.file.get();
-        let _ = w.spaces.get();
+        let _t = crate::diagnostics::probe::timed("spaces.right_dock");
+        // Only to follow them: `get` would copy the whole list.
+        w.file.with(|_| ());
+        w.spaces.with(|_| ());
         let id = id_of()?;
         let (dropped, outside) = crate::live::scope::counts(w, id)?;
         Some((id, dropped, outside))

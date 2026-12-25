@@ -6,6 +6,7 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use crate::kit::text_layers::{Paint, render_layers};
 use crate::marks::CellAt;
+use crate::search::SameSearch;
 use crate::ws::*;
 use nsh_core::element::ElementRef;
 use nsh_core::prelude::*;
@@ -59,6 +60,9 @@ pub fn body(w: Ws) -> View {
         let rows = sp.space.block(n, MAX_BLOCK);
         (!rows.is_empty()).then(|| (sp.build(), rows))
     });
+    // The Search that paints, for the text and what is `around` it: a Live batch sets the Matches
+    // again, and making the text again for the same Search would drop what is selected in it.
+    let search = computed(move || SameSearch(w.search.found().with(|f| f.compiled.clone())));
     let scroller = element_ref();
     let rows_shown: std::rc::Rc<std::cell::RefCell<Vec<(usize, ElementRef)>>> = Default::default();
     // The current line kept in sight: to the top for a new block, just enough within one.
@@ -83,6 +87,7 @@ pub fn body(w: Ws) -> View {
         }
     });
     view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("inspector").child(time_band(w)).child(process_band(w)).child(scroll().flex_1().min_h(px(0.0)).element_ref(&scroller).child(view().child(dynamic(move || {
+        let _t = crate::diagnostics::probe::timed("inspector.body");
         let body = view().pt_2p5().pb_2p5().px_3p5();
         let Some((_, rows)) = block.get() else {
             rows_shown.borrow_mut().clear();
@@ -93,7 +98,7 @@ pub fn body(w: Ws) -> View {
         let pretty = pretty_on(w);
         let syntax = w.set.prefs().with(|p| p.switch("syntaxColor"));
         let pal = crate::kit::tokens::Palette::now();
-        let hl = w.search.found().with(|f| f.compiled.clone());
+        let hl = search.get().0;
         let lines: Vec<String> = rows.iter().map(|&r| sp.space.raw(r).map(|(l, _)| l).unwrap_or_default()).collect();
         let mut pieces: Vec<crate::inspector::pretty::Piece> = Vec::new();
         let mut refs = Vec::new();
@@ -142,7 +147,7 @@ pub fn body(w: Ws) -> View {
                 .on_text_selection_change(move |e: &TextSelectionEvent| text_selected(w, &rows, &lines, &pieces, &e.text, e.start))
                 .test_id("inspector-text"),
         )
-    })).child(super::around::around(w, block))))
+    })).child(super::around::around(w, block, search))))
 }
 
 /// What is painted on one stored line, in bytes of it: Syntax Color, the

@@ -200,6 +200,67 @@ fn with_pass_hits<R>(w: Ws, rows: &Arc<log_core::row_set::RowSet>, paints: &crat
     }))
 }
 
+/// What `all_hits` counted last, per Log Space (a few at a time): the rows a pinned rule painted
+/// among all rows, kept while the paints only grow.
+struct PaintedCache {
+    space: u64,
+    /// `Paints::seq` of the paints counted, and the lineage they are of when known.
+    seq: u64,
+    lineage: Option<u64>,
+    /// As `HitsCache`.
+    base: u64,
+    places: Vec<u8>,
+    counted: log_core::ruler::PaintHits,
+}
+
+thread_local! {
+    static PAINTED: std::cell::RefCell<Vec<PaintedCache>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// How many of the rows the pinned rules (`places` in `paints`) painted lie in each of `n`
+/// stretches, with no Filter: `with_pass_hits` over every row. Equals `count_pinned` over all of
+/// `paints`, but a Live batch reads the rows it added. Counts afresh on another paint of all rows
+/// (`Paints::base`) or other pinned rules, and when the paints are of a build not known to
+/// continue the one counted (a trim); rows merged in cut the counts.
+fn all_hits(w: Ws, paints: &crate::highlight::paint::Paints, places: &[u8], n: usize) -> Vec<u32> {
+    use log_core::ruler::PaintHits;
+    let lineage = crate::filter::compute::paint_lineage(paints.seq);
+    // How many of the first rows counted at lineage `was` still stand in `paints`.
+    let standing = |was: Option<u64>| -> Option<usize> {
+        let (was, now) = (was?, lineage?);
+        if was == now {
+            return Some(usize::MAX);
+        }
+        // Only the shown build can say, so the paints must be of that one.
+        w.file.with_untracked(|f| f.as_ref().filter(|f| f.key() == paints.space && f.space.lineage() == now).and_then(|f| f.space.rows_shared_with(was)))
+    };
+    PAINTED.with(|c| {
+        let mut c = c.borrow_mut();
+        let prev = c.iter().position(|e| e.space == paints.space).map(|i| c.remove(i));
+        let kept = prev.filter(|e| e.base == paints.base && e.places == places).and_then(|mut e| {
+            // The same paints as last time (another height, or a signal that changed nothing here): nothing to read.
+            if e.seq != paints.seq {
+                e.counted.cut(standing(e.lineage)?);
+                e.counted.extend(paints.bytes())?;
+                (e.seq, e.lineage) = (paints.seq, lineage);
+            }
+            Some(e)
+        });
+        let entry = kept.unwrap_or_else(|| {
+            let _t = crate::diagnostics::probe::timed("ruler.count_pinned");
+            let mut counted = PaintHits::new(places);
+            counted.extend(paints.bytes());
+            PaintedCache { space: paints.space, seq: paints.seq, lineage, base: paints.base, places: places.to_vec(), counted }
+        });
+        let out = entry.counted.stretches(paints.bytes(), n);
+        c.push(entry);
+        if c.len() > LEVELS_KEPT {
+            c.remove(0);
+        }
+        out
+    })
+}
+
 /// Errors and warns of the shown Log Space: of the rows the Filter lets
 /// through when it has one (so a Filter on a MODULE says how many errors that
 /// module has), else of all rows, from the counts made when it was read.
@@ -407,7 +468,7 @@ pub fn ruler(w: Ws) -> impl IntoElement {
                     let places = p.places_of(&pinned);
                     match &rows {
                         Some(rows) => with_pass_hits(w, rows, p, &places, |h, total| rl::steps_of(&h.stretches(total, n))).unwrap_or_default(),
-                        None => rl::steps_of(&rl::count_pinned(p.bytes(), &places, 0..p.bytes().len(), n)),
+                        None => rl::steps_of(&all_hits(w, p, &places, n)),
                     }
                 })
                 .unwrap_or_default()

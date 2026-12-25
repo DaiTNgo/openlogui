@@ -15,7 +15,7 @@
 
 use crate::commands::CmdView;
 use crate::commands::Draft;
-use super::actions::{command_at, open_tab};
+use super::actions::{command_at, open_tab, write_waiting};
 use crate::commands::engine;
 use crate::commands::why_not;
 use crate::ws::Page;
@@ -154,8 +154,9 @@ fn set_draft(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
     });
 }
 
-/// The command of tab `page` as the files hold it now.
+/// The command of tab `page` as the files hold it now, with what was just typed.
 fn command(w: Ws, page: &str) -> Option<TermCmd> {
+    write_waiting(w);
     let d = draft(w, page)?;
     command_at(w, d.file.as_deref(), &d.name)
 }

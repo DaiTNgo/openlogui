@@ -36,6 +36,7 @@ pub(super) fn register(w: Ws) {
 /// does ([`run_pinned`]). Where no Terminal is, it runs in its Commands tab,
 /// as a double click in the Commands dock does.
 fn run_bound(w: Ws, name: &str) {
+    crate::commands::write_waiting(w);
     let Some(c) = all(w).into_iter().find(|c| c.name == name) else { return };
     if !has_terminal(w) {
         return crate::commands::run_in_tab(w, &c, crate::commands::shown_device(w));
