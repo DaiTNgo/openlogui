@@ -135,7 +135,7 @@ fn answer(view: &View, kept: &Kept, pick: &Pick, ask: &Ask, wait: Duration, stop
     let time_of = |r: usize| space.row_time(r).and_then(|(own, _)| own).map(|us| us as f64 / 1e6);
     let recount = recount::recount(&table, &rows, &counted, &time_of);
     let items = list::items(&table, &recount, &time_of);
-    let narrow = Narrow { find: ask.find.clone().unwrap_or_default(), since, only_new: since.is_some() };
+    let narrow = Narrow { find: ask.find.clone().unwrap_or_default(), since, only_new: since.is_some(), ..Narrow::default() };
     let order = list::arrange(&items, sort, &narrow);
     let shown = order.len().min(ask.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, query::MAX_LIMIT));
 

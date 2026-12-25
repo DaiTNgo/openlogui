@@ -135,15 +135,15 @@ impl ParsedFile {
     /// Scans sorted line numbers `lines` directly from the underlying source
     /// without touching the Row Cache or full entry parser. Returns `None` if
     /// `cancel` is set.
-    pub fn scan_selected_raw(
+    pub(crate) fn scan_selected_raw(
         &self,
         lines: &[usize],
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        pred: &(dyn Fn(&str) -> bool + Sync),
+        test: &crate::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         match &self.indexed {
-            Some(file) => file.scan_selected_raw(lines, cancel, on_lines, pred),
+            Some(file) => file.scan_selected_raw(lines, cancel, on_lines, test),
             None => Some(Vec::new()),
         }
     }

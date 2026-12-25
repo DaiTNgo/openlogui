@@ -54,8 +54,6 @@ pub(crate) struct LogEvent<'a> {
     /// `time_str` is a count since 1970, which nobody reads: the entry's time text is the date
     /// (`time::date_text`).
     pub(crate) counted_time: bool,
-    /// How many records of the line `message` leaves out (an OTLP line of several).
-    pub(crate) more_records: u32,
     /// Human-readable primary payload line
     pub(crate) message: &'a str,
     /// Raw unparsed line content
@@ -84,7 +82,6 @@ impl<'a> LogEvent<'a> {
             timestamp,
             time_str,
             counted_time: false,
-            more_records: 0,
             message,
             raw_line,
             has_time: timestamp.is_finite() && timestamp > 0.0,

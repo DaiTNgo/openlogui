@@ -5,7 +5,9 @@
 use super::convert::*;
 use super::diag::DiagHit;
 use super::model::*;
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 /// Whether the first non-blank line of a file says it is OTLP JSON Lines.
 pub fn is_otlp_first_line(line: &str) -> bool {
@@ -38,6 +40,19 @@ pub fn read_into(b: &mut ReadOutBuilder, line: u64, text: &str) {
 /// The spans and log records of one OTLP line, with everything they carry:
 /// the full records, for a line read again.
 pub fn read(line: &str, src: Src) -> FullOut {
+    walk(line, src, None)
+}
+
+/// [`read`] of a line whose records are rows (ADR-0055): `rows` is the row of
+/// each record, by its place in the line; a record with none is not read (the
+/// Scope dropped it, or it is not asked for). Each record, and what is wrong
+/// with it, is at its row; what is wrong with the line is at the first.
+pub fn read_rows(line: &str, file: u32, rows: &[Option<u64>]) -> FullOut {
+    let Some(&first) = rows.iter().flatten().next() else { return FullOut::default() };
+    walk(line, Src { file, line: first }, Some(rows))
+}
+
+fn walk(line: &str, src: Src, rows: Option<&[Option<u64>]>) -> FullOut {
     let mut out = FullOut::default();
     let v: Value = match serde_json::from_str(line.trim()) {
         Ok(v) => v,
@@ -46,36 +61,64 @@ pub fn read(line: &str, src: Src) -> FullOut {
             return out;
         }
     };
-    let mut r = Reader { src, hits: Vec::new() };
-    if let Some(list) = v.get("resourceSpans").and_then(Value::as_array) {
-        for rs in list {
-            let (service, resource) = resource_of(rs);
-            for ss in arr(rs, "scopeSpans") {
-                let scope = scope_of(ss);
-                for sp in arr(ss, "spans") {
-                    if let Some(s) = r.span(sp, &service, &resource, &scope) {
-                        out.records.push(Record::Span(s));
-                    }
-                }
-            }
-        }
-    } else if let Some(list) = v.get("resourceLogs").and_then(Value::as_array) {
-        for rl in list {
-            let (service, resource) = resource_of(rl);
-            for sl in arr(rl, "scopeLogs") {
-                let scope = scope_of(sl);
-                for lr in arr(sl, "logRecords") {
-                    if let Some(l) = r.log(lr, &service, &resource, &scope) {
-                        out.records.push(Record::Log(l));
-                    }
-                }
-            }
-        }
-    } else if v.get("resourceMetrics").is_none() {
+    let mut r = Reader { src, rows, place: 0, hits: Vec::new() };
+    let mut kinds: Vec<&str> = ["resourceSpans", "resourceLogs", "resourceMetrics"].into_iter().filter(|k| v.get(*k).is_some_and(Value::is_array)).collect();
+    if kinds.is_empty() && v.get("resourceMetrics").is_none() {
         r.hits.push(DiagHit::error("line", Reason::NotOtlp, src));
+    }
+    in_line_order(line, &mut kinds);
+    for kind in kinds {
+        for res in arr(&v, kind) {
+            match kind {
+                "resourceSpans" => {
+                    let (service, resource) = resource_of(res);
+                    for ss in arr(res, "scopeSpans") {
+                        let scope = scope_of(ss);
+                        for sp in arr(ss, "spans") {
+                            if !r.take() {
+                                continue;
+                            }
+                            if let Some(s) = r.span(sp, &service, &resource, &scope) {
+                                out.records.push(Record::Span(s));
+                            }
+                        }
+                    }
+                }
+                "resourceLogs" => {
+                    let (service, resource) = resource_of(res);
+                    for sl in arr(res, "scopeLogs") {
+                        let scope = scope_of(sl);
+                        for lr in arr(sl, "logRecords") {
+                            if !r.take() {
+                                continue;
+                            }
+                            if let Some(l) = r.log(lr, &service, &resource, &scope) {
+                                out.records.push(Record::Log(l));
+                            }
+                        }
+                    }
+                }
+                // Passed over, but each has its place in the line.
+                _ => {
+                    for sm in arr(res, "scopeMetrics") {
+                        r.place += arr(sm, "metrics").len();
+                    }
+                }
+            }
+        }
     }
     out.hits.extend(r.hits);
     out
+}
+
+/// Sorts the arrays of a request as the line has them: its records are
+/// numbered in the order of the text (`parser::otlp_line::records`).
+fn in_line_order(line: &str, kinds: &mut [&str]) {
+    if kinds.len() < 2 {
+        return;
+    }
+    let Ok(top) = serde_json::from_str::<HashMap<String, &RawValue>>(line.trim()) else { return };
+    kinds.sort_by_key(|k| top.get(*k).map_or(0, |v| v.get().as_ptr() as usize));
 }
 
 /// The span `id` of an OTLP line, read whole (attributes, events, links): for
@@ -159,12 +202,27 @@ fn any_value(v: &Value) -> AttrValue {
     AttrValue::Str(String::new())
 }
 
-struct Reader {
+struct Reader<'a> {
+    /// Of the record being read.
     src: Src,
+    /// As `read_rows` is given them; None for a line that is one row.
+    rows: Option<&'a [Option<u64>]>,
+    /// The place in the line of the next record.
+    place: usize,
     hits: Vec<DiagHit>,
 }
 
-impl Reader {
+impl Reader<'_> {
+    /// Goes on to the next record of the line: whether to read it, at its row.
+    fn take(&mut self) -> bool {
+        let place = self.place;
+        self.place += 1;
+        let Some(rows) = self.rows else { return true };
+        let Some(row) = rows.get(place).copied().flatten() else { return false };
+        self.src.line = row;
+        true
+    }
+
     /// A 64-bit integer written as a string (a number is read, with a warning).
     fn u64_of(&mut self, field: &'static str, v: Option<&Value>) -> Option<u64> {
         match v? {

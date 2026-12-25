@@ -423,6 +423,10 @@ _Avoid_: Continuation Line (that has no timestamp of its own), part, fragment, s
 One record put back together from its Chunks, in order, by the Reader Plugin that reads the file (ADR-0037), so a text cut in the middle (a JSON object, `k=v` pairs) is read whole. Its line is that of its first Chunk; a Chunk missing or out of order is counted, not hidden.
 _Avoid_: Merged line, joined span (a Span Start and its Span End are two records, joined by the Assembler after each is read).
 
+**Record Row**:
+A row that is one record (a log record, a span or a metric) of an OTLP line holding several (ADR-0055). Its text is the record, not the line; the rows of a line share its line number. It stands alone: never a Continuation Line, even with no time. A line of one record is an ordinary row.
+_Avoid_: Sub-line, split line (in the UI), child row
+
 **Parent Line**:
 The nearest line above a Continuation Line that has its own timestamp.
 _Avoid_: Head line, main line.

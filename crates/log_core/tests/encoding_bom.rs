@@ -79,7 +79,7 @@ fn a_file_that_gets_a_utf16_mark_after_it_was_opened_empty_has_no_lines() {
 /// The text of every line of `file`, read from its bytes.
 fn texts(file: &IndexedFile) -> Vec<String> {
     let data = file.indexed.data.read();
-    read_lines(&*file.source, &data.file.lines, 0..data.file.len()).unwrap()
+    read_lines(&*file.source, &data.file, 0..data.file.len()).unwrap()
 }
 
 #[test]

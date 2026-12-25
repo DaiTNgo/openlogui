@@ -2,7 +2,6 @@
 //! And the rules of the Bookmarks lists that need no window: their names, which are unused, which opens next.
 
 pub use log_core::bookmarks::{Bookmark, Kept, RowMarks};
-#[cfg(test)]
 pub use log_core::bookmarks::Gone; // layout shim: ticket 20
 
 /// The longest name of a Bookmarks list.

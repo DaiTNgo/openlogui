@@ -172,13 +172,8 @@ pub(crate) fn content_width(w: Ws) -> f32 {
     let fixed = wd.gutter + crate::view::actions::view_cols(w).iter().map(|c| wd.of(c)).sum::<f32>();
     let widest = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.widest_message())) as f32;
     // MESSAGE's padding (8 on each side), and a character to spare.
-    // Room for the "+2" of a line of several records before it.
-    let more = if w.file.with(|f| f.as_ref().is_some_and(|f| crate::otel::has_telemetry(&f.space))) { MORE_W } else { 0.0 };
-    fixed + more + 2.0 * sp::MD + (widest + 1.0) * crate::kit::data_font::char_w()
+    fixed + 2.0 * sp::MD + (widest + 1.0) * crate::kit::data_font::char_w()
 }
-
-/// The most the "+2" before a MESSAGE takes, its inset with it.
-const MORE_W: f32 = 48.0;
 
 /// A scroll bar of the Main View, over what it scrolls, in the app's look
 /// (`kit::bars`): it shows while the view scrolls and while the pointer is
