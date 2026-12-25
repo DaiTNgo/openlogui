@@ -369,7 +369,7 @@ pub(super) const PAGE_ROWS: usize = 12;
 /// (the row at the edge stays in sight), as Explorer and Finder do.
 pub(super) fn page_rows(name: &str) -> usize {
     let h = side(name, |s| s.list_h);
-    if h <= 0.0 { PAGE_ROWS } else { ((h / crate::kit::size::ROW_H).floor() as usize).saturating_sub(1).max(1) }
+    if h <= 0.0 { PAGE_ROWS } else { ((h / crate::kit::size::text_h(crate::kit::size::ROW_H)).floor() as usize).saturating_sub(1).max(1) }
 }
 /// Letters typed within this long go to a name together.
 pub(super) const TYPE_AHEAD_MS: u64 = 1000;

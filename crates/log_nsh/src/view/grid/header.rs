@@ -48,7 +48,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         })
     };
     let mut h = view()
-        .h(px(size::COL_HEADER_H))
+        .h(px(size::text_h(size::COL_HEADER_H)))
         .flex_none()
         .flex_row()
         .relative()

@@ -276,9 +276,14 @@ fn count_shown(w: Ws) -> Option<String> {
     super::shown(w).and_then(|(_, _, info)| count_text(w, &info.files))
 }
 
+/// [`MORE_W`], wider with the text.
+fn more_w() -> f32 {
+    MORE_W * crate::kit::data_font::scale().max(1.0)
+}
+
 /// The width ⋯ takes of `room` ([`super::terminal_panel::button_rooms`]): wider while it shows a count.
 pub fn more_room(w: Ws, room: f32) -> f32 {
-    if room > 0.0 && count_shown(w).is_some() { MORE_W } else { room }
+    if room > 0.0 && count_shown(w).is_some() { more_w() } else { room }
 }
 
 // ----- the Clock Offset ----------------------------------------------------------
@@ -383,7 +388,7 @@ pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
         let terminal = super::terminal_panel::is_here(w);
         more_room(w, super::terminal_panel::button_rooms(terminal, terminal && super::terminal::has_files(w)).1)
     });
-    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::BTN)).child(dynamic(move || {
+    view().flex_none().relative().element_ref(&st.anchor).w(move || Length::from(px(if icons.get() && room.get() > 0.0 { size::BTN } else { room.get() }))).h(px(size::text_h(size::BTN))).child(dynamic(move || {
         if !live.get() {
             return view();
         }
@@ -396,7 +401,7 @@ pub(crate) fn more_button(w: Ws, icons: Memo<bool>) -> View {
             .size(BtnSize::Medium)
             .popup(move || st.open.get());
         if let Some(c) = count {
-            more = if icons.get() { more.icon_color(theme().primary) } else { more.badge(c).box_size(size::BTN).width(MORE_W) };
+            more = if icons.get() { more.icon_color(theme().primary) } else { more.badge(c).box_size(size::BTN).width(more_w()) };
         }
         view().flex_row().child(more.on_press(move || more_menu(w)))
     }))
@@ -492,7 +497,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     let at_max = g.offset >= log_core::live::sources::MAX_MS;
     let value = log_core::live::sources::offset_text(g.offset);
     let mut head = view()
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .px_2p5()
         .flex_row()
         .items_center()

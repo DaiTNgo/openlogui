@@ -154,20 +154,20 @@ pub(crate) fn paste_ask(w: Ws, name: &str) -> View {
 /// The text of a paste, read only: a row per line, a long one wrapped, only those in sight made.
 fn preview(data: &str) -> View {
     let text: Rc<Vec<String>> = Rc::new(lines(data).into_iter().map(|l| cut_middle(l, LINE_MAX)).collect());
-    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::MONO_CHAR_W;
+    let cells = (size::DIALOG_LG - 2.0 * size::DIALOG_PAD - 2.0 * sp::MD) / font::mono_char_w();
     let rows: f32 = text.iter().take(ROWS).map(|l| (text_cells(l) as f32 / cells).ceil().max(1.0)).sum();
     let count = text.len();
     let list = nsh_core::element::list(move || count, move |at| {
         let text = text.clone();
         let line = mono(move || SharedString::from(text.get(at.index()).cloned().unwrap_or_default()));
-        view().min_h(px(size::LINE_MONO)).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
+        view().min_h(px(size::text_h(size::LINE_MONO))).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
     })
-    .estimated_item_size(px(size::LINE_MONO))
+    .estimated_item_size(px(size::text_h(size::LINE_MONO)))
     .content_padding_x(px(sp::MD))
     .content_padding_top(px(sp::SM))
     .content_padding_bottom(px(sp::SM))
     .size_full();
-    let high = rows.min(ROWS as f32) * size::LINE_MONO + 2.0 * sp::SM;
+    let high = rows.min(ROWS as f32) * size::text_h(size::LINE_MONO) + 2.0 * sp::SM;
     view().h(px(high)).child(compact_card().flex_1().label("Text to paste").test_id("dev-paste-text").child(list))
 }
 

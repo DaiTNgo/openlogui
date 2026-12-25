@@ -48,7 +48,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
     let on = v.key == key;
     let arrow = if !on { "" } else if v.desc { " ↓" } else { " ↑" };
     let mut h = pressable()
-        .h(px(size::BTN))
+        .h(px(size::text_h(size::BTN)))
         .flex_row()
         .items_center()
         .rounded_sm()
@@ -75,7 +75,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
 fn column_head(w: Ws, cols_open: Signal<bool>) -> View {
     let fv = w.dev.fview.get();
     let mut head = view()
-        .h(px(size::BTN))
+        .h(px(size::text_h(size::BTN)))
         .flex_row()
         .items_center()
         .gap_1p5()
@@ -268,7 +268,7 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> List {
         }))
     })
     .key_at(move |i| rows.with(|l| l.get(i).map(|l| l.key.clone())))
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .header(top)
     .content_padding_bottom(px(sp::SM))
     .viewability(Viewability { item_visible_threshold: Some(percentage(ROW_IN_SIGHT)), ..Viewability::default() })
@@ -317,7 +317,7 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> List {
         .min_h(px(0.0))
         .element_ref(&list_ref)
         .on_layout(move |b: &Bounds<Points>| {
-            let rows = (b.size.height.0 / size::ROW_H).floor();
+            let rows = (b.size.height.0 / size::text_h(size::ROW_H)).floor();
             if page.replace(rows) != rows {
                 crate::devices::set_list_height(&nh, b.size.height.0);
             }

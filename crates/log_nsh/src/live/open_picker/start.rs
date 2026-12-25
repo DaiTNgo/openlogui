@@ -167,7 +167,7 @@ pub(crate) fn start_list(w: Ws) -> View {
                     .child(
                         view()
                             .w(px(RECENT_EDIT_W))
-                            .h(px(size::FIELD_H))
+                            .h(px(size::text_h(size::FIELD_H)))
                             .items_center()
                             .justify_center()
                             .child(more_btn("Change before opening", format!("recent-edit-{i}")).on_press(move || change_first(w, r2.clone()))),

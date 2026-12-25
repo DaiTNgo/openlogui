@@ -56,7 +56,7 @@ pub(crate) type Hint = Option<(String, AdaptiveColor, Option<&'static str>)>;
 pub(crate) fn message_slot(id: &str, error: impl Fn() -> Option<String> + 'static, hint: impl Fn() -> Hint + 'static) -> View {
     let id = format!("{id}-error");
     // Its own box, so that padding a caller adds does not eat into the kept height.
-    let slot = view().min_h(px(size::NOTE_LINE_H)).min_w(px(0.0)).child(dynamic(move || match error() {
+    let slot = view().min_h(px(size::text_h(size::NOTE_LINE_H))).min_w(px(0.0)).child(dynamic(move || match error() {
         Some(t) => view()
             .flex_row()
             .items_center()

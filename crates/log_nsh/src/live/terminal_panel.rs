@@ -327,7 +327,7 @@ fn title_bar(w: Ws) -> View {
     let handle = view()
         .flex_1()
         .min_w(px(0.0))
-        .h(px(size::BTN_SM))
+        .h(px(size::text_h(size::BTN_SM)))
         .flex_row()
         .items_center()
         .gap_1p5()

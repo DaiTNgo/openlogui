@@ -208,7 +208,7 @@ pub(super) fn route_line(w: Ws, n: &str) -> impl IntoElement {
             .items_center()
             .gap_1p5()
             .pt_1p5()
-            .h(px(ROUTE_LINE_H))
+            .h(px(size::text_h(ROUTE_LINE_H)))
             .overflow_hidden()
             .focusable(true)
             .label(full.clone())
@@ -312,14 +312,14 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
             .items_center()
             .gap_2()
             .w_full()
-            .h(px(size::ROW_H))
+            .h(px(size::text_h(size::ROW_H)))
             .px_2p5()
             .test_id(&id)
             .child(ui(label).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_color(theme().foreground))
             .child(view().flex_1().min_w(px(0.0)).child(mono(hint).text_xs().number_of_lines(1u32).text_color(theme().faint())))
     };
     let kc = key.clone();
-    let list_h = ROUTE_MENU_ROWS as f32 * size::ROW_H + 2.0 * sp::XS;
+    let list_h = ROUTE_MENU_ROWS as f32 * size::text_h(size::ROW_H) + 2.0 * sp::XS;
     let picker = select()
         .test_id("set-route-list")
         .items(items)

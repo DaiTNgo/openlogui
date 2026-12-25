@@ -32,6 +32,8 @@ impl Listen {
 pub struct SettingsState {
     pub(in crate::settings) prefs: Signal<Prefs>,
     pub(in crate::settings) page: Signal<SetPage>,
+    /// The system's own text size, as last seen (`actions::follow_system_text`).
+    pub(in crate::settings) system_scale: Signal<f32>,
     /// The Performance Monitor shows: for this run only.
     pub(in crate::settings) perf_monitor: Signal<bool>,
     pub(in crate::settings) q: Signal<String>,
@@ -80,6 +82,7 @@ impl SettingsState {
         SettingsState {
             prefs: signal(Prefs::load()),
             page: signal(SetPage::LogView),
+            system_scale: signal(1.0),
             perf_monitor: signal(false),
             q: signal(String::new()),
             bad: signal(Vec::new()),

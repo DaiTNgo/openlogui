@@ -129,6 +129,8 @@ Another look is a prop, another behavior is another component; prop names follow
 
 On a kit component write only props and placement (margins, `flex_1`, `w_full`, `self_*`…), never a size, padding, color or font: `tests/views/props_only.rs` counts them.
 
+A fixed height of a box with text is `px(size::text_h(size::ROW_H))`, never the bare constant: it grows with the text size.
+
 Something that cannot be done is `.disabled(..)`, not only painted dim. A list row with its own content is `row_btn()`; one that is chosen, folds or opens a menu says so (`says_selected`, `disclosure_trigger`, `says_popup`). `tests/views/no_own_looks.rs` counts what a feature draws by hand; a new file may have none.
 
 ### The next step

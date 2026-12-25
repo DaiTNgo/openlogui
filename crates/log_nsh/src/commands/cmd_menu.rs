@@ -118,7 +118,7 @@ pub(crate) fn overlay(w: Ws) -> impl IntoElement {
 fn card(w: Ws) -> View {
     let value = w.cmds.rename_text;
     // As high as a small button, so that a refusal does not move Cancel and Save.
-    let error = view().h(px(size::BTN_SM)).child(message_slot("cmd-rename", move || w.cmds.rename_bad.get(), || None));
+    let error = view().h(px(size::text_h(size::BTN_SM))).child(message_slot("cmd-rename", move || w.cmds.rename_bad.get(), || None));
     dialog_card(size::DIALOG_SM)
         .test_id("cmd-rename")
         .child(dialog_title("Rename Command"))

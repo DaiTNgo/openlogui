@@ -19,7 +19,8 @@ pub(crate) fn keymap_file() -> std::path::PathBuf {
 /// the Performance Monitor's toggle, on when `NSH_FPS` turned the monitor on.
 pub fn apply_at_start(w: Ws) {
     let p = w.set.prefs().get_untracked();
-    apply_fonts(&p);
+    follow_system_text(w);
+    apply_fonts(w, &p);
     // Once, before the first build: the saved Appearance (System follows the OS).
     crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
     if crate::diagnostics::perf_monitor::by_env() {
@@ -27,13 +28,31 @@ pub fn apply_at_start(w: Ws) {
     }
 }
 
+/// Keeps the system's own text size, which the Interface Text Size multiplies.
+///
+/// nsh has one `font_scale()`: the system's until `set_font_scale(Some(..))`, then the app's.
+/// So the system's is read while the app sends none: here, before the first `set_font_scale`,
+/// and on each change at the default size. Known gap: a change of the system's text size while
+/// the Interface Text Size is not 100% is not seen until it is 100% again or the app starts
+/// again. nsh would have to give the system's value beside the app's.
+fn follow_system_text(w: Ws) {
+    let system = w.set.system_scale;
+    system.set(untracked(font_scale));
+    // It writes only `system`, which nothing tracks, so it never runs itself again.
+    effect(move || {
+        let now = font_scale();
+        if w.set.prefs().with_untracked(|p| p.interface_scale()) == 1.0 {
+            system.set(now);
+        }
+    });
+}
+
 /// The Data Font and the Interface Text Size. At the default size the app
-/// follows the computer's own text size, as it did before the setting.
-fn apply_fonts(p: &Prefs) {
-    let scale = p.interface_scale();
+/// follows the computer's own text size; another size multiplies it.
+fn apply_fonts(w: Ws, p: &Prefs) {
     crate::kit::data_font::apply(&p.data_font(), p.data_font_size());
-    crate::kit::data_font::set_scale(scale);
-    set_font_scale((scale != 1.0).then_some(scale));
+    let scale = p.interface_scale();
+    set_font_scale((scale != 1.0).then(|| scale * w.set.system_scale.get_untracked()));
 }
 
 /// Sets preference `key` to `value`, notes it, does what it does now and keeps it.
@@ -63,9 +82,13 @@ pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == "theme" {
         crate::settings::appearance::chosen_changed(w, &p.choice("theme"));
     }
-    // The Data Font and the text size: the windows build their content again, (a font is not a token, so it has its own signal).
-    if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE || key == prefs::TEXT_SIZE {
-        apply_fonts(p);
+    // The Data Font: the windows build their content again (a font is not a token, so it has its own signal).
+    // For the text size they do so when nsh's `font_scale()` changes, the system's or this one (`lib.rs`).
+    if key == prefs::TEXT_SIZE {
+        apply_fonts(w, p);
+    }
+    if key == prefs::DATA_FONT || key == prefs::DATA_FONT_SIZE {
+        apply_fonts(w, p);
         w.theme.font_generation.update(|g| *g += 1);
     }
 }

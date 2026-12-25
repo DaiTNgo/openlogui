@@ -86,7 +86,7 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .empty(dynamic(move || {
         let text = if tab.model.get().is_none() {
             "Nothing to count yet."
@@ -102,7 +102,7 @@ pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Me
     // The chip is inside what the pointer is over, so it can be reached without the order moving.
     // It comes after the list: NSH draws a later sibling over an earlier one, absolute or not.
     let chip = when(move || stale.get(), move || {
-        view().absolute().top(px(size::ROW_H + 4.0)).right_2p5().child(
+        view().absolute().top(px(size::text_h(size::ROW_H) + 4.0)).right_2p5().child(
             btn("Re-sort", "patterns-resort")
                 .size(BtnSize::Xs)
                 .tone(BtnTone::Accent)

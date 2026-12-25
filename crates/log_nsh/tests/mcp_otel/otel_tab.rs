@@ -145,6 +145,21 @@ fn the_traces_tab_lists_draws_and_links_the_traces_of_a_log_space() {
     assert!(!shows(&app, "otel-split-guide"), "the guide goes with the drag");
     let kept = std::fs::read_to_string(cfg.join("otel_tab.tsv")).unwrap();
     assert!(kept.contains("list\t400"), "{kept}");
+    // Larger text (the system's text size): what is written by a bar stays in its row.
+    app.set_environment("fontScale", |e| e.font_scale = 1.5).unwrap();
+    settle(&mut app, 500);
+    for n in 0..2 {
+        if !shows(&app, &format!("otel-duration-{n}")) {
+            continue;
+        }
+        let right = |id: String| {
+            let b = app.screen().layout(&format!("id:{id}")).unwrap().unwrap().bounds;
+            b.origin.x.0 + b.size.width.0
+        };
+        assert!(right(format!("otel-duration-{n}")) <= right(format!("otel-span-{n}")) + 0.6, "the label of span {n} leaves its lane");
+    }
+    app.set_environment("fontScale", |e| e.font_scale = 1.0).unwrap();
+    settle(&mut app, 500);
     // The details dragged far to the left stop where the waterfall keeps its least.
     drag(&mut app, "otel-split-detail", -3000.0);
     let fall = width(&app, "otel-waterfall");

@@ -92,7 +92,7 @@ pub fn page(w: Ws, name: String) -> View {
     });
     let title = format!("/{page}");
     let head = view()
-        .h(px(size::BAR_H))
+        .h(px(size::text_h(size::BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -377,7 +377,7 @@ fn result_body(w: Ws, page: String) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(LINE_H))
+    .estimated_item_size(px(size::text_h(LINE_H)))
     .content_padding_x(px(sp::XXL))
     .content_padding_top(px(sp::MD))
     .content_padding_bottom(px(sp::MD))
@@ -446,7 +446,7 @@ fn result_state(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::SMALL_BAR_H))
+        .min_h(px(size::text_h(size::SMALL_BAR_H)))
         .px_4()
         .border_b(px(1.0))
         .border_color(theme().line_soft())

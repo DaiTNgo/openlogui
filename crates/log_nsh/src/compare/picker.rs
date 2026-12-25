@@ -342,7 +342,7 @@ fn side_view(w: Ws, is_left: bool) -> View {
             None => view().into_element(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H))
+    .estimated_item_size(px(size::text_h(size::ROW_H)))
     .element_ref(&side.list)
     // With no Run to list it says why.
     .empty(dynamic(move || runs_note(&side.runs.get(), tag).into_element()))

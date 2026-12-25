@@ -299,7 +299,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::ROW_H))
+        .min_h(px(size::text_h(size::ROW_H)))
         .child(
             chevron_btn(is_open, "Show the rules", format!("tpl-open-{id}")).on_press(toggle),
         )
