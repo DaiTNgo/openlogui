@@ -193,6 +193,22 @@ pub trait Android: Send + Sync {
     fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String>;
 }
 
+/// The Port Forward rules of a Device.
+pub trait Forwards: Send + Sync {
+    /// Switches `rule` on once the Device is connected; `Err` is why not
+    /// (a port in use), and the rule stays off.
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String>;
+    fn forward_off(&self, d: &Device, rule_id: &str);
+    /// Every rule of `d` off (Disconnect).
+    fn forward_off_all(&self, d: &Device);
+    /// The rules of `d` that are on, with what each is doing.
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)>;
+    /// Whether a rule of `d` is on: it keeps the Device connected.
+    fn forwards_hold(&self, d: &Device) -> bool {
+        !self.forward_states(d).is_empty()
+    }
+}
+
 /// Everything the Device tab does over the network. The calls other than
 /// `connect` block: call them from `blocking`.
 pub trait Remote: Send + Sync {
@@ -208,22 +224,6 @@ pub trait Remote: Send + Sync {
     /// none yet, or this type does not go on measuring. Does not block.
     fn latency(&self, _d: &Device) -> Option<u64> {
         None
-    }
-    /// Port Forward rules (SSH): switches `rule` on once the Device is connected; `Err` is why not
-    /// (a port in use), and the rule stays off.
-    fn forward_on(&self, _d: &Device, _rule: &crate::remote::server::Forward) -> Result<(), String> {
-        Err("Port forwards are for SSH Devices".into())
-    }
-    fn forward_off(&self, _d: &Device, _rule_id: &str) {}
-    /// Every rule of `d` off (Disconnect).
-    fn forward_off_all(&self, _d: &Device) {}
-    /// The rules of `d` that are on, with what each is doing.
-    fn forward_states(&self, _d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        Vec::new()
-    }
-    /// Whether a rule of `d` is on: it keeps the Device connected.
-    fn forwards_hold(&self, d: &Device) -> bool {
-        !self.forward_states(d).is_empty()
     }
     /// Test, for a Device as the form holds it (saved or not): reaches it and
     /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
@@ -415,6 +415,10 @@ pub trait Remote: Send + Sync {
     fn android(&self, _d: &Device) -> Option<&dyn Android> {
         None
     }
+    /// The Port Forwards of `d`. None: its type has none.
+    fn forwards(&self, _d: &Device) -> Option<&dyn Forwards> {
+        None
+    }
 }
 
 /// A part of a Remote, or the words that say why there is none.
@@ -426,6 +430,10 @@ impl dyn Remote + '_ {
     /// `cannot`: what is said after the name of a Device that is not Android ("cannot install apps").
     pub fn need_android(&self, d: &Device, cannot: &str) -> Result<&dyn Android, String> {
         self.android(d).ok_or_else(|| format!("{} {cannot}", d.name))
+    }
+
+    pub fn need_forwards(&self, d: &Device) -> Result<&dyn Forwards, String> {
+        self.forwards(d).ok_or_else(|| "Port forwards are for SSH Devices".to_string())
     }
 }
 
@@ -701,21 +709,6 @@ impl Remote for Router {
     fn latency(&self, d: &Device) -> Option<u64> {
         self.of(d).latency(d)
     }
-    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
-        self.of(d).forward_on(d, rule)
-    }
-    fn forward_off(&self, d: &Device, rule_id: &str) {
-        self.of(d).forward_off(d, rule_id)
-    }
-    fn forward_off_all(&self, d: &Device) {
-        self.of(d).forward_off_all(d)
-    }
-    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        self.of(d).forward_states(d)
-    }
-    fn forwards_hold(&self, d: &Device) -> bool {
-        self.of(d).forwards_hold(d)
-    }
     fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
         self.ssh.remember_secret(name, secret)
     }
@@ -795,6 +788,12 @@ impl Remote for Router {
         match d.kind {
             Kind::Adb => Some(&self.adb),
             Kind::Ssh | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        match d.kind {
+            Kind::Ssh => Some(&*self.ssh),
+            Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => None,
         }
     }
 }

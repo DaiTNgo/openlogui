@@ -27,7 +27,7 @@ mod fake_shell;
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
 pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
-    CANCELLED, AdbServers, Android, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
+    CANCELLED, AdbServers, Android, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, Forwards, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
 pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;
@@ -292,7 +292,7 @@ pub struct Device {
     pub proxy: Option<crate::remote::server::ProxySpec>,
     /// Route › Proxy command, while it is the chosen way.
     pub command: Option<String>,
-    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Remote::forward_states`.
+    /// Its Port Forward rules (SSH). Whether one is on is not kept here: see `Forwards::forward_states`.
     pub forwards: Vec<crate::remote::server::Forward>,
     pub tags: Vec<String>,
     /// Paths or globs of this Device's logs (`/var/log/api/*.log`).

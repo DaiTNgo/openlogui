@@ -1052,29 +1052,6 @@ impl Remote for FakeRemote {
         Ok(format!("Signed in as {}", d.user))
     }
 
-    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
-        if let Some(why) = rule.problem() {
-            return Err(why.to_string());
-        }
-        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != crate::remote::server::ForwardKind::Remote {
-            return Err(format!("Port {} is in use", rule.bind_port));
-        }
-        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), crate::remote::RuleState::On);
-        Ok(())
-    }
-
-    fn forward_off(&self, d: &Device, rule_id: &str) {
-        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
-    }
-
-    fn forward_off_all(&self, d: &Device) {
-        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
-    }
-
-    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
-    }
-
     fn disconnect(&self, d: &Device) {
         self.disconnected.lock().unwrap().push(d.name.clone());
         self.sessions.lock().unwrap().remove(&d.name);
@@ -1478,6 +1455,35 @@ impl Remote for FakeRemote {
 
     fn android(&self, d: &Device) -> Option<&dyn Android> {
         (d.kind == Kind::Adb).then_some(self as &dyn Android)
+    }
+
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
+    }
+}
+
+impl Forwards for FakeRemote {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
+        if let Some(why) = rule.problem() {
+            return Err(why.to_string());
+        }
+        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != crate::remote::server::ForwardKind::Remote {
+            return Err(format!("Port {} is in use", rule.bind_port));
+        }
+        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), crate::remote::RuleState::On);
+        Ok(())
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
+        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
     }
 }
 

@@ -32,7 +32,7 @@ pub fn refresh(w: Ws, name: &str) {
     if d.forwards.is_empty() && w.dev.rt_with(name, |rt| rt.rules.is_empty()) {
         return;
     }
-    let now = device::remote().forward_states(&d);
+    let now = device::remote().forwards(&d).map(|f| f.forward_states(&d)).unwrap_or_default();
     if w.dev.rt_with(name, |rt| rt.rules == now) {
         return;
     }
@@ -49,7 +49,7 @@ pub fn refresh(w: Ws, name: &str) {
 
 /// Whether a rule of `name` is on (whatever it is doing now).
 pub fn holds(w: Ws, name: &str) -> bool {
-    w.dev.get(name).is_some_and(|d| device::remote().forwards_hold(&d))
+    w.dev.get(name).is_some_and(|d| device::remote().forwards(&d).is_some_and(|f| f.forwards_hold(&d)))
 }
 
 /// The switch of a rule: on connects the Device (host key, Sign-in Prompts, Route as Connect does)
@@ -98,7 +98,7 @@ pub fn open_pending(w: Ws, name: &str) {
             for id in pending {
                 let Some(rule) = d.forwards.iter().find(|f| f.id == id).cloned() else { continue };
                 let d2 = d.clone();
-                let r = blocking(move || device::remote().forward_on(&d2, &rule)).await.unwrap_or_else(|e| Err(e.to_string()));
+                let r = blocking(move || device::remote().need_forwards(&d2)?.forward_on(&d2, &rule)).await.unwrap_or_else(|e| Err(e.to_string()));
                 if let Err(why) = r {
                     log::warn!("port forward {} of Device {n}: {why}", id);
                     w.dev.update(&n, |rt| {
@@ -134,7 +134,7 @@ fn switch_off(w: Ws, name: &str, d: &Device, rule_id: &str) {
     let (d, id, n) = (d.clone(), rule_id.to_string(), name.to_string());
     w.root.run(|| {
         spawn(async move {
-            let _ = blocking(move || device::remote().forward_off(&d, &id)).await;
+            let _ = blocking(move || device::remote().forwards(&d).map(|f| f.forward_off(&d, &id))).await;
             refresh(w, &n);
             // The last rule off lets the connection go, unless something else uses it.
             if !holds(w, &n) {
@@ -148,7 +148,7 @@ fn switch_off(w: Ws, name: &str, d: &Device, rule_id: &str) {
 /// own release finds it held until then).
 pub fn all_off(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
-    let held = device::remote().forwards_hold(&d);
+    let held = device::remote().forwards(&d).is_some_and(|f| f.forwards_hold(&d));
     w.dev.update(name, |rt| {
         rt.rules_pending.clear();
         rt.rules.clear();
@@ -159,7 +159,7 @@ pub fn all_off(w: Ws, name: &str) {
     let n = name.to_string();
     w.root.run(|| {
         spawn(async move {
-            let _ = blocking(move || device::remote().forward_off_all(&d)).await;
+            let _ = blocking(move || device::remote().forwards(&d).map(|f| f.forward_off_all(&d))).await;
             super::release(w, &n);
         })
     });

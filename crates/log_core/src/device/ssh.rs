@@ -540,29 +540,6 @@ impl Remote for SshRemote {
         Ok(())
     }
 
-    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
-        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
-        let store = Arc::new(Store::load().servers);
-        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
-    }
-
-    fn forward_off(&self, d: &Device, rule_id: &str) {
-        if let Some(id) = &d.server_id {
-            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
-        }
-    }
-
-    fn forward_off_all(&self, d: &Device) {
-        if let Some(id) = &d.server_id {
-            self.hub.handle().block_on(self.forwards.switch_off_all(id));
-        }
-    }
-
-    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        let Some(id) = &d.server_id else { return Vec::new() };
-        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
-    }
-
     fn disconnect(&self, d: &Device) {
         if let Some(id) = &d.server_id {
             self.browse.lock().unwrap().remove(id);
@@ -997,6 +974,31 @@ impl Remote for SshRemote {
                 }
             }
         })
+    }
+}
+
+impl Forwards for SshRemote {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
+        let id = d.server_id.clone().ok_or("Not an SSH Device")?;
+        let store = Arc::new(Store::load().servers);
+        self.hub.handle().block_on(self.forwards.switch_on(store, &id, rule.clone()))
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off(id, rule_id));
+        }
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        if let Some(id) = &d.server_id {
+            self.hub.handle().block_on(self.forwards.switch_off_all(id));
+        }
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
+        let Some(id) = &d.server_id else { return Vec::new() };
+        self.forwards.on_rules(id).into_iter().filter_map(|r| self.forwards.state(id, &r).map(|s| (r, s))).collect()
     }
 }
 
