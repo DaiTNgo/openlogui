@@ -521,8 +521,8 @@ fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: O
     let sub = match (missing, utf16) {
         (Some(tid), _) => ui("Missing").flex_1().truncate().text_xs().text_color(theme().destructive).test_id(&tid),
         (None, Some(tid)) => ui(log_core::index::encoding::UTF16_NOTICE).flex_1().truncate().text_xs().text_color(theme().warn_text()).test_id(&tid),
-        (None, None) if device => ui(sub).flex_none().max_w(percentage(0.5)).truncate().text_xs().text_color(theme().ghost()),
-        (None, None) => ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().ghost()),
+        (None, None) if device => ui(sub).flex_none().max_w(percentage(0.5)).truncate().text_xs().text_color(theme().muted_foreground),
+        (None, None) => ui(sub).flex_1().min_w(px(0.0)).truncate().text_xs().text_color(theme().muted_foreground),
     };
     view()
         .h(px(size::ROW_H))

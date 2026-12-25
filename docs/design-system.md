@@ -68,10 +68,8 @@ Written in the kit, once. A screen does not style them.
 | Its menu is open | the hover ground, until the menu closes |
 | Disabled | dimmed, no hover; its tooltip says why where that is not plain |
 | Error in a field | red edge, and the reason under it in a line whose height is kept (`message_slot`) |
-| Keyboard focus | today a quiet ground, too close to hover to be seen |
-| Pressed | today none |
-
-The last two are being changed: `.scratch/ui-behaviors/issues/04-visible-keyboard-focus-and-press.md` holds the decision. Do not copy the look of today.
+| Keyboard focus | a 2 pt ring in `primary`, 1 pt outside the control (`focus_ring`); inside a list's row, whose neighbours touch it (`focus_ring_inside`). The ground stays. A field has its own edge in `primary` instead |
+| Pressed | the hover ground, about twice as strong, at once and without scaling; over the ground of a chosen row. It comes with `hover_bg`, `hover_soft` and the controls of the kit |
 
 ## Which surface
 
@@ -100,4 +98,4 @@ On purpose. Do not "fix" these.
 
 ## Checks
 
-These tests in `crates/log_nsh/tests/views/` hold the rules above: `no_literals` (sizes, weights and colors written by hand), `props_only` and `no_own_looks` (looks made outside the kit), `widget_book` (each builder is in the book), `text_fits` and `bottom_no_shift`. An exception says why on its line: `// token-ok: reason` or `// style-ok: reason`.
+These tests in `crates/log_nsh/tests/views/` hold the rules above: `no_literals` (sizes, weights and colors written by hand), `no_ghost_words` (words in `ghost`), `kit_themes_contrast` (what `faint` and `hint` reach in each theme), `focus_and_press` (the ring and the pressed ground), `props_only` and `no_own_looks` (looks made outside the kit), `widget_book` (each builder is in the book), `text_fits` and `bottom_no_shift`. An exception says why on its line: `// token-ok: reason`, `// style-ok: reason` or `// ghost-ok: reason`.

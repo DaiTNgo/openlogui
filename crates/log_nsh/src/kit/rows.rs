@@ -2,7 +2,7 @@
 //! same box is what a `checkbox` or `switch` row stands in.
 
 use crate::kit::tokens::AppTheme;
-use crate::kit::{Says, alpha, colors, no_ground, size};
+use crate::kit::{Says, alpha, colors, focus_ring_inside, no_ground, size};
 use nsh_base::theme;
 use nsh_core::AccessibilityState;
 use nsh_core::prelude::*;
@@ -49,13 +49,22 @@ fn hover_ground(chosen: bool) -> AdaptiveColor {
     if chosen { colors::hovered(theme().primary_row()) } else { colors::fg_over(alpha::HOVER_OVERLAY) }
 }
 
-/// The box of a `checkbox` or `switch` row. `chosen`: it takes the chosen ground while that is true.
-pub(super) fn control_row(v: View, size: RowSize, chosen: Option<Reactive<bool>>) -> View {
+/// The ground while pressed: over a chosen row's tint.
+fn press_ground(chosen: bool) -> AdaptiveColor {
+    if chosen { colors::pressed(theme().primary_row()) } else { colors::fg_over(alpha::PRESSED_OVERLAY) }
+}
+
+/// The box of a `checkbox` or `switch` row. `chosen`: it takes the chosen ground while that is true. `disabled`: it
+/// keeps its ground at rest.
+pub(super) fn control_row(v: View, size: RowSize, chosen: Option<Reactive<bool>>, disabled: Option<Reactive<bool>>) -> View {
     let on = move |c: &Option<Reactive<bool>>| c.as_ref().is_some_and(|c| c.get());
-    let (at_rest, under) = (chosen.clone(), chosen);
+    let rest = move |chosen: bool| if chosen { theme().primary_row() } else { no_ground() };
+    let (at_rest, under, held) = (chosen.clone(), chosen.clone(), chosen);
+    let (off_under, off_held) = (disabled.clone(), disabled);
     let v = padded(v.h(px(size.height())).flex_none(), size)
-        .bg(move || if on(&at_rest) { theme().primary_row() } else { no_ground() })
-        .hover(move |s| s.bg(move || hover_ground(on(&under))));
+        .bg(move || rest(on(&at_rest)))
+        .hover(move |s| s.bg(move || if on(&off_under) { rest(on(&under)) } else { hover_ground(on(&under)) }))
+        .active(move |s| s.bg(move || if on(&off_held) { rest(on(&held)) } else { press_ground(on(&held)) }));
     // A picker's rows run from edge to edge.
     if size == RowSize::Large { v } else { v.rounded_md() }
 }
@@ -215,7 +224,12 @@ impl ListRow {
             row = row.hover(|s| s.bg(hover_ground(false)));
         } else if !self.inert {
             let (selected, disabled) = (self.selected.clone(), self.disabled.clone());
-            row = row.cursor_pointer().hover(move |s| s.bg(move || if is(&disabled) { ground() } else { hover_ground(is(&selected)) }));
+            let (held_ground, held, held_off) = (ground.clone(), selected.clone(), disabled.clone());
+            row = row
+                .cursor_pointer()
+                .hover(move |s| s.bg(move || if is(&disabled) { ground() } else { hover_ground(is(&selected)) }))
+                .active(move |s| s.bg(move || if is(&held_off) { held_ground() } else { press_ground(is(&held)) }))
+                .focus_visible(focus_ring_inside);
         }
         let (dimmed, faint) = (self.dimmed, if self.passive { alpha::INACTIVE } else { alpha::DIM });
         row = row.opacity(move || if dimmed.get() { faint } else { 1.0_f32 });

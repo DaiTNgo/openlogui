@@ -337,7 +337,7 @@ fn head_ops(ops: &mut Vec<Op>, cx: f32, top: f32, cw: f32, narrow: bool, h: &Hea
 #[allow(clippy::too_many_arguments)]
 fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &str, paint: &[Span], can_x: bool, measure: &dyn Fn(&str, &str) -> f32, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: 1.0 });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.faint(), right: true, alpha: 1.0 });
     let text_x = cx + 1.0 + LINE_NO_W;
     let avail = cw - 2.0 - LINE_NO_W - if can_x { size::BTN_XS } else { 0.0 };
     let mono = mono_css(font::TEXT_XS);
@@ -361,7 +361,7 @@ fn line_ops(ops: &mut Vec<Op>, cx: f32, cw: f32, top: f32, num: usize, text: &st
 /// A line that left the Live Window: its number and "no longer held", faded.
 fn gone_ops(ops: &mut Vec<Op>, cx: f32, top: f32, num: usize, pal: &Palette) {
     let mid = top + size::BTN_XS / 2.0;
-    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.ghost(), right: true, alpha: alpha::DISABLED });
+    ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W - sp::LG, y: mid, text: grouped(num), font: mono_css(font::TEXT_XS), color: pal.faint(), right: true, alpha: alpha::DISABLED });
     ops.push(Op::Text { x: cx + 1.0 + LINE_NO_W, y: mid, text: "no longer held".into(), font: font_css(FontWeight::NORMAL, true, font::TEXT_XS, SANS), color: pal.faint(), right: false, alpha: alpha::DISABLED });
 }
 

@@ -33,7 +33,7 @@ macro_rules! for_each_color_token {
             CONTROL_EDGE = 0xB4BECC, TRACK_OFF = 0xC9D0DB, BACKDROP = 0x1F24301A, BACKDROP_STRONG = 0x1F243033,
             SCROLL_THUMB = 0x4B5563,
             // text
-            FG = 0x1F2430, FG2 = 0x3A4250, MUTED = 0x5B6474, HINT = 0x6E7787, FAINT = 0x6B7484, GHOST = 0xA3ABB8,
+            FG = 0x1F2430, FG2 = 0x3A4250, MUTED = 0x5B6474, HINT = 0x666F7E, FAINT = 0x677080, GHOST = 0xA3ABB8,
             // the accent
             ACCENT = 0x1D5BD6, ACCENT_HOVER = 0x174BB0, ACCENT_LIFT = 0x2F6BE0, ACCENT_LIFT_EDGE = 0x4A7FE6,
             ACCENT_TEXT = 0x1D4FB0, ACCENT_SOFT = 0xDCE5F6, ACCENT_BORDER = 0xC9D3E4, ACCENT_RING = 0x9DB8F0,
@@ -46,10 +46,10 @@ macro_rules! for_each_color_token {
             WARN_INK = 0x5C3A00,
             OK_TEXT = 0x1F7A4D, OK_DOT = 0x1F9D5C, OK_SOFT = 0xE6F4EC, OK_SOFT_HOVER = 0xD3ECDD, OK_EDGE = 0x9FD0B4,
             // log levels
-            LV_ERROR = 0xC2362F, LV_WARN = 0x9A5B00, LV_INFO = 0x3A4250, LV_DEBUG = 0x6E7787,
+            LV_ERROR = 0xC2362F, LV_WARN = 0x9A5B00, LV_INFO = 0x3A4250, LV_DEBUG = 0x666F7E,
             // Syntax Color
             SYN_TEXT = 0x1F2430, SYN_TIME = 0x5B6474, SYN_KEY = 0x55657A, SYN_NUMBER = 0x0E7490,
-            SYN_STRING = 0x1F7A4D, SYN_IDENT = 0x7A3EB1, SYN_MODULE = 0x1D4FB0, SYN_STACK = 0x6E7787,
+            SYN_STRING = 0x1F7A4D, SYN_IDENT = 0x7A3EB1, SYN_MODULE = 0x1D4FB0, SYN_STACK = 0x666F7E,
             SYN_CAUSED = 0xC2362F, SOURCE = 0x7A3EB1,
         }
     };
@@ -252,9 +252,9 @@ const ROW_APART: f32 = 12.0;
 const SELECTED_APART: f32 = 12.0;
 const ROW_HOVER_APART: f32 = 10.0;
 
-/// Text the app draws on a ground gets 4.5:1 there (hints and marks 3:1):
-/// many themes' red, yellow, green and accent are made for a dot or a
-/// squiggle, not for words. Each color keeps its hue as far as it can — it
+/// Text the app draws on a ground gets 4.5:1 there (the pale words 3:1 on a
+/// bar or a selected row): many themes' red, yellow, green and accent are made
+/// for a dot or a squiggle, not for words. Each color keeps its hue as far as it can — it
 /// moves toward the text color only as far as it must. A ground that text
 /// is written on (a search hit) moves toward the page instead.
 fn readable(k: &mut Tokens) {
@@ -273,8 +273,12 @@ fn readable(k: &mut Tokens) {
     for c in [&mut k.FG2, &mut k.MUTED, &mut k.LV_INFO, &mut k.SYN_TIME] {
         *c = lift(*c, &pages, 4.5, fg);
     }
+    // The pale words (sizes, times, help lines, DEBUG, stack traces): text too, so 4.5 on the page and
+    // the docks. 3 on the bars and on a hovered or selected row: 4.5 there would make them MUTED.
+    let states = [chrome, k.SUNK, k.HOVER, k.ACCENT_ROW, k.SELECTED];
     for c in [&mut k.HINT, &mut k.FAINT, &mut k.LV_DEBUG, &mut k.SYN_STACK] {
-        *c = lift(*c, &pages, 3.0, fg);
+        *c = lift(*c, &states, 3.0, fg);
+        *c = lift(*c, &[bg, k.DOCK], 4.5, fg);
     }
     // The accent: words and icons on the page, and the page's color on a
     // filled accent button (the same pair).
@@ -499,7 +503,8 @@ mod tests {
     }
 
     /// Text and the grounds it is drawn on reach a readable contrast in every
-    /// bundled theme: 4.5:1 for text, 3:1 for hints and marks.
+    /// bundled theme: 4.5:1 for text; the pale words (HINT, FAINT and what follows them) 4.5:1 on the
+    /// page and the docks, 3:1 on the bars and on a selected row.
     #[test]
     fn text_reads_on_its_grounds_in_every_theme() {
         let mut bad = Vec::new();
@@ -518,9 +523,14 @@ mod tests {
                 ("FG2", t.FG2, "BG", t.BG, 4.5),
                 ("MUTED", t.MUTED, "BG", t.BG, 4.5),
                 ("MUTED", t.MUTED, "CHROME", t.CHROME, 4.5),
-                ("HINT", t.HINT, "BG", t.BG, 3.0),
-                ("FAINT", t.FAINT, "BG", t.BG, 3.0),
+                ("HINT", t.HINT, "BG", t.BG, 4.5),
+                ("HINT", t.HINT, "DOCK", t.DOCK, 4.5),
+                ("HINT", t.HINT, "CHROME", t.CHROME, 3.0),
+                ("HINT", t.HINT, "ACCENT_ROW", t.ACCENT_ROW, 3.0),
+                ("FAINT", t.FAINT, "BG", t.BG, 4.5),
+                ("FAINT", t.FAINT, "DOCK", t.DOCK, 4.5),
                 ("FAINT", t.FAINT, "CHROME", t.CHROME, 3.0),
+                ("FAINT", t.FAINT, "ACCENT_ROW", t.ACCENT_ROW, 3.0),
                 ("ACCENT_TEXT", t.ACCENT_TEXT, "BG", t.BG, 4.5),
                 ("ACCENT_TEXT", t.ACCENT_TEXT, "ACCENT_SOFT", t.ACCENT_SOFT, 4.5),
                 ("BG", t.BG, "ACCENT", t.ACCENT, 4.5),
@@ -534,14 +544,20 @@ mod tests {
                 ("LV_ERROR", t.LV_ERROR, "BG", t.BG, 4.5),
                 ("LV_WARN", t.LV_WARN, "BG", t.BG, 4.5),
                 ("LV_INFO", t.LV_INFO, "BG", t.BG, 4.5),
-                ("LV_DEBUG", t.LV_DEBUG, "BG", t.BG, 3.0),
+                ("LV_DEBUG", t.LV_DEBUG, "BG", t.BG, 4.5),
+                ("LV_DEBUG", t.LV_DEBUG, "DOCK", t.DOCK, 4.5),
+                ("LV_DEBUG", t.LV_DEBUG, "CHROME", t.CHROME, 3.0),
+                ("LV_DEBUG", t.LV_DEBUG, "ACCENT_ROW", t.ACCENT_ROW, 3.0),
                 ("SYN_TIME", t.SYN_TIME, "BG", t.BG, 4.5),
                 ("SYN_KEY", t.SYN_KEY, "BG", t.BG, 4.5),
                 ("SYN_NUMBER", t.SYN_NUMBER, "BG", t.BG, 4.5),
                 ("SYN_STRING", t.SYN_STRING, "BG", t.BG, 4.5),
                 ("SYN_IDENT", t.SYN_IDENT, "BG", t.BG, 4.5),
                 ("SYN_MODULE", t.SYN_MODULE, "BG", t.BG, 4.5),
-                ("SYN_STACK", t.SYN_STACK, "BG", t.BG, 3.0),
+                ("SYN_STACK", t.SYN_STACK, "BG", t.BG, 4.5),
+                ("SYN_STACK", t.SYN_STACK, "DOCK", t.DOCK, 4.5),
+                ("SYN_STACK", t.SYN_STACK, "CHROME", t.CHROME, 3.0),
+                ("SYN_STACK", t.SYN_STACK, "ACCENT_ROW", t.ACCENT_ROW, 3.0),
                 ("SOURCE", t.SOURCE, "BG", t.BG, 4.5),
                 ("PLACEHOLDER", t.PLACEHOLDER, "BG", t.BG, 4.5),
             ];

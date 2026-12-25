@@ -157,7 +157,6 @@ pub(super) fn with_card(w: Ws, tab: Tab, id: PatternId, k: usize, chip: View) ->
     chip.tooltip(tip)
         .focusable(true)
         .role(AccessibilityRole::Button)
-        .focus_visible(|s| s.bg(theme().primary_soft()))
         .on_focus(move || {
             focused.set(true);
             if input_modality() == Some(InputModality::Keyboard) {

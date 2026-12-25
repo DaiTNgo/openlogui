@@ -9,6 +9,7 @@ use crate::kit::Shape;
 use crate::kit::alpha;
 use crate::kit::buttons::pill_paint;
 use crate::kit::colors;
+use crate::kit::focus_ring;
 use crate::kit::no_ground;
 use crate::kit::sp;
 use crate::kit::ui;
@@ -126,7 +127,7 @@ fn cell(
         SegSize::Small => (size::BTN_SM, sp::LG),
         SegSize::Medium => (size::BTN, sp::XL),
     };
-    let (on_bg, on_fg, on_checked) = (on.clone(), on.clone(), on);
+    let (on_bg, on_fg, on_press, on_checked) = (on.clone(), on.clone(), on.clone(), on);
     let off = pick.is_none();
     let mut r = ComponentBuilder::accessibility_label(
         radio()
@@ -139,7 +140,7 @@ fn cell(
             .px(px(pad_x))
             .rounded_sm()
             .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
+            .focus_visible(focus_ring)
             .bg(move || if on_bg() { theme().background } else { no_ground() })
             .test_id(&id)
             .on_change(move |_: &bool| {
@@ -157,6 +158,8 @@ fn cell(
     );
     if off {
         r = r.opacity(alpha::DISABLED);
+    } else {
+        r = r.active(move |s| s.bg(move || if on_press() { colors::pressed(theme().background) } else { colors::fg_over(alpha::PRESSED_OVERLAY) }));
     }
     if let Some(help) = help {
         r = ComponentBuilder::accessibility_description(r, help.clone());
@@ -185,7 +188,7 @@ fn track(name: Reactive<SharedString>, cells: Vec<View>) -> View {
 }
 
 /// One radio drawn as a `Small`, `Circular`, checkable button: the box keeps the ground and edge, the radio
-/// the hover and focus grounds, as `Btn` does. A label wider than the room is cut with …
+/// the hover and pressed grounds and the ring of the focus, as `Btn` does. A label wider than the room is cut with …
 fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<Rc<dyn Fn()>>, said: SharedString, why_off: Option<SharedString>, help: Option<SharedString>) -> View {
     let paint = pill_paint();
     let (bg, on_bg, fg, on_fg, on_edge) = (paint.bg, paint.on_bg, paint.fg, paint.on_fg, paint.on_edge);
@@ -204,7 +207,8 @@ fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<
             .justify_center()
             .px_2()
             .rounded_full()
-            .focus_visible(|s| s.bg(theme().accent))
+            // The box around has a 1 pt edge: the ring is around that.
+            .focus_visible(|s| focus_ring(s).outline_offset(px(sp::XXS)))
             .test_id(&id)
             .on_change(move |_: &bool| {
                 if let Some(p) = &pick {
@@ -215,7 +219,7 @@ fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<
         said,
     );
     if !off {
-        r = r.cursor_pointer().hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)));
+        r = r.cursor_pointer().hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY))).active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)));
     }
     if let Some(help) = help {
         r = ComponentBuilder::accessibility_description(r, help.clone());

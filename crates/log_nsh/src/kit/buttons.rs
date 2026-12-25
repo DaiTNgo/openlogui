@@ -1,5 +1,6 @@
 //! The one button, [`Btn`], on nsh-base `Button` / `Toggle`: its presets ([`btn`], [`ibtn`], [`link_btn`],
-//! [`more_btn`], [`chevron_btn`], [`remove_btn`], [`dock_btn`]), the note button and the hover grounds.
+//! [`more_btn`], [`chevron_btn`], [`remove_btn`], [`dock_btn`]), the note button, the hover and pressed
+//! grounds, and the ring of the keyboard focus.
 
 use nsh_base::{button, theme, toggle};
 use nsh_core::element::ComponentBuilder;
@@ -21,9 +22,34 @@ use crate::size;
 
 // ----- buttons --------------------------------------------------------------
 
-/// The HOVER ground under the pointer, on anything that can be pressed.
+/// How wide the ring of the keyboard focus is, and its gap to the control.
+const RING_W: f32 = 2.0; // token-ok: WCAG 2.4.13 asks 2 pt
+const RING_GAP: f32 = 1.0; // token-ok: keeps the ring apart from a filled button
+
+fn ring<S: Styled>(s: S, offset: f32, color: AdaptiveColor) -> S {
+    s.outline(px(RING_W)).outline_offset(px(offset)).outline_color(color)
+}
+
+/// The look of the keyboard focus, `.focus_visible(focus_ring)`: a ring around the control. It takes no room, and nsh-core
+/// draws it inside where a scroll view or a clipped box would cut it.
+pub(crate) fn focus_ring<S: Styled>(s: S) -> S {
+    ring(s, RING_GAP, theme().primary)
+}
+
+/// [`focus_ring`] along the inside of the edge, for the rows of a list: they touch, and the ground of the next row
+/// would lie over a ring outside.
+pub(crate) fn focus_ring_inside<S: Styled>(s: S) -> S {
+    ring(s, -RING_W, theme().primary)
+}
+
+/// The HOVER ground under the pointer, and a stronger one while pressed, on anything that can be pressed.
 pub(crate) trait HoverBg: Interactive {
     fn hover_bg(self) -> Self {
+        self.hover_only().active(|s| s.bg(colors::fg_over(alpha::PRESSED_OVERLAY)))
+    }
+
+    /// For a box that is not pressed itself: what is inside it is.
+    fn hover_only(self) -> Self {
         self.hover(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)))
     }
 }
@@ -33,15 +59,15 @@ impl<T: Interactive> HoverBg for T {}
 /// The softer ground under the pointer, for the rows of a dense list.
 pub(crate) trait HoverSoft: Interactive {
     fn hover_soft(self) -> Self {
-        self.hover(|s| s.bg(colors::fg_over(alpha::SOFT_HOVER_OVERLAY)))
+        self.hover(|s| s.bg(colors::fg_over(alpha::SOFT_HOVER_OVERLAY))).active(|s| s.bg(colors::fg_over(alpha::HOVER_OVERLAY)))
     }
 }
 
 impl<T: Interactive> HoverSoft for T {}
 
-/// Something to press: the pointer cursor, and the HOVER ground under it.
+/// Something to press: the pointer cursor, the HOVER and pressed grounds, and the ring of the keyboard focus.
 pub(crate) fn pressable() -> View {
-    view().cursor_pointer().hover_bg()
+    view().cursor_pointer().hover_bg().focus_visible(focus_ring)
 }
 
 /// What a row made of [`row_btn`] / [`pressable`] says to screen readers beside its label.
@@ -93,7 +119,7 @@ pub(crate) fn note_btn(id: impl AsRef<str>, held: impl Fn(bool) + Clone + 'stati
             .py(px(1.0))
             .rounded_md()
             .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
+            .focus_visible(focus_ring)
             .test_id(id.as_ref())
             .on_press(press)
             .child(content),
@@ -572,14 +598,14 @@ impl Btn {
     /// The look with no press of its own: the trigger given to a `Menu`, which adds the press.
     pub(crate) fn face(self) -> View {
         let paint = self.paint();
-        let focus = self.focus_ground(&paint);
         let mut v = self
             .outer(&paint)
             .items_center()
             .justify_center()
             .role(AccessibilityRole::Button)
-            .focus_visible(move |s| s.bg(focus))
+            .focus_visible(|s| self.ring(s, 0.0, self.joined))
             .test_id(&self.id);
+        v = self.pressed_face(v, &paint);
         v = self.spaced(v);
         v = match self.disabled.clone() {
             Some(off) => v.cursor(move || if off() { Cursor::Default } else { Cursor::Pointer }),
@@ -659,8 +685,42 @@ impl Btn {
         BtnPaint { bg, edge, fg, icon, hover_bg, hover_edge, on_bg, on_edge, on_fg }
     }
 
-    fn focus_ground(&self, paint: &BtnPaint) -> AdaptiveColor {
-        if self.appearance == Appearance::Primary { paint.hover_bg } else { theme().accent }
+    /// The ring of the keyboard focus around the button's outer edge, which is `edge` outside the element that has the
+    /// focus. `clipped`: the box around that element cuts what is outside it, so the ring is inside, and on a filled
+    /// button in the color of its label, where `primary` would not be seen.
+    fn ring<S: Styled>(&self, s: S, edge: f32, clipped: bool) -> S {
+        if clipped {
+            let color = if self.appearance == Appearance::Primary { theme().background } else { theme().primary };
+            return ring(s, -(RING_W + RING_GAP), color);
+        }
+        ring(s, RING_GAP + edge, theme().primary)
+    }
+
+    /// The color laid over the ground while pressed. A `Neutral` `Primary` button is filled with `foreground` itself.
+    fn press_ink(&self) -> AdaptiveColor {
+        if self.appearance == Appearance::Primary && self.tone == Some(BtnTone::Neutral) { theme().background } else { theme().foreground }
+    }
+
+    /// The pressed ground of [`Btn::face`], where one element has the ground, the hover and the press.
+    fn pressed_face(&self, v: View, paint: &BtnPaint) -> View {
+        let (bg, on_bg, hover_bg, ink) = (paint.bg, paint.on_bg, paint.hover_bg, self.press_ink());
+        let on = self.checked.clone().filter(|_| matches!(self.appearance, Appearance::Secondary | Appearance::Subtle));
+        let off = self.disabled.clone();
+        let opaque = self.solid() || self.in_row;
+        v.active(move |s| {
+            s.bg(move || {
+                let on = on.as_ref().is_some_and(|on| on());
+                if off.as_ref().is_some_and(|off| off()) {
+                    if on { on_bg } else { bg }
+                } else if on {
+                    colors::blend(on_bg, ink, alpha::PRESSED_OVERLAY)
+                } else if opaque {
+                    colors::blend(hover_bg, ink, alpha::PRESS_OVER_HOVER)
+                } else {
+                    ink.opacity(alpha::PRESSED_OVERLAY)
+                }
+            })
+        })
     }
 
     /// The box that keeps the look: size, ground, edge, hover, the tooltip and the dimmed state.
@@ -844,8 +904,9 @@ impl Btn {
 
     /// What the component inside takes whichever it is: the fill of the box, its shape, focus, name and content.
     fn dress<E: ComponentBuilder + ParentElement>(&self, e: E, paint: &BtnPaint) -> E {
-        let focus = self.focus_ground(paint);
-        let mut e = e.flex_row().items_center().justify_center().focus_visible(move |s| s.bg(focus)).test_id(&self.id);
+        // The box around has the edge, and clips when it is cut.
+        let edge = if paint.edge.is_some() && !self.joined { 1.0 } else { 0.0 };
+        let mut e = e.flex_row().items_center().justify_center().focus_visible(|s| self.ring(s, edge, self.joined || self.cut)).test_id(&self.id);
         e = if self.label.is_none() { e.size_full() } else { e.flex_grow(1.0) };
         if self.cut {
             e = e.flex_shrink(1.0).min_w(px(0.0));
@@ -859,9 +920,16 @@ impl Btn {
         if self.hover_inside() {
             let over = if self.in_row { colors::hover_in_hover() } else { colors::fg_over(alpha::HOVER_OVERLAY) };
             e = e.hover(move |s| s.bg(over));
-            if self.disabled.is_some() {
-                e = e.disabled_style(|s| s.bg(AdaptiveColor::TRANSPARENT));
-            }
+        }
+        // The press lies over the ground of the box, and over its hover where the box has it.
+        let pressed = match (self.hover_inside(), self.in_row) {
+            (true, true) => colors::press_in_hover(),
+            (true, false) => self.press_ink().opacity(alpha::PRESSED_OVERLAY),
+            (false, _) => self.press_ink().opacity(alpha::PRESS_OVER_HOVER),
+        };
+        e = e.active(move |s| s.bg(pressed));
+        if self.disabled.is_some() {
+            e = e.disabled_style(|s| s.bg(AdaptiveColor::TRANSPARENT));
         }
         if let Some(name) = self.spoken() {
             e = ComponentBuilder::accessibility_label(e, name);

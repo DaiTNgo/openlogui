@@ -166,7 +166,7 @@ pub(crate) fn names_panel(w: Ws, now: IntoNow) -> View {
                 .flex_row()
                 .items_center()
                 .child(entry(value, FILE_NAME_W, Some(NAME_NOTE_W), format!("pk-name-{i}"), "File name", on))
-                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_xs().text_color(theme().ghost()));
+                .child(mono(picker::tilde(path)).flex_1().min_w(px(0.0)).ml_2().truncate().text_xs().text_color(theme().muted_foreground));
             v = v.child(labelled_row(label, LABEL_W, row));
         }
         v

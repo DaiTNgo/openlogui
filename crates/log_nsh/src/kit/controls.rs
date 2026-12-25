@@ -11,7 +11,10 @@ use nsh_icon::Icon;
 use nsh_icon_lucide::Lucide;
 use std::rc::Rc;
 use crate::kit::alpha;
+use crate::kit::colors;
+use crate::kit::focus_ring;
 use crate::kit::icon;
+use crate::kit::no_ground;
 use crate::kit::sp;
 use crate::size;
 
@@ -76,6 +79,17 @@ fn switch_thumb(s: nsh_core::element::StyleRefinement) -> nsh_core::element::Sty
         .bg(theme().background)
 }
 
+/// The group whose press darkens a control: the control itself, or the row of its label where that row has no
+/// ground of its own.
+const PRESS: &str = "kit-control";
+
+/// Over a control while it is pressed: its own ground is opaque. `disabled`: never.
+fn press_cover(disabled: Option<Reactive<bool>>) -> View {
+    view().absolute().inset_0().pointer_events(PointerEvents::None).group_active_named(PRESS, move |s| {
+        s.bg(move || if disabled.as_ref().is_some_and(|d| d.get()) { no_ground() } else { colors::fg_over(alpha::PRESSED_OVERLAY) })
+    })
+}
+
 /// The cursor of a control that may be disabled.
 fn cursor_of(disabled: Reactive<bool>) -> impl Fn() -> Cursor + 'static {
     move || if disabled.get() { Cursor::Default } else { Cursor::Pointer }
@@ -88,8 +102,9 @@ fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, n
         base_switch()
             .checked(checked)
             .size_full()
+            .rounded_full()
             .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
+            .focus_visible(focus_ring)
             .track_style(switch_track)
             .thumb_style(switch_thumb)
             .on_change(move |_: &bool| press()),
@@ -101,7 +116,11 @@ fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, n
     if inert {
         sw = sw.pointer_events(PointerEvents::None);
     }
-    let mut out = view().w(px(size::SWITCH_W)).h(px(size::SWITCH_H)).flex_none();
+    let mut out = view().relative().w(px(size::SWITCH_W)).h(px(size::SWITCH_H)).flex_none();
+    if !inert {
+        out = out.group_named(PRESS);
+    }
+    let cover = press_cover(disabled.clone()).rounded_full();
     if let Some(disabled) = disabled {
         sw = sw.disabled(disabled.clone()).cursor(cursor_of(disabled.clone()));
         // In a row, the row is dimmed.
@@ -109,7 +128,7 @@ fn switch_component(checked: Reactive<bool>, disabled: Option<Reactive<bool>>, n
             out = out.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));
         }
     }
-    out.child(sw)
+    out.child(sw).child(cover)
 }
 
 /// Which side of the control its label stands on.
@@ -130,9 +149,10 @@ fn labelled_control(id: &str, control: View, label: AnyElement, position: LabelP
         .focusable(false)
         .test_id(id)
         .on_press(run_of(press));
-    if let Some((size, chosen)) = size {
-        row = control_row(row, size, chosen);
-    }
+    row = match size {
+        Some((size, chosen)) => control_row(row, size, chosen, disabled.clone()),
+        None => row.group_named(PRESS),
+    };
     if let Some(disabled) = disabled {
         row = row.disabled(disabled.clone()).cursor(cursor_of(disabled)).disabled_style(|s| s.opacity(alpha::DISABLED));
     }
@@ -223,6 +243,7 @@ pub(crate) fn swatch_row(colors: &[u32], names: &[&str], side: f32, selected: im
                 .flex_none()
                 .rounded_md()
                 .cursor_pointer()
+                .focus_visible(focus_ring)
                 .border_2()
                 .border_color(move || if selected() == Some(c) { theme().fg_2() } else { theme().background })
                 .test_id(&format!("{id_prefix}-{i}"))
@@ -243,8 +264,9 @@ fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, disabled: Option<Re
     let mut cb = ComponentBuilder::accessibility_label(
         base_checkbox()
             .checked(move || l_on().0)
+            .rounded_sm()
             .cursor_pointer()
-            .focus_visible(|s| s.bg(theme().accent))
+            .focus_visible(focus_ring)
             .indicator_style(move |s| s.w(px(size)).h(px(size)).flex_none())
             .indicator(
                 view()
@@ -274,7 +296,11 @@ fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, disabled: Option<Re
     if inert {
         cb = cb.pointer_events(PointerEvents::None);
     }
-    let mut out = view().w(px(size)).h(px(size)).flex_none();
+    let mut out = view().relative().w(px(size)).h(px(size)).flex_none();
+    if !inert {
+        out = out.group_named(PRESS);
+    }
+    let cover = press_cover(disabled.clone()).rounded_sm();
     if let Some(held) = held {
         // `Checkbox` has no focus events: the box hears them.
         cb = cb.element_ref(&held.target);
@@ -287,7 +313,7 @@ fn checkbox_component(look: Rc<dyn Fn() -> Tick>, size: f32, disabled: Option<Re
             out = out.disabled(disabled).disabled_style(|s| s.opacity(alpha::DISABLED));
         }
     }
-    out.child(cb)
+    out.child(cb).child(cover)
 }
 
 /// A checkbox not yet built: see [`checkbox`].

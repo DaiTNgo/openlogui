@@ -153,7 +153,11 @@ pub(crate) mod alpha {
     pub const ROW_HOVER_BLEND: f32 = 0.045;
     /// `FG` laid over the ground under the pointer about what the solid HOVER was on BG.
     pub const HOVER_OVERLAY: f32 = 0.11;
-    /// The same for a dense list's rows (`HoverSoft`).
+    /// `FG` laid over the ground of what is pressed: twice the hover, so a press shows at once.
+    pub const PRESSED_OVERLAY: f32 = 0.22;
+    /// What is laid over a ground that already has `HOVER_OVERLAY`, to make `PRESSED_OVERLAY` of the two.
+    pub const PRESS_OVER_HOVER: f32 = 1.0 - (1.0 - PRESSED_OVERLAY) / (1.0 - HOVER_OVERLAY);
+    /// The same as `HOVER_OVERLAY` for a dense list's rows (`HoverSoft`).
     pub const SOFT_HOVER_OVERLAY: f32 = 0.055;
     /// Stronger hover blend over colored tabs or chips.
     pub const HOVER_STRONG: f32 = 0.12;

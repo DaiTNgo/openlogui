@@ -13,6 +13,7 @@ pub fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod app_menu;
 mod bookmark_lists;
 mod bookmarks;
 mod bottom_many_tabs;
@@ -34,6 +35,8 @@ mod dock_saved_scopes;
 mod error_log;
 mod filter_highlights;
 mod filter_values;
+#[cfg(debug_assertions)]
+mod focus_and_press;
 mod focus_pane;
 mod go_to_time;
 mod gutter_drag;
@@ -43,6 +46,7 @@ mod kept_bookmarks;
 mod kept_bookmarks_notes;
 mod kit_buttons;
 mod kit_palette_colors;
+mod kit_themes_contrast;
 mod kit_themes_gen;
 mod kit_token_derive;
 mod kit_tokens_store;
@@ -57,6 +61,7 @@ mod log_space_tabs;
 mod main_view_scroll;
 mod middle_click_close;
 mod no_duplicate_spaces;
+mod no_ghost_words;
 mod no_literals;
 mod no_own_looks;
 mod otlp_records;
