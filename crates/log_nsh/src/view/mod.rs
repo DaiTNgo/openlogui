@@ -16,6 +16,7 @@ pub(crate) mod bar;
 pub(crate) mod nav;
 pub(crate) mod share;
 pub(crate) mod cmds;
+pub(crate) mod count_rows;
 pub(crate) mod hl_templates;
 pub(crate) mod delta;
 #[cfg(test)]

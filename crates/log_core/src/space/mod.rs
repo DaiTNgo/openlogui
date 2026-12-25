@@ -3,7 +3,7 @@
 //! so no row text is kept: the rows on screen are read again.
 //!
 //! Belongs here: reading the files of a Log Space, its rows and their cells
-//! (`reading`, `out`), what is counted over them, the Time band.
+//! (`reading`, `out`), what is counted over them (`count`), the Time band.
 //! Not here: the Row Order itself → `row_order`; the merged view and its
 //! Filter index → `space_view`, `filter_index`; the Telemetry Model's
 //! timeline → `timeline`; Log Formats → `formats`; colors and painting → the
@@ -20,6 +20,7 @@ mod relabel;
 mod rows;
 mod time;
 mod out;
+mod count;
 pub mod reading;
 pub mod time_band;
 mod stats;

@@ -11,7 +11,8 @@ use log_core::focus_tab::FTab;
 use log_core::search::{Bad, Matches};
 use crate::spaces::entry::ViewState;
 use crate::spaces::timeline::Space;
-use log_core::filter::FilterState;
+use log_core::filter::{FilterPass, FilterState};
+use log_core::row_set::RowSet;
 use nsh_core::element::reactive::create_root;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -268,6 +269,18 @@ pub(super) fn one_way<T: Clone + PartialEq + 'static>(from: Signal<T>, to: Signa
         let x = from.get();
         untracked(|| to.set(x));
     });
+}
+
+impl TabView {
+    /// The rows passing its Filter and Time Range, as worked out for the Log
+    /// Space `key` (`SharedSpace::key`). `None`: every row passes.
+    pub fn passing_rows(&self, key: u64) -> Result<Option<Arc<RowSet>>, String> {
+        match self.passing.with_untracked(|p| p.as_ref().filter(|p| p.space == key).map(|p| p.rows.clone())) {
+            Some(FilterPass::All { .. }) => Ok(None),
+            Some(FilterPass::Rows(r)) => Ok(Some(r)),
+            None => Err("The rows passing this View's Filter are still being worked out: call again in a moment".into()),
+        }
+    }
 }
 
 impl crate::command::ctx::Ctx {

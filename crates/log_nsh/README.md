@@ -59,7 +59,7 @@ The tools (the Agent Group tools `open_group`, `open_tab`, `list_tabs` and `clos
 | `read_rows` | Rows of a Log Space by number (split into columns, with Source File and line), at most 500 a call |
 | `search_rows` | Text or regex search in a Log Space, as Search finds; the total and at most 200 matching rows |
 | `list_commands` | Every Command of the Command Palette: `id`, name, Shortcut, on/off, runnable in the current tab |
-| `run_command` | Runs a Command by `id`; only with **Allow control** on |
+| `run_command` | Runs a Command by `id`; only with **Allow control** on. `rows.count` counts rows by level, module, a field or time |
 | `app_logs` | The app's own latest log lines, by level and module |
 | `get_view_settings` | The View Settings Text of the shown Log Space (Filter, Search, Highlights, Columns), whole or by `parts` |
 | `apply_view_settings` | Applies a View Settings Text to the shown Log Space as one Undo step; `dry_run` only reports. Needs no **Allow control** |

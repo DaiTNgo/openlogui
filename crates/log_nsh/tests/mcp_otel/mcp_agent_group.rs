@@ -416,6 +416,64 @@ fn an_agent_works_in_its_group() {
     assert!(msgs.iter().any(|m| m.starts_with("MCP run_command [Claude Code]:")), "{msgs:?}");
 }
 
+/// The file of `crates/log_mcp/tests/stdio.rs`: six rows that count, and one Continuation Line.
+const COUNTED: &str = "2026-12-08 10:00:00.000 INFO [DB] open\n\
+2026-12-08 10:00:01.000 INFO [API] request\n\
+2026-12-08 10:00:01.240 ERROR [DB] query failed\n    at db.Pool.run\n\
+2026-12-08 10:00:01.252 WARN [API] slow\n\
+2026-12-08 10:01:02.000 ERROR [API] timeout\n\
+2026-12-08 10:01:03.000 INFO [DB] close\n";
+
+/// `rows.count` on an Agent Tab. `log_mcp` gives the same for the same file:
+/// `count_says_the_same_as_the_app` in `crates/log_mcp/tests/stdio.rs`. Change both.
+#[test]
+fn rows_are_counted_by_group() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let port = free_port();
+    seed(port, true, false);
+    let (mut app, _) = app();
+    let c = Client::new(port);
+    let path = dir().join("logs/svc.log");
+    std::fs::write(&path, COUNTED).unwrap();
+    let code = c.call(&mut app, "open_group", json!({ "name": "Claude Code" })).unwrap()["group"].as_str().unwrap().to_string();
+    let t = c.call(&mut app, "open_tab", json!({ "group": code, "paths": [path.display().to_string()] })).unwrap();
+    let tab = t["tab"].as_str().unwrap().to_string();
+    let run = |app: &mut Headless, id: &str, args: Value| c.call(app, "run_command", json!({ "id": id, "target": tab, "group": code, "args": args }));
+    // The first `cells` cells of each line of the table, its header left out.
+    let groups = |v: &Value, cells: usize| -> Vec<String> { v["table"].as_str().unwrap().lines().skip(1).map(|l| l.split('\t').take(cells).collect::<Vec<_>>().join(" ")).collect() };
+
+    // How many rows: without a stack trace's lines, and of how many the Log Space held.
+    let v = run(&mut app, "rows.count", json!({})).unwrap();
+    assert_eq!((v["counted"].as_u64(), v["len"].as_u64()), (Some(6), Some(7)), "{v}");
+
+    let v = run(&mut app, "rows.count", json!({ "by": ["level", "module"] })).unwrap();
+    assert_eq!(groups(&v, 3), ["INFO DB 2", "ERROR API 1", "ERROR DB 1", "INFO API 1", "WARN API 1"], "{v}");
+    let v = run(&mut app, "rows.count", json!({ "by": ["1m"] })).unwrap();
+    assert_eq!(groups(&v, 2), ["2026-12-08 10:00 4", "2026-12-08 10:01 2"], "{v}");
+    let v = run(&mut app, "rows.count", json!({ "by": ["1m"], "limit": 1 })).unwrap();
+    assert_eq!(groups(&v, 2), ["2026-12-08 10:00 4", "(cut: 1 group) 2"], "{v}");
+    let v = run(&mut app, "rows.count", json!({ "by": ["module"], "query": "Pool.run || slow" })).unwrap();
+    assert_eq!(groups(&v, 2), ["API 1", "DB 1"], "{v}");
+
+    // `filtered`: the rows passing the tab's Filter; without it every row.
+    run(&mut app, "filter.set", json!({ "column": "level", "show": ["ERROR"] })).unwrap();
+    settle(&mut app, 300);
+    let v = run(&mut app, "rows.count", json!({ "by": ["module"], "filtered": true })).unwrap();
+    assert_eq!(groups(&v, 2), ["API 1", "DB 1"], "{v}");
+    let v = run(&mut app, "rows.count", json!({ "query": "timeout || slow", "filtered": true })).unwrap();
+    assert_eq!(v["counted"], 1, "{v}");
+    assert_eq!(run(&mut app, "rows.count", json!({ "by": ["module"] })).unwrap()["counted"], 6);
+
+    // What is refused, saying what there is.
+    let e = run(&mut app, "rows.count", json!({ "by": ["nope"] })).unwrap_err();
+    assert!(e.contains("nope") && e.contains("module"), "{e}");
+    let e = run(&mut app, "rows.count", json!({ "by": ["level", "module", "1m"] })).unwrap_err();
+    assert!(e.contains("two"), "{e}");
+    let e = run(&mut app, "rows.count", json!({ "query": "(abc", "regex": true })).unwrap_err();
+    assert!(e.contains("Not a valid regex"), "{e}");
+}
+
 #[test]
 fn terminal_commands_run_by_name_on_devices_agents_may_use() {
     let _serial = crate::serial();
