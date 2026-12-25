@@ -6,7 +6,6 @@ use crate::ws::SettingsJump;
 use crate::kit::tokens::AppTheme;
 use crate::command::Command;
 use crate::command::Here;
-use crate::kit::key_label;
 use nsh_base::theme;
 use nsh_core::keymap::When;
 use nsh_icon_lucide::Lucide;
@@ -279,7 +278,7 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
         row = row.child(chip("Changed", theme().hint(), theme().muted));
     }
     if !stroke.is_empty() {
-        row = row.child(key_hint(key_label(&stroke)));
+        row = row.child(key_caps(&stroke));
     }
     // The keyboard button: change the shortcut on Settings' Keymap page, without running the command.
     // Faint away from the chosen row, and clear under the pointer.
