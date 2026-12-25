@@ -227,7 +227,7 @@ pub fn font_overlay(w: Ws) -> impl IntoElement {
                     Group::Typed => (format!("Use “{}”", r.name), "typed"),
                     _ => (r.name.clone(), ""),
                 };
-                let row = overlay_row(format!("font-{id}"), ui(label.clone()), false, on_row, move || pick(w, k));
+                let row = overlay_row(format!("font-{id}"), ui(label.clone()), RowLead::Nothing, on_row, move || pick(w, k));
                 v = v.child(row.label(label).child(overlay_tag(tag)));
             }
             v

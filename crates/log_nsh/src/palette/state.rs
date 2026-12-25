@@ -3,11 +3,14 @@
 use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
+use log_core::files::archives::UnpackedFrom;
 use log_core::keymap::{self, Keymap};
 use nsh_core::prelude::*;
 
 /// The most commands "Recently used" lists.
 pub const MAX_RECENT: usize = 5;
+/// The most Log Spaces, and Recent Opens, a search lists, so the commands stay in sight.
+pub const MAX_PLACES: usize = 5;
 
 /// A setting the palette can find by name: where it lives in Settings.
 #[derive(Clone, Copy)]
@@ -58,6 +61,8 @@ pub struct Palette {
     pub(in crate::palette) field: ElementRef,
     /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
     pub(in crate::palette) held: Signal<bool>,
+    /// The Unpacked Files of the Archives in Recent, asked of the register each time the palette opens.
+    pub(in crate::palette) unpacked: Signal<UnpackedFrom>,
 }
 
 impl Palette {
@@ -88,6 +93,7 @@ impl Palette {
             jump: signal(None),
             field: element_ref(),
             held: signal(false),
+            unpacked: signal(UnpackedFrom::new()),
         }
     }
 

@@ -131,8 +131,19 @@ Hệ thống SHALL mở mỗi Log Space và mỗi File View trong một tab riê
 - **WHEN** tab "Payment" và File View `api.log` đang mở, và người dùng đóng File View `api.log`
 - **THEN** tab "Payment" vẫn mở và `api.log` vẫn thuộc "Payment"
 
+### Requirement: Title bar nói tab đang xem
+Title bar SHALL gọi tên thứ tab đang xem. Tab log: `Project / Log Space`, không ở Project nào thì chỉ tên Log Space; File View: thêm tên file sau tên Log Space. Với tab Agent, đó là Log Space của tab ấy; Log Space chưa đọc thì Project lấy từ nguồn đầu tiên khi nguồn đó là file trên máy này, không thì không ghi Project. Settings, Log Format, Device, Command, Compare: chỉ tên mà tab của nó mang. Không có tab nào: tên Project khi app chạy trong một Project, không thì để trống. Title bar SHALL NOT hiện tên app, `static` hay `live`. Tooltip của tên SHALL cho tên đầy đủ và đường dẫn (nhiều file: "3 files in ~/logs/payments"; Remote File: `prod-2:/var/log/api/app.log`). Tên Log Space (File View: tên file) SHALL là nút có ▾ mở cùng menu với dòng của nó trong dock Log Spaces, menu nằm dưới tên; bấm, chuột phải, Enter và Space đều mở được. Tên Project và tên trang là chữ thường, không bấm được.
+
+#### Scenario: Mở Settings khi đang xem một log
+- **WHEN** người dùng mở Settings từ tab của Log Space "api-prod"
+- **THEN** title bar ghi "Settings", và ghi lại "api-prod" khi đóng tab Settings
+
+#### Scenario: Đổi tên từ title bar khi dock trái đang ẩn
+- **WHEN** người dùng bấm tên trên title bar và chọn Rename…
+- **THEN** đổi tên được, và title bar hiện tên mới ngay
+
 ### Requirement: Đổi tên Log Space
-Hệ thống SHALL cho đổi tên Log Space qua menu chuột phải. Tên mới, sau khi bỏ khoảng trắng hai đầu, SHALL NOT rỗng và SHALL NOT trùng tên Log Space khác trong cùng Project.
+Hệ thống SHALL cho đổi tên Log Space qua menu của nó (chuột phải trên sidebar, hoặc bấm tên trên title bar). Tên mới, sau khi bỏ khoảng trắng hai đầu, SHALL NOT rỗng và SHALL NOT trùng tên Log Space khác trong cùng Project.
 
 #### Scenario: Đổi sang tên trùng
 - **WHEN** người dùng đổi "Auth" thành "Payment" trong khi "Payment" đã có

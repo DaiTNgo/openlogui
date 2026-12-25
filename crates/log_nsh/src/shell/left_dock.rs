@@ -536,7 +536,7 @@ fn row_of(glyph: nsh_icon::Icon, name: String, sub: String, on: bool, missing: O
 }
 
 /// The folder the paths share (`~/logs/payments`), or `several folders`.
-fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> String {
+pub(super) fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path>) -> String {
     let Some(first) = paths.next().and_then(|p| p.parent()) else { return String::new() };
     if paths.all(|p| p.parent() == Some(first)) { crate::files::paths::tilde(first) } else { "several folders".to_string() }
 }

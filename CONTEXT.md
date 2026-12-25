@@ -18,7 +18,7 @@ The top-level investigation unit the user switches between. It holds Log Spaces 
 _Avoid_: Workspace.
 
 **Log Space**:
-What one open makes inside a Project: the file, or the files opened together (several picked at once, a folder, a glob, or what is followed from a Device), shown as one canvas whose rows from all its files are interleaved by timestamp. It is exactly one of a Static Log Space or a Live Log Space. Its name, and each of its files' names, is suggested when opening and can be edited before adding or renamed later; a name already taken gets a number (payments 2, app 2.log). A file's name is how it shows in the list; its path is separate. There is no empty Log Space and no folder of Log Spaces: the list is flat, a one-file Log Space is one row, and a Log Space of several files has a chevron with its files one level below. Files can be added or removed later; removing the last one removes the Log Space. It stays in the sidebar when its tabs are closed and across restarts, with its files, Highlight Rules, Bookmarks, Scope and Filter (not its Search or Focus Tabs), until the user removes it; removing asks nothing and can be undone. Its view (Filter, Search, Highlight Rules, hidden columns) is copied and pasted onto another Log Space as a View Settings Text (Copy View Settings…, Paste View Settings…).
+What one open makes inside a Project: the file, or the files opened together (several picked at once, a folder, a glob, or what is followed from a Device), shown as one canvas whose rows from all its files are interleaved by timestamp. It is exactly one of a Static Log Space or a Live Log Space. Its name, and each of its files' names, is suggested when opening and can be edited before adding or renamed later; a name already taken gets a number (payments 2, app 2.log). A file's name is how it shows in the list; its path is separate. There is no empty Log Space and no folder of Log Spaces: the list is flat, a one-file Log Space is one row, and a Log Space of several files has a chevron with its files one level below. Files can be added or removed later; removing the last one removes the Log Space. It stays in the sidebar when its tabs are closed and across restarts, with its files, Highlight Rules, Bookmarks, Scope and Filter (not its Search or Focus Tabs), until the user removes it; removing asks nothing and can be undone. Its view (Filter, Search, Highlight Rules, hidden columns) is copied and pasted onto another Log Space as a View Settings Text (Copy View Settings…, Paste View Settings…). The title bar names the Log Space of the tab shown (after its Project, when it has one; in a File View, then the file), and that name opens the same menu as its row in the sidebar.
 _Avoid_: Log File Space, file space, folder, New Log Space (there is no empty one to create).
 
 **Source File**:
@@ -55,7 +55,7 @@ Which Shortcut runs which Command of the Command Palette, changed on the Keymap 
 _Avoid_: Keybindings, hotkeys.
 
 **Command Palette**:
-The floating box, opened with ⇧⌘P (also F1 and ⌘K), that runs any Command by typing words of its name. It shows only the Commands that work in the current tab, each with its Shortcut.
+The floating box, opened with ⇧⌘P (also F1 and ⌘K), that runs any Command by typing words of its name. It shows only the Commands that work in the current tab, each with its Shortcut. Typing also finds Log Spaces (Enter shows the tab, opening one if there is none) and Recent Opens (Enter does what a click in the Open picker's Recent does), at most five of each; a Recent Open that went into a listed Log Space is left out.
 _Avoid_: Command bar, action menu.
 
 **MCP Server**:
@@ -191,7 +191,7 @@ A plain shell on a connected SSH or ADB Device in its tab: `ssh` for SSH, `adb s
 _Avoid_: Terminal (that belongs to a Live Log Space and makes log lines on purpose; its `!` lines have a shell of their own on the Device, apart from the Device Shell, shown as lines), console, session.
 
 **Transfer**:
-Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. A downloaded file is an ordinary local file; it is not a Remote Copy.
+Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. While that tab is not the one shown, the title bar says them, all such Devices together: a failure until it was seen, else the progress or a short check. A downloaded file is an ordinary local file; it is not a Remote Copy.
 _Avoid_: Sync, SFTP job.
 
 **Transfer Row**:
