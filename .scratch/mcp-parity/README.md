@@ -22,6 +22,7 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 - Settings › Agents keys, Path/Command prefs, the Device's "Agents may use this Device" box (gate.rs).
 - Device Route / Proxy command; SSH password / one-time code; host-key Trust/Refuse.
 - Log Terminal and Terminal Log Space control (ADR-0039 exception, `log_terminal.close` included); typing into a Device Shell or the Tab Terminal; any shell text of the agent's own.
+- A Terminal Command's "Ask before running" and Connection Types, and a Set's Devices (decided 2026-12-25, ticket 18): they bound what an agent's run may do.
 - Saved Scopes; Agent Group chip controls (Follow agent, close group) — the user's.
 - Reveal in Finder / Copy path (paths are in `get_state`); Copy MCP config (holds the token).
 
@@ -45,5 +46,10 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 | 14 | Terminal Command editing | act + read |
 | 15 | Settings lists: themes, fonts, keymap, plugins, MCP status | read |
 | 16 | Guard test: a UI action without a Command fails | test |
+| 17 | Rename a Terminal Command, manage a Command Set | act |
+| 18 | Where a command runs, and whether it asks: user only, held by tests | test |
+| 19 | Count rows by level, module or time | read |
 
 Order: 16 last (it needs the others or an allow-list). 01, 02, 03 first: smallest and most used.
+
+17–19 were added on 2026-12-25 from reading the code again. Most Commands asked for in 01–15 are in the code by then, though their tickets still say `ready-for-agent` and their boxes are not ticked: check the code before starting one.
