@@ -21,11 +21,21 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
+        Server::start_with(true, false)
+    }
+
+    /// With its folder as `--root` or not, and with `--devices` or not.
+    fn start_with(rooted: bool, devices: bool) -> Server {
         let root = tempfile::tempdir().unwrap();
         let config = tempfile::tempdir().unwrap();
-        let mut child = Command::new(env!("CARGO_BIN_EXE_log_mcp"))
-            .arg("--root")
-            .arg(root.path())
+        let mut command = Command::new(env!("CARGO_BIN_EXE_log_mcp"));
+        if rooted {
+            command.arg("--root").arg(root.path());
+        }
+        if devices {
+            command.arg("--devices");
+        }
+        let mut child = command
             .env("LOG_NSH_CONFIG_DIR", config.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -234,6 +244,57 @@ fn a_template_given_in_the_call() {
     s.err("open", json!({ "paths": [path], "template": "%{GREEDY:message}", "log_format": "syslog" }));
 }
 
+/// The template `open` suggests.
+fn suggested(opened: &str) -> &str {
+    opened.lines().find_map(|l| l.strip_prefix("  ").filter(|l| l.contains("%{"))).unwrap_or_else(|| panic!("no template: {opened}"))
+}
+
+/// A line for each of `parts`, one second apart, after its time.
+fn timed(parts: &[&str]) -> String {
+    parts.iter().enumerate().map(|(i, p)| format!("2026-12-08 10:00:{i:02}.083 {p}\n")).collect()
+}
+
+#[test]
+fn open_suggests_a_template_that_reads_the_lines() {
+    let bare = timed(&["INFO  api.gateway      GET /v1/cart 200 in 80ms", "DEBUG orders.service   order #76419", "INFO  api.gateway      GET /v1/cart 200 in 12ms", "WARN  orders.service   slow"]);
+    let brackets = timed(&["INFO [net::http] get 1", "INFO [net::dns] lookup", "ERROR [net::http] refused", "INFO [net::dns] answer"]);
+    let colon = timed(&["INFO app::api: get 1", "INFO app::db: open", "ERROR app::api: refused", "INFO app::db: closed"]);
+    for (text, module) in [(bare, "api.gateway"), (brackets, "net::http"), (colon, "app::db")] {
+        let mut s = Server::start();
+        let path = s.file("svc.log", &text);
+        let opened = s.ok("open", json!({ "paths": [path] }));
+        assert!(opened.contains("No Log Format fits") && opened.contains("reads 4 of 4 sampled lines"), "{opened}");
+        // Said, not applied.
+        assert!(opened.contains("module is missing"), "{opened}");
+        let by_module = json!({ "module": { "show": [module] } });
+        s.err("read", json!({ "log": 1, "where": by_module }));
+
+        let again = s.ok("open", json!({ "paths": [path], "template": suggested(&opened) }));
+        assert!(again.contains("template reads 4 of 4") && !again.contains("module is missing"), "{again}");
+        let read = s.ok("read", json!({ "log": 2, "where": by_module }));
+        assert!(read.starts_with("2 of 4 rows"), "{read}");
+        // A followed log says the same.
+        let followed = s.ok("open", json!({ "paths": [path], "follow": true }));
+        assert_eq!(suggested(&followed), suggested(&opened));
+    }
+}
+
+#[test]
+fn open_suggests_no_module_where_there_is_none() {
+    let general = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
+    // The first words are the messages': another one on each line.
+    let words = timed(&["INFO Connected to 10.0.0.5", "INFO Listening on 8080", "WARN Retrying in 3 s", "INFO Request took 80 ms", "ERROR Refused by peer"]);
+    let nothing = "alpha beta\ngamma delta\nepsilon zeta\n".to_string();
+    for text in [words, nothing] {
+        let mut s = Server::start();
+        let path = s.file("svc.log", &text);
+        let opened = s.ok("open", json!({ "paths": [path] }));
+        assert!(opened.contains("To name columns, open again with template, such as"), "{opened}");
+        assert_eq!(suggested(&opened), general);
+        assert!(opened.contains("module is missing"), "{opened}");
+    }
+}
+
 #[test]
 fn files_of_a_glob_are_merged_by_time() {
     let mut s = Server::start();
@@ -275,6 +336,89 @@ fn only_files_under_a_root_are_read() {
     std::fs::write(&zipped, [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0]).unwrap();
     let refused = s.err("open", json!({ "paths": [zipped.display().to_string()] }));
     assert!(refused.contains("compressed"), "{refused}");
+}
+
+/// The files of `dir`, the first the newest: `(name, text)`.
+fn aged(dir: &Path, files: &[(&str, &str)]) {
+    for (i, (name, text)) in files.iter().enumerate() {
+        let path = write(dir, name, text);
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 - 86_400 * i as u64);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
+    }
+}
+
+#[test]
+fn list_gives_the_roots_and_what_is_in_them() {
+    let mut s = Server::start();
+    let root = s.root.canonicalize().unwrap().display().to_string();
+    let roots = s.ok("list", json!({}));
+    assert!(roots.lines().any(|l| l == root), "{roots}");
+    assert!(s.err("list", json!({ "device": "lab" })).contains("--devices"));
+
+    let sub = s.root.join("api");
+    std::fs::create_dir(&sub).unwrap();
+    aged(&sub, &[("new.log", "12345"), ("mid.log", "123"), ("old.log", "1")]);
+    let top = s.ok("list", json!({ "dir": root }));
+    assert!(top.starts_with("1 entries") && top.contains("\napi/\t"), "{top}");
+
+    let dir = sub.display().to_string();
+    let all = s.ok("list", json!({ "dir": dir }));
+    let names: Vec<&str> = all.lines().skip(2).map(|l| l.split('\t').next().unwrap()).collect();
+    assert_eq!(names, ["new.log", "mid.log", "old.log"], "{all}");
+    assert!(all.contains("name\tsize\tmodified") && all.contains("new.log\t5\t2023-11-1"), "{all}");
+    let some = s.ok("list", json!({ "dir": dir, "limit": 2 }));
+    assert!(some.starts_with("3 entries") && some.contains("mid.log") && !some.contains("old.log") && some.contains("1 more left out"), "{some}");
+
+    let file = sub.join("new.log").display().to_string();
+    assert!(s.err("list", json!({ "dir": file })).contains("not a folder"));
+    let missing = s.root.join("nope").display().to_string();
+    assert!(s.err("list", json!({ "dir": missing })).contains("no such folder"));
+}
+
+#[test]
+fn list_tells_nothing_of_what_is_outside_the_roots() {
+    let mut s = Server::start();
+    let other = tempfile::tempdir().unwrap();
+    let secret = write(other.path(), "secret.log", "0123456789");
+    let outside = other.path().display().to_string();
+    let words = "outside the folders this server may read (--root)";
+    let parent = s.root.join("..").display().to_string();
+    for dir in [outside.clone(), parent, secret.clone(), other.path().join("missing").display().to_string()] {
+        let refused = s.err("list", json!({ "dir": dir }));
+        assert_eq!(refused, format!("{dir}: {words}"));
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        s.file("in.log", "12345");
+        symlink(s.root.join("in.log"), s.root.join("inner.log")).unwrap();
+        symlink(&secret, s.root.join("file-link")).unwrap();
+        symlink(&outside, s.root.join("dir-link")).unwrap();
+        symlink(s.root.join("nowhere"), s.root.join("broken-link")).unwrap();
+        let root = s.root.display().to_string();
+        let listed = s.ok("list", json!({ "dir": root }));
+        assert!(listed.starts_with("2 entries") && listed.contains("inner.log\t5\t"), "{listed}");
+        assert!(listed.contains("3 not described"), "{listed}");
+        for told in ["file-link", "dir-link", "broken-link", "secret", outside.as_str()] {
+            assert!(!listed.contains(told), "{told}: {listed}");
+        }
+        let link = s.root.join("dir-link").display().to_string();
+        assert_eq!(s.err("list", json!({ "dir": link })), format!("{link}: {words}"));
+    }
+}
+
+#[test]
+fn list_with_devices() {
+    // Allow control is off in an empty config: the folders are given all the same.
+    let mut s = Server::start_with(true, true);
+    let both = s.ok("list", json!({}));
+    assert!(both.contains("--root") && both.contains("Allow control"), "{both}");
+    // No --root: nothing on this computer is listed.
+    let mut s = Server::start_with(false, true);
+    let dir = s.root.display().to_string();
+    assert!(s.err("list", json!({ "dir": dir })).contains("outside the folders"));
+    assert!(s.err("list", json!({})).contains("Allow control"));
 }
 
 #[test]
