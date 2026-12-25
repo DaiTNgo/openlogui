@@ -421,7 +421,6 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
     let search = w.search;
     let (regex, query) = (search.regex_binding(), search.query_binding());
     let me = element_ref();
-    let bad = move || search.error().with(|e| e.is_some());
     let step: Rc<dyn Fn(bool)> = Rc::new(move |forward: bool| {
         let _ = crate::search::step(&crate::command::ctx::Ctx::shown(w), forward);
     });
@@ -467,13 +466,7 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         .test_id("search");
     let count = mono(move || SharedString::from(crate::search::position(w).unwrap_or_default()))
         .text_xs()
-        .text_color(move || {
-            if bad() {
-                theme().ghost()
-            } else {
-                theme().muted_foreground
-            }
-        })
+        .text_color(move || theme().muted_foreground)
         .test_id("search-count");
     let q = QueryField {
         text: query,

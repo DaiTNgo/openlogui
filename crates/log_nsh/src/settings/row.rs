@@ -82,7 +82,7 @@ fn line(w: Ws, d: &'static Def, place: &'static str) -> View {
         if place.is_empty() {
             return view();
         }
-        view().min_w(px(0.0)).child(mono(place).truncate().text_xs().text_color(theme().ghost()).test_id(&format!("set-{key}-place")))
+        view().min_w(px(0.0)).child(mono(place).truncate().text_xs().text_color(theme().faint()).test_id(&format!("set-{key}-place")))
     };
     let said = move |t: String| note_line(not_a_number(key, &t), NoteTone::Error).test_id(&format!("set-{key}-error"));
     // A row without help has no line under the name: there a number that was
