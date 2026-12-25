@@ -50,6 +50,43 @@ pub struct Build {
     pub lineage: u64,
 }
 
+/// What a [`Read`] is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::spaces) enum ReadKind {
+    /// To show a Log Space, or a file of it alone, that is not read (a new one, or a Dormant Tab).
+    Open,
+    /// The Log Space is read again: its files, name or Scope changed.
+    Again,
+    /// Read again with another Log Format, which shows already.
+    Switch,
+}
+
+/// A read of a Static Log Space under way (`reads` keeps them, and stops one nobody needs).
+#[derive(Clone)]
+pub struct Read {
+    pub(in crate::spaces) key: u64,
+    pub(in crate::spaces) kind: ReadKind,
+    /// The Log Space read (None: a new one).
+    pub(in crate::spaces) id: Option<u64>,
+    /// Its file that shows alone once read.
+    pub(in crate::spaces) part: Option<usize>,
+    /// It brings nothing the entry does not keep: stopping it loses nothing.
+    pub(in crate::spaces) kept: bool,
+    /// An agent's: nothing of it shows.
+    pub(in crate::spaces) quiet: bool,
+    /// The entry when the read started, without its lines.
+    pub(in crate::spaces) base: Option<SpaceEntry>,
+    pub(in crate::spaces) progress: log_core::files::archives::Progress,
+    /// How far it is, as its tab shows it (None: nothing to show, or not yet).
+    pub(in crate::spaces) pct: Option<u8>,
+}
+
+impl PartialEq for Read {
+    fn eq(&self, o: &Self) -> bool {
+        (self.key, self.pct) == (o.key, o.pct)
+    }
+}
+
 /// The Log Spaces of the window: the list in sidebar order, the tabs, the counts and name of what the
 /// log tab shows, the status line of an open under way. Only `spaces/` writes the signals (R3); the
 /// other folders read through `Ws`'s `ReadSignal` fields and write through the fns below, which are
@@ -66,6 +103,8 @@ pub struct SpacesState {
     pub(in crate::spaces) status: Signal<String>,
     pub(in crate::spaces) load_pct: Signal<Option<u8>>,
     pub(in crate::spaces) tab_reveal: Signal<u64>,
+    /// The reads of Static Log Spaces under way.
+    pub(in crate::spaces) reads: Signal<Vec<Read>>,
     /// The Log Spaces whose files are hidden in the sidebar.
     pub(in crate::spaces) collapsed: Signal<Vec<u64>>,
 }
@@ -82,6 +121,7 @@ impl SpacesState {
             status: signal(String::from("No Log Space")),
             load_pct: signal(None),
             tab_reveal: signal(0),
+            reads: signal(Vec::new()),
             collapsed: signal(Vec::new()),
         }
     }
