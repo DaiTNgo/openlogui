@@ -79,6 +79,11 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
                             files.retain(|f| f != p);
                         }
                     }
+                    // Nor by one that looks for new files.
+                    let out = (device.clone(), p.clone());
+                    if e.sources.iter().any(|s| matches!(s, SourceSpec::LiveGlob { device: d, .. } if *d == device)) && !e.taken_out.contains(&out) {
+                        e.taken_out.push(out);
+                    }
                 }
             }
         });

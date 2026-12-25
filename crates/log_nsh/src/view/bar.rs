@@ -3,6 +3,7 @@
 //! becomes an icon that opens its field (under Medium), the gaps narrow (under Narrow). Search
 //! shrinks last: a short field drops its icon, History and Regex, and keeps ↑ ↓ and the count.
 
+use log_core::keymap::{Command, Keymap};
 use nsh_base::{theme, toolbar, ToolbarElement};
 use nsh_icon_lucide::Lucide;
 use crate::files::reading::{fmt_clock, GoTo};
@@ -67,8 +68,8 @@ fn shift_enter() -> String {
 
 /// A button inside a field whose mark is a key name (`↑ ↓ ↵`): text, not an Icon.
 /// `face()`: a Tab stop of its own, not one of the View Bar's toolbar items.
-fn field_btn(glyph: &'static str, id: &'static str, name: String, tone: BtnTone, press: impl Fn() + 'static) -> View {
-    btn(glyph, id).appearance(Appearance::Subtle).tone(tone).box_size(size::BTN_SM).name(name).face().on_press(press)
+fn field_btn(glyph: &'static str, id: &'static str, name: &'static str, keys: (ReadSignal<Keymap>, Command), press: impl Fn() + 'static) -> View {
+    btn(glyph, id).appearance(Appearance::Subtle).tone(BtnTone::Neutral).box_size(size::BTN_SM).name(name).command(keys.0, keys.1).face().on_press(press)
 }
 
 /// Go to time, right of Search: jumps to the first line at or after a moment. While `compact`, an icon that
@@ -269,11 +270,15 @@ pub(crate) struct QueryField {
     pub tip: Rc<dyn Fn() -> SharedString>,
     /// What the arrows do (`true`: the next one).
     pub step: Rc<dyn Fn(bool)>,
-    pub prev_label: String,
-    pub next_label: String,
+    /// For the Shortcuts the buttons say.
+    pub keymap: ReadSignal<Keymap>,
+    pub prev_label: &'static str,
+    pub next_label: &'static str,
     pub prev_id: &'static str,
     pub next_id: &'static str,
     pub regex_label: &'static str,
+    /// The Command of the Regex switch; Focus Find's has none.
+    pub regex_command: Option<Command>,
     pub regex_id: &'static str,
     /// Optional determinate loading progress (`Some(0..=100)`) drawn as a bottom bar.
     pub loading: ReadSignal<Option<u8>>,
@@ -284,8 +289,9 @@ pub(crate) struct QueryField {
 const CARET_ROOM: f32 = 4.0;
 
 /// A button of a field that steps to the previous or the next one.
-fn arrow_btn(glyph: &'static str, label: String, id: &'static str, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
-    field_btn(glyph, id, label, BtnTone::Neutral, move || step(forward))
+fn arrow_btn(glyph: &'static str, label: &'static str, id: &'static str, keymap: ReadSignal<Keymap>, step: Rc<dyn Fn(bool)>, forward: bool) -> View {
+    let command = if forward { log_core::keymap::Command::NextMatch } else { log_core::keymap::Command::PrevMatch };
+    field_btn(glyph, id, label, (keymap, command), move || step(forward))
 }
 
 /// The look of Search, for Search and for Focus Find alike: the field's box
@@ -301,7 +307,7 @@ pub(crate) fn query_field(q: QueryField, input: impl IntoElement, count: Option<
 /// [`query_field`] that, while `short`, drops its icon and its Regex button (kept while Regex is on, to switch
 /// it off). ↑ ↓ show only while `arrows`.
 fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>, history: View, short: Memo<bool>, arrows: Memo<bool>) -> View {
-    let QueryField { text: query, regex, error, compiled, paint_id, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id } = q;
+    let QueryField { text: query, regex, error, compiled, paint_id, tip, step, prev_label, next_label, prev_id, next_id, regex_label, regex_id, loading, loading_id, keymap, regex_command } = q;
     let bad = move || error.with(|e| e.is_some());
     // The input scrolls a text wider than its box by itself and says nothing of how far: no colors then.
     let (box_w, text_w) = (signal(0.0f32), signal(0.0f32));
@@ -388,21 +394,26 @@ fn query_field_sized(q: QueryField, input: impl IntoElement, count: Option<Text>
                     .flex_row()
                     .items_center()
                     .gap_0p5()
-                    .child(arrow_btn("↑", prev_label.clone(), prev_id, step.clone(), false))
-                    .child(arrow_btn("↓", next_label.clone(), next_id, step.clone(), true))
+                    .child(arrow_btn("↑", prev_label, prev_id, keymap, step.clone(), false))
+                    .child(arrow_btn("↓", next_label, next_id, keymap, step.clone(), true))
             }))
             .child(history)
             .child(dynamic(move || {
                 if short.get() && !regex.get() {
                     return view();
                 }
-                btn(".*", regex_id)
+                let b = btn(".*", regex_id)
                     .mono()
                     .appearance(Appearance::Subtle)
                     .box_size(size::BTN_SM)
                     .name(regex_label)
-                    .checked(move || regex.get())
-                    .on_press(move || regex.set(!regex.get_untracked()))
+                    .tip(regex_label)
+                    .checked(move || regex.get());
+                match regex_command {
+                    Some(c) => b.command(keymap, c),
+                    None => b,
+                }
+                .on_press(move || regex.set(!regex.get_untracked()))
             })),
     )
     .child(dynamic(move || {
@@ -428,8 +439,14 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         let shift_enter = shift_enter();
         SharedString::from(match search.error().get() {
             Some(b) => b.message,
-            None if regex.get() => format!("Search — one regex over the whole line. ↑↓ or Enter / {shift_enter} for the next / previous match"),
-            None => format!("Search — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter / {shift_enter} for the next / previous match"),
+            None => {
+                let said = if regex.get() {
+                    format!("Search — one regex over the whole line. ↑↓ or Enter / {shift_enter} for the next / previous match")
+                } else {
+                    format!("Search — && and || combine, ( ) group, \"quotes\" keep a phrase. ↑↓ or Enter / {shift_enter} for the next / previous match")
+                };
+                crate::kit::keyed(&said, &w.palette.shortcut(log_core::keymap::Command::ToggleSearch))
+            }
         })
     };
     let on_enter = step.clone();
@@ -476,11 +493,13 @@ fn search_field(w: Ws, tight: Memo<bool>) -> View {
         paint_id: "search-paint",
         tip: Rc::new(tip),
         step,
-        prev_label: format!("Previous match  {}", shift_enter()),
-        next_label: "Next match  Enter".to_string(),
+        keymap: w.palette.keymap(),
+        prev_label: "Previous match",
+        next_label: "Next match",
         prev_id: "search-prev",
         next_id: "search-next",
         regex_label: "Regex",
+        regex_command: Some(log_core::keymap::Command::ToggleRegex),
         regex_id: "regex",
         loading: search.progress(),
         loading_id: "search-loading",

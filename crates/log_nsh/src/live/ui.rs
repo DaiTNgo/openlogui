@@ -56,7 +56,7 @@ pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
                     )
                     .size(BtnSize::Medium)
                     .checked(paused)
-                    .no_tip()
+                    .command(w.palette.keymap(), log_core::keymap::Command::TogglePause)
                     .on_press(move || super::toggle_pause(w)),
                 )
                 .child(
@@ -304,7 +304,7 @@ pub fn bottom_break(w: Ws) -> View {
                 Lucide::Pause,
                 false,
                 "live-paused",
-                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).on_press(move || super::resume(w))],
+                vec![btn("Resume", "live-resume").size(BtnSize::Small).primary(true).command(w.palette.keymap(), log_core::keymap::Command::TogglePause).on_press(move || super::resume(w))],
             ));
         }
         v
@@ -514,7 +514,7 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
             } else {
                 link_btn(move || SharedString::from(label()), "live-follow").name("Follow: back to the newest line")
             };
-            back.on_press(move || super::follow_end(w))
+            back.command(w.palette.keymap(), log_core::keymap::Command::ToggleFollow).on_press(move || super::follow_end(w))
         };
         view().flex_row().items_center().child(vsep()).child(mark)
     }))

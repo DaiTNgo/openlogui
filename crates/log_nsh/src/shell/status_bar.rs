@@ -34,7 +34,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
 fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, width, left, toast_view(w), right)
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, w.palette.keymap(), width, left, toast_view(w), right)
 }
 
 fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
@@ -73,6 +73,7 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
             .size(BtnSize::Xs)
             .mono()
             .name(if error { "Errors — go to the next one" } else { "Warnings — go to the next one" })
+            .command(w.palette.keymap(), if error { log_core::keymap::Command::GoNextError } else { log_core::keymap::Command::GoNextWarning })
             .media(move || {
                 // An error is a square-cornered mark, a warning a round dot.
                 let mark = view().w(px(size::DOT)).h(px(size::DOT)).bg(if error { theme().destructive } else { theme().warn_dot() });
@@ -130,12 +131,14 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(vsep())
         // The Bottom View (⌘J), highlighted while it shows.
         .child(
-            dock_btn(Lucide::PanelBottom, format!("{} — Focus, Bookmarks, Terminal, Inspector", w.palette.named("Bottom View", log_core::keymap::Command::ToggleFocusPane)), "bottom-view", move || focus_open.get())
+            dock_btn(Lucide::PanelBottom, "Bottom View — Focus, Bookmarks, Terminal, Inspector", "bottom-view", move || focus_open.get())
+                .command(w.palette.keymap(), log_core::keymap::Command::ToggleFocusPane)
                 .on_press(move || crate::bottom::toggle(w)),
         )
         // Only while the right dock is not on screen: when it shows, its footer's hide button sits in this corner.
         .child(when(move || !side.get() || w.dock_hidden.get().1, move || {
-            dock_btn(Lucide::PanelRight, w.palette.named("Show the right dock: Filter, Highlights, Columns", log_core::keymap::Command::ToggleContextSidebar), "dock-right", false)
+            dock_btn(Lucide::PanelRight, "Show the right dock: Filter, Highlights, Columns", "dock-right", false)
+                .command(w.palette.keymap(), log_core::keymap::Command::ToggleContextSidebar)
                 .on_press(move || side.set(true))
         }));
     bar(w, width, Some(left), Some(right))

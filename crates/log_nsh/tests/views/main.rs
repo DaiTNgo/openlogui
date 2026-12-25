@@ -109,6 +109,7 @@ mod text_size;
 mod themes;
 mod time_deltas;
 mod title_bar;
+mod tooltip_shortcuts;
 mod value_lists;
 mod view_bar_tiers;
 mod view_navigation;

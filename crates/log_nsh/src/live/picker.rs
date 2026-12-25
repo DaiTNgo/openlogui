@@ -397,6 +397,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
             match blocking(move || device::remote().list(&d2, &dir2)).await {
                 Ok(Ok(v)) => {
                     let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                    let v = super::edit::without_taken_out(w, id, &device, &dir, v);
                     let (picks, waiting) = super::edit::reopen_picks(&pat, &v, cap, stopped, had.as_deref());
                     // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                     let followed = super::followed_files_on(w, id, &device);
@@ -542,6 +543,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
             let (d2, dir2) = (d.clone(), dir.clone());
             if let Ok(Ok(v)) = blocking(move || device::remote().list(&d2, &dir2)).await {
                 let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
+                let v = super::edit::without_taken_out(w, id, &device, &dir, v);
                 let (picks, waiting) = device::glob_newest(&pat, &v, cap);
                 // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.
                 let followed = super::followed_files_on(w, id, &device);
