@@ -7,6 +7,7 @@
 //! which rows are records; the [`RecordTable`] says which line they are of.
 
 use super::cache::bin::{Bad, Read, Reader, Writer};
+use super::file::IndexedFile;
 use super::line_index::line_text;
 use crate::parser::otlp_line::{self, Record};
 use std::borrow::Cow;
@@ -183,5 +184,80 @@ impl RecordLine {
         };
         let (records, record, resource, scope) = (found.len() as u32, range(r.text), r.resource.map(range), r.scope.map(range));
         Some(Self { records, place, record, resource, scope, text })
+    }
+}
+
+/// A whole line of a file, for a reading that takes lines whole (the Telemetry Model).
+#[derive(Debug)]
+pub struct WholeLine<'a> {
+    /// Its first row.
+    pub row: usize,
+    /// The line, without its line break.
+    pub text: &'a str,
+    /// For a line whose records are rows: the row of each record, by its place in the line; None for one the
+    /// Scope dropped. Empty for a line that is one row.
+    pub records: &'a [Option<u64>],
+}
+
+impl RecordTable {
+    /// The split lines whose first row is in `rows`.
+    fn among(&self, rows: Range<usize>) -> &[SplitLine] {
+        let at = |row: usize| self.lines.partition_point(|l| l.row < row);
+        &self.lines[at(rows.start)..at(rows.end)]
+    }
+}
+
+impl IndexedFile {
+    /// The lines rows `rows` are of, each once and whole, given to `each` in order: a line is not cut at either end
+    /// of `rows`, and they are read from the file in one read. Returns the row after the last line given;
+    /// `rows.start` when there is none (past the end, or the file no longer has them).
+    pub fn whole_lines(&self, rows: Range<usize>, each: &mut dyn FnMut(WholeLine)) -> usize {
+        let got = {
+            let data = self.indexed.data.read();
+            let file = &data.file;
+            let mut end = rows.end.min(file.len());
+            if rows.start >= end {
+                return rows.start;
+            }
+            if let Some(l) = file.records.of_row(end - 1) {
+                end = l.row + l.rows;
+            }
+            let start = file.records.of_row(rows.start).map_or(rows.start, |l| l.row);
+            let got = file.row_spans(start, end).map(|spans| {
+                let split = file.records.among(start..start + spans.lens.len()).to_vec();
+                (start, spans, split)
+            });
+            got
+        };
+        let Some((start, spans, split)) = got else { return rows.start };
+        // A split line starts before its first row: those bytes count to the row above.
+        let from = split.first().map_or(spans.offset, |l| l.start.min(spans.offset));
+        let Ok(len) = spans.bytes() else { return rows.start };
+        let Ok(bytes) = self.source.read_range(from, (spans.offset - from) as usize + len) else { return rows.start };
+        let end = start + spans.lens.len();
+        let mut split = split.iter().peekable();
+        let (mut row, mut at) = (start, (spans.offset - from) as usize);
+        while row < end {
+            if let Some(l) = split.next_if(|l| l.row == row) {
+                let line_at = (l.start - from) as usize;
+                let Some(line) = bytes.get(line_at..line_at + l.len as usize) else { break };
+                let mut records = vec![None; l.records as usize];
+                for r in l.row..l.row + l.rows {
+                    if let Some(place) = records.get_mut(l.record_of(r) as usize - 1) {
+                        *place = Some(r as u64);
+                    }
+                }
+                each(WholeLine { row, text: &String::from_utf8_lossy(line_text(line)), records: &records });
+                at += spans.lens[row - start..row - start + l.rows].iter().sum::<u64>() as usize;
+                row += l.rows;
+            } else {
+                let i = row - start;
+                let Some(line) = bytes.get(at..at + spans.lens[i] as usize) else { break };
+                each(WholeLine { row, text: &String::from_utf8_lossy(spans.text(i, line)), records: &[] });
+                at += line.len();
+                row += 1;
+            }
+        }
+        row
     }
 }

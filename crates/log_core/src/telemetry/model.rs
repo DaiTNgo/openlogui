@@ -5,7 +5,8 @@
 use std::fmt;
 
 /// Where a record was read: the Log Space's number for its Source File and
-/// the line in that file (from 0).
+/// the row in that file (from 0): the line, or the Record Row of an OTLP line
+/// of several records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Src {
     pub file: u32,
