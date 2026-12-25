@@ -10,6 +10,7 @@ mod tab_bar;
 pub(crate) use tab_bar::tab_bar;
 mod title;
 pub(crate) use title::title;
+mod title_transfers;
 pub(crate) mod left_dock;
 pub(crate) mod right_dock;
 pub(crate) mod bottom_view;

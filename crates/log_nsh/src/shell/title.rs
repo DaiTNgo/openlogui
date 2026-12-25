@@ -212,6 +212,7 @@ pub fn title(w: Ws) -> TitleBarElement {
     // when they come into full screen; Windows caption buttons; GNOME buttons), the minimum height of the
     // system's title bar area and the window drag. The look (height, ground, line) is ours; our own
     // padding sits on the inner row and adds to the controls' room.
+    let width = BarWidth::new(computed(|| false));
     title_bar()
         .h(px(size::TITLE_BAR_H))
         .bg(theme().muted)
@@ -230,8 +231,10 @@ pub fn title(w: Ws) -> TitleBarElement {
                 .pr(px(sp::MD))
                 // Empty parts of the row drag the window too (the bar's own drag sits under this row).
                 .window_drag(true)
+                .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0))
             .child(dynamic(move || crumbs(w, shown.get(), c)))
             .child(spacer())
+            .child(super::title_transfers::item(w, width))
             .child(
                 btn(Some(w.palette.shortcut(log_core::keymap::Command::CommandPalette)).filter(|s| !s.is_empty()).unwrap_or_else(|| "Commands".into()), "palette-button")
                     .appearance(crate::kit::Appearance::Subtle)

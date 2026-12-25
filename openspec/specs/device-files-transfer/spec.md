@@ -25,6 +25,17 @@ Mỗi Device SHALL chạy cùng lúc nhiều nhất số file của setting "Fil
 - **WHEN** người dùng bấm × trên một dòng đang ghi "Waiting"
 - **THEN** file đó không được chép, và dòng biến khỏi Transfers
 
+### Requirement: Transfers trên thanh tiêu đề
+Khi có Transfer của một Device mà tab của Device đó không đang xem, thanh tiêu đề SHALL hiện đúng một mục ở bên trái nút Command Palette, gộp Transfer của mọi Device trừ Device đang xem tab; không có gì để nói thì SHALL NOT hiện. Đang chạy: tiến độ %, và "3 files" hoặc tên file khi đủ chỗ. Xong tốt: dấu check, lâu bằng dấu check của Transfer Row. Lỗi: "1 transfer failed" màu lỗi, tới khi panel Transfers của Device đó đã hiện trên màn hình. Dòng Edit… SHALL NOT được tính. Bấm vào SHALL mở tab Device trên Transfers: Device có lỗi chưa xem, nếu không thì Device có Transfer bắt đầu sau cùng. Tooltip SHALL ghi cả câu, ví dụ "Downloading build.tar.gz from prod-2 · 64% · 12 MB/s". Khi thanh tiêu đề hẹp hơn mức Medium, chỉ còn icon và %. Nút Command Palette và nút Settings SHALL NOT xê dịch khi mục này hiện hay mất. Trình đọc màn hình SHALL được báo lúc bắt đầu, lúc xong và khi lỗi, không báo từng %.
+
+#### Scenario: Đang xem log trong lúc tải
+- **WHEN** một Transfer của prod-2 đang chạy và người dùng chuyển sang một tab log
+- **THEN** thanh tiêu đề hiện %, còn khi quay lại tab prod-2 thì mục đó biến mất
+
+#### Scenario: Một Device lỗi, một Device đang chạy
+- **WHEN** db-1 có Transfer lỗi chưa xem, prod-2 đang tải, và người dùng bấm mục trên thanh tiêu đề
+- **THEN** tab db-1 mở trên Transfers
+
 ### Requirement: Nơi lưu khi download
 Settings SHALL có "Download folder", mặc định `~/Downloads`. Download nhanh (nút trên thanh công cụ, ⋯ › Download) SHALL lưu vào Download folder mà không hỏi, và khi tên đã có SHALL đặt `<tên> (1).<đuôi>`, hoặc số kế tiếp, như trình duyệt. "Download to…" SHALL mở hộp chọn thư mục của hệ điều hành rồi lưu vào thư mục được chọn.
 
