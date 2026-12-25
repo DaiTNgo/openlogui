@@ -135,7 +135,7 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     // Written within half a second of the last change.
     app.wait(Duration::from_millis(900)).unwrap();
     let v = saved(&cfg);
-    assert_eq!(v["version"], 2);
+    assert_eq!(v["version"], 3);
     assert_eq!(v["spaces"].as_array().unwrap().len(), 4, "{v}");
     let tabs: Vec<(u64, serde_json::Value)> = v["tabs"].as_array().unwrap().iter().map(|t| (t["space"].as_u64().unwrap(), t["part"].clone())).collect();
     assert_eq!(tabs, vec![(1, serde_json::Value::Null), (1, serde_json::json!(1)), (2, serde_json::Value::Null), (4, serde_json::Value::Null)], "{v}");

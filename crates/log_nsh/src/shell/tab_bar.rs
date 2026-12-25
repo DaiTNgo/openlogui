@@ -332,7 +332,7 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
         .child(tab_name(&name, on))
-        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
+        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), Some(w.palette.keymap()), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
         .group_named(TAB)
@@ -355,8 +355,14 @@ fn close_and_ask(w: Ws, p: &Page, close: View) -> View {
 }
 
 /// A tab's × box (`label` for screen readers), always there.
-pub(super) fn close_box(label: &'static str, id: String, press: impl Fn() + 'static) -> View {
-    ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row().no_tip().on_press(press)
+/// `keys`: the tab is one Close Tab closes, and the tooltip says its Shortcut.
+pub(super) fn close_box(label: &'static str, id: String, keys: Option<ReadSignal<log_core::keymap::Keymap>>, press: impl Fn() + 'static) -> View {
+    let b = ibtn(Lucide::X, label, id).box_size(size::BADGE_H).icon_size(TAB_CLOSE_ICON).icon_color(theme().faint()).in_row();
+    match keys {
+        Some(keys) => b.command(keys, log_core::keymap::Command::CloseTab),
+        None => b.no_tip(),
+    }
+    .on_press(press)
 }
 
 /// `tab` closed by a middle click, as by its ×. Back and forward are not it.
@@ -413,7 +419,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     };
     let middle = close.clone();
     let inner = match kind {
-        Kind::User(hand) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
+        Kind::User(hand) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, Some(w.palette.keymap()), move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
         Kind::Agent(AgentTab { color, over, .. }) => {
             let me = Some(t.view);
             tab = tab
@@ -429,7 +435,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
                 move || over.get() == me,
                 move || {
                     let (close_id, close) = (close_id.clone(), close.clone());
-                    close_box("Close Agent Tab", close_id, move || close())
+                    close_box("Close Agent Tab", close_id, Some(w.palette.keymap()), move || close())
                 },
             )))
         }
@@ -594,10 +600,10 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::new("Reconnect").on_select(move || crate::live::retry_space(w, id)));
         items.push(MenuItem::separator());
     }
-    items.push(MenuItem::new("Close Tab").on_select(move || crate::view::tabs::close_tab(w, i)));
+    items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || crate::view::tabs::close_tab(w, i)));
     if t.is_user() {
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
-        items.push(MenuItem::new("Close Other Tabs").on_select(move || crate::view::tabs::close_other_tabs(w, i)));
+        items.push(MenuItem::new(w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)).on_select(move || crate::view::tabs::close_other_tabs(w, i)));
     }
     let _ = popup_menu(items);
 }

@@ -11,7 +11,13 @@ use crate::kit::data_font;
 use crate::kit::mono_family;
 use crate::kit::sans;
 
+/// The interface's monospace text: `text_xs()`, whatever the Data Font Size is.
 pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
+    text(s).font_family(mono_family()).text_xs().whitespace_nowrap()
+}
+
+/// The text of a log line: the data font at the Data Font Size.
+pub(crate) fn log_mono(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(mono_family()).text_size(px(data_font::size())).whitespace_nowrap()
 }
 
@@ -56,7 +62,7 @@ pub(crate) fn on_count(n: usize, held: Option<&str>) -> SharedString {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());
+    let mut out = log_mono("").text_size(px(size)).text_color(theme().syn_text());
     let mut at = 0usize;
     let pal = Palette::now();
     for s in spans_of(line, &pal) {
@@ -186,6 +192,14 @@ pub(crate) fn shortcut_in(km: &log_core::keymap::Keymap, c: log_core::keymap::Co
 /// `name` with its shortcut after it, as a tooltip or a menu item says it: `Bottom View  ⌘J`.
 pub(crate) fn with_key(name: &str, key: &str) -> String {
     if key.is_empty() { name.to_string() } else { format!("{name}  {key}") }
+}
+
+/// [`with_key`] for a text that says more after " — ": the key goes after the name, before the rest.
+pub(crate) fn keyed(text: &str, key: &str) -> String {
+    match text.split_once(" — ") {
+        Some((name, rest)) => format!("{} — {rest}", with_key(name, key)),
+        None => with_key(text, key),
+    }
 }
 
 /// `mod+alt+b` -> `⌥⌘B` on macOS, `Ctrl+Alt+B` on Windows and Linux, as the

@@ -392,6 +392,15 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     };
     follow(w, tab);
     columns::follow(tab);
+    // New since asked for by `patterns.since`, also just before this tab was drawn.
+    effect(move || {
+        let Some((typed, only_new)) = w.bottom.since_asked().get() else { return };
+        untracked(|| {
+            w.bottom.since_asked().set(None);
+            tab.since.set(typed);
+            tab.only_new.set(only_new);
+        });
+    });
     tab.details_ref.on_focus_in(move || tab.in_details.set(true));
     tab.details_ref.on_focus_out(move || tab.in_details.set(false));
     let space_key = computed(move || w.file.with(|f| f.as_ref().map(|f| (f.key(), f.space.lineage(), f.space.len()))));

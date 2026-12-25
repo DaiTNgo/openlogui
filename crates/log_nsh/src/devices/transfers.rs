@@ -1,6 +1,5 @@
 //! Devices: Upload and Download, with their target names.
 
-use crate::files::paths::copies_root;
 use crate::devices::Rt;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
@@ -28,12 +27,6 @@ pub fn picked_files(rt: &Rt) -> Vec<String> {
 
 pub(super) fn base(path: &str) -> String {
     path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
-}
-
-
-/// Where copies of a Device's files are kept to open as Log Spaces.
-pub fn copies_dir(name: &str) -> PathBuf {
-    copies_root().join(name)
 }
 
 /// Runs one transfer in the background, its progress in Transfers: one

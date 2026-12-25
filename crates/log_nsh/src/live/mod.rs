@@ -76,7 +76,7 @@ mod install;
 pub(crate) mod cmds;
 
 pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, device_waits, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
-pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
+pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, waiting_by_file, device_of_row};
 use state::{lock, SPACES, BUSY, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};
@@ -89,6 +89,7 @@ pub(crate) use cache::{all_terminal_links, cached};
 use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
 pub(crate) use sources::{From as SourcesFrom, hang as hang_sources, toggle_list as toggle_sources};
+pub(crate) use lifecycle::{agent_may_reopen, reopen_devices};
 use lifecycle::{closed_live, is_source_of, options_for};
 #[cfg(test)]
 use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};

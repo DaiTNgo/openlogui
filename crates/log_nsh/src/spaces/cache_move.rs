@@ -7,6 +7,8 @@
 //! where it is and is read from there.
 
 use super::entry::{SourceSpec, SpacesFile};
+use log_core::remote::copy_place::copy_origin;
+use log_core::unpack::Platform;
 use std::path::{Path, PathBuf};
 
 /// The folders that moved from the config folder to the cache folder.
@@ -20,6 +22,24 @@ pub fn move_old_folders() {
 /// The paths `f` kept that were in the old folders, where they are now.
 pub fn follow_saved(f: &mut SpacesFile) {
     follow_in(f, &crate::files::paths::config_dir(), &crate::files::paths::cache_dir());
+    mend_paths(f, &crate::files::paths::copies_root(), Platform::current());
+}
+
+/// The path on the Device of a Remote Copy below `copies`, where an older
+/// version on Windows kept it with the `\` of the copy's place
+/// (`/var\log\app.log`): with `/`, so that Reload finds the file. A `\` that is
+/// in the file's name stays.
+fn mend_paths(f: &mut SpacesFile, copies: &Path, platform: Platform) {
+    for s in f.spaces.iter_mut().flat_map(|e| e.sources.iter_mut()) {
+        let SourceSpec::RemoteCopy { device, path, data_path } = s else { continue };
+        if !path.contains('\\') {
+            continue;
+        }
+        match copy_origin(copies, data_path, platform) {
+            Some((d, on)) if d == *device && on == path.replace('\\', "/") => *path = on,
+            _ => {}
+        }
+    }
 }
 
 /// Moves `archive-cache` and `device-copies` of `config` into `cache`.
@@ -135,6 +155,26 @@ mod tests {
         move_old(&config, &cache);
         assert!(cache.join("device-copies/web1/app/a.log").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_path_kept_with_the_backslashes_of_windows_is_the_devices_again() {
+        let copies = Path::new("/cache/device-copies");
+        let json = serde_json::json!({
+            "version": 1,
+            "spaces": [{
+                "id": 1, "name": "a", "kind": "Static",
+                "sources": [
+                    { "RemoteCopy": { "device": "web1", "path": "/var\\log\\App.log", "data_path": copies.join("web1/var/log/App.log") } },
+                    { "RemoteCopy": { "device": "web1", "path": "/var/a\\b.log", "data_path": copies.join("web1/var/a%5cb.log") } }
+                ]
+            }],
+            "tabs": []
+        });
+        let mut f = SpacesFile::from_json(&json.to_string()).unwrap();
+        mend_paths(&mut f, copies, Platform::Windows);
+        let paths: Vec<String> = f.spaces[0].sources.iter().map(|s| s.label()).collect();
+        assert_eq!(paths, ["web1:/var/log/App.log", "web1:/var/a\\b.log"]);
     }
 
     #[test]

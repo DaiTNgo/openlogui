@@ -4,6 +4,7 @@ pub mod auth;
 pub mod browse;
 pub mod cache;
 pub mod copy;
+pub mod copy_place;
 pub mod download;
 pub mod estimate;
 pub mod forward;

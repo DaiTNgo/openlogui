@@ -36,4 +36,4 @@ UI thread answers at 5,000/s, window 100,000, code before and after side by side
 
 Tests: `tests/live` 63 of 63; `--lib`, `views` and `mcp_otel` 923 of 923; log_core `space` 149. `scripts/check_layout.sh` passes.
 
-Still not covered: a trim whose batch merges lines in among the older ones (Time order with files out of step) is not a plain trim (`rows_trimmed` gives None) and keeps the earlier way. The real window, a release build and the Cloud PC are not measured.
+By time, with one file behind another, the same problems were left: ticket 06, done too. The real window, a release build and the Cloud PC are not measured.

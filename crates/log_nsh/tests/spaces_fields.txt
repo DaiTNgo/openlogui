@@ -1,6 +1,6 @@
-version 2
+version 3
 SpacesFile: version spaces tabs active compares tab_order
-SpaceEntry: id name kind sources names file_order view part_views highlights bookmarks format file_formats live_file_formats file_formats_kept made_by clock_offsets raw_time row_order rotation_numbering compare_start scope name_by_hand
+SpaceEntry: id name kind sources names file_order view part_views highlights bookmarks format file_formats live_file_formats taken_out file_formats_kept made_by clock_offsets raw_time row_order rotation_numbering compare_start scope name_by_hand
 SpaceKind: Static Live
 SourceSpec: Local ArchiveEntry archive inner RemoteCopy device path data_path RemoteFile device path starting_time RemoteCommand device command LiveGlob device dir pattern stopped files BrowserTab device url last_url UrlPattern device pattern Logcat device buffers packages advanced Terminal pins folder
 ViewState: filter time_from time_to mode cols det_cols log_name_column

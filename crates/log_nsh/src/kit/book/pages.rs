@@ -93,6 +93,9 @@ fn button() -> Group {
             }),
             item(&["more_btn"], "More of what can be done (⋯).", "", || line().child(more_btn("More", "i10").on_press(|| {}))),
             item(&["remove_btn"], "The × of a row: takes it out of its list.", "", || line().child(remove_btn("Remove the rule", "i12").on_press(|| {}))),
+            item(&["btn.command"], "The button runs a Command: the tooltip says its Shortcut as the Keymap has it.", "", || {
+                line().child(btn("Command", "i14").command(signal(log_core::keymap::Keymap::default()).read_only(), log_core::keymap::Command::OpenSettings).on_press(|| {}))
+            }),
             item(&["dock_btn"], "A toggle of the status bar or a dock's head.", "", || {
                 let (on, flip) = flag(true);
                 line().child(dock_btn(Lucide::PanelBottom, "Bottom View", "i13", on).on_press(flip))
@@ -348,7 +351,7 @@ fn texts() -> Group {
         title: "Text",
         about: "Words by role. A color is a tone, not chosen where it is used.",
         items: vec![
-            item(&["ui", "mono"], "A label on one line; data and code.", "", || line().child(ui("Log Space")).child(mono("2026-12-22 10:07:10 INFO"))),
+            item(&["ui", "mono", "log_mono"], "A label on one line; data and code; a log line.", "", || line().child(ui("Log Space")).child(mono("cargo test")).child(log_mono("2026-12-22 10:07:10 INFO"))),
             item(&["note"], "Small text that wraps, in five tones.", "", || {
                 wide().gap_1().child(note("Hint", NoteTone::Hint)).child(note("Muted", NoteTone::Muted)).child(note("Warn", NoteTone::Warn)).child(note("Error", NoteTone::Error)).child(note("Ok", NoteTone::Ok))
             }),
@@ -488,7 +491,7 @@ fn bars_and_rows() -> Group {
                 let left = view().child(ui("Shrinks"));
                 let width = BarWidth::new(computed(|| false));
                 let right = view().child(ui(move || SharedString::from(format!("{:?}", width.tier()))));
-                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, width, Some(left), ui("Note"), Some(right)))
+                wide().child(status_frame("r4", signal(None::<u8>), [0, 1, 2], || false, signal(log_core::keymap::Keymap::default()).read_only(), width, Some(left), ui("Note"), Some(right)))
             }),
             item(&["bar_state", "bar_mark"], "The compact forms of a status bar's items: a state as dot and text or the dot alone, a status as its icon.", "", || {
                 let full = computed(|| false);

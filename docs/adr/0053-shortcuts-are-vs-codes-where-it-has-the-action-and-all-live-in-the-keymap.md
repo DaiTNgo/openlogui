@@ -20,4 +20,26 @@ The app's users work in VS Code. Several shortcuts did something else here than 
 - No two-stroke Shortcuts (⌘K ⌘S): NSH binds one stroke. Keymap, Devices and Commands have no default Shortcut and are run from the Command Palette.
 - A New Focus Tab has no default Shortcut: + and the Command Palette make one.
 - ⌘E and ⇧⌘E no longer jump between errors. A Shortcut the user set in `keymap.json` stays as it is.
-- Off macOS, Ctrl+P and Ctrl+B are the app's.
+- Off macOS, Ctrl+P and Ctrl+B are the app's (in a terminal, see the amendment below).
+
+## Amendment 2026-12-25: which keys skip the shell
+
+Off macOS the app's keys and a shell's are both Ctrl. An nsh `Terminal` binds Ctrl with every letter while it has the keyboard, so all of them went to the shell. **We follow VS Code here too**: a Shortcut is kept from the shell when its Command's action is in VS Code's default `terminal.integrated.commandsToSkipShell` **and** VS Code's key for it on Windows and Linux is Ctrl with one letter. Every other Ctrl+letter goes to the shell.
+
+| Key | Command | VS Code's command | Where |
+|---|---|---|---|
+| Ctrl+P | Open Files… | `workbench.action.quickOpen` | Device Shell, Log Terminal |
+| Ctrl+W | Close Tab | `workbench.action.terminal.killEditor` | Device Shell |
+| Ctrl+J | Bottom View: Show / Hide | `workbench.action.togglePanel` | Log Terminal |
+| Ctrl+F | Find in Log | `workbench.action.terminal.focusFind` | Log Terminal |
+
+- **Ctrl+W depends on where the terminal is.** `killEditor` has its key only for a terminal in the editor area; `workbench.action.closeActiveEditor` is not on the list, so in VS Code's terminal panel Ctrl+W deletes a word. The Device Shell is what its tab shows, so it is the first; the Log Terminal floats over the log, so it is the second. (On Windows VS Code shows Ctrl+F4 first and has Ctrl+W as well.)
+- **Ctrl+J and Ctrl+F stay with the Device Shell**: those Commands do nothing on a Device's tab, and a key that does nothing is better sent.
+- **Not on VS Code's list, so the shell's**: Ctrl+B (`toggleSidebarVisibility`), Ctrl+G (`gotoLine`) and Ctrl+O (`files.openFile`), though the app has these actions. Nor Ctrl+K (here the Command Palette, whose key there is Ctrl+Shift+P) and Ctrl+I (the Inspector, which VS Code does not have). Ctrl+C, D, R, L, Z, A, E and U are no Command's default Shortcut.
+- **The user's key counts, not the letter**: a Shortcut given to one of these four Commands skips the shell, and a default taken away goes to the shell again. A key that types a character is always typed.
+- **macOS does not change**: the app's keys are ⌘ there and the shell's ⌃.
+- The Bottom View Terminal is the app's own field, not an nsh `Terminal`: nothing changes there.
+
+The choice is one function, `log_core::keymap::over_terminal`, with the platform as a parameter.
+
+Source, read on 2026-12-25 at commit `f5b2b95f` of `microsoft/vscode`: `DEFAULT_COMMANDS_TO_SKIP_SHELL` in [terminal.ts](https://github.com/microsoft/vscode/blob/f5b2b95fc58245ca7c5f0b3f99eca15ae33e18fe/src/vs/workbench/contrib/terminal/common/terminal.ts), with `defaultTerminalFindCommandToSkipShell` in [terminal.find.ts](https://github.com/microsoft/vscode/blob/f5b2b95fc58245ca7c5f0b3f99eca15ae33e18fe/src/vs/workbench/contrib/terminalContrib/find/common/terminal.find.ts). The keys are in `quickAccessActions.ts`, `panelActions.ts`, `terminalActions.ts`, `terminal.find.contribution.ts`, `layoutActions.ts`, `gotoLineQuickAccess.ts` and `workspaceActions.ts` of the same commit.

@@ -7,7 +7,7 @@ use crate::spaces::state::{Read, ReadKind};
 use crate::spaces::timeline::{Space, numbered};
 use nsh_core::prelude::*;
 use crate::ws::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,7 +17,17 @@ use std::sync::Arc;
 fn name_of(paths: &[PathBuf]) -> String {
     match paths {
         [one] if log_core::files::archives::kind(one).is_some() => log_core::files::archives::space_name(one),
-        _ => crate::spaces::timeline::space_name(paths),
+        _ => crate::spaces::timeline::space_name(&paths.iter().map(|p| called(p)).collect::<Vec<_>>()),
+    }
+}
+
+/// The path that names `p`: a Remote Copy is called as its file is on the
+/// Device (Windows cannot write every name, so its own may differ), any other
+/// file as it is.
+fn called(p: &Path) -> PathBuf {
+    match SourceSpec::of_path(p) {
+        SourceSpec::RemoteCopy { device, path, .. } => PathBuf::from(format!("{device}{path}")),
+        _ => p.to_path_buf(),
     }
 }
 
@@ -139,7 +149,7 @@ fn with_new(mut all: Vec<PathBuf>, mut all_names: Vec<String>, paths: Vec<PathBu
         let given = names.next();
         if !all.contains(&p) {
             all.push(p.clone());
-            let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[p], &all_names).remove(0));
+            let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[called(&p)], &all_names).remove(0));
             all_names.push(n);
         }
     }
@@ -236,7 +246,7 @@ fn open_as(w: Ws, paths: Vec<PathBuf>, into: Option<u64>, name: Option<String>, 
             for p in &paths {
                 let given = names.next();
                 if !e.sources.iter().any(|s| s.local_path().as_ref() == Some(p)) {
-                    let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(std::slice::from_ref(p), &e.names).remove(0));
+                    let n = given.unwrap_or_else(|| crate::spaces::timeline::file_names(&[called(p)], &e.names).remove(0));
                     e.sources.push(SourceSpec::of_path(p));
                     e.names.push(n);
                 }
