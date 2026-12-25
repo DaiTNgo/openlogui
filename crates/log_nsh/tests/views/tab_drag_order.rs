@@ -1,6 +1,7 @@
 //! Tabs are reordered by dragging them along the tab strip (headless,
 //! `nsh-testing`): a tab dropped on the right half of another goes after it,
-//! on the left half before it. Its own test binary: no file comes from the
+//! on the left half before it, past the last one to the end; a page's tab
+//! goes among those of Log Spaces. Its own test binary: no file comes from the
 //! command line.
 
 use nsh_core::element::Root;
@@ -15,14 +16,14 @@ fn bounds(app: &Headless, id: &str) -> Bounds<Points> {
 }
 
 /// The tabs' Log Space ids, left to right, as the strip draws them.
-fn order(app: &Headless, ids: &[u64]) -> Vec<u64> {
-    let mut shown: Vec<(f32, u64)> = ids.iter().map(|&id| (bounds(app, &format!("tab-{id}")).origin.x.0, id)).collect();
+fn order<T: Copy + std::fmt::Display>(app: &Headless, ids: &[T]) -> Vec<T> {
+    let mut shown: Vec<(f32, T)> = ids.iter().map(|&id| (bounds(app, &format!("tab-{id}")).origin.x.0, id)).collect();
     shown.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     shown.into_iter().map(|(_, id)| id).collect()
 }
 
 /// Drags tab `from` onto tab `to`'s right half (`after`) or left half.
-fn drag_onto(app: &mut Headless, from: u64, to: u64, after: bool) {
+fn drag_onto(app: &mut Headless, from: impl std::fmt::Display, to: impl std::fmt::Display, after: bool) {
     let target = bounds(app, &format!("tab-{to}"));
     let c = bounds(app, &format!("tab-{from}")).center();
     let x = if after { target.origin.x.0 + target.size.width.0 * 0.8 } else { target.origin.x.0 + target.size.width.0 * 0.2 };
@@ -78,6 +79,101 @@ fn a_dragged_tab_moves_before_or_after_the_tab_it_is_dropped_on() {
     // Tab 3 dropped on the left half of tab 2: it goes before it.
     drag_onto(&mut app, 3, 2, false);
     assert_eq!(order(&app, &ids), vec![3, 2, 1], "before a drop on the left half");
+
+    // Tab 3 dropped on the empty bar past the last tab: it goes to the end.
+    let from = bounds(&app, "tab-3").center();
+    let bar = bounds(&app, "tabbar");
+    app.drag("id:tab-3", point(Points(bar.origin.x.0 + bar.size.width.0 - 20.0 - from.x.0), Points(0.0)), DragOptions::default()).unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    assert_eq!(order(&app, &ids), vec![2, 1, 3], "after a drop past the last tab");
+
+    // A page's tab goes between those of Log Spaces, and they go around it.
+    app.press_key("mod+,").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    let all = ["1", "2", "3", "page-settings"];
+    assert_eq!(order(&app, &all), ["2", "1", "3", "page-settings"], "a page opens at the end");
+    drag_onto(&mut app, "page-settings", "1", false);
+    assert_eq!(order(&app, &all), ["2", "page-settings", "1", "3"], "a page's tab before a Log Space's");
+    drag_onto(&mut app, "2", "page-settings", true);
+    assert_eq!(order(&app, &all), ["page-settings", "2", "1", "3"], "a Log Space's tab after a page's");
+
+    // A drag that starts on the × moves nothing and closes nothing.
+    let (x, to) = (bounds(&app, "close-tab-2").center(), bounds(&app, "tab-3").center());
+    app.drag("id:close-tab-2", point(Points(to.x.0 + 10.0 - x.x.0), Points(0.0)), DragOptions::default()).unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    assert_eq!(order(&app, &all), ["page-settings", "2", "1", "3"], "a drag from the ×");
+    assert!(app.screen().layout("id:tab-grabbing").unwrap().is_none(), "nothing is held any more");
+
+    // The keyboard goes in the order drawn: Settings is the first tab, and not the last.
+    let settings = |app: &Headless| app.screen().count("id:settings-search").unwrap() > 0;
+    for (key, shows) in [("mod+9", false), ("mod+1", true), ("ctrl+tab", false), ("ctrl+shift+tab", true)] {
+        app.press_key(key).unwrap();
+        app.wait(Duration::from_millis(400)).unwrap();
+        assert_eq!(settings(&app), shows, "{key}");
+    }
+
+    // A tab closed lets go of its place: opened again it comes last of the Log Spaces, and so does a page.
+    app.press("id:close-tab-2").unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    app.press("id:space-2").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    assert_eq!(order(&app, &all), ["page-settings", "1", "3", "2"], "a Log Space's tab closed and opened");
+    app.press("id:close-tab-page-settings").unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    app.press_key("mod+,").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    assert_eq!(order(&app, &all), ["1", "3", "2", "page-settings"], "a page closed and opened");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn file_views_keep_their_places_when_a_file_before_them_is_taken_out() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_tab_drag_files_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // SAFETY: set before the engine starts, under `serial()`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(None);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(700.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    app.wait(Duration::from_millis(800)).unwrap();
+
+    // A Log Space of three files, the File Views of the last two open, Settings dragged between them.
+    for n in 0..3 {
+        let p = root.join(format!("svc-{n}.log"));
+        std::fs::write(&p, format!("2026-12-08 10:00:0{n}.000 INFO service {n} ready\n")).unwrap();
+        if n == 0 {
+            open(&mut app, &p);
+            continue;
+        }
+        app.right_click("id:space-1").unwrap();
+        app.wait(Duration::from_millis(100)).unwrap();
+        app.choose_menu_item("Add files…").unwrap();
+        app.wait(Duration::from_millis(200)).unwrap();
+        app.type_text("id:pk-input", &p.display().to_string()).unwrap();
+        app.wait(Duration::from_millis(300)).unwrap();
+        app.submit("id:pk-input").unwrap();
+        app.wait(Duration::from_millis(1000)).unwrap();
+    }
+    for id in ["id:space-1-file-1", "id:space-1-file-2"] {
+        app.press(id).unwrap();
+        app.wait(Duration::from_millis(400)).unwrap();
+    }
+    app.press_key("mod+,").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    drag_onto(&mut app, "page-settings", "1-2", false);
+    assert_eq!(order(&app, &["1", "1-1", "1-2", "page-settings"]), ["1", "1-1", "page-settings", "1-2"], "dragged");
+
+    app.right_click("id:space-1-file-0").unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    app.choose_menu_item("Remove from Log Space").unwrap();
+    app.wait(Duration::from_millis(1000)).unwrap();
+    assert_eq!(order(&app, &["1", "1-0", "1-1", "page-settings"]), ["1", "1-0", "page-settings", "1-1"], "the first file taken out");
 
     let _ = std::fs::remove_dir_all(&root);
 }

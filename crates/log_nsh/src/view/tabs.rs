@@ -56,21 +56,6 @@ pub fn close_tab(w: Ws, i: usize) {
     let_go_unless_tabbed(w, t.space);
 }
 
-/// Moves the user's tab `from` (its Log Space and file part, as `TabRef`
-/// keys) before, or after (`after`), the user's tab `to`: a drag along the
-/// tab strip. Agent Tabs keep their places; a `from` equal to `to` changes nothing.
-pub fn move_tab(w: Ws, from: (u64, Option<usize>), to: (u64, Option<usize>), after: bool) {
-    crate::spaces::update_tabs(w, |v| {
-        let is = |key: (u64, Option<usize>)| move |t: &TabRef| t.is_user() && (t.space, t.part) == key;
-        let Some(a) = v.iter().position(is(from)) else { return };
-        let t = v.remove(a);
-        match v.iter().position(is(to)) {
-            Some(b) => v.insert(if after { b + 1 } else { b }, t),
-            None => v.insert(a, t),
-        }
-    });
-}
-
 /// Close Other Tabs: every tab of the user's but `keep` and the pinned
 /// ones (the Agent Groups' tabs close with their group).
 pub fn close_other_tabs(w: Ws, keep: usize) {

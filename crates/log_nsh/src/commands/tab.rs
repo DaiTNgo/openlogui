@@ -145,16 +145,7 @@ fn save(w: Ws, page: &str, rename: bool) {
                 m.insert(name.clone(), r);
             }
         });
-        w.pages.update(|v| {
-            for p in v.iter_mut() {
-                if *p == op {
-                    *p = np.clone();
-                }
-            }
-        });
-        if w.page.with(|p| p.as_ref() == Some(&op)) {
-            w.page.set(Some(np));
-        }
+        crate::ws::rename_page(w, &op, np);
     } else {
         w.cmds.drafts.update(|m| {
             m.insert(page.to_string(), d);

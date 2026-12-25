@@ -262,6 +262,12 @@ pub async fn tabs_after_restart() -> Vec<(u64, Option<u32>)> {
     .await
 }
 
+/// Puts `line` in the status line after the tabs, as an open under way does.
+pub async fn set_status(line: &str) {
+    let line = line.to_string();
+    on_ui(move |w| crate::spaces::set_status(w, line)).await
+}
+
 /// Opens the file `path` as a new Log Space (read in the background).
 pub async fn open_new_space(path: std::path::PathBuf) {
     on_ui(move |w| crate::spaces::open::open_new_space(w, vec![path], None, Vec::new())).await
