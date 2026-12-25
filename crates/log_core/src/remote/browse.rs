@@ -1,6 +1,7 @@
 //! Looking at a Server's files: listing a folder, and turning what the user
 //! typed (a path or a glob) into the files to add.
 
+use crate::device_path::join;
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::StatusCode;
@@ -27,19 +28,6 @@ pub struct DirEntry {
 
 #[cfg(test)]
 use crate::glob::is_glob;
-
-/// The folder part of an absolute path (`/` for a file at the root).
-pub(crate) fn dirname(path: &str) -> String {
-    match path.trim_end_matches('/').rfind('/') {
-        Some(0) | None => "/".to_string(),
-        Some(i) => path[..i].to_string(),
-    }
-}
-
-/// The path `name` inside `dir`.
-pub(crate) fn join(dir: &str, name: &str) -> String {
-    if dir.ends_with('/') { format!("{dir}{name}") } else { format!("{dir}/{name}") }
-}
 
 fn describe(e: &SftpError) -> String {
     match e {

@@ -293,24 +293,6 @@ fn same_files(w: Ws, paths: &[PathBuf]) -> Option<u64> {
     })
 }
 
-/// The Device a Live Log Space follows, from its sources (None: this computer).
-pub(crate) fn live_device(w: Ws, id: u64) -> Option<String> {
-    w.spaces.with_untracked(|v| {
-        v.iter().find(|e| e.id == id).and_then(|e| {
-            e.sources.iter().find_map(|s| match s {
-                SourceSpec::RemoteFile { device, .. }
-                | SourceSpec::RemoteCommand { device, .. }
-                | SourceSpec::LiveGlob { device, .. }
-                | SourceSpec::BrowserTab { device, .. }
-                | SourceSpec::UrlPattern { device, .. }
-                | SourceSpec::Logcat { device, .. } => Some(device.clone()),
-                _ => None,
-            })
-        })
-    })
-    .filter(|d| d != crate::kit::os_words::LOCAL_DEVICE)
-}
-
 /// Group `g`'s Agent Tab on the Log Space `id` (file `part`), opened (or
 /// the one it has), its lines read first if no tab reads them. `opened`
 /// gets it, or why not. The call runs on it (`calls`): it reads until the
@@ -321,8 +303,8 @@ fn open_on_space(w: Ws, g: GroupId, actor: &str, id: u64, part: Option<usize>, o
         return Err(format!("There is no Log Space {id}: get_state lists the Log Spaces and their ids."));
     };
     if !loaded && kind == SpaceKind::Live {
-        // Following again on a Device: Allow devices and that Device's box.
-        if let Some(dev) = live_device(w, id) {
+        // Following again on its Devices: Allow devices and each one's box.
+        for dev in crate::live::reopen_devices(w, id) {
             gate(w, Level::Devices, Some(&dev))?;
         }
     }

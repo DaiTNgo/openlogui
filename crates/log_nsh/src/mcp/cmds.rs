@@ -253,7 +253,7 @@ fn user_only(id: &str, args: &Value) -> Result<(), String> {
         }
     }
     if id.starts_with("devices.") || id.starts_with("device.") {
-        if let Some(f) = log_core::agent_gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
+        if let Some(f) = log_core::device::agent_gate::BLOCKED_DEVICE_FIELDS.iter().find(|f| args.get(**f).is_some_and(|v| !v.is_null())) {
             return Err(format!("`{f}` (\"Agents may use this Device\"): {}", log_core::prefs::USER_ONLY));
         }
     }

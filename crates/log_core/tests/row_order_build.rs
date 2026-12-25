@@ -6,7 +6,11 @@
 //! made from text in memory, as the other build tests do.
 
 use log_core::row_order::{RotationNumbering, RowOrder};
-use log_core::space_view::{BuiltView, ParsedFile, build_space_view, build_space_view_listed, build_space_view_ordered, build_space_view_with_offsets, file_rotation_chains};
+use log_core::parsed_file::ParsedFile;
+use log_core::space_view::{
+    BuiltView, build_space_view, build_space_view_listed, build_space_view_ordered, build_space_view_with_offsets,
+    file_rotation_chains,
+};
 use log_core::workspace::log_space::LogFile;
 use std::collections::HashMap;
 

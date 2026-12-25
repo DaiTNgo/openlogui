@@ -47,6 +47,12 @@ pub(crate) fn stretches(text: &str, records: &[Record], len: u64) -> (u64, Vec<u
     (starts.first().copied().unwrap_or(len), starts.iter().zip(ends).map(|(start, end)| end - start).collect())
 }
 
+/// What a Record Row is called, in its Gutter's label and in the Inspector: "Line 4, record 2 of 7". `record` and
+/// `of` are those of [`IndexedFile::record_number`].
+pub fn record_said(line: usize, record: u32, of: u32) -> String {
+    format!("Line {line}, record {record} of {of}")
+}
+
 /// Records of a line, one after the other, under one resource and scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RecordRun {

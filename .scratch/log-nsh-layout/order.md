@@ -13,6 +13,9 @@ lists what is left.
 `compare, inspector, mcp, view, search, focus, settings, marks, bottom, otel, palette, live,
 commands, terminal, spaces, filter, highlight, devices, files, formats, diagnostics`
 
+Since 2026-12-25 the list is `ORDER` in `scripts/feature_graph.py`, and `scripts/check_layout.sh` fails on a use
+against it: change it there.
+
 Above them: `shell/`. Below them: `command/`, `ws/`, `kit/`, `log_core`. A feature may `use`
 only features after it in this list.
 

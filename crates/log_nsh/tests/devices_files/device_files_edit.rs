@@ -9,7 +9,7 @@
 //! the fake are per process.
 
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
-use log_core::device::{self, FakeRemote, Foreground, Remote, Store};
+use log_core::device::{self, FakeRemote, Files, Foreground, Store};
 use log_nsh::devices as device_edit;
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};

@@ -2,10 +2,12 @@
 //! (ADR-0039, amendment 2026-12-22): the rectangle the user left it at, kept
 //! inside the window and kept for the next run of the app. The panel itself is in [`super::terminal_panel`].
 
-use log_core::files::config_file;
+use log_core::files::config_file::ConfigFile;
 
 /// The config file the place is kept in.
-const FILE: &str = "log_terminal.tsv";
+fn file() -> ConfigFile {
+    ConfigFile::named("log_terminal.tsv", "Log Terminal place").lines(|line| line.starts_with("free\t"))
+}
 
 /// The size of a panel never resized: the screen is about five rows.
 const DEFAULT_W: f32 = 640.0;
@@ -45,11 +47,11 @@ pub enum Grip {
 
 impl Place {
     pub fn load() -> Self {
-        config_file::read(FILE).map_or_else(Self::default, |t| Self::from_text(&t))
+        Self::from_text(&file().text())
     }
 
     pub fn save(&self) {
-        config_file::write(FILE, &self.to_text());
+        file().save(&self.to_text());
     }
 
     /// The place a file says; a line that says nothing usable is ignored.

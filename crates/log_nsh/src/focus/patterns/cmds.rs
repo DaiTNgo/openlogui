@@ -19,7 +19,7 @@ use super::*;
 use crate::filter::compute::{stop_focusing, undo_point};
 use crate::command::args::{Arg, ArgKind};
 use crate::command::ctx::Ctx;
-use crate::command::Command;
+use crate::command::{Command, Scope};
 use crate::ws::TabView;
 use log_core::pattern::slots::slot_names;
 use log_core::pattern::values::{MAX_VALUES, TOP};
@@ -33,6 +33,12 @@ thread_local! {
 
 /// Models kept for Agent Tabs at most.
 const KEEP: usize = 4;
+
+/// How long a Command waits for a Scan of at most `FEW` lines to end: the new lines of a Live
+/// Log Space are read by then, else one that never rests would always answer "still counting".
+/// It holds the UI thread, so two frames at most.
+const WAIT: Duration = Duration::from_millis(30);
+const FEW: usize = 20_000;
 
 /// Rows `patterns.list` gives when `limit` is left out, and at most.
 const LIMIT: usize = 50;
@@ -86,7 +92,14 @@ pub const SHOW_AGAIN: &[Arg] = &[
     Arg::optional("text", ArgKind::Text, "The pattern by its text, as `hidden` of patterns.list gives it (the lines of a hidden pattern are not kept, so it has no count)."),
 ];
 
-/// Patterns: List, Values, Go to, Focus, Stop Focusing, Hide, Show Again (parity 09). The window's own Show is in `bottom/`.
+/// What Patterns: New Since takes.
+pub const SINCE: &[Arg] = &[
+    Arg::optional("since", ArgKind::Text, "A time of the log (10:05, -15m back from the newest line, a date); \"\" clears New since."),
+    Arg::optional("from", ArgKind::OneOf(&["line", "break", "opened"]), "Instead of `since`: the time of the selected line, or of a live Log Space the last Break or when Patterns was first opened."),
+    Arg::optional("only_new", ArgKind::Bool, "true (default): only the new patterns are listed; false: all, the new ones marked."),
+];
+
+/// Patterns: List, Values, Go to, Focus, Stop Focusing, Hide, Show Again, New Since (parity 09). The window's own Show is in `bottom/`.
 pub fn commands() -> Vec<Command> {
     let agent = |id: &'static str, group: &'static str, title: &'static str, args: &'static [Arg], run: fn(&Ctx) -> Result<Value, String>| Command { palette: false, log_only: true, args, ..Command::view(id, group, title, run) };
     vec![
@@ -97,6 +110,8 @@ pub fn commands() -> Vec<Command> {
         agent("patterns.unfocus", "Patterns", "Stop Focusing", FOCUS, unfocus),
         agent("patterns.hide", "Patterns", "Hide Pattern", HIDE, hide),
         agent("patterns.show_again", "Patterns", "Show Pattern Again", SHOW_AGAIN, show_again),
+        // The tab's own New since: only where the tab shows.
+        Command { scope: Scope::Window, ..agent("patterns.since", "Patterns", "New Since", SINCE, since) },
     ]
 }
 
@@ -160,6 +175,10 @@ fn ready(cx: &Ctx) -> Result<Result<Ready, Value>, String> {
     let m = model_of(cx.w, &sp);
     if let Some(e) = m.progress().error {
         return Err(format!("the patterns could not be mined: {e}"));
+    }
+    let start = Instant::now();
+    while m.scanning() && m.progress().total <= FEW && start.elapsed() < WAIT {
+        std::thread::sleep(Duration::from_millis(1));
     }
     if m.scanning() {
         return Ok(Err(counting(&sp, &m)));
@@ -505,6 +524,40 @@ fn show_again(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "changed": true, "hidden": crate::live::scope::scope_of(cx.w, sp.id).patterns.iter().map(|p| p.text()).collect::<Vec<_>>() }))
 }
 
+// ----- New since -------------------------------------------------------------------------------
+
+/// Patterns: New Since: the Patterns tab's New since menu ("At a time…", since the current line, the last Break, this tab was opened; Clear). Shows the tab.
+fn since(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.window()?;
+    let sp = w.file.get_untracked().ok_or_else(|| crate::command::ctx::NO_LOG.to_string())?;
+    let typed = match (cx.text("since").map(str::trim), cx.text("from")) {
+        (Some(""), None) => String::new(),
+        (Some(t), None) => {
+            // Without a time in the log the tab lets go of New since.
+            if own_time(&sp.space, sp.space.len().saturating_sub(1), true).is_none() || !super::head::since_reads(w, t) {
+                return Err(format!("`since` \"{t}\" is not a time of this log (10:05, -15m, 2026-12-14 10:05:00)"));
+            }
+            t.to_string()
+        }
+        (None, Some(from)) => {
+            let (at, none) = match from {
+                "break" => (super::head::last_break(w, &sp), "there is no Break in this Log Space"),
+                "opened" => {
+                    let opened = KEPT.with(|k| k.borrow().as_ref().filter(|m| m.key == sp.key()).and_then(|m| m.opened_at));
+                    (opened.filter(|_| crate::live::is_live(w, sp.id)), "Patterns was not opened yet on this Log Space, or it is not live")
+                }
+                _ => (w.selected.get_untracked().and_then(|row| own_time(&sp.space, row, true)), "no line with a time is selected"),
+            };
+            full_time(at.ok_or(none)?)
+        }
+        _ => return Err("give `since` or `from`".into()),
+    };
+    let only_new = !typed.is_empty() && cx.flag("only_new").unwrap_or(true);
+    w.bottom.since_asked().set(Some((typed.clone(), only_new)));
+    crate::bottom::open_on(w, crate::bottom::FpTab::Patterns);
+    Ok(json!({ "since": typed, "only_new": only_new }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,7 +567,7 @@ mod tests {
     fn the_patterns_commands_are_for_agents_and_take_args() {
         let all = commands();
         let ids: Vec<&str> = all.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids, ["patterns.list", "patterns.values", "patterns.go", "patterns.focus", "patterns.unfocus", "patterns.hide", "patterns.show_again"]);
+        assert_eq!(ids, ["patterns.list", "patterns.values", "patterns.go", "patterns.focus", "patterns.unfocus", "patterns.hide", "patterns.show_again", "patterns.since"]);
         assert!(all.iter().all(|c| !c.palette && !c.args.is_empty() && c.log_only));
     }
 

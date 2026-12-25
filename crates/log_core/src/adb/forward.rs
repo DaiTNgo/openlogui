@@ -95,7 +95,7 @@ async fn find(session: &RemoteSession, device: &str, variable: Option<&str>) -> 
 /// adb's words, the code hidden.
 pub async fn pair_over_ssh(session: &RemoteSession, device: &str, variable: Option<&str>, addr: &str, code: &str) -> Result<String, String> {
     let (path, _) = find(session, device, variable).await?;
-    let quote = crate::remote::shell_quote;
+    let quote = crate::remote_command::shell_quote;
     let out = session.exec(&format!("{} pair {} {}", quote(&path), quote(addr), quote(code))).await?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout).trim(), out.stderr_text().trim());
     if out.exit_status == Some(0) && text.contains("Successfully paired") {
@@ -111,7 +111,7 @@ pub async fn pair_over_ssh(session: &RemoteSession, device: &str, variable: Opti
 /// (design decision 8).
 pub async fn restart_over_ssh(session: &RemoteSession, device: &str, variable: Option<&str>, port: u16, verbose: bool) -> Result<(), String> {
     let (path, _) = find(session, device, variable).await?;
-    let quote = crate::remote::shell_quote;
+    let quote = crate::remote_command::shell_quote;
     let p = if port == 5037 { String::new() } else { format!(" -P {port}") };
     let kill = session.exec(&format!("{}{p} kill-server", quote(&path))).await?;
     if kill.exit_status.is_some_and(|c| c != 0) {

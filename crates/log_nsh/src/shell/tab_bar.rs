@@ -16,6 +16,9 @@
 //! changed, else the Live dot of the Live tab shown; without one, the
 //! tab's mark.
 //!
+//! A tab whose files are being read has a loading bar along its bottom edge (`spaces::reads`); the
+//! bar under the whole strip is for a read that has no tab yet (a new Log Space).
+//!
 //! Nothing on the bar changes width on hover, when a group's agent starts
 //! or ends a call, or when a tab's sign comes or goes: the × of an Agent
 //! Tab, the chip's busy mark and the sign slot keep their room.
@@ -177,7 +180,8 @@ pub fn tab_bar(w: Ws) -> View {
     drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
-            let Some(pct) = w.load_pct.get() else {
+            // The tabs being read each have a bar of their own (`reading_bar`).
+            let Some(pct) = w.load_pct.get().filter(|_| !crate::spaces::reads::all_on_tabs(w)) else {
                 return view().absolute().pointer_events(PointerEvents::None);
             };
             crate::kit::loading_bar("loading-bar", pct, 6, false, "Loading")
@@ -394,7 +398,7 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
     let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| tab_menu(w, i));
     // One sign at most, in a slot of one size whatever it shows.
     let sign = computed(move || sign_of(w, &t, on));
-    tab = tab.child(sign_slot(sign, part, mark, &key)).child(tab_name(&name, on));
+    tab = tab.child(sign_slot(sign, part, mark, &key)).child(tab_name(&name, on)).child(reading_bar(w, t, &name, &key));
     // A tab of a Live Log Space says what its sign shows: it reads while
     // another shows (with its new ERRORs), or its files have new lines.
     if w.spaces.with_untracked(|v| v.iter().any(|e| e.id == id && e.kind == crate::spaces::entry::SpaceKind::Live)) {
@@ -457,6 +461,18 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, revea
             }
         })
         .child(inner)
+}
+
+/// The bar along the bottom edge of a tab whose files are being read: it takes no room, and only
+/// its value changes as the read goes on.
+fn reading_bar(w: Ws, t: TabRef, name: &str, key: &str) -> View {
+    let pct = computed(move || crate::spaces::reads::tab_pct(w, &t));
+    let reads = computed(move || pct.get().is_some());
+    let (id, label) = (format!("tab-loading-{key}"), format!("Loading {name}"));
+    view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).pointer_events(PointerEvents::None).child(when(
+        move || reads.get(),
+        move || live_loading_bar(&id, move || pct.get().unwrap_or(0), 6, false, SharedString::from(label.clone())),
+    ))
 }
 
 /// What a tab's sign slot shows: one sign at most, the first that holds

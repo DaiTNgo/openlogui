@@ -10,7 +10,7 @@
 //! start the file (Parent Lines): it reads them both ways, and the block is
 //! settled when it is added.
 
-use super::{ColumnIndex, FIXED, FilterIndex, MAX_DISTINCT, MISSING, Source, has_timestamp};
+use super::{ColumnIndex, FIXED, FilterIndex, MAX_DISTINCT, MISSING, Source};
 use crate::column_key::ColumnKey;
 use crate::column::FieldMaxChars;
 use crate::model::{FieldKey, LogEntry, Stream};
@@ -50,7 +50,7 @@ impl<'a> LineFacts<'a> {
         let text = |r: std::ops::Range<usize>| entry.raw_line.get(r);
         Self {
             has_time: entry.has_time,
-            timestamp: has_timestamp(entry).then_some(entry.timestamp),
+            timestamp: entry.has_timestamp().then_some(entry.timestamp),
             level: entry.level,
             time_str: entry.time_str(),
             level_text: entry.level_text(),

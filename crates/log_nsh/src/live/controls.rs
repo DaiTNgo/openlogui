@@ -43,13 +43,13 @@ pub(super) fn control_shown(w: Ws, drop_build: bool, f: impl FnOnce(&mut LiveSpa
     control(w, id, drop_build, f)
 }
 
-/// Pause: new lines wait, nothing is lost; the view, Filter and Bottom View
-/// do not change (a build a worker is making now is not taken in).
+/// Pause: new lines wait, the newest Live Window of each file (what leaves is
+/// counted); the view, Filter and Bottom View do not change (a build a worker is making now is not taken in).
 pub fn pause(w: Ws) {
     crate::diagnostics::activity::record("live-pause", "paused".to_string());
     let name = crate::spaces::show::space_name(w);
     if control_shown(w, true, |ls| ls.pause()).is_some() {
-        w.say(format!("Paused {name} — new lines wait, nothing is lost"));
+        w.say(format!("Paused {name} — new lines wait, up to the Live Window"));
     }
 }
 

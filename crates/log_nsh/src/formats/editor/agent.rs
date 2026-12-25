@@ -39,7 +39,8 @@ fn save_changed(w: Ws, mut d: Draft, reread: fn(Ws, u64)) -> Result<Value, Strin
     sync_tabs(w, &done.id);
     finish_write(w, &done, reread);
     let f = find(&done.id)?;
-    Ok(json!({ "id": f.id, "name": f.name, "globs": f.globs, "template": f.template, "fields": fields_of(&f.template), "reader": reader_json(f.reader.as_ref()) }))
+    // Not `id`: that is the Command's own in the answer of `run_command`.
+    Ok(json!({ "format_id": f.id, "name": f.name, "globs": f.globs, "template": f.template, "fields": fields_of(&f.template), "reader": reader_json(f.reader.as_ref()) }))
 }
 
 fn fields_of(template: &str) -> Vec<String> {

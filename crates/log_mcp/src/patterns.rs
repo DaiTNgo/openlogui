@@ -12,7 +12,7 @@ use crate::query::{self, Pick};
 use log_core::model::LogLevel;
 use log_core::pattern::drain::{MAX_PATTERNS, PatternId};
 use log_core::pattern::list::{self, Narrow, Sort};
-use log_core::pattern::of_space::{read_since, sources_of};
+use log_core::space::patterns::{read_since, sources_of};
 use log_core::pattern::recount;
 use log_core::pattern::scan::{LineSource, PatternScan, Progress};
 use log_core::pattern::table::{PatternTable, level_rank};

@@ -24,7 +24,8 @@ pub fn activate_tab(w: Ws, i: usize) {
 ///
 /// An Agent Tab's View goes with its tab; its Log Space keeps its lines
 /// while another tab (the user's or an Agent Tab) has it, within the
-/// Warm Tab Budget as any tab left (rule 44).
+/// Warm Tab Budget as any tab left (rule 44). What was being read for
+/// the tab only stops.
 pub fn close_tab(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
     crate::diagnostics::activity::record("close-tab", format!("tab {} of {}", i + 1, w.tabs.with_untracked(|v| v.len())));
@@ -54,6 +55,7 @@ pub fn close_tab(w: Ws, i: usize) {
         });
     }
     let_go_unless_tabbed(w, t.space);
+    crate::spaces::reads::tab_closed(w, &t);
 }
 
 /// Close Other Tabs: every tab of the user's but `keep` and the pinned

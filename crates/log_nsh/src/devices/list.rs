@@ -21,7 +21,6 @@ use crate::devices::side;
 use crate::devices::start_rename;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
-use log_core::device::Kind;
 use log_core::device;
 use std::time::Duration;
 use super::edit;
@@ -108,7 +107,7 @@ pub fn activate(w: Ws, name: &str, key: &str) {
 /// of a Device that cannot Edit. A file over [`edit::BIG_FILE`] asks first:
 /// Open a copy or Edit anyway.
 pub fn open_default(w: Ws, name: &str, path: &str) {
-    let ssh = w.dev.get(name).is_some_and(|d| d.kind == Kind::Ssh);
+    let ssh = w.dev.get(name).is_some_and(|d| d.kind.has_full_files());
     if !ssh || is_archive(path) {
         open_files(w, name, vec![path.to_string()], None);
         return;
@@ -167,7 +166,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                 return;
             }
             let dir2 = dir.clone();
-            let listed = blocking(move || device::remote().list(&d, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let listed = blocking(move || device::remote().need_files(&d)?.list(&d, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
             if !first && !w.dev.rt_with(&n, |rt| rt.waiting_logs.contains(&dir)) {
                 return;
             }

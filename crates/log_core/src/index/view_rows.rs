@@ -9,11 +9,12 @@
 //!   their source when needed.
 
 use super::meta::{LineMeta, NO_TIME};
-use crate::chunked::Chunked;
+use crate::chunked::{CHUNK, Chunked};
 use crate::model::LogEntry;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
-use std::sync::Arc;
+use std::ops::Deref;
+use std::sync::{Arc, OnceLock};
 
 /// Bits of a packed row that hold the line.
 const LINE_BITS: u32 = 48;
@@ -37,7 +38,7 @@ pub enum ViewRows {
     /// A Log Space: the merged rows, packed. Shared in chunks, so a Scan or
     /// a count of the rows takes them without a copy, and rows added to a
     /// copy (a Live Log Space's new rows) copy at most one chunk.
-    Merged(Chunked<u64>),
+    Merged(MergedRows),
 }
 
 impl Default for ViewRows {
@@ -113,17 +114,13 @@ impl ViewRows {
     }
 
     /// The row showing line `line` of file `file`: the inverse of `get`.
-    /// O(1) for a File View, a scan for a Log Space.
+    /// O(1) for a File View. A Log Space finds the chunk of rows that can
+    /// hold the line by halves ([`Places`], made at the first call) and looks
+    /// only there, so it can be called in a loop.
     pub fn row_of(&self, file: usize, line: usize) -> Option<usize> {
         match self {
             Self::File { lines } => (file == 0 && line < *lines).then_some(line),
-            Self::Merged(rows) => {
-                let want = pack(file, line);
-                let at = rows.iter().position(|&r| r == want);
-                #[cfg(test)]
-                looked::add(at.map_or(rows.len(), |n| n + 1));
-                at
-            }
+            Self::Merged(rows) => rows.row_of(file, line),
         }
     }
 
@@ -162,6 +159,167 @@ impl ViewRows {
             }
         }
         out
+    }
+}
+
+/// The merged rows of a Log Space, packed, and where each file's lines are
+/// among them once a line was looked for.
+#[derive(Debug, Clone, Default)]
+pub struct MergedRows {
+    rows: Chunked<u64>,
+    /// Of the full chunks of `rows`; made at the first [`Self::row_of`].
+    places: OnceLock<Arc<Places>>,
+    /// The places of the rows these were made from, and how many of their
+    /// chunks are still the first ones here: only the later chunks are read
+    /// when `places` is made (a Live batch adds rows to a copy).
+    before: Option<(Arc<Places>, usize)>,
+}
+
+impl MergedRows {
+    /// Keeps the first `len` rows.
+    fn truncate(&mut self, len: usize) {
+        if len < self.rows.len() {
+            self.changed_from(len);
+            self.rows.truncate(len);
+        }
+    }
+
+    /// Adds `more` after the rows.
+    fn extend(&mut self, more: Vec<u64>) {
+        self.changed_from(self.rows.len());
+        self.rows.extend(more);
+    }
+
+    /// The rows from `from` on are to change: what is known of the full
+    /// chunks above it holds.
+    fn changed_from(&mut self, from: usize) {
+        let full = from / CHUNK;
+        if let Some(places) = self.places.take() {
+            let chunks = places.chunks.min(full);
+            self.before = Some((places, chunks));
+        } else if let Some((_, chunks)) = &mut self.before {
+            *chunks = (*chunks).min(full);
+        }
+    }
+
+    /// The row of line `line` of file `file`.
+    fn row_of(&self, file: usize, line: usize) -> Option<usize> {
+        let places = self.places.get_or_init(|| Places::of(&self.rows, self.before.as_ref()));
+        let want = pack(file, line);
+        // The rows after the last full chunk are fewer than one: always looked at.
+        places.chunks_of(file, line).chain([places.chunks]).find_map(|n| {
+            let chunk = self.rows.chunk(n);
+            let at = chunk.iter().position(|&r| r == want);
+            #[cfg(test)]
+            looked::add(at.map_or(chunk.len(), |i| i + 1));
+            at.map(|i| n * CHUNK + i)
+        })
+    }
+}
+
+impl Deref for MergedRows {
+    type Target = Chunked<u64>;
+
+    fn deref(&self) -> &Chunked<u64> {
+        &self.rows
+    }
+}
+
+impl From<Vec<u64>> for MergedRows {
+    fn from(rows: Vec<u64>) -> Self {
+        Self { rows: rows.into(), ..Self::default() }
+    }
+}
+
+/// By the rows alone: what was looked for in them does not count.
+impl PartialEq for MergedRows {
+    fn eq(&self, o: &Self) -> bool {
+        self.rows == o.rows
+    }
+}
+
+impl Eq for MergedRows {}
+
+/// Which lines of each file are in each full chunk of merged rows, for
+/// [`ViewRows::row_of`]. One [`Stretch`] per file and chunk, not a row number
+/// per line: 100 million rows of one file are about 24,000 of them (1 MB,
+/// where the rows are 800 MB).
+#[derive(Debug, Default)]
+struct Places {
+    /// By file, its stretches from the first chunk to the last.
+    files: Vec<Vec<Stretch>>,
+    /// The full chunks read.
+    chunks: usize,
+}
+
+/// The lines of one file in one chunk of rows.
+#[derive(Debug, Clone, Copy)]
+struct Stretch {
+    chunk: usize,
+    /// The first and the last line there. Not every line between has to be.
+    first: usize,
+    last: usize,
+    /// The last line of the file in this chunk or any above it.
+    last_above: usize,
+    /// The first line of the file in this chunk or any below it.
+    first_below: usize,
+}
+
+impl Places {
+    /// The places in the full chunks of `rows`; `before` as [`MergedRows::before`].
+    fn of(rows: &Chunked<u64>, before: Option<&(Arc<Places>, usize)>) -> Arc<Self> {
+        let chunks = rows.len() / CHUNK;
+        let (mut files, from): (Vec<Vec<Stretch>>, usize) = match before {
+            Some((p, kept)) if *kept == chunks && p.chunks == chunks => return p.clone(),
+            Some((p, kept)) => (p.files.iter().map(|s| s[..s.partition_point(|s| s.chunk < *kept)].to_vec()).collect(), *kept),
+            None => (Vec::new(), 0),
+        };
+        for n in from..chunks {
+            let chunk = rows.chunk(n);
+            #[cfg(test)]
+            looked::add(chunk.len());
+            for &row in chunk {
+                let (file, line) = unpack(row);
+                if files.len() <= file {
+                    files.resize_with(file + 1, Vec::new);
+                }
+                let stretches = &mut files[file];
+                match stretches.last_mut().filter(|s| s.chunk == n) {
+                    Some(s) => {
+                        s.first = s.first.min(line);
+                        s.last = s.last.max(line);
+                    }
+                    None => stretches.push(Stretch { chunk: n, first: line, last: line, last_above: 0, first_below: 0 }),
+                }
+            }
+        }
+        for stretches in &mut files {
+            let mut last = 0;
+            for s in stretches.iter_mut() {
+                last = s.last.max(last);
+                s.last_above = last;
+            }
+            let mut first = usize::MAX;
+            for s in stretches.iter_mut().rev() {
+                first = s.first.min(first);
+                s.first_below = first;
+            }
+        }
+        Arc::new(Self { files, chunks })
+    }
+
+    /// The chunks that can hold line `line` of file `file`, from the top. One,
+    /// where the rows of the file are in line order. A Row Order may put them
+    /// out of it (the lines of one tick in Received): then a few that lie
+    /// together, and no line that is there is missed.
+    fn chunks_of(&self, file: usize, line: usize) -> impl Iterator<Item = usize> + '_ {
+        let stretches = self.files.get(file).map_or(&[][..], Vec::as_slice);
+        let from = stretches.partition_point(|s| s.last_above < line);
+        stretches[from..]
+            .iter()
+            .take_while(move |s| s.first_below <= line)
+            .filter(move |s| s.first <= line && line <= s.last)
+            .map(|s| s.chunk)
     }
 }
 
@@ -584,6 +742,68 @@ mod tests {
                 assert_eq!(view.rows_of(&wanted, from), after);
             }
         }
+    }
+
+    /// Every line of `view` at its row, and none that is not there.
+    fn finds_each_line(view: &ViewRows, why: &str) {
+        for row in (0..view.len()).step_by(97).chain(view.len().checked_sub(1)) {
+            let (file, line) = view.get(row).unwrap();
+            assert_eq!(view.row_of(file, line), Some(row), "{why}: line {line} of {file}");
+        }
+        assert_eq!((view.row_of(0, 1 << 40), view.row_of(9, 0)), (None, None), "{why}");
+    }
+
+    /// `n` rows of three files in turn from line `from` of each. With `mixed`,
+    /// each run of 300 rows is upside down, as a tick whose times go back is.
+    fn in_turn(from: usize, n: usize, mixed: bool) -> Vec<u64> {
+        let mut rows: Vec<u64> = (0..n).map(|i| pack(i % 3, from + i / 3)).collect();
+        if mixed {
+            rows.chunks_mut(300).for_each(<[u64]>::reverse);
+        }
+        rows
+    }
+
+    #[test]
+    fn row_of_holds_as_rows_are_added_and_cut() {
+        for mixed in [false, true] {
+            let mut view = ViewRows::merged(in_turn(0, CHUNK * 3 + 700, mixed));
+            finds_each_line(&view, "made");
+            // Added to a copy: the one it came from is as it was.
+            let was = view.clone();
+            view.extend(in_turn(50_000, CHUNK * 2, mixed));
+            finds_each_line(&view, "added to");
+            assert_eq!((was.row_of(1, 50_000), view.row_of(1, 50_000).is_some()), (None, true));
+            finds_each_line(&was, "the one copied");
+            // Cut inside a chunk, then other rows: the lines cut are gone.
+            view.truncate(CHUNK + 10);
+            let (file, line) = was.get(CHUNK + 10).unwrap();
+            assert_eq!(view.row_of(file, line), None);
+            view.extend(in_turn(90_000, CHUNK * 2 + 5, mixed));
+            finds_each_line(&view, "cut and added to");
+            // Changed twice with no look between.
+            view.truncate(CHUNK * 2);
+            view.truncate(5);
+            view.extend(in_turn(70_000, CHUNK + 1, mixed));
+            finds_each_line(&view, "changed twice");
+            // The first lines left (a Live Window's trim): a list of its own, from line 0 again.
+            finds_each_line(&ViewRows::merged(in_turn(0, CHUNK + 9, mixed)), "made again");
+        }
+        finds_each_line(&ViewRows::merged(Vec::new()), "no rows");
+    }
+
+    #[test]
+    fn row_of_in_a_loop_reads_the_rows_once() {
+        let n = CHUNK * 50;
+        let mut view = ViewRows::merged(in_turn(0, n, false));
+        looked::take();
+        for i in 0..1000 {
+            assert!(view.row_of(i % 3, i * 60).is_some());
+        }
+        assert!(looked::take() <= n + 1000 * CHUNK, "one pass, then a chunk for each line");
+        // A batch at the end: the chunks above it are not read again.
+        view.extend(in_turn(n, CHUNK, false));
+        assert!(view.row_of(0, n).is_some());
+        assert!(looked::take() <= 3 * CHUNK);
     }
 
     #[test]

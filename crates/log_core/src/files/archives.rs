@@ -147,10 +147,20 @@ impl Progress {
         }
     }
 
-    /// Stops the unpacking: what was being written is not kept. The hook for a Stop button (not wired yet).
-    #[allow(dead_code)] // kept for the Stop button; nothing calls it yet (cannot tell without the compiler)
+    /// Stops the opening: the unpacking (what was being written is not kept)
+    /// and the Indexing after it, which is given [`Progress::cancel_flag`].
     pub fn cancel(&self) {
-        self.unpacking.cancel.store(true, Ordering::Relaxed);
+        self.unpacking.cancel.store(true, Ordering::Release);
+    }
+
+    /// Whether it was stopped.
+    pub fn cancelled(&self) -> bool {
+        self.unpacking.cancel.load(Ordering::Acquire)
+    }
+
+    /// What [`Progress::cancel`] sets.
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.unpacking.cancel.clone()
     }
 
     /// `archive` is being unpacked until the guard drops.
@@ -248,6 +258,33 @@ fn unpacked_from_in(config: &Path, archives: &[PathBuf]) -> UnpackedFrom {
             let files: Vec<PathBuf> = lines.iter().filter(|l| l.archive == at).flat_map(|l| l.entries.iter().map(|(_, rel)| l.folder.join(rel))).collect();
             (!files.is_empty()).then(|| (a.clone(), files))
         })
+        .collect()
+}
+
+/// One Archive the register knows, and the Unpacked Files that came from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub archive: PathBuf,
+    /// The folder holding them.
+    pub folder: PathBuf,
+    pub files: Vec<PathBuf>,
+}
+
+/// Every Archive of the register, the one unpacked last first. A hint, as the
+/// register is: the files are the user's and may be gone. Blocking.
+pub fn known() -> Vec<Known> {
+    known_in(&crate::files::picker::config_dir())
+}
+
+fn known_in(config: &Path) -> Vec<Known> {
+    let lines = {
+        let _lock = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        read_ledger(config)
+    };
+    lines
+        .into_iter()
+        .rev()
+        .map(|l| Known { files: l.entries.iter().map(|(_, rel)| l.folder.join(rel)).collect(), archive: l.archive, folder: l.folder })
         .collect()
 }
 
@@ -529,7 +566,7 @@ struct Line {
     entries: Vec<(String, PathBuf)>,
 }
 
-use crate::files::config_file::{esc as escape, unesc as unescape};
+use crate::files::config_file::{ConfigFile, esc as escape, unesc as unescape};
 
 fn path_text(p: &Path) -> String {
     escape(&p.to_string_lossy())
@@ -561,17 +598,12 @@ impl Line {
     }
 }
 
-fn read_ledger(config: &Path) -> Vec<Line> {
-    crate::fail::read_config(&config.join(LEDGER), "archive ledger").unwrap_or_default().lines().filter_map(Line::parse).collect()
+fn ledger(config: &Path) -> ConfigFile {
+    ConfigFile::at(config.join(LEDGER), "archive ledger").lines(|line| Line::parse(line).is_some())
 }
 
-fn write_ledger(config: &Path, lines: &[Line]) -> std::io::Result<()> {
-    std::fs::create_dir_all(config)?;
-    let mut text: String = lines.iter().map(Line::text).collect::<Vec<_>>().join("\n");
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    crate::fs_util::write_atomic(&config.join(LEDGER), text.as_bytes())
+fn read_ledger(config: &Path) -> Vec<Line> {
+    ledger(config).text().lines().filter_map(Line::parse).collect()
 }
 
 /// The line of exactly this Archive (path, size and mtime), if there is one.
@@ -588,7 +620,7 @@ fn record(config: &Path, line: Line) {
     let mut lines = read_ledger(config);
     lines.retain(|l| l.archive != line.archive && l.archive.exists());
     lines.push(line);
-    let _ = write_ledger(config, &lines);
+    ledger(config).save(&lines.iter().map(|l| l.text() + "\n").collect::<String>());
 }
 
 #[cfg(test)]
@@ -700,6 +732,22 @@ mod tests {
         let kept = std::fs::canonicalize(&bundle).unwrap();
         std::fs::remove_file(&bundle).unwrap();
         assert_eq!(unpacked_from_in(&dir.join("config"), std::slice::from_ref(&kept))[&kept], opened.paths);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_register_lists_every_archive_the_last_unpacked_first() {
+        let dir = temp("known");
+        assert!(known_in(&dir.join("config")).is_empty());
+        let (bundle, other) = (dir.join("bundle.zip"), dir.join("other.zip"));
+        zip(&bundle, &[("a.log", "one\n"), ("b.log", "two\n")]);
+        zip(&other, &[("c.log", "three\n")]);
+        let first = open(&dir, &[&bundle]).unwrap();
+        let second = open(&dir, &[&other]).unwrap();
+        let known = known_in(&dir.join("config"));
+        assert_eq!(known.iter().map(|k| k.files.clone()).collect::<Vec<_>>(), [second.paths, first.paths]);
+        assert_eq!(known[1].archive, std::fs::canonicalize(&bundle).unwrap());
+        assert_eq!(known[1].folder, first.reports[0].folder);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -972,6 +1020,10 @@ mod tests {
         // Lines that are not lines are skipped.
         std::fs::write(config.join(LEDGER), "junk\n\n1\t2\n").unwrap();
         assert!(read_ledger(&config).is_empty());
+        // They stay in the file, after the lines of this version.
+        record(&config, one.clone());
+        assert_eq!(read_ledger(&config), [one.clone()]);
+        assert_eq!(read(&config.join(LEDGER)), format!("{}\njunk\n1\t2\n", one.text()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

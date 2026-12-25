@@ -161,7 +161,7 @@ impl Calls {
         let Some(kind) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == t.space).map(|e| e.kind)) else { return Ok(()) };
         let dormant = reread && crate::live::call::is_dormant(w, t.space);
         if dormant && kind == SpaceKind::Live {
-            if let Some(dev) = crate::mcp::groups::live_device(w, t.space) {
+            for dev in crate::live::reopen_devices(w, t.space) {
                 gate(w, Level::Devices, Some(&dev)).map_err(|why| format!("Agent Tab {} read nothing since its last call (Dormant): reading it again connects to {dev}. {why}", tab_id(view)))?;
             }
         }
@@ -172,7 +172,9 @@ impl Calls {
         if dormant {
             let actor = actor_of(w, t.group);
             match kind {
-                SpaceKind::Live => acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space))),
+                SpaceKind::Live => {
+                    acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space)));
+                }
                 SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(t.space),
                     Vec::new(),
                     None,

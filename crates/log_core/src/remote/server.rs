@@ -2,6 +2,7 @@
 //! by every Project. A Server may go through another Server (a Jump Server),
 //! up to four levels deep.
 
+use crate::files::config_file::ConfigFile;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -674,22 +675,18 @@ impl ServerStore {
     }
 
     pub fn load(path: &Path) -> Self {
-        let mut store: Self = crate::fail::read_json(path, "servers");
+        let mut store: Self = ConfigFile::at(path, "devices").read_json().unwrap_or_default();
         for s in &mut store.servers {
             s.sync_route();
         }
         store
     }
 
+    /// A failure is logged.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
         self.back_up_before_new_sign_in(path);
         self.back_up_before_new_route(path);
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        crate::fs_util::write_atomic(path, json.as_bytes())
+        ConfigFile::at(path, "devices").save_json(self)
     }
 
     /// The first time a Server with a Proxy or a Proxy command is about to be written, keep the

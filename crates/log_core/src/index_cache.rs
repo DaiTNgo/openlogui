@@ -173,13 +173,21 @@ pub fn keep(path: &Path, options: &IndexOptions, file: &IndexedFile, started: In
     }
 }
 
+/// `Interrupted` when `options.cancel` was set meanwhile (`stopped`).
 fn index(source: Arc<dyn ByteSource>, options: IndexOptions) -> std::io::Result<IndexedFile> {
-    IndexedFile::index_now(source, options).map_err(std::io::Error::other)
+    let cancel = options.cancel.clone();
+    IndexedFile::index_now(source, options).map_err(|e| if cancel.load(Ordering::Acquire) { stopped() } else { std::io::Error::other(e) })
+}
+
+/// The error of a read that nobody wants any more (`IndexOptions::cancel`).
+pub fn stopped() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Interrupted, "reading it was stopped")
 }
 
 /// `indexed` with the Index Cache `c`; `keep` are the files whose caches
 /// stay whatever the limit. The cache is written on a thread of its own
-/// with `background`, else before this returns.
+/// with `background`, else before this returns. A read cancelled meanwhile
+/// (`IndexOptions::cancel`) fails, and nothing of it is written.
 pub fn indexed_through(c: &IndexCache, path: &Path, options: IndexOptions, keep: Vec<String>, background: bool) -> std::io::Result<IndexedFile> {
     let source = source_of(path);
     let key = cache::content_key(&options);
@@ -217,6 +225,10 @@ fn from_cache(c: &IndexCache, name: &str, key: &str, source: &Arc<dyn ByteSource
     indexed.take_saved(saved, len);
     let file = IndexedFile::new(source.clone(), indexed, options.clone());
     loop {
+        // Nobody wants it any more: `index` says so at once.
+        if options.cancel.load(Ordering::Acquire) {
+            return None;
+        }
         match file.extend() {
             Ok(Extended::Appended { more: true, .. }) => continue,
             Ok(Extended::Appended { .. } | Extended::Same) => {
@@ -349,6 +361,23 @@ mod tests {
         let again = indexed_through(&c, &p, format(), Vec::new(), false).unwrap();
         assert_eq!(lines(&again), lines(&first));
         assert_eq!(again.max_chars(), first.max_chars());
+    }
+
+    #[test]
+    fn a_read_that_was_stopped_gives_no_file_and_writes_no_cache() {
+        let d = Dir::new("stopped");
+        let p = d.0.join("api.log");
+        write_lines(&p, 0, 3000, false);
+        let c = store_in(&d);
+        let stopped = || IndexOptions { cancel: Arc::new(AtomicBool::new(true)), ..format() };
+        let kind = || indexed_through(&c, &p, stopped(), Vec::new(), false).err().map(|e| e.kind());
+        assert_eq!(kind(), Some(std::io::ErrorKind::Interrupted));
+        assert!(c.lines_of(&name_of(&p)).is_none());
+        // Nor is what the cache holds of it given; the cache stays for the next read.
+        let whole = indexed_through(&c, &p, format(), Vec::new(), false).unwrap();
+        write_now(&c, &p, &whole, &format());
+        assert_eq!(kind(), Some(std::io::ErrorKind::Interrupted));
+        assert_eq!(c.lines_of(&name_of(&p)), Some(whole.len()));
     }
 
     #[test]

@@ -8,18 +8,22 @@ use crate::otel::traces::drag_range;
 use crate::otel::traces::dragged;
 use crate::kit::*;
 use crate::ws::*;
+use log_core::files::config_file::ConfigFile;
 use nsh_core::prelude::*;
 
 // ----- the splitters --------------------------------------------------------------------
 
-/// The config file the widths are kept in, for the whole app.
-pub(super) const WIDTHS_FILE: &str = "otel_tab.tsv";
 /// A splitter's strip: the Column Header handle's (`kit::strip`).
 pub(super) const SPLIT_W: f32 = crate::kit::HANDLE_W;
 
+/// The config file the widths are kept in, for the whole app.
+fn file() -> ConfigFile {
+    ConfigFile::named("otel_tab.tsv", "OpenTelemetry widths").lines(|line| line.split_once('\t').is_some_and(|(k, _)| matches!(k.trim(), "list" | "detail" | "name")))
+}
+
 /// The widths kept from before (the defaults when there are none).
 pub fn load_widths() -> Widths {
-    log_core::files::config_file::read(WIDTHS_FILE).map(|t| Widths::from_text(&t)).unwrap_or_default()
+    Widths::from_text(&file().text())
 }
 
 pub(super) fn set_width(w: Ws, s: Split, v: f32) {
@@ -27,7 +31,7 @@ pub(super) fn set_width(w: Ws, s: Split, v: f32) {
     let now = was.with(s, v);
     if now != was {
         w.bottom.set_otel_widths(now);
-        log_core::files::config_file::write(WIDTHS_FILE, &now.to_text());
+        file().save(&now.to_text());
     }
 }
 

@@ -4,6 +4,7 @@
 use super::Tab;
 use super::details::{DETAILS_MAX_W, DETAILS_W};
 use crate::kit::*;
+use log_core::files::config_file::ConfigFile;
 use nsh_core::prelude::*;
 
 /// The least width of the group that takes the details beside the list.
@@ -17,8 +18,6 @@ pub(super) const BELOW_MAX: f32 = 0.58;
 const ROWS_KEPT: f32 = 3.0;
 /// The group's width before it is measured: one with the details beside the list.
 pub(super) const UNMEASURED_W: f32 = 1200.0;
-/// The config file the details' width is kept in, for the whole app.
-const WIDTH_FILE: &str = "patterns.tsv";
 
 pub(super) fn is_beside(width: f32) -> bool {
     width >= BESIDE_W
@@ -52,20 +51,25 @@ pub(super) fn list_min_h(under: bool, hidden: bool) -> f32 {
     }
 }
 
+/// The config file the details' width is kept in, for the whole app: a number on a line of its own.
+fn file() -> ConfigFile {
+    ConfigFile::named("patterns.tsv", "Patterns width").lines(|line| line.trim().parse::<f32>().is_ok())
+}
+
 fn from_text(text: &str) -> Option<f32> {
-    text.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0)
+    text.lines().find_map(|line| line.trim().parse::<f32>().ok()).filter(|v| v.is_finite() && *v > 0.0)
 }
 
 /// The width kept from before.
 pub(super) fn load() -> Option<f32> {
-    log_core::files::config_file::read(WIDTH_FILE).and_then(|t| from_text(&t))
+    from_text(&file().text())
 }
 
 /// Keeps `v` (`None`: the usual width).
 fn keep(tab: Tab, v: Option<f32>) {
     if tab.kept.get_untracked() != v {
         tab.kept.set(v);
-        log_core::files::config_file::write(WIDTH_FILE, &v.map_or(String::new(), |v| format!("{v}\n")));
+        file().save(&v.map_or(String::new(), |v| format!("{v}\n")));
     }
 }
 
@@ -132,5 +136,8 @@ mod tests {
         assert_eq!(from_text(""), None);
         assert_eq!(from_text("wide"), None);
         assert_eq!(from_text("-3"), None);
+        // A line of a newer version stays after it, and is no width.
+        assert_eq!(from_text("420\nlist\t300\n"), Some(420.0));
+        assert_eq!(from_text("list\t300\n"), None);
     }
 }

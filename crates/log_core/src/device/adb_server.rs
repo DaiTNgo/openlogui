@@ -85,7 +85,7 @@ impl AdbRemote {
                 let (device, on_device) = (device.clone(), device.clone());
                 let bytes = self.rt_block(async move {
                     let session = source.session().await?;
-                    let quoted = if path.contains('$') { path.clone() } else { crate::remote::shell_quote(&path) };
+                    let quoted = if path.contains('$') { path.clone() } else { crate::remote_command::shell_quote(&path) };
                     let out = session.exec(&format!("cat {quoted}")).await?;
                     if out.exit_status.is_some_and(|c| c != 0) {
                         return Err(format!("No adb log on {on_device}: {}", out.stderr_text().trim()));

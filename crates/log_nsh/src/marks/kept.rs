@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn bookmarks_kept_by_row_go_to_the_first_record_and_new_ones_keep_theirs() {
         use crate::spaces::timeline::{Reading, SpaceFile};
-        use log_core::space_view::ParsedFile;
+        use log_core::parsed_file::ParsedFile;
         let line = r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"one"}},{"body":{"stringValue":"two"}}]}]}]}"#;
         let files = vec![SpaceFile::read("api.log".to_string(), "/x/api.log".into(), ParsedFile::from_text(&format!("plain\n{line}\nlast\n")))];
         let sp = Space::of_read("s".into(), files, Reading::default(), 4, 2);

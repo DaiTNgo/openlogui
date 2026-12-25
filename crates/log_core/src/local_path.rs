@@ -3,7 +3,7 @@
 //! Splitting is by path rules, not by `/`: on Windows both `\` and `/`
 //! separate and `C:\` is a root. The rules are chosen by [`PathStyle`] so the
 //! Windows ones can be tested on any platform. Remote paths always split on
-//! `/` and do not use this module.
+//! `/`: see `device_path`.
 
 /// Which platform's rules a local path follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

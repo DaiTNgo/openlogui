@@ -1,6 +1,6 @@
 //! How a Terminal Command runs: its steps expanded (`/name args` into
 //! shell commands, `{1}` `{args}` `{device}` filled), then run in order on
-//! the Device (`device::Remote::exec`), what they print said into a [`Sink`]:
+//! the Device (`device::Exec::exec`), what they print said into a [`Sink`]:
 //! the Terminal's console, or a Commands tab. A shell step no longer wanted
 //! ([`Sink::live`] false: Stop, its tab closed, an MCP call's `timeout_s`
 //! up) is ended on the Device, not only hidden: no thread or remote

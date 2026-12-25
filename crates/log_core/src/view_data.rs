@@ -8,8 +8,7 @@ use crate::index::view_rows::{ViewRows, unpack};
 use crate::marker::TextMarker;
 use crate::model::LogEntry;
 use crate::rows::{RowRef, Rows};
-use crate::index::file::IndexedFile;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::{FileEntries, ParsedFile};
 use crate::workspace::log_space::LogFile;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -104,50 +103,6 @@ impl ViewData {
     fn bind_files<'a>(&'a self, files: impl Fn(&str) -> Option<FileEntries<'a>>) -> BoundRows<'a> {
         let entries = self.files.iter().map(|f| files(&f.file_id).unwrap_or(FileEntries::Empty)).collect();
         BoundRows { data: self, entries }
-    }
-}
-
-/// Where a file's entries are: read again from the file through its Line
-/// Index, or none (a file not read).
-#[derive(Clone, Copy)]
-pub enum FileEntries<'a> {
-    Empty,
-    Indexed(&'a IndexedFile),
-}
-
-impl<'a> FileEntries<'a> {
-    /// The entry at `pos`.
-    fn get(&self, pos: usize) -> Option<RowRef<'a>> {
-        match self {
-            FileEntries::Empty => None,
-            FileEntries::Indexed(file) => file.entry(pos).map(RowRef::Shared),
-        }
-    }
-
-    /// The entry at `pos` if nothing has to be read for it.
-    fn cached(&self, pos: usize) -> Option<RowRef<'a>> {
-        match self {
-            FileEntries::Empty => None,
-            FileEntries::Indexed(file) => file.cached_entry(pos).map(RowRef::Shared),
-        }
-    }
-
-    // What the view asks of a line without reading it: from its `LineMeta`.
-
-    /// The line's number in its file and its Generation.
-    fn line_number(&self, pos: usize) -> Option<(usize, u32)> {
-        match self {
-            FileEntries::Empty => None,
-            FileEntries::Indexed(file) => file.line_number(pos),
-        }
-    }
-
-    /// Whether the line is a Continuation Line.
-    fn continues(&self, pos: usize) -> bool {
-        match self {
-            FileEntries::Empty => false,
-            FileEntries::Indexed(file) => file.meta(pos).is_some_and(|m| m.parent_dist > 0),
-        }
     }
 }
 

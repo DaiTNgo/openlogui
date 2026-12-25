@@ -33,20 +33,20 @@ pub struct IndexedFile {
     /// one.
     generations: Mutex<Vec<GenerationStart>>,
     /// Breaks above lines inside a Generation, by position.
-    marks: Mutex<std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>>,
+    marks: Mutex<std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>>,
     /// The output each line of a Remote Command came from, by position.
     streams: Mutex<super::meta::Runs<Option<crate::model::Stream>>>,
     /// Breaks below lines, by position: where a Remote Copy's read stopped.
-    marks_after: Mutex<std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>>,
+    marks_after: Mutex<std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>>,
 }
 
 /// What placing the entries of a block takes of its file, each locked once
 /// for the whole block.
 struct Placing<'a> {
     generations: &'a [GenerationStart],
-    marks: &'a std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>,
+    marks: &'a std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>,
     streams: &'a super::meta::Runs<Option<crate::model::Stream>>,
-    marks_after: &'a std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>,
+    marks_after: &'a std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>,
 }
 
 /// Most bytes `IndexedFile::extend` indexes in one call.
@@ -62,14 +62,14 @@ pub(crate) struct GenerationStart {
     pub(crate) first_number: usize,
     /// Its number, as the file's Markers count Generations.
     pub(crate) generation: u32,
-    mark: Option<Arc<crate::live::BreakMark>>,
+    mark: Option<Arc<crate::breaks::BreakMark>>,
 }
 
 /// What the indexed part of a file was: which file, how long, and a hash of
 /// its first and last `FINGERPRINT_BYTES`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fingerprint {
-    pub(crate) identity: Option<crate::live::local::FileId>,
+    pub(crate) identity: Option<crate::fs_util::FileId>,
     pub(crate) len: u64,
     pub(crate) head: u64,
     pub(crate) tail: u64,
@@ -307,11 +307,15 @@ impl IndexedFile {
         entry.break_after = placing.marks_after.get(&n).cloned();
     }
 
-    /// Index all of `source` now, on this thread.
+    /// Index all of `source` now, on this thread. Fails when
+    /// `IndexOptions::cancel` was set meanwhile: the lines read till then are
+    /// not the file, and are not given.
     pub fn index_now(source: Arc<dyn ByteSource>, options: IndexOptions) -> Result<Self, String> {
         let (data, outcome, utf16) = index_all_utf16(&*source, &options);
-        if let Outcome::Failed(error) = outcome {
-            return Err(error);
+        match outcome {
+            Outcome::Done => {}
+            Outcome::Cancelled => return Err("reading it was stopped".to_string()),
+            Outcome::Failed(error) => return Err(error),
         }
         let indexed = Indexed::from_data(data);
         if utf16 {
@@ -565,7 +569,7 @@ impl IndexedFile {
         range: std::ops::Range<usize>,
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        test: &crate::line_test::LineTest,
+        test: &super::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         let end = range.end.min(self.len());
         if range.start >= end {
@@ -597,7 +601,7 @@ impl IndexedFile {
         lines: &[usize],
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        test: &crate::line_test::LineTest,
+        test: &super::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         if lines.is_empty() {
             return Some(Vec::new());
@@ -848,7 +852,7 @@ impl IndexedFile {
         parser.set_format(self.options.format.clone());
         let mut timed = |(n, us): (usize, i64)| {
             if data.file.meta.get(n)?.flags & ARRIVAL != 0 {
-                return Some((super::meta::seconds(us), super::arrival::arrival_text(us)));
+                return Some((crate::clock::seconds(us), crate::clock::arrival_text(us)));
             }
             let e = read_entries(&*source, &data.file, n..n + 1, &mut parser).ok()?.pop()?;
             Some((e.timestamp, e.time_str().to_string()))
@@ -887,7 +891,7 @@ pub(crate) fn fingerprint_of(source: &dyn ByteSource, end: u64) -> Fingerprint {
 mod tests {
     use super::*;
     use crate::index::{DiskSource, HandleBudget};
-    use crate::space_view::ParsedFile;
+    use crate::parsed_file::ParsedFile;
     use std::io::Write;
 
     fn open(path: &std::path::Path) -> IndexedFile {
@@ -1039,7 +1043,7 @@ mod tests {
                 &|n| {
                     seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
+                &crate::index::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected: Vec<usize> = (0..indexed.len()).filter(|n| n % 11 == 0).collect();
@@ -1056,7 +1060,7 @@ mod tests {
                 &|n| {
                     sel_seen.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
                 },
-                &crate::line_test::LineTest::each(&|s| s.contains("target-token")),
+                &crate::index::line_test::LineTest::each(&|s| s.contains("target-token")),
             )
             .unwrap();
         let expected_sel: Vec<usize> = selected.iter().copied().filter(|n| n % 11 == 0).collect();
@@ -1065,7 +1069,7 @@ mod tests {
         assert!(indexed.cached_entry(0).is_none(), "scan_selected_raw must not pollute RowCache");
 
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
-        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
+        assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::index::line_test::LineTest::each(&|_| true)).is_none());
+        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &crate::index::line_test::LineTest::each(&|_| true)).is_none());
     }
 }

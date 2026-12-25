@@ -14,8 +14,9 @@
 //! - [`list`]: the rows of the list, their order and what narrows them.
 //! - [`values`]: the values behind a wildcard.
 //! - [`slots`]: the name, kind and group order of each wildcard.
-//! - [`of_space`]: what mining needs of a Log Space.
 //! - [`scan`]: the background Scan that feeds the table, and Live batches.
+//!
+//! What mining needs of a Log Space is `space::patterns`.
 //!
 //! Compare (`compare::normalize`) is called, not changed.
 
@@ -23,7 +24,6 @@ pub mod counts;
 pub mod drain;
 pub mod list;
 pub mod mask;
-pub mod of_space;
 pub mod recount;
 pub mod scan;
 pub mod slots;

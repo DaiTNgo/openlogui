@@ -3,7 +3,7 @@
 //! this Device" box, a Route that runs a command, and the edits of a Device agents never make.
 //! The window's gate (`log_nsh::mcp::gate`, `log_nsh::devices`) reads the settings and calls these.
 
-use crate::device::Device;
+use super::Device;
 use crate::prefs::{self, Prefs, USER_ONLY};
 
 /// Why a call that changes something is refused while Allow control is off.

@@ -216,6 +216,81 @@ fn reads_only_without_allow_control() {
     assert!(side["reason"].as_str().unwrap().contains("Allow control"), "{side}");
 }
 
+/// mcp-parity 12, 14, 15: an agent makes, changes and previews a Log Format as the editor does, reads the
+/// lists it picks from, and never installs a plugin nor writes a Terminal Command's steps.
+#[test]
+fn an_agent_edits_log_formats_and_reads_the_lists_it_picks_from() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let port = free_port();
+    seed(port, true, false);
+    // An Archive opened before: one of its two Unpacked Files is still there.
+    let out = dir().join("bundle");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("a.log"), "one\n").unwrap();
+    std::fs::write(config().join("unpacked.tsv"), format!("{}\t10\t1\tall\t{}\ta.log\ta.log\tb.log\tb.log\n", dir().join("bundle.zip").display(), out.display())).unwrap();
+    let (mut app, _) = app();
+    let c = Client::new(port);
+    let run = |app: &mut Headless, id: &str, args: Value| c.call(app, "run_command", json!({ "id": id, "target": "user", "args": args }));
+
+    // ---- Log Formats: the editor's checks, saved in the call.
+    let template = "%{WORD:level}|%{GREEDY:message}";
+    let v = run(&mut app, "log_format.new", json!({ "name": "Pipes", "template": template, "globs": "*.pipe" })).unwrap();
+    assert_eq!((&v["name"], &v["fields"], &v["globs"]), (&json!("Pipes"), &json!(["level", "message"]), &json!(["*.pipe"])), "{v}");
+    assert!(v["id"] == "log_format.new" && v["format_id"].is_string(), "the Command's id and the format's: {v}");
+    let e = run(&mut app, "log_format.new", json!({ "name": "pipes", "template": template })).unwrap_err();
+    assert!(e.contains("already a Log Format"), "{e}");
+    let e = run(&mut app, "log_format.new", json!({ "name": "Bad", "template": "%{NOPE:x}" })).unwrap_err();
+    assert!(e.contains("not a Format Token"), "{e}");
+    let v = run(&mut app, "log_format.edit", json!({ "format": "Pipes", "name": "Bars", "globs": "*.bar, *.pipe" })).unwrap();
+    assert_eq!((&v["name"], &v["template"], &v["globs"]), (&json!("Bars"), &json!(template), &json!(["*.bar", "*.pipe"])), "{v}");
+    let e = run(&mut app, "log_format.edit", json!({ "format": "Bars" })).unwrap_err();
+    assert!(e.contains("nothing to change"), "{e}");
+
+    let file = dir().join("logs/x.pipe");
+    std::fs::write(&file, "ERROR|disk full\nno bar here\n").unwrap();
+    let v = run(&mut app, "log_format.preview", json!({ "format": "Bars", "file": file.display().to_string() })).unwrap();
+    assert_eq!((v["matched"].as_u64(), v["total"].as_u64()), (Some(1), Some(2)), "{v}");
+    assert_eq!(v["lines"][0]["fields"], json!({ "level": "ERROR", "message": "disk full" }), "{v}");
+    assert!(v["lines"][1]["fields"].is_null(), "{v}");
+
+    let v = run(&mut app, "log_format.set_reader", json!({ "format": "Bars", "reader": "otlp" })).unwrap();
+    assert_eq!(v["reader"]["kind"], "otlp", "{v}");
+    let e = run(&mut app, "log_format.set_reader", json!({ "format": "Bars", "reader": "plugin", "plugin": "nope" })).unwrap_err();
+    assert!(e.contains("not installed"), "{e}");
+    let v = run(&mut app, "log_format.set_reader", json!({ "format": "Bars", "reader": "none" })).unwrap();
+    assert_eq!(v["reader"]["kind"], "none", "{v}");
+
+    // ---- The user's alone: a plugin, and a Terminal Command's steps.
+    for id in ["plugin.install", "plugin.attach", "plugin.reload", "plugin.remove", "commands.new", "commands.import"] {
+        let e = run(&mut app, id, json!({})).unwrap_err();
+        assert!(e.contains(id) && e.contains("only the user"), "{id}: {e}");
+    }
+
+    // ---- The lists.
+    let include = ["log_formats", "file_formats", "plugins", "terminal_commands", "themes", "fonts", "keymap", "storage", "performance"];
+    let state = c.call(&mut app, "get_state", json!({ "include": include })).unwrap();
+    let bars = state["log_formats"].as_array().unwrap().iter().find(|f| f["name"] == "Bars").expect("Bars is listed").clone();
+    assert_eq!((&bars["builtin"], &bars["fields"], &bars["used_by"]), (&json!(false), &json!(["level", "message"]), &json!([])), "{bars}");
+    assert_eq!(state["file_formats"][0]["files"][0]["name"], "api.log", "{}", state["file_formats"]);
+    assert!(state["plugins"].is_array(), "{}", state["plugins"]);
+    let sets = state["terminal_commands"]["sets"].as_array().unwrap();
+    let restart = sets.iter().flat_map(|s| s["commands"].as_array().unwrap()).find(|c| c["name"] == "restart").expect("/restart is listed");
+    assert_eq!((&restart["steps"], &restart["ask"], &restart["last_run"]), (&json!(["echo restarted {service}"]), &json!(false), &Value::Null), "{restart}");
+    let themes = &state["themes"];
+    assert!(themes["themes"].as_array().unwrap().iter().any(|t| t["current"] == true), "{themes}");
+    assert_eq!(state["fonts"]["fonts"][0]["group"], "built_in", "{}", state["fonts"]);
+    let keys = state["keymap"]["bindings"].as_array().unwrap();
+    assert!(keys.iter().any(|k| k["command"].is_string()) && state["keymap"]["conflicts"].is_array(), "{}", state["keymap"]);
+    assert_eq!(state["performance"]["mode"], "off", "{}", state["performance"]);
+    let storage = &state["storage"];
+    assert!(storage["index_cache"]["folder"]["bytes"].is_u64(), "{storage}");
+    let bundle = &storage["unpacked_files"]["list"][0];
+    assert_eq!((&bundle["files"], &bundle["gone"], &bundle["bytes"]), (&json!(1), &json!(1), &json!(4)), "{storage}");
+    assert_eq!(state["mcp"], json!({ "state": "running", "port": port }), "{}", state["mcp"]);
+    assert!(!state.to_string().contains(&c.token), "never the token");
+}
+
 #[test]
 fn an_agent_works_in_its_group() {
     let _serial = crate::serial();

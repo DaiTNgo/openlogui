@@ -138,9 +138,9 @@ fn the_line_shows_only_while_a_change_waits_for_a_connect() {
     old.host = "10.20.4.12".into();
     old.user = "deploy".into();
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    device::Remote::connect(&*fake, &old, tx);
+    device::Connection::connect(&*fake, &old, tx);
     for _ in 0..60 {
-        if device::Remote::live_settings(&*fake, &old).is_some() {
+        if device::Connection::live_settings(&*fake, &old).is_some() {
             break;
         }
         settle(&mut app, 50);

@@ -8,7 +8,7 @@ use crate::index::file::IndexedFile;
 use crate::index::indexing::IndexOptions;
 use crate::index::kept_records::KeptRecords;
 use crate::index::source::ByteSource as Bytes;
-use crate::live::BreakKind;
+use crate::breaks::BreakKind;
 use crate::live::SourceCommand;
 use crate::live::SourceEvent;
 use crate::live::SourceHandle;
@@ -19,9 +19,8 @@ use crate::remote::cache::RemoteCache;
 use crate::scope::LineKeeper;
 use crate::scope::ScopeTest;
 use crate::scope::SourceKind;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::collections::BTreeMap;
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -37,6 +36,7 @@ use super::limits::Top;
 use super::limits::backoff;
 use super::limits::key_of_path;
 use super::limits::now;
+use super::pending::Pending;
 use super::reread::{REREAD_AT_ONCE, Stale};
 use super::text::Change;
 use super::text::Text;
@@ -117,10 +117,14 @@ pub struct LiveFile {
     /// Load more: the lines held when it started, and how many it reads.
     pub(super) loading: Option<(usize, usize)>,
     pub lost: Option<Lost>,
-    /// What came while Paused, applied on Resume.
-    pub(super) pending: VecDeque<(SourceEvent, Partly)>,
+    /// What came while Paused, applied on Resume: at most a Live Window of lines.
+    pub(super) pending: Pending,
     /// New lines in `pending`.
     pub waiting: usize,
+    /// The place ([`Self::next_seq`]) of the last Break that counts lines that
+    /// left the Live Window before they were taken in: one drawn at the same
+    /// place joins it.
+    pub(super) counted_at: Option<i64>,
     /// The lines of the Append and Tail events in `pending` were judged by the Scope
     /// when they came, so only the kept ones wait and are counted in `waiting`: set
     /// while one of them is applied, so the Scope does not judge it again.
@@ -278,8 +282,9 @@ impl LiveFile {
             cleared: None,
             loading: None,
             lost: None,
-            pending: VecDeque::new(),
+            pending: Pending::default(),
             waiting: 0,
+            counted_at: None,
             pre_kept: false,
             first: 0,
             asked: false,
@@ -633,7 +638,7 @@ impl LiveFile {
     /// What the Break above the oldest line says.
     pub fn top(&self, limits: &Limits) -> Top {
         if let Some((at, freed)) = &self.cleared {
-            return Top::Cleared { at: at.clone(), freed: *freed };
+            return Top::Cleared { at: at.clone(), freed: *freed, left: self.older_left };
         }
         if let Some((from, want)) = self.loading {
             return Top::Loading { want, got: self.held().saturating_sub(from) };
@@ -1066,8 +1071,12 @@ impl LiveFile {
                 false
             }
             SourceEvent::Break { kind } => match kind {
-                BreakKind::LeftWindow | BreakKind::Skipped(_) => {
+                BreakKind::LeftWindow => {
                     self.older_left = true;
+                    false
+                }
+                BreakKind::Skipped(n) => {
+                    self.lines_left(n);
                     false
                 }
                 BreakKind::Disconnected | BreakKind::Reconnected | BreakKind::Resumed(_) | BreakKind::Cleared => false,
@@ -1077,7 +1086,7 @@ impl LiveFile {
                         k if k.starts_generation() => format!("{} · {} {} — this is line 1 of the new {}", self.shown_label(), k.label(), now(), self.name),
                         k => format!("{} · {} {}", self.shown_label(), k.label(), now()),
                     };
-                    self.breaks.insert(self.held(), text);
+                    self.break_here(text);
                     false
                 }
             },
@@ -1099,7 +1108,7 @@ impl LiveFile {
             }
             SourceEvent::Navigated { url } => {
                 let text = format!("{} · navigated to {url} {}", self.shown_label(), now());
-                self.breaks.insert(self.held(), text);
+                self.break_here(text);
                 false
             }
             SourceEvent::Status(s) => {
@@ -1122,7 +1131,7 @@ impl LiveFile {
                             log::info!("live file {} on {}: reconnected after {} tries", self.name, self.device, l.tries);
                             // A Logcat whose lines have no date cannot read on from the time of its last line.
                             let went_on = match &self.what {
-                                Follow::Logcat(spec) if !crate::adb::advanced::LogcatShape::of(&spec.advanced).date => "it reads from now on: lines in between may be missing",
+                                Follow::Logcat(spec) if !crate::logcat::LogcatShape::of(&spec.advanced).date => "it reads from now on: lines in between may be missing",
                                 _ => "it read on where it stopped",
                             };
                             self.breaks.insert(self.held(), format!("{} · connection lost {} — back {}; {went_on}", shown_device_here(&self.device), l.at, now()));
@@ -1158,6 +1167,37 @@ impl LiveFile {
             }
             _ => false,
         }
+    }
+
+    /// `n` lines that came after those held left the Live Window before they
+    /// were taken in (while Paused): a Break with their count, in place of one
+    /// that was about them.
+    fn lines_left(&mut self, n: u32) {
+        // Those above and below are not next to each other on the Device, so
+        // they are apart in the Remote Cache too: it tells by the lengths in
+        // one Generation where the oldest line starts.
+        if let Err(e) = self.text.begin_generation() {
+            self.cache_failed(&e);
+            return;
+        }
+        let at = self.held();
+        if at == 0 {
+            self.older_left = true;
+        }
+        let what = if n == 1 { "older line" } else { "older lines" };
+        self.breaks.insert(at, format!("{} · {n} {what} left the Live Window", self.shown_label()));
+        self.counted_at = Some(self.next_seq());
+    }
+
+    /// Draws a Break below the lines held, in place of one there but for a
+    /// count of lines that left ([`Self::lines_left`]), which stays before it.
+    fn break_here(&mut self, text: String) {
+        let at = self.held();
+        let text = match self.breaks.get(&at) {
+            Some(count) if self.counted_at == Some(self.next_seq()) => format!("{count} · {text}"),
+            _ => text,
+        };
+        self.breaks.insert(at, text);
     }
 
     /// What went wrong that the status does not say. While the connection is
@@ -1259,9 +1299,10 @@ impl LiveFile {
         self.reindex();
     }
 
-    /// The Live Window holds: the oldest lines past it go (not after Load more).
+    /// The Live Window holds: the oldest lines past it go (not after Load more,
+    /// until a Clear, whose new lines fill a Live Window again).
     pub(super) fn keep_window(&mut self, limits: &Limits) -> bool {
-        if self.loading.is_some() || self.window > limits.window || (self.cleared.is_some() && self.what != Follow::Terminal) {
+        if self.loading.is_some() || self.window > limits.window {
             return false;
         }
         // A Load more that read fewer lines than the Live Window still
@@ -1289,7 +1330,7 @@ impl LiveFile {
 pub fn own_format(lib: &[crate::log_format::LogFormat], what: &Follow, name: &str) -> Option<crate::log_format::LogFormat> {
     if let Follow::Logcat(spec) = what {
         let layout = spec.advanced.layout;
-        if layout != crate::adb::advanced::LogcatLayout::default() && crate::formats::chosen_for(std::path::Path::new(LOGCAT_KEY)).is_none() {
+        if layout != crate::logcat::LogcatLayout::default() && crate::formats::chosen_for(std::path::Path::new(LOGCAT_KEY)).is_none() {
             return layout.format_id().and_then(|id| lib.iter().find(|f| f.id == id).cloned());
         }
     }

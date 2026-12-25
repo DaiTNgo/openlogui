@@ -1,7 +1,6 @@
 use crate::marker::TextMarker;
 use crate::text::Text;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -312,10 +311,10 @@ impl Stream {
 /// The texts of an entry that does not have them in its line.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OwnTexts {
-    time_str: Text,
-    tag: Text,
-    level_text: Text,
-    payload: Text,
+    pub(crate) time_str: Text,
+    pub(crate) tag: Text,
+    pub(crate) level_text: Text,
+    pub(crate) payload: Text,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -372,11 +371,11 @@ pub struct LogEntry {
     /// A Break drawn just above this row: the file was not continuous here.
     /// Not part of the line; it has no line number and is never copied.
     #[serde(skip)]
-    pub(crate) break_before: Option<std::sync::Arc<crate::live::BreakMark>>,
+    pub(crate) break_before: Option<std::sync::Arc<crate::breaks::BreakMark>>,
     /// A Break drawn just below this row: the lines of a Remote Copy end here
     /// before the end of the file (the read was cancelled or hit a limit).
     #[serde(skip)]
-    pub(crate) break_after: Option<std::sync::Arc<crate::live::BreakMark>>,
+    pub(crate) break_after: Option<std::sync::Arc<crate::breaks::BreakMark>>,
     /// `file_id` of the Source File when the entry belongs to a Log Space.
     #[serde(skip)]
     pub(crate) file_id: Option<std::sync::Arc<str>>,
@@ -433,7 +432,7 @@ impl LogEntry {
 
     /// The time as written in the line (empty when it has none), or the date
     /// for one written as a count of nanoseconds (an OTLP line); an Arrival
-    /// Time as the cell shows it (`index::arrival::arrival_text`).
+    /// Time as the cell shows it (`clock::arrival_text`).
     pub fn time_str(&self) -> &str {
         if let Some(arrival) = &self.arrival {
             return arrival;
@@ -472,14 +471,19 @@ impl LogEntry {
     /// This line's time is `us` (µs, on the clock of the lines' own times):
     /// the time the app read it. Its text is not changed.
     pub fn set_arrival(&mut self, us: i64) {
-        self.timestamp = crate::index::meta::seconds(us);
+        self.timestamp = crate::clock::seconds(us);
         self.has_time = true;
-        self.arrival = Some(crate::index::arrival::arrival_text(us).into());
+        self.arrival = Some(crate::clock::arrival_text(us).into());
     }
 
     /// Whether the time of this line is an Arrival Time, not one written in it.
     pub fn is_arrival(&self) -> bool {
         self.arrival.is_some()
+    }
+
+    /// A row has its own timestamp when it is a finite, positive number.
+    pub fn has_timestamp(&self) -> bool {
+        self.has_time && self.timestamp.is_finite() && self.timestamp > 0.0
     }
 
     /// Whether this line continues the line above it (a stack trace line).
@@ -503,52 +507,5 @@ impl LogEntry {
     pub fn fields(&self) -> impl Iterator<Item = (FieldKey, &str)> {
         let rules = self.extra.fields().filter(|(key, _)| self.spans.get(key.as_str()).is_none());
         self.spans.fields().chain(rules).filter_map(|(key, r)| Some((key, self.raw_line.get(r.clone())?)))
-    }
-
-    /// The entry of a parsed line. Every text it shows is read from the
-    /// line itself through its spans; only the line's text is copied.
-    pub(crate) fn from_event(event: crate::parser::event::LogEvent<'_>) -> Self {
-        let level_span = event.span_text("level");
-        let module_span = event.span_text("module");
-        let level_text = level_span.or(event.level.as_deref()).unwrap_or("");
-        let tag = module_span.or(event.module.as_deref()).unwrap_or("");
-        let level = LogLevel::of_text(level_text);
-        // An event can have texts its spans do not give (a JSON level its
-        // key could not be placed for): keep them. A parsed line rarely does.
-        let date = event.counted_time.then(|| crate::parser::time::date_text(event.timestamp));
-        let time_str = date.as_deref().unwrap_or(event.time_str);
-        let own = (event.span_text("timestamp").unwrap_or("") != time_str
-            || event.span_text("message").unwrap_or("") != event.message
-            || module_span.unwrap_or("") != tag
-            || level_span.unwrap_or("") != level_text)
-            .then(|| {
-                std::sync::Arc::new(OwnTexts {
-                    time_str: time_str.into(),
-                    tag: tag.into(),
-                    level_text: level_text.into(),
-                    payload: event.message.into(),
-                })
-            });
-        Self {
-            index: event.index,
-            timestamp: event.timestamp,
-            has_time: event.has_time,
-            stream: None,
-            level,
-            spans: event.spans.into_spans(),
-            extra: Spans::default(),
-            parent: event.parent,
-            arrival: None,
-            raw_line: event.raw_line.into(),
-            own,
-            markers: Vec::new(),
-            request_id: event.request_id.map(Cow::into_owned),
-            trace_id: None,
-            generation: 0,
-            break_before: None,
-            break_after: None,
-            file_id: None,
-            source: None,
-        }
     }
 }

@@ -61,7 +61,7 @@ pub fn reading_changed(e: &mut SpaceEntry, space: &Space) {
             e.highlights = SpaceHighlights::starting(s, &key);
             // The Scope starts on the ★ Saved Scope of the format too (a Log Space that has its own keeps it).
             if e.scope.is_empty() {
-                e.scope = log_core::scope::starting(&key);
+                e.scope = log_core::saved_scope_store::starting(&key);
             }
             return;
         }

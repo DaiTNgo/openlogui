@@ -4,6 +4,7 @@ use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
 use log_core::files::archives::UnpackedFrom;
+use log_core::files::config_file::ConfigFile;
 use log_core::keymap::{self, Keymap};
 use nsh_core::prelude::*;
 
@@ -204,10 +205,14 @@ impl Palette {
 
 // ----- Recently used, kept across restarts -------------------------------------
 
+fn recent_file() -> ConfigFile {
+    ConfigFile::named("palette_recent", "recent commands")
+}
+
 fn load_recent() -> Vec<String> {
-    log_core::files::config_file::read("palette_recent").map(|t| t.lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()).unwrap_or_default()
+    recent_file().text().lines().filter(|l| !l.is_empty()).take(MAX_RECENT).map(str::to_string).collect()
 }
 
 pub(super) fn save_recent(r: &[String]) {
-    log_core::files::config_file::write("palette_recent", &r.join("\n"));
+    recent_file().save(&r.join("\n"));
 }

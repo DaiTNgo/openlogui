@@ -5,7 +5,7 @@ use crate::filter_index::ViewIndex;
 use crate::log_format::FormatChoice;
 use crate::log_format::LogFormat;
 use crate::row_order::RowOrder;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use crate::text_metrics::text_cells;
 use crate::view_data::ViewData;
 use std::collections::HashMap;

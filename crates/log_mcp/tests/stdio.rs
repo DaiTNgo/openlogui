@@ -307,6 +307,22 @@ fn files_of_a_glob_are_merged_by_time() {
     assert!(at("first") < at("second") && at("second") < at("third"), "{read}");
 }
 
+/// The fields are those of the app's server (`Space::field_names`): what the lines hold, not the names of the files.
+#[test]
+fn the_fields_of_a_merged_log_are_those_its_lines_hold() {
+    let mut s = Server::start();
+    let line = |n: u32, stream: &str| format!("{{\"log\":\"line {n}\",\"stream\":\"{stream}\",\"time\":\"2026-12-08T10:00:0{n}Z\"}}\n");
+    let new = s.file("svc.log", &line(3, "stdout"));
+    let old = s.file("svc.log.1", &(line(1, "stdout") + &line(2, "stderr")));
+    let log = s.open(json!({ "paths": [new, old] }));
+    let v = s.ok("count", json!({ "log": log, "by": ["stream"] }));
+    assert_eq!(groups(&v, "stream\t", 2), ["stdout 2", "stderr 1"], "{v}");
+    let e = s.err("count", json!({ "log": log, "by": ["log_name"] }));
+    assert!(e.contains("cannot count by \"log_name\"") && e.contains("stream"), "{e}");
+    let e = s.err("read", json!({ "log": log, "where": { "stream": { "show": ["stderr"] } } }));
+    assert!(e.contains("cannot pick by stream"), "{e}");
+}
+
 #[test]
 fn only_files_under_a_root_are_read() {
     let mut s = Server::start();

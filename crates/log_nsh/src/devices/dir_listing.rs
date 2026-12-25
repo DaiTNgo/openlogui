@@ -16,7 +16,7 @@ pub(crate) fn list_dir(w: Ws, device: &Device, dir: &str, done: impl FnOnce(Resu
     let (d, dir) = (device.clone(), device::dir_of(dir));
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || device::remote().list(&d, &dir)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().need_files(&d)?.list(&d, &dir)).await.unwrap_or_else(|e| Err(e.to_string()));
             done(r);
         })
     });

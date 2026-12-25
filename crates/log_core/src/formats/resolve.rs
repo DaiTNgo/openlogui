@@ -4,7 +4,7 @@ use crate::index::indexing::IndexOptions;
 use crate::log_format::{CompiledFormat, FormatChoice, FormatChoices, LogFormat, compile_template, resolve};
 use crate::model::LogLevel;
 use crate::parser::LineParser;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -144,20 +144,23 @@ pub fn parsed_along_with_progress(
     along: &[PathBuf],
     progress: Option<Arc<std::sync::atomic::AtomicU64>>,
 ) -> std::io::Result<ParsedFile> {
-    parsed_under_scope(path, format, &Arc::default(), along, progress)
+    parsed_under_scope(path, format, &Arc::default(), along, progress, &Arc::default())
 }
 
 /// [`parsed_along_with_progress`], keeping only the lines `scope` keeps (the
 /// Scope of the Log Space; widening it reads the file again with the new one,
-/// from the Index Cache when that holds the file for this Scope).
+/// from the Index Cache when that holds the file for this Scope). Setting
+/// `cancel` stops it: it then fails with `ErrorKind::Interrupted`.
 pub fn parsed_under_scope(
     path: &Path,
     format: Option<&LogFormat>,
     scope: &Arc<crate::scope::ScopeTest>,
     along: &[PathBuf],
     progress: Option<Arc<std::sync::atomic::AtomicU64>>,
+    cancel: &Arc<std::sync::atomic::AtomicBool>,
 ) -> std::io::Result<ParsedFile> {
     let mut opts = options_of(format);
+    opts.cancel = cancel.clone();
     opts.scope = scope.clone();
     opts.progress = progress;
     let file = crate::index_cache::indexed(path, opts, along)?;
@@ -227,10 +230,10 @@ mod tests {
         std::fs::write(&path, text).unwrap();
         let mut scope = crate::scope::Scope::default();
         scope.set_value("module", "chatty", crate::filter::ValueState::Hide);
-        let narrow = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None).unwrap();
+        let narrow = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None, &Arc::default()).unwrap();
         assert_eq!(narrow.len(), 3);
         scope.show_all();
-        let wide = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None).unwrap();
+        let wide = parsed_under_scope(&path, None, &Arc::new(scope.compile()), &[], None, &Arc::default()).unwrap();
         assert_eq!(wide.len(), 6);
         std::fs::remove_dir_all(&dir).ok();
     }

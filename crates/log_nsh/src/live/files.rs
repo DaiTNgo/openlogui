@@ -79,6 +79,11 @@ pub fn remove_file(w: Ws, id: u64, i: usize) -> bool {
                             files.retain(|f| f != p);
                         }
                     }
+                    // Nor by one that looks for new files.
+                    let out = (device.clone(), p.clone());
+                    if e.sources.iter().any(|s| matches!(s, SourceSpec::LiveGlob { device: d, .. } if *d == device)) && !e.taken_out.contains(&out) {
+                        e.taken_out.push(out);
+                    }
                 }
             }
         });
@@ -134,7 +139,7 @@ fn full_files(w: Ws, id: u64) -> Vec<(String, String, String)> {
         let files = m.get(&id).map(|i| i.files.as_slice()).unwrap_or_default();
         files
             .iter()
-            .filter(|f| f.top == super::held::Top::Limit && !w.dev.get(&f.device).is_some_and(|d| d.kind == device::Kind::Adb))
+            .filter(|f| f.top == super::held::Top::Limit && !w.dev.get(&f.device).is_some_and(|d| d.kind.newest_lines_only()))
             .filter_map(|f| match &f.what {
                 Follow::File(p) => Some((f.device.clone(), p.clone(), f.label.clone())),
                 _ => None,
@@ -193,7 +198,7 @@ pub fn back_to_window_space(w: Ws, id: u64) -> bool {
     let window = limits(w).window;
     let devs = w.dev;
     let follow = move |f: &LiveFile| devs.get(&f.device).and_then(|d| {
-        device::remote().follow(&d, &f.what, window).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
+        device::remote().need_follows(&d).and_then(|r| r.follow(&d, &f.what, window)).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
     });
     if with_space(id, |ls| ls.back_to_window(follow)).is_none() {
         return false;
@@ -232,7 +237,7 @@ pub fn download(w: Ws, device: String, path: String) {
     w.root.run(|| {
         spawn(async move {
             let l2 = local.clone();
-            let r = blocking(move || device::remote().download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().need_files(&d)?.download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::devices::download_ended(&local);
             match r {
                 Ok(()) => crate::spaces::open::open_space(w, vec![local], None),
