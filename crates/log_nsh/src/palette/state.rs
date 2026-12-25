@@ -4,7 +4,7 @@ use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
 use log_core::files::archives::UnpackedFrom;
-use log_core::keymap::{self, Keymap};
+use log_core::keymap::{self, Keymap, TerminalPlace};
 use nsh_core::prelude::*;
 
 /// The most commands "Recently used" lists.
@@ -61,6 +61,8 @@ pub struct Palette {
     pub(in crate::palette) field: ElementRef,
     /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
     pub(in crate::palette) held: Signal<bool>,
+    /// The terminal with the keyboard, and where it is (see `keys::over_terminal_keys`).
+    pub(in crate::palette) terminal: Signal<Option<(ElementRef, TerminalPlace)>>,
     /// The Unpacked Files of the Archives in Recent, asked of the register each time the palette opens.
     pub(in crate::palette) unpacked: Signal<UnpackedFrom>,
 }
@@ -93,6 +95,7 @@ impl Palette {
             jump: signal(None),
             field: element_ref(),
             held: signal(false),
+            terminal: signal(None),
             unpacked: signal(UnpackedFrom::new()),
         }
     }
@@ -102,6 +105,21 @@ impl Palette {
         if self.held.get_untracked() != on {
             self.held.set(on);
         }
+    }
+
+    /// `screen` holds only an nsh `Terminal`, at `place`: while it has the keyboard, the Shortcuts that
+    /// skip the shell off macOS (ADR-0053) run their Commands. Called where the screen is made.
+    pub fn watch_terminal(self, screen: ElementRef, place: TerminalPlace) {
+        let left = move || {
+            // The keyboard may be in another terminal by now.
+            if self.terminal.with_untracked(|t| t.is_some_and(|(s, _)| s == screen)) {
+                self.terminal.set(None);
+            }
+        };
+        screen.on_focus_in(move || self.terminal.set(Some((screen, place))));
+        screen.on_focus_out(left);
+        // Taken off the window with the keyboard in it, nobody is left to hear it leave.
+        cleanup(left);
     }
 
     pub fn recent(self) -> ReadSignal<Vec<String>> {
