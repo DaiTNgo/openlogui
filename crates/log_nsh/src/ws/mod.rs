@@ -15,7 +15,7 @@ mod undo;
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
 pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripTab, ViewId, close_page, rename_page, set_tab_order, show_page, tab_order_without_file};
-pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, by_agent};
+pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
 
 use crate::files::paths::Recent;

@@ -251,6 +251,7 @@ pub fn App() -> impl IntoElement {
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
+                    .child(shell::absent_note::absent_note(w))
                     .child(shell::bottom_view::bottom_view(w))
         };
         // What the center shows, as a memo: closing or moving a background tab
@@ -313,7 +314,7 @@ pub fn App() -> impl IntoElement {
             .child(devices::name_dialog::overlay(w))
             .child(devices::test_questions(w))
             .child(live::follow_browser::overlay(w))
-            .child(spaces::ask::overlay(w, spaces::ask::Runs { rename: live::space_group::rename, every: live::format_apply::apply_every }))
+            .child(spaces::ask::overlay(w, shell::space_menu::ASKS))
             .child(view::share::copy_overlay(w))
             .child(view::share::paste_overlay(w))
             .child(live::edit::overlay(w))

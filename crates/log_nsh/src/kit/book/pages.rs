@@ -1,7 +1,7 @@
 //! The groups of the Widget Book. A builder goes in the group of its purpose, beside those it could be taken for.
 
 use super::{Group, item};
-use crate::kit::overlay::{menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, peek_bubble, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
+use crate::kit::overlay::{hint_at, note_at, question_at, question_card, menu_check_row, menu_choice_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, peek_bubble, popover_at, tip, tip_bubble, tip_live, tip_wrapped};
 use crate::kit::tokens::AppTheme;
 use crate::kit::*;
 use nsh_base::{menu, theme};
@@ -418,6 +418,32 @@ fn surfaces() -> Group {
                 )
             }),
             item(&["floating_card"], "A panel that floats over the window at its own size.", "", || floating_card(|| DEMO_W, || 80.0).child(note("The Log Terminal floats in one.", NoteTone::Hint))),
+            item(&["hint_at"], "What a field being typed in says of itself, under it (ADR-0054).", "", || {
+                let (anchor, open) = (element_ref(), signal(false));
+                view().child(view().element_ref(&anchor).child(btn("Show a hint", "d24").on_press(move || open.set(!open.get_untracked())))).child(when(
+                    move || open.get(),
+                    move || hint_at(&anchor, "d25", "Only its name here changes; the file on disk keeps its name.", move || open.set(false)),
+                ))
+            }),
+            item(&["note_at"], "A short note at the control it is about, with at most one button (ADR-0054). It takes no focus.", "", || {
+                let (anchor, open) = (element_ref(), signal(false));
+                view().child(view().element_ref(&anchor).child(btn("Say a note", "d17").on_press(move || open.set(true)))).child(when(
+                    move || open.get(),
+                    move || note_at(&anchor, Placement::Bottom, Align::Start, "d18", "No Editor is set.", Some(btn("Open Settings", "d19").on_press(move || open.set(false))), move || open.set(false)),
+                ))
+            }),
+            item(&["question_at", "question_card"], "A question at the control that asks it (ADR-0054): the safe button has the focus.", "", || {
+                let (anchor, open) = (element_ref(), signal(false));
+                view().child(view().element_ref(&anchor).child(btn("Disconnect", "d20").on_press(move || open.set(true)))).child(when(move || open.get(), move || {
+                    let keep = element_ref();
+                    let buttons = vec![
+                        btn("Cancel", "d21").face().on_press(move || open.set(false)).focusable(true).element_ref(&keep),
+                        btn("Disconnect", "d22").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || open.set(false)),
+                    ];
+                    let about = vec![view().child(note("make is running in its shell and will be cut.", NoteTone::Muted))];
+                    question_at(&anchor, Placement::Bottom, Align::Start, keep, move |_| open.set(false), question_card("d23", "Disconnect prod-2?", about, buttons))
+                }))
+            }),
             item(&["popover_card", "popover_at"], "A card that hangs under a control.", "", || {
                 let (anchor, open) = (element_ref(), signal(false));
                 view().child(view().element_ref(&anchor).child(btn("Open a popover", "d5").on_press(move || open.set(!open.get_untracked())))).child(when(

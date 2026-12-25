@@ -28,7 +28,7 @@ fn filter_up() -> crate::filter::panel::Up {
 
 /// What the Columns panel gets from `live/`.
 fn columns_up() -> crate::view::columns_panel::Up {
-    crate::view::columns_panel::Up { format: crate::live::format_apply::space_format, choose_format: crate::live::format_apply::choose_shown_format }
+    crate::view::columns_panel::Up { format: crate::live::format_apply::space_format, choose_format: crate::live::format_apply::choose_shown_format_from }
 }
 
 pub fn right_dock(w: Ws) -> impl IntoElement {

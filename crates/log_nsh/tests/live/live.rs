@@ -382,7 +382,7 @@ fn live_log_spaces() {
     assert_eq!(app.screen().input_text("id:space-ask-input"), Ok(Some("prod-3")));
     app.clear("id:space-ask-input").unwrap();
     app.type_text("id:space-ask-input", "big on prod-3").unwrap();
-    app.press("id:space-ask-go").unwrap();
+    app.submit("id:space-ask-input").unwrap();
     until(&mut app, "renamed", |a| has(a, "Renamed prod-3 to big on prod-3") && has(a, "big on prod-3") && has(a, "Live · prod-3"));
     fake.grow("/var/log/big/big.log", &line(50, "INFO"));
     until(&mut app, "still following", |a| has(a, "api line 50"));

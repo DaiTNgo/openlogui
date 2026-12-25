@@ -182,7 +182,7 @@ pub(crate) enum TestAsk {
     Secret { title: String, prompt: String, shown: bool, again: Option<String>, keep: bool },
 }
 
-/// The "Name this Device" (Add) or "Rename Device" (Settings) dialog (`name_dialog`).
+/// The "Name this Device" dialog (Add), or the name edited in the head of Device Settings (`name_dialog`).
 #[derive(Clone, PartialEq)]
 pub(crate) struct Naming {
     /// The saved Device being renamed; None: the Device being added.
@@ -295,6 +295,8 @@ pub struct Rt {
     pub(super) paste: Option<super::paste::Pasted>,
     /// The user ends the Shell (closes the tab, …): what runs in it is looked at, or asked about.
     pub(super) ending: Option<super::ending::Ending>,
+    /// Where the menu of the Shell was last asked for, in the window.
+    pub(super) shell_menu_at: (f32, f32),
     /// The Shell's folder when last asked: Files moves when it changes.
     pub shell_cwd: Option<String>,
     /// A Device Browser: the tabs its hub lists, what is ticked and typed.
@@ -463,6 +465,8 @@ pub struct Devs {
     /// Whether the Test's Details popover is open.
     pub(in crate::devices) test_details: Signal<bool>,
     pub(in crate::devices) naming: Signal<Option<Naming>>,
+    /// The Device whose name was just edited: its Rename… takes the focus back.
+    pub(in crate::devices) renamed: Signal<Option<String>>,
     /// What the name dialog's field holds, and why it was not taken (with a free name to use).
     pub(in crate::devices) name_text: Signal<String>,
     pub(in crate::devices) name_error: Signal<Option<(String, Option<String>)>>,
@@ -525,6 +529,7 @@ impl Devs {
             test_ask: signal(None),
             test_details: signal(false),
             naming: signal(None),
+            renamed: signal(None),
             name_text: signal(String::new()),
             name_error: signal(None),
             tag_text: signal(String::new()),

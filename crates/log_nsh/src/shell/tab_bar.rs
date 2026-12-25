@@ -311,7 +311,7 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
     tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
     tab = tab
         .child(tab_name(&name, on))
-        .child(close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag)));
+        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
         .selected(on)
@@ -323,6 +323,13 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<E
             crate::ws::show_page(w, show.clone())
         })
         .child(draggable(w, hand, tab, StripTab::Page(p), name, &key))
+}
+
+/// The × of the tab of `p`, and what closing it asks: whether to cut the command a Device's Shell runs.
+fn close_and_ask(w: Ws, p: &Page, close: View) -> View {
+    let Page::Device(name) = p else { return close };
+    let me = element_ref();
+    view().flex_none().element_ref(&me).child(close).child(crate::devices::ending_at(w, name, crate::devices::EndFrom::Tab, me))
 }
 
 /// A tab's × box (`label` for screen readers), always there.

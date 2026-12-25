@@ -5,9 +5,11 @@ use super::shell::{focus_term, shell_again, start_shell};
 use super::{Conn, side};
 use crate::kit::Appearance;
 use crate::kit::*;
+use crate::kit::overlay::{Left, question_at, question_card};
 use crate::ws::*;
 use log_core::device::{self, Foreground};
 use nsh_core::keymap::When;
+use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -26,6 +28,19 @@ pub(crate) enum End {
     Disconnect,
     Reconnect,
     NewShell,
+}
+
+/// What the user pressed to end it: the question opens there (ADR-0054).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum From {
+    /// The Device's tab: its ×, a middle click, the close Shortcut.
+    Tab,
+    /// The state in the Device's status bar, whose menu ends the connection.
+    State,
+    /// The Shell's right-click menu.
+    Shell,
+    /// The Command, which an agent runs: a dialog in the window.
+    Command,
 }
 
 impl End {
@@ -53,6 +68,7 @@ impl End {
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Ending {
     what: End,
+    from: From,
     /// The Shell it ends (`Side::shell_gen`).
     shell: u64,
     /// The program that runs, by name when it is known; None: the Device is being asked.
@@ -101,11 +117,11 @@ fn ending(w: Ws, name: &str) -> Option<Ending> {
 /// Does `what` to the Shell of `name`, asking first when a command runs in it. One question at a
 /// time: `what` of a second call takes the first's place while the Device is asked, and is
 /// dropped while the user is.
-pub(crate) fn end_shell(w: Ws, name: &str, what: End) {
+pub(crate) fn end_shell(w: Ws, name: &str, what: End, from: From) {
     let Some((shell, _)) = askable(w, name) else { return act(w, name, what) };
     if let Some(e) = ending(w, name).filter(|e| e.shell == shell) {
         if e.runs.is_none() {
-            w.dev.update(name, |rt| rt.ending = Some(Ending { what, ..e }));
+            w.dev.update(name, |rt| rt.ending = Some(Ending { what, from, ..e }));
         } else {
             show_page(w, Page::Device(name.to_string()));
         }
@@ -113,7 +129,7 @@ pub(crate) fn end_shell(w: Ws, name: &str, what: End) {
     }
     w.dev.update(name, |rt| {
         rt.shell_menu = false;
-        rt.ending = Some(Ending { what, shell, runs: None });
+        rt.ending = Some(Ending { what, from, shell, runs: None });
     });
     let n = name.to_string();
     foreground(w, name, move |said| {
@@ -137,7 +153,7 @@ pub(crate) fn end_shell(w: Ws, name: &str, what: End) {
 pub(super) fn ask_before_close(w: Ws, name: &str) -> bool {
     let asks = askable(w, name).is_some();
     if asks {
-        end_shell(w, name, End::CloseTab);
+        end_shell(w, name, End::CloseTab, From::Tab);
     }
     asks
 }
@@ -174,6 +190,42 @@ fn asked(w: Ws, name: &str) -> Option<Ending> {
     side(name, |s| s.shell.is_some() && s.shell_gen == e.shell).then_some(e)
 }
 
+/// The question left without a button is Cancel. A press outside keeps the focus where it went.
+fn leave(w: Ws, name: &str, how: Left) {
+    match how {
+        Left::Escape => answer(w, name, false),
+        Left::Outside => w.dev.update(name, |rt| rt.ending = None),
+    }
+}
+
+/// What runs and will be cut, as the question says it.
+fn cut_note(e: &Ending) -> View {
+    let program = e.runs.clone().flatten().unwrap_or_else(|| "A command".to_string());
+    view().child(note(format!("{program} is running in its shell and will be cut."), NoteTone::Muted))
+}
+
+/// Cancel, which `keep` gives the focus to, and the button that ends the Shell.
+fn buttons(w: Ws, name: &str, e: &Ending, keep: &ElementRef) -> Vec<View> {
+    let (n1, n2) = (name.to_string(), name.to_string());
+    vec![
+        // `face()`: the focus needs a ref on the button itself.
+        btn("Cancel", "dev-ending-cancel").face().on_press(move || answer(w, &n1, false)).focusable(true).element_ref(keep),
+        btn(e.what.label(), "dev-ending-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || answer(w, &n2, true)),
+    ]
+}
+
+/// "Disconnect prod-2?" hung from `anchor`, while the end that waits came `from` there.
+pub(crate) fn ending_at(w: Ws, name: &str, from: From, anchor: ElementRef) -> View {
+    let (n, on) = (name.to_string(), name.to_string());
+    let placement = if from == From::State { Placement::Top } else { Placement::Bottom };
+    view().absolute().child(when(move || asked(w, &on).is_some_and(|e| e.from == from), move || {
+        let Some(e) = untracked(|| asked(w, &n)) else { return view() };
+        let (keep, gone) = (element_ref(), n.clone());
+        let card = question_card("dev-ending", e.what.question(&n), vec![cut_note(&e)], buttons(w, &n, &e, &keep));
+        view().child(question_at(&anchor, placement, Align::Start, keep, move |how| leave(w, &gone, how), card))
+    }))
+}
+
 /// Cancel (the Shell and its command go on), or `yes`.
 fn answer(w: Ws, name: &str, yes: bool) {
     let e = asked(w, name);
@@ -191,28 +243,30 @@ fn answer(w: Ws, name: &str, yes: bool) {
     });
 }
 
-/// "Close the tab of prod-2?" while a command runs in its Shell. Cancel has the focus, so Enter,
-/// Esc and a press outside keep the Shell. It goes with the tab, and when the Shell ends.
+/// The questions the Device's page shows itself, over whatever it shows: at the point where the Shell's menu was
+/// opened, or (an agent ran the Command) a dialog in the window. Cancel has the focus, so Enter, Esc and a press
+/// outside keep the Shell. It goes with the tab, and when the Shell ends.
 pub(crate) fn ending_ask(w: Ws, name: &str) -> View {
     let (n, on) = (name.to_string(), name.to_string());
-    view().absolute().child(when(move || asked(w, &on).is_some(), move || {
+    let spot = element_ref();
+    let (n0, at) = (name.to_string(), name.to_string());
+    let mark = when(move || asked(w, &at).is_some_and(|e| e.from == From::Shell), move || {
+        let (x, y) = untracked(|| w.dev.rt_with(&n0, |rt| rt.shell_menu_at));
+        overlay().left(px(x)).top(px(y)).w(px(1.0)).h(px(1.0)).pointer_events(PointerEvents::None).element_ref(&spot)
+    });
+    view().absolute().child(mark).child(ending_at(w, name, From::Shell, spot)).child(when(move || asked(w, &on).is_some_and(|e| e.from == From::Command), move || {
         let Some(e) = untracked(|| asked(w, &n)) else { return view().into_element() };
-        let (n1, n2, n3, n4) = (n.clone(), n.clone(), n.clone(), n.clone());
+        let (n3, n4) = (n.clone(), n.clone());
         // The focus is on a button, not in a field: the app's own Esc (`lib.rs`) would hear the key before the dialog.
         on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| answer(w, &n4, false));
         let keep = element_ref();
         set_timeout(FOCUS_WAIT, move || keep.focus());
-        let program = e.runs.flatten().unwrap_or_else(|| "A command".to_string());
         let card = dialog_card(size::DIALOG_MD)
             .test_id("dev-ending")
             .on_press(|| {})
             .child(dialog_title(e.what.question(&n)))
-            .child(note(format!("{program} is running in its shell and will be cut."), NoteTone::Muted))
-            .child(dialog_foot(vec![
-                // `face()`: the focus needs a ref on the button itself.
-                btn("Cancel", "dev-ending-cancel").face().on_press(move || answer(w, &n1, false)).focusable(true).element_ref(&keep),
-                btn(e.what.label(), "dev-ending-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || answer(w, &n2, true)),
-            ]));
+            .child(cut_note(&e))
+            .child(dialog_foot(buttons(w, &n, &e, &keep)));
         dialog(size::DIALOG_TOP, Scrim::new().backdrop_id("dev-ending-backdrop"), move || answer(w, &n3, false), card).into_element()
     }))
 }
