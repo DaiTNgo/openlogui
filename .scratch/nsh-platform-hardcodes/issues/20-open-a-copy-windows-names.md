@@ -1,6 +1,6 @@
 # 20: Open a copy keeps names Windows cannot write, and reads the path back wrong
 
-Status: resolved (code done, unit tests written, not run on Windows)
+Status: resolved (tests pass on macOS, not run on Windows)
 Priority: high
 
 **Problem:** Left out of ticket 13. Open a copy (and an agent's `open_tab` with a `device`) saves to `copies_dir(device).join(path)` as it is: `devices/follow.rs` `copy_targets` and `copy_then`. On Windows a `:` in the Device's name (`10.0.0.5:2222`) or in the path is refused, as in ticket 13.

@@ -69,7 +69,7 @@ Looked at and left as is:
 
 ## What works on macOS and not on Windows (review 2026-12-25)
 
-Read in the source, log_nsh and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 12–20; 12–18 are built, 14 waits for a run on Windows.
+Read in the source, log_nsh and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 12–20; 12–20 are built, 14 waits for a run on Windows.
 The Windows job of `.github/workflows/nsh.yml` is `continue-on-error` and says it has not run, and
 `log_core/tests/terminal_windows.rs` says the same, so no test guards these yet.
 
