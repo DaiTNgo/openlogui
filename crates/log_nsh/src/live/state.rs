@@ -427,13 +427,20 @@ pub fn is_live(w: Ws, id: u64) -> bool {
 /// Device needs a sign-in, or a browser cannot be used. The same files
 /// `Reconnect` (`retry_space`) tries at once.
 pub fn waits_to_reconnect(info: &Info) -> bool {
+    info.files.iter().any(file_waits)
+}
+
+/// [`waits_to_reconnect`] for the files of `device` only ("Retry now" in Sources).
+pub fn device_waits(info: &Info, device: &str) -> bool {
+    info.files.iter().any(|f| f.device == device && file_waits(f))
+}
+
+fn file_waits(f: &FileInfo) -> bool {
     use log_core::live::SourceStatus as S;
-    info.files.iter().any(|f| {
-        f.lost.is_some()
-            || matches!(&f.state, S::NeedsSecret | S::AuthFailed | S::SignInRequired(_))
-            || matches!(&f.state, S::Error(e) if e.contains("Host key not trusted"))
-            || (f.what.is_browser() && matches!(f.state, S::Error(_)))
-    })
+    f.lost.is_some()
+        || matches!(&f.state, S::NeedsSecret | S::AuthFailed | S::SignInRequired(_))
+        || matches!(&f.state, S::Error(e) if e.contains("Host key not trusted"))
+        || (f.what.is_browser() && matches!(f.state, S::Error(_)))
 }
 
 /// Whether a try nobody asked for may run on `info` (the network came back):

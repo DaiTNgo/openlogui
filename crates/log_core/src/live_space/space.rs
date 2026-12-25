@@ -978,7 +978,16 @@ impl LiveSpace {
 
     /// Retry now: every file waiting to reconnect tries at once.
     pub fn retry(&mut self) {
-        for f in &mut self.files {
+        self.retry_where(|_| true);
+    }
+
+    /// [`LiveSpace::retry`] for the files of `device` only.
+    pub fn retry_device(&mut self, device: &str) {
+        self.retry_where(|d| d == device);
+    }
+
+    fn retry_where(&mut self, on: impl Fn(&str) -> bool) {
+        for f in self.files.iter_mut().filter(|f| on(&f.device)) {
             // A browser that cannot be used (not Chromium) waits for this too.
             if f.lost.is_some() || f.needs_sign_in() || (f.what.is_browser() && matches!(f.status, SourceStatus::Error(_))) {
                 f.asks = 0;
