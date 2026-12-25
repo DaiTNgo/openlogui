@@ -20,7 +20,7 @@ use crate::live::SourceHandle;
 use crate::live::command::{CommandRun, CommandSession, CommandSpec, run_command};
 use crate::breaks::BreakKind;
 use crate::live::source::{Inbox, LineSource, Outbox, SourceCommand, SourceEvent, SourceStatus, remote_channels};
-use crate::live::splitter::LineSplitter;
+use crate::stream_lines::splitter::LineSplitter;
 use crate::live::supervisor::{Connector, Served, Supervised, supervise, wait_for_command};
 use crate::model::Stream;
 use crate::remote::{ConnectError, ExecEvent};

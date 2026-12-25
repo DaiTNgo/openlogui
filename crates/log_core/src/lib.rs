@@ -76,6 +76,7 @@ pub mod source_map;
 pub mod space;
 pub mod space_text;
 pub mod space_view;
+pub mod stream_lines;
 pub mod syntax_color;
 pub mod telemetry;
 pub mod terminal;

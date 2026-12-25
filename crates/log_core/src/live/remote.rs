@@ -8,14 +8,14 @@
 //! every few seconds, and when the size shrinks); a smaller size is a
 //! truncation.
 
-use super::backward::{BackwardLines, cut_before_start};
-use super::line_time::newest_timestamp;
+use crate::stream_lines::backward::{BackwardLines, cut_before_start};
+use crate::stream_lines::line_time::newest_timestamp;
 use super::source::{
     EarlierFile, EarlierStart, Inbox, LineSource, Outbox, ReadProgress, SourceCommand, SourceEvent, SourceHandle,
     SourceStatus, remote_channels,
 };
 use crate::breaks::BreakKind;
-use super::splitter::LineSplitter;
+use crate::stream_lines::splitter::LineSplitter;
 use super::supervisor::{Served, SshConnector, Supervised, supervise, wait_for_command};
 use crate::device_path::{dirname, join};
 use crate::compress::{AsyncBridge, decoder};
@@ -667,7 +667,7 @@ impl RemoteFileSource {
                     break;
                 }
                 let text = buf.strip_suffix(b"\n").unwrap_or(&buf);
-                ring.push_back((super::splitter::decode_line(text), n as u32));
+                ring.push_back((crate::stream_lines::splitter::decode_line(text), n as u32));
                 if ring.len() > keep {
                     ring.pop_front();
                 }

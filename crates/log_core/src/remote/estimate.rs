@@ -5,7 +5,7 @@
 use crate::compress::Compression;
 use super::full_read::GenerationPlan;
 use super::time_seek::{PROBE_BLOCK, SftpReadAt, find_end_offset, find_start_offset};
-use crate::live::backward::ReadAt;
+use crate::stream_lines::backward::ReadAt;
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 

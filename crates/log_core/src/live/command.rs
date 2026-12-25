@@ -13,7 +13,7 @@ use super::source::{
     Inbox, LineSource, Outbox, SourceCommand, SourceEvent, SourceHandle, SourceStatus, StreamMask, remote_channels,
 };
 use crate::breaks::{BreakKind, RestartKind};
-use super::splitter::LineSplitter;
+use crate::stream_lines::splitter::LineSplitter;
 use super::supervisor::{Connector, Served, SshConnector, Supervised, supervise, wait_for_command};
 use crate::logcat::LogcatShape;
 use crate::model::Stream;

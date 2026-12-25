@@ -1,6 +1,6 @@
 use super::source::{LineSource, SourceCommand, SourceEvent, SourceHandle, SourceStatus, LOCAL_POLL_INTERVAL};
 use crate::breaks::BreakKind;
-use super::splitter::LineSplitter;
+use crate::stream_lines::splitter::LineSplitter;
 use crate::fs_util::{FileId, id_of_open, id_of_path, is_rotated, is_unlinked};
 use async_channel::{Receiver, Sender};
 use std::fs::File;
