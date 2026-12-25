@@ -1,6 +1,6 @@
 # 01: The menu bar holds the app's commands
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Blocked by: None
 
@@ -36,12 +36,12 @@ Every Command with a Keymap Shortcut is in a menu or in the test's short list of
 - `edit.undo` is the app's own Undo, not the text field's. Leave it out, so ⌘Z in a field stays the role's.
 - `MenuItem::role(Close)` and Close Tab both want ⌘W: ⌘W stays Close Tab (ADR-0053), the window's Close has none or ⇧⌘W.
 
-- [ ] Headless: every id in the menu is among the palette's commands once the window has started
-- [ ] Headless: every Command with a Keymap Shortcut is in a menu or in the exceptions
-- [ ] Headless: no item has a shortcut without ⌘ or ⌃, function keys aside
-- [ ] Headless: a Shortcut changed on the Keymap page changes the item; while one is recorded no item has any
-- [ ] Headless: on Settings the log commands are dimmed; back on a log tab they are not
-- [ ] Headless: lines arriving in a Live Log Space do not make the menu again
+- [x] Headless: every id in the menu is among the palette's commands once the window has started
+- [x] Headless: every Command with a Keymap Shortcut is in a menu or in the exceptions
+- [x] Headless: no item has a shortcut without ⌘ or ⌃, function keys aside
+- [x] Headless: a Shortcut changed on the Keymap page changes the item; while one is recorded no item has any
+- [x] Headless: on Settings the log commands are dimmed; back on a log tab they are not
+- [x] Headless: lines arriving in a Live Log Space do not make the menu again
 - [ ] In the app: ⌘B from the keyboard toggles once; typing "e", "b", "q" in Search types them; Help's search finds "Next Error"
 - [x] ADR-0053 says the menu bar reads the Keymap too
 
@@ -77,3 +77,5 @@ So a bound key runs its Command once and never reaches the menu. The menu hears 
 - In the app: the open box above; also that a Shortcut recorded on the Keymap page is recorded and does not run.
 
 **Changed with ticket 02:** the menu knows where the window is, since it goes on hearing keys without it. While a Bottom View window of its own has the keyboard, no item has a shortcut and ⌘W is that window's Close, as before. While the main window is closed or minimized, only what opens something can run (Open Files…, Quick Connect…, Follow…, Settings…, Keymap), and it shows the window first.
+
+**2026-12-25, after the merge of the four branches:** compiled, and the headless tests pass. Two were wrong, not the app: nsh's Close role has ⌘W by itself, and a followed file of this computer is saved as a `RemoteFile` of "This Mac". Left: the box in the app.

@@ -1,6 +1,6 @@
 # 02: A press on the Dock icon brings the window back
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Blocked by: None
 
@@ -47,3 +47,5 @@ Read in nsh-platform-macos 0.11.0 (`src/app.rs`, `dock_reopen` and `applicationS
 - `cargo nextest run --test views app_menu` and `bottom_view`.
 - In the app: the three cases, the file from Finder, and where the window opens again. It opens at its default place and size, since `main` does not keep its bounds.
 - The minimized case has no headless test: `nsh-testing` has no step that minimizes a window.
+
+**2026-12-25, after the merge of the four branches:** compiled. Headless, a closed window comes back once with its tabs, and a Live Log Space reads on. Left, in the app: the three cases, a file opened from Finder, and whether nsh's empty host window shows beside ours.

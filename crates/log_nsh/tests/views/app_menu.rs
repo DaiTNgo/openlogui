@@ -308,7 +308,7 @@ fn new_lines_do_not_make_the_menu_again() {
     let (root, log) = folder("live");
     let saved = serde_json::json!({
         "version": 1,
-        "spaces": [{ "id": 1, "name": "app", "kind": "Live", "sources": [{ "Local": log }] }],
+        "spaces": [{ "id": 1, "name": "app", "kind": "Live", "sources": [{ "RemoteFile": { "device": "This Mac", "path": log, "starting_time": null } }] }],
         "tabs": [{ "space": 1, "part": null }],
         "active": 0
     });
@@ -393,7 +393,7 @@ fn a_live_log_space_reads_on_while_the_window_is_closed() {
     let (root, log) = folder("reopen_live");
     let saved = serde_json::json!({
         "version": 1,
-        "spaces": [{ "id": 1, "name": "app", "kind": "Live", "sources": [{ "Local": log }] }],
+        "spaces": [{ "id": 1, "name": "app", "kind": "Live", "sources": [{ "RemoteFile": { "device": "This Mac", "path": log, "starting_time": null } }] }],
         "tabs": [{ "space": 1, "part": null }],
         "active": 0
     });
@@ -429,7 +429,7 @@ fn a_bottom_view_window_of_its_own_keeps_the_apps_keys_out_of_the_menu() {
     let close_window = |a: &Headless| actions(a).into_iter().find(|(_, a)| a.role == Some(MenuRole::Close)).unwrap().1.shortcut;
     let tab = item(&app, "Close Tab");
     assert!(tab.enabled && tab.shortcut.is_none());
-    assert_eq!(close_window(&app), None, "macOS gives it ⌘W");
+    assert_eq!(close_window(&app), Some(stroke("mod+w")), "the key of the standard item");
 
     app.press_window_close("bottom-inspector").unwrap();
     app.wait(Duration::from_millis(300)).unwrap();

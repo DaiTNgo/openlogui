@@ -7,7 +7,7 @@ Found by reading ui-sdk's behavior model against nsh-base and log_nsh (2026-12-2
 | 01 | Reorder by keyboard, with an announcement | needs-triage |
 | 02 | Focus goes to a neighbor when a row is removed or undone | needs-triage |
 | 03 | One Tab stop per switch or checkbox row | needs-triage |
-| 04 | Visible keyboard focus and a pressed state (look decided 2026-12-25) | ready-for-agent |
+| 04 | Visible keyboard focus and a pressed state (look decided 2026-12-25) | ready-for-human |
 | 05 | Buttons that open a menu say so | needs-triage |
 
 ## Second pass, 2026-12-22 (kit and screens against the skills `nsh-behaviors`, `nsh`, `nsh-design-guides`)

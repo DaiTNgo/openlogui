@@ -98,4 +98,4 @@ On purpose. Do not "fix" these.
 
 ## Checks
 
-These tests in `crates/log_nsh/tests/views/` hold the rules above: `no_literals` (sizes, weights and colors written by hand), `props_only` and `no_own_looks` (looks made outside the kit), `widget_book` (each builder is in the book), `text_fits` and `bottom_no_shift`. An exception says why on its line: `// token-ok: reason` or `// style-ok: reason`.
+These tests in `crates/log_nsh/tests/views/` hold the rules above: `no_literals` (sizes, weights and colors written by hand), `no_ghost_words` (words in `ghost`), `kit_themes_contrast` (what `faint` and `hint` reach in each theme), `focus_and_press` (the ring and the pressed ground), `props_only` and `no_own_looks` (looks made outside the kit), `widget_book` (each builder is in the book), `text_fits` and `bottom_no_shift`. An exception says why on its line: `// token-ok: reason`, `// style-ok: reason` or `// ghost-ok: reason`.

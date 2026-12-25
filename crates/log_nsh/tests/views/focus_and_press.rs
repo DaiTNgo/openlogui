@@ -14,7 +14,6 @@ use nsh_engine::{Engine, EngineConfig};
 use nsh_testing::{Headless, Screen};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 fn book() -> EngineConfig {
@@ -147,7 +146,8 @@ fn a_press_changes_the_ground_and_a_disabled_control_keeps_it() {
 /// The Widget Book on an engine whose batches are read here: `Screen` does not say the outlines.
 struct Rings {
     engine: Engine,
-    batches: Receiver<MountBatch>,
+    /// The next batch, waited for this long.
+    next: Box<dyn Fn(Duration) -> Option<MountBatch>>,
     screen: Screen,
     outlines: HashMap<NodeId, Outline>,
 }
@@ -155,14 +155,14 @@ struct Rings {
 impl Rings {
     fn start() -> Self {
         let (engine, batches) = nsh_testing::start(book()).unwrap();
-        let mut me = Rings { engine, batches, screen: Screen::default(), outlines: HashMap::new() };
+        let mut me = Rings { engine, next: Box::new(move |wait| batches.recv_timeout(wait).ok()), screen: Screen::default(), outlines: HashMap::new() };
         me.settle(500);
         me
     }
 
     fn settle(&mut self, ms: u64) {
         let end = Instant::now() + Duration::from_millis(ms);
-        while let Ok(batch) = self.batches.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        while let Some(batch) = (self.next)(end.saturating_duration_since(Instant::now())) {
             for item in &batch.items {
                 if let MountItem::ViewStyle { id, style } = item {
                     self.outlines.insert(*id, style.outline);

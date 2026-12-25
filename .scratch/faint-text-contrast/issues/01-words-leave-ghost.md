@@ -1,6 +1,6 @@
 # 01: Words to be read leave `ghost`
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Blocked by: None
 
@@ -29,7 +29,7 @@ Blocked by: None
 - `marks/bookmarks.rs` may have changes of the user's not committed in the main checkout. Keep the edit to those two calls.
 
 - [x] Every `ghost()` left in `src/` is a mark, an icon, a separator or something off
-- [ ] A guard test like `tests/views/no_literals.rs`: a text builder (`ui(`, `mono(`, `text(`) with `ghost()` on the same line fails, unless the line says why; today's exceptions are listed
+- [x] A guard test like `tests/views/no_literals.rs`: a text builder (`ui(`, `mono(`, `text(`) with `ghost()` on the same line fails, unless the line says why; today's exceptions are listed
 - [x] No size, weight or place changes
 - [ ] Screenshots, One Light and Ayu Light: the left dock, the naming step of the Open picker, Settings, a Bookmark card
 
@@ -44,3 +44,5 @@ Blocked by: None
 - Guard: `tests/views/no_ghost_words.rs`. Today's 9 exceptions are in its `MARKS`; a new one says `// ghost-ok: reason` on its line. It looks at one line at a time, so a color chosen on another line than its text is not seen. Its rule was checked by a script: no words left, no exception too many.
 
 Still to run: `../../scripts/agent-cargo.sh cargo nextest run --test views no_ghost_words` from `crates/log_nsh`, and the screenshots.
+
+**2026-12-25, after the merge of the four branches:** compiled, and the guard passes. Left: the screenshots.

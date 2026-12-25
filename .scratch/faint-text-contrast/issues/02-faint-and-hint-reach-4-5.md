@@ -20,9 +20,9 @@ Blocked by: None
 - `text_reads_on_its_grounds_in_every_theme` checks what the importer makes, not the JSON files. The two can differ, so the files need a test of their own.
 - `LOG_NSH_LIGHT` in `zed_theme.rs` and `log_nsh.json` hold the same colors: change both.
 
-- [ ] A test reads every built-in JSON file, both halves and every variant: `faint` and `hint` at least 4.5:1 on `background` and `sidebar`, and 3:1 on `muted` and `primary-row`
-- [ ] The pairs in `text_reads_on_its_grounds_in_every_theme` ask the same
-- [ ] In each Theme `muted-foreground` has more contrast than `faint` on `background`
+- [x] A test reads every built-in JSON file, both halves and every variant: `faint` and `hint` at least 4.5:1 on `background` and `sidebar`, and 3:1 on `muted` and `primary-row`
+- [x] The pairs in `text_reads_on_its_grounds_in_every_theme` ask the same
+- [x] In each Theme `muted-foreground` has more contrast than `faint` on `background`
 - [x] Only `faint` and `hint` change in the files, with what is written as `var(--..)` of them
 - [ ] Screenshots, One Light, Ayu Light and log_nsh: a log with DEBUG lines and a stack trace, Files of a Device, an open menu
 
@@ -58,3 +58,5 @@ Still to run:
 - From `crates/log_nsh`: `../../scripts/agent-cargo.sh cargo nextest run --test views kit_themes_contrast kit_tokens_store kit_palette_colors themes`
 - From the root: `scripts/agent-cargo.sh cargo test -p log_core zed_theme`
 - The screenshots of the last box.
+
+**2026-12-25, after the merge of the four branches:** compiled, and `kit_themes_contrast` passes. Left: the screenshots.

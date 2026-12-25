@@ -34,11 +34,11 @@ So neither the ground of today nor the `ring` token will do; `primary` does ever
 
 **Watch out:** `Btn` has two boxes, the outer with the look and the inner nsh-base one with the focus: the outline must follow the outer edge. `hover_bg` is also on things that are not pressed themselves (`ListRow::passive`): no pressed ground there. A Zed theme the user imports may have a `primary` under 3:1; not solved here.
 
-- [ ] A test over the built-in themes: the focus color is at least 3:1 on `background`, `sidebar`, `muted` and the selected row's ground
-- [ ] `focus_visible` with a ground is gone from `src/`, outside the Widget Book; a guard test keeps it so
-- [ ] A headless test: a pressed icon button, action button and list row change their ground, a disabled one does not
-- [ ] Nothing moves when the focus comes or goes
-- [ ] The Widget Book shows the focus and the pressed look
+- [x] A test over the built-in themes: the focus color is at least 3:1 on `background`, `sidebar`, `muted` and the selected row's ground
+- [x] `focus_visible` with a ground is gone from `src/`, outside the Widget Book; a guard test keeps it so
+- [x] A headless test: a pressed icon button, action button and list row change their ground, a disabled one does not
+- [x] Nothing moves when the focus comes or goes
+- [x] The Widget Book shows the focus and the pressed look
 - [ ] Screenshots with Tab on, light and dark: icon button, action button, filled button, list row at a scroll edge, tab, segment, field
 - [x] The two rows (Keyboard focus, Pressed) of the States table in `docs/design-system.md` say the new look
 
@@ -53,3 +53,5 @@ So neither the ground of today nor the `ring` token will do; `primary` does ever
 - Not covered, outside this ticket's files: no ring on the bar in `inspector/band.rs` and the rows in `marks/bookmarks.rs`; neither ring nor pressed look on the tabs (`shell/tab_bar.rs`, `shell/bottom_tabs.rs`) and the rows of `settings/keymap_page.rs`; `devices/settings/route.rs` has a focus ground of its own (`focus:bg-accent`). In the kit, a select's trigger has no pressed look, and Space on a labelled switch or checkbox shows none. The screenshot box asks for a tab: that needs the change in `shell/` first.
 
 To run, from `crates/log_nsh`: `../../scripts/agent-cargo.sh cargo nextest run --test views focus_and_press kit_buttons widget_book props_only no_own_looks no_literals text_fits patterns_peek patterns_details`, then the screenshots.
+
+**2026-12-25, after the merge of the four branches:** compiled, and `focus_and_press` passes. Left: the screenshots. Tabs and the rows of the Keymap page have neither look yet.
