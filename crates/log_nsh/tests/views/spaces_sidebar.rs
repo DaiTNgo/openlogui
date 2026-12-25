@@ -65,7 +65,7 @@ fn start_page_then_spaces_sidebar() {
 
     // Nothing open: the start page, and the sidebar says so.
     let all = texts(&app);
-    for t in ["Open a log to begin", "Drop log files or a folder anywhere in this window", "Open Files…", "Open Folder…", "ON A SERVER", "Quick Connect…", "Add Device…", "Command Palette", "Settings"] {
+    for t in ["Welcome to openlogui", "Drop log files or a folder anywhere in this window", "Open Files…", "Open Folder…", "OPEN", "FOLLOW LIVE", "SET UP", "Quick Connect…", "Add Device…", "Android Logcat…", "Browser Console…", "Terminal…", "Command Palette", "Settings"] {
         assert!(all.iter().any(|x| x == t), "start page has {t}: {all:?}");
     }
     assert!(all.iter().any(|x| x.starts_with("No Log Spaces yet")), "{all:?}");
@@ -80,7 +80,7 @@ fn start_page_then_spaces_sidebar() {
     app.drop_files("id:start-page", vec![format!("file://{}", dir.display())]).unwrap();
     settle(&mut app, 1500);
     let all = texts(&app);
-    assert!(!all.iter().any(|x| x == "Open a log to begin"), "start page gone: {all:?}");
+    assert!(!all.iter().any(|x| x == "Welcome to openlogui"), "start page gone: {all:?}");
     assert!(all.iter().any(|x| x == "payments") && all.iter().any(|x| x == "app.log") && all.iter().any(|x| x == "gateway.log"), "{all:?}");
     assert!(!all.iter().any(|x| x == "2 files"), "rows have no counts: {all:?}");
     assert_eq!(all.iter().filter(|x| *x == "This Mac").count(), 2, "each file says its Device: {all:?}");
