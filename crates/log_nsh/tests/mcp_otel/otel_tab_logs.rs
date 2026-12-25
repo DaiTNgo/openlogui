@@ -124,4 +124,10 @@ fn the_tab_shows_or_counts_what_is_not_a_span_of_a_trace() {
     // The TIMESTAMP cell shows the date, not the nanoseconds of the line (ticket patterns-ux/10).
     assert!(has(&app, "2025-12-16 15:46:40.900Z") && !has(&app, "1765900000900000000"), "{:?}", texts(&app));
     drop(app);
+
+    // Two records in the first line: its MESSAGE is one's, and says that there is another.
+    let two = log_line("", "a").replace(r#"{"timeUnixNano""#, r#"{"severityNumber":17,"body":{"stringValue":"declined"}},{"timeUnixNano""#);
+    let app = open(&root, "two_logs", &format!("{two}\n{}\n", log_line("", "b")), 2);
+    assert!(has(&app, "declined") && has(&app, "+1") && shows(&app, "more-1") && !shows(&app, "more-2"), "{:?}", texts(&app));
+    drop(app);
 }

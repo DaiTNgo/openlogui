@@ -348,9 +348,10 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
     let found = signal(columns::Found::default());
     let open = signal(false);
     let kept = signal(layout::load());
+    let snap: Signal<Option<ByPtr<Snapshot>>> = signal(None);
     let cols = computed(move || {
         let list_w = (open.get() && beside.get()).then(|| width.get() - layout::details_w(width.get(), kept.get()));
-        columns::decide(found.get(), list_w)
+        columns::decide(found.get(), list_w, if list_w.is_some() { list::pattern_w(snap, true, since_at.get().is_some()) } else { 0.0 })
     });
     let tab = Tab {
         found,
@@ -364,7 +365,7 @@ pub fn body(w: Ws, shown: fn(Ws) -> crate::filter::compute::ViewFilter) -> View 
         model: signal(None),
         progress: signal(Progress::default()),
         rev,
-        snap: signal(None),
+        snap,
         over: signal(Over::Main),
         sort: signal(Sort::Count),
         find: signal(String::new()),

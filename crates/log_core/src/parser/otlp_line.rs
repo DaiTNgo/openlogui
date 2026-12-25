@@ -22,6 +22,8 @@ pub(super) struct OtlpLine<'a> {
     pub(super) level: Option<OtlpLevel<'a>>,
     /// A stretch of the line, escapes as written; None when no record says anything.
     pub(super) message: Option<&'a str>,
+    /// The records of the line: log records, spans and metrics.
+    pub(super) records: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,6 +43,7 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
     let mut found = Found::default();
     for scope in request.logs.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for l in scope.records.iter().flatten() {
+            found.records += 1;
             found.time(l.time.and_then(nanos).or_else(|| l.observed.and_then(nanos)));
             let level = l.text.and_then(string).filter(|t| !t.is_empty()).map(OtlpLevel::Written).or_else(|| l.number.and_then(severity).map(OtlpLevel::Named));
             found.level(level);
@@ -49,6 +52,7 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
     }
     for scope in request.spans.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for s in scope.spans.iter().flatten() {
+            found.records += 1;
             // The name of the span that gives the time, else of the first.
             if found.time(s.start.and_then(nanos)) {
                 found.message = None;
@@ -58,6 +62,7 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
     }
     for scope in request.metrics.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
         for m in scope.metrics.iter().flatten() {
+            found.records += 1;
             found.says(0, m.name.and_then(string));
             for points in [&m.gauge, &m.sum, &m.histogram, &m.exponential, &m.summary].into_iter().flatten() {
                 for p in points.points.iter().flatten() {
@@ -67,7 +72,7 @@ pub(super) fn read(text: &str) -> Option<OtlpLine<'_>> {
         }
     }
     let time = found.time.map(|(ns, text)| ((ns / 1_000_000_000) as f64 + (ns / 1_000 % 1_000_000) as f64 / 1e6, text));
-    Some(OtlpLine { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m) })
+    Some(OtlpLine { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m), records: found.records })
 }
 
 impl OtlpLevel<'_> {
@@ -87,6 +92,7 @@ struct Found<'a> {
     time: Option<(u64, &'a str)>,
     level: Option<(u8, OtlpLevel<'a>)>,
     message: Option<(u8, &'a str)>,
+    records: u32,
 }
 
 impl<'a> Found<'a> {
@@ -358,6 +364,18 @@ mod tests {
         // The text is all still there.
         assert_eq!(entry(&line).raw_line.as_str(), line);
         assert_eq!(message(&logs(r#"{"severityNumber":17},{"body":{"stringValue":"two"}}"#)), "two");
+    }
+
+    #[test]
+    fn a_line_counts_the_records_its_message_leaves_out() {
+        let more = |line: &str| entry(line).more_records();
+        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}}"#)), 0);
+        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}},{},{"severityNumber":17,"body":{"stringValue":"three"}}"#)), 2);
+        assert_eq!(more(r#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"}]},{"spans":[{"name":"b"}]}]}]}"#), 1);
+        assert_eq!(more(r#"{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"a"},{"name":"b"}]}]}]}"#), 1);
+        // None says anything: the message is the whole line, and nothing is left out.
+        assert_eq!(more(&logs("{},{}")), 0);
+        assert_eq!(more("2026-12-08 10:00:01.000 INFO api heartbeat ok"), 0);
     }
 
     #[test]

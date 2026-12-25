@@ -27,6 +27,21 @@ fn place_w(count: usize) -> f32 {
     (2 * n + " of ".len()) as f32 * crate::kit::data_font::char_w() + sp::SM
 }
 
+/// What the widest pattern and what a row says after it take. Tracked.
+pub(super) fn pattern_w(snap: Signal<Option<ByPtr<Snapshot>>>, open: bool, new: bool) -> f32 {
+    let place = |i: &Item| if open { 0.0 } else { place_w(i.counted.count) };
+    let widest = snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text) + place(i)).fold(0.0, f32::max)));
+    if new { widest + NEW_W } else { widest }
+}
+
+/// The width of a row with the columns `c`, all of each.
+pub(super) fn row_w(c: Columns, pattern_w: f32) -> f32 {
+    let (level, level_gap) = if c.level { (LEVEL_W, 1.0) } else { (0.0, 0.0) };
+    let (ends, end_gaps) = if c.ends { (2.0 * TIME_W, 2.0) } else { (0.0, 0.0) };
+    let (when, when_gap) = if c.when { (WHEN_W, 1.0) } else { (0.0, 0.0) };
+    COUNT_W + level + pattern_w.max(PATTERN_MIN_W) + ends + when + (1.0 + level_gap + end_gaps + when_gap) * sp::SM + 2.0 * sp::MD
+}
+
 /// The width "New" takes after a pattern's text, with the gap before it.
 const NEW_W: f32 = 40.0;
 
@@ -40,15 +55,7 @@ pub(super) fn resort(tab: Tab, fresh: Memo<Rc<Vec<usize>>>) {
 pub(super) fn table_view(w: Ws, tab: Tab, shown: Memo<Rc<Vec<usize>>>, fresh: Memo<Rc<Vec<usize>>>, stale: Memo<bool>) -> View {
     // As wide as the widest pattern and what a row says after it: the text is never cut, the list scrolls
     // sideways. Every row has the room for its place, chosen or not, so choosing one moves nothing.
-    let content_w = computed(move || {
-        let place = |i: &Item| if tab.open.get() { 0.0 } else { place_w(i.counted.count) };
-        let new = if tab.since_at.get().is_some() { NEW_W } else { 0.0 };
-        let widest = new + tab.snap.with(|s| s.as_ref().map_or(0.0, |s| s.items.iter().map(|i| text_w(&i.text) + place(i)).fold(0.0, f32::max)));
-        let c = tab.cols.get();
-        let (level, level_gap) = if c.level { (LEVEL_W, 1.0) } else { (0.0, 0.0) };
-        let (ends, end_gaps) = if c.ends { (2.0 * TIME_W, 2.0) } else { (0.0, 0.0) };
-        COUNT_W + level + widest.max(PATTERN_MIN_W) + ends + WHEN_W + (2.0 + level_gap + end_gaps) * sp::SM + 2.0 * sp::MD
-    });
+    let content_w = computed(move || row_w(tab.cols.get(), pattern_w(tab.snap, tab.open.get(), tab.since_at.get().is_some())));
     // Titles and rows take the same `Tab::cols`, so they stay under each other.
     let titles = view().flex_none().flex_col().child(dynamic(move || {
         let c = tab.cols.get();
@@ -143,6 +150,9 @@ fn titles(tab: Tab, c: Columns) -> View {
             .child(sort_title(tab.sort, "Last", Some(Sort::Last), Some(TIME_W), "patterns-sort-last"));
     }
     // Without times the columns of the chart are by line number, and say so.
+    if !c.when {
+        return row;
+    }
     row.child(sort_title(tab.sort, if c.time { "When" } else { "When, by line" }, None, Some(WHEN_W), "patterns-col-when").test_id("patterns-col-when"))
 }
 
@@ -287,7 +297,7 @@ fn pattern_row(w: Ws, tab: Tab, i: usize, it: Item, new: bool, cols: Columns) ->
             .child(mono(clock(it.first_time)).w(px(TIME_W)).flex_none().text_xs())
             .child(mono(clock(it.last_time)).w(px(TIME_W)).flex_none().text_xs());
     }
-    row.child(spark(it.counted.bars(), false))
+    if cols.when { row.child(spark(it.counted.bars(), false)) } else { row }
 }
 
 

@@ -221,7 +221,7 @@ fn row_json(space: &Space, n: usize) -> Option<Value> {
     let (_, line) = space.at(n)?;
     let r = space.parsed(n, 1).pop()?;
     let fields: Map<String, Value> = r.fields.iter().map(|(k, v)| (k.to_string(), Value::String(v.text(&r.raw).to_string()))).collect();
-    Some(json!({
+    let mut row = json!({
         "row": n,
         "time": r.time(),
         "level": r.level(),
@@ -230,7 +230,12 @@ fn row_json(space: &Space, n: usize) -> Option<Value> {
         "source": &*r.source,
         "line": line + 1,
         "fields": fields,
-    }))
+    });
+    // An OTLP line of several records: `message` is one's.
+    if r.more_records > 0 {
+        row["more_records"] = json!(r.more_records);
+    }
+    Some(row)
 }
 
 /// The columns of an answer that does not name them.
