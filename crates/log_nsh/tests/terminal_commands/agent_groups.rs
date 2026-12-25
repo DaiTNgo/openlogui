@@ -9,7 +9,7 @@
 
 use log_nsh::mcp::view_testing::{self as vt, Seen};
 use nsh_core::element::Root;
-use nsh_core::geometry::{Points, Size};
+use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
@@ -269,6 +269,62 @@ fn agent_groups_on_the_tab_bar() {
     off_ui(&mut app, vt::open_group_tab(others_groups[0], space)).unwrap();
     assert!(off_ui(&mut app, vt::tabs()).iter().any(|(_, k)| k.is_some()));
     assert!(off_ui(&mut app, vt::tabs_after_restart()).iter().all(|(_, k)| k.is_none()));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_agent_at_work_does_not_end_the_drag_of_a_users_tab() {
+    let _serial = crate::serial();
+    let dir = std::env::temp_dir().join(format!("log_nsh_agent_drag_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("api.log");
+    std::fs::write(&path, LOG).unwrap();
+    // SAFETY: set before the engine starts, under `serial()`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", dir.join("cfg")) };
+    log_nsh::set_open_path(Some(path));
+    vt::enable();
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(860.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    app.wait(Duration::from_millis(1500)).unwrap();
+    let one = off_ui(&mut app, vt::shown_space()).expect("a log tab shows");
+    let more = dir.join("more.log");
+    std::fs::write(&more, LOG).unwrap();
+    off_ui(&mut app, vt::open_new_space(more));
+    app.wait(Duration::from_millis(800)).unwrap();
+    let two = off_ui(&mut app, vt::shown_space()).expect("a log tab shows");
+    assert_ne!(one, two);
+
+    // Two Agent Tabs, the first one shown, and the user's first tab held over the right half of the second.
+    let (g, _) = off_ui(&mut app, vt::open_group(None)).unwrap();
+    let a = off_ui(&mut app, vt::open_group_tab(g, one)).unwrap();
+    let b = off_ui(&mut app, vt::open_group_tab(g, two)).unwrap();
+    off_ui(&mut app, vt::show_view(a));
+    pause(&mut app);
+    let (from, to) = (bounds(&app, &format!("tab-{one}")), bounds(&app, &format!("tab-{two}")));
+    let dx = to.origin.x.0 + to.size.width.0 * 0.8 - from.center().x.0;
+    app.drag_and_hold(&format!("id:tab-{one}"), point(Points(dx), Points(0.0)), Default::default()).unwrap();
+    pause(&mut app);
+    assert_eq!(count(&app, "tab-grabbing"), 1, "held");
+
+    // The window goes to the other Agent Tab, the agent works, the status line changes: still held.
+    off_ui(&mut app, vt::show_view(b));
+    pause(&mut app);
+    assert_eq!((off_ui(&mut app, vt::shown_view()), count(&app, "tab-grabbing")), (b, 1), "another Agent Tab");
+    off_ui(&mut app, vt::group_busy(g, true));
+    pause(&mut app);
+    assert_eq!(count(&app, "tab-grabbing"), 1, "the agent works");
+    off_ui(&mut app, vt::set_status("Reading more.log"));
+    pause(&mut app);
+    assert_eq!((count(&app, "tabbar-status"), count(&app, "tab-grabbing")), (1, 1), "the status line");
+
+    app.drop_held().unwrap();
+    pause(&mut app);
+    assert_eq!(count(&app, "tab-grabbing"), 0);
+    assert!(bounds(&app, &format!("tab-{two}")).origin.x.0 < bounds(&app, &format!("tab-{one}")).origin.x.0, "dropped after it");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

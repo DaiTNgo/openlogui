@@ -230,8 +230,7 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, strip: &TabStrip, acts: Option<Rc
         inner = inner.child(t);
     }
     let (on_all, on_view, on_scroll, on_tail, more) = (strip.clone(), strip.clone(), strip.clone(), strip.tail_w, strip.more);
-    let held = strip.held;
-    let inner = inner.min_w(move || px(held.get())).on_layout(move |b: &Bounds<Points>| on_all.all_tabs(b.size.width.0));
+    let inner = inner.on_layout(move |b: &Bounds<Points>| on_all.all_tabs(b.size.width.0));
     let at = strip.scroll_ref();
     let tabs = scroll()
         .horizontal()
@@ -261,7 +260,6 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, strip: &TabStrip, acts: Option<Rc
     }
     let least = strip.clone();
     let width = Rc::new(std::cell::Cell::new(0.0f32));
-    let wheel = at;
     box_frame(w, k)
         .flex_shrink(1.0)
         .min_w(move || px(least.open_least()))
@@ -271,20 +269,8 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, strip: &TabStrip, acts: Option<Rc
                 measure_soon(w);
             }
         })
-        .on_wheel(move |e: &nsh_core::WheelEvent| wheel_along(wheel, e))
         .child(view().flex_shrink(1.0).min_w(px(0.0)).h_full().relative().child(tabs).child(fades(&strip.edges)))
         .child(tail)
-}
-
-/// The points one notch of a mouse wheel scrolls a row of tabs.
-const NOTCH: f32 = 40.0;
-
-/// A mouse wheel turned up or down over a row of tabs scrolls it sideways (a sideways one does by itself).
-fn wheel_along(row: nsh_core::element::ElementRef, e: &nsh_core::WheelEvent) {
-    let d = e.delta.points(Points(NOTCH));
-    if d.y.0.abs() > d.x.0.abs() {
-        row.scroll_by(point(d.y, Points(0.0)));
-    }
 }
 
 /// The two faded edges of a row of tabs, each while tabs are cut off behind it; over the row, whose parent holds both.
@@ -410,14 +396,13 @@ fn tab(label: Text, id: String, open: bool, lit: impl Fn() -> bool + Copy + 'sta
 /// the tabs: drawn anew under a pointer at rest, a tab keeps its ×.
 type Over = Signal<Option<String>>;
 
-/// Closes a tab by `close`; `next`, the tab after it, slides under the pointer
-/// and shows its × at once, so tabs close one after another with the pointer at rest.
-fn close_to(over: Over, strip: &TabStrip, next: Option<String>, close: impl Fn() + 'static) -> Box<dyn Fn()> {
+/// Closes tab `i` of `ids` by `close`; the tab that slides under the pointer (the next one, or at the end of a scrolled
+/// strip the one before) shows its × at once, so tabs close one after another with the pointer at rest.
+fn close_to(over: Over, strip: &TabStrip, ids: Vec<String>, i: usize, close: impl Fn() + 'static) -> Box<dyn Fn()> {
     let strip = strip.clone();
     Box::new(move || {
-        strip.hold();
+        strip.closing(i.checked_sub(1).and_then(|b| ids.get(b).cloned()), ids.get(i + 1).cloned(), over);
         close();
-        over.set(next.clone());
     })
 }
 
@@ -432,8 +417,8 @@ fn list_id(n: u32) -> String {
 /// The × of the Bookmarks list at `i` of `lists`: none while it is alone.
 fn list_close(w: Ws, lists: &[u32], i: usize, over: Over, strip: &TabStrip) -> Close {
     let n = lists[i];
-    let next = lists.get(i + 1).map(|&m| list_id(m));
-    Some((lists.len() > 1).then(|| (format!("bm-list-{n}-close"), close_to(over, strip, next, move || close_list(w, n)))))
+    let ids = lists.iter().map(|&m| list_id(m)).collect();
+    Some((lists.len() > 1).then(|| (format!("bm-list-{n}-close"), close_to(over, strip, ids, i, move || close_list(w, n)))))
 }
 
 /// A tab's × slot: `None` for a tab that never closes (Terminal,
@@ -508,11 +493,11 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
 /// more (no key closes a Focus Tab: ⌘W is the Log Space's tab).
 fn focus_tab(w: Ws, i: usize, numbers: &[u32], open: bool, lit: impl Fn() -> bool + Copy + 'static, over: Over, strip: &TabStrip) -> View {
     let number = numbers[i];
-    let next = numbers.get(i + 1).map(|&n| focus_id(n));
+    let ids = numbers.iter().map(|&n| focus_id(n)).collect();
     let funnel = when(move || crate::focus::tabs::narrows(w, i), move || {
         view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(Lucide::Funnel, size::ICON_XS).text_color(theme().primary))
     });
-    let close: Close = Some((numbers.len() > 1).then(|| (format!("focus-tab-{number}-close"), close_to(over, strip, next, move || crate::focus::tabs::close_tab(w, i)))));
+    let close: Close = Some((numbers.len() > 1).then(|| (format!("focus-tab-{number}-close"), close_to(over, strip, ids, i, move || crate::focus::tabs::close_tab(w, i)))));
     let name = tab_text(ui(crate::focus::tabs::tab_name(number)), open, lit);
     tab_of(view().flex_row().items_center().gap_1().min_w(px(0.0)).child(name).child(funnel), focus_id(number), open, lit, over, close)
 }
@@ -555,7 +540,7 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
         let (tabs, active) = if open == FpTab::Focus { (numbers.get(), w.fp.active().get()) } else { (Vec::new(), 0) };
         let (lists, list) = if open == FpTab::Bookmarks { (w.marks.lists().get(), w.marks.list().get()) } else { (Vec::new(), 0) };
         let pres = presence(w);
-        strip.drawn_anew((open, active as u32 + list, tabs.iter().chain(&lists).copied().collect()));
+        strip.drawn_anew((open, tabs.get(active).copied().unwrap_or(list), tabs.iter().chain(&lists).copied().collect()));
         untracked(|| {
             let least = strip.clone();
             let mut v = view()
@@ -658,12 +643,8 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
         })
         .child(row);
     // A tab under the pointer by a close may never hear it leave: leaving the row does.
-    let left = strip_of.clone();
     strip()
-        .on_mouse_leave(move |_: &MouseEvent| {
-            over.set(None);
-            left.release();
-        })
+        .on_mouse_leave(move |_: &MouseEvent| over.set(None))
         .test_id(&format!("bv-tabs-{c}"))
         .element_ref(&w.bottom.bar_ref(c))
         .relative()
@@ -685,12 +666,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
     let over: Over = signal(None);
     let numbers = focus_numbers(w);
     let strip = TabStrip::new(ALL_W);
-    let left = strip.clone();
-    let leave = move |_: &MouseEvent| {
-        over.set(None);
-        left.release();
-    };
-    view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().on_mouse_leave(leave).child(dynamic(move || {
+    view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().on_mouse_leave(move |_: &MouseEvent| over.set(None)).child(dynamic(move || {
         let mut tabs: Vec<View> = Vec::new();
         match k {
             FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
@@ -706,7 +682,7 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
             FpTab::Focus => {
                 let all = numbers.get();
                 let active = w.fp.active().get();
-                strip.drawn_anew((k, active as u32, all.clone()));
+                strip.drawn_anew((k, all.get(active).copied().unwrap_or(0), all.clone()));
                 for i in 0..all.len() {
                     let open = i == active;
                     let t = focus_tab(w, i, &all, open, lit, over, &strip).on_press(move || {

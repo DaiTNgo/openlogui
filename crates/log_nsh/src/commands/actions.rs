@@ -1,6 +1,6 @@
 //! What can be done with Terminal Commands and Sets: pins, undo, edit, Sets, import, Save as command.
 
-use crate::ws::{Page, Ws};
+use crate::ws::{Page, StripTab, Ws};
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
@@ -361,17 +361,13 @@ pub(super) fn set_name(w: Ws, file: &Path, from: &str, to: &str) -> Result<(), S
             }
         });
         let (old, new) = (Page::Command(from.to_string()), Page::Command(to.to_string()));
-        if w.pages.with_untracked(|v| v.contains(&old)) {
-            w.pages.update(|v| {
-                v.retain(|p| *p != new);
-                for p in v.iter_mut().filter(|p| **p == old) {
-                    *p = new.clone();
-                }
-            });
+        // A tab left under the new name goes; this one takes the name and keeps its place.
+        if w.pages.with_untracked(|v| v.contains(&old) && v.contains(&new)) {
+            w.pages.update(|v| v.retain(|p| *p != new));
+            let order = w.tab_order.get_untracked().into_iter().filter(|t| !matches!(t, StripTab::Page(p) if *p == new)).collect();
+            crate::ws::set_tab_order(w, order);
         }
-        if w.page.with_untracked(|p| p.as_ref() == Some(&old)) {
-            w.page.set(Some(new));
-        }
+        crate::ws::rename_page(w, &old, new);
     }
     crate::commands::reload_now(w);
     Ok(())

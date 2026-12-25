@@ -130,8 +130,14 @@ fn a_group_left_folds_and_the_open_one_scrolls_in_its_box() {
     settle(&mut app);
     let scrolled = edges(&app, "fp-bookmarks-9").0;
     assert!(scrolled < x - 40.0, "scrolled: {x} → {scrolled}");
+    assert!((x - scrolled - 90.0).abs() < 1.0, "as far as the wheel, no further: {x} → {scrolled}");
     app.wait(Duration::from_millis(600)).unwrap();
     assert_eq!(edges(&app, "fp-bookmarks-9").0, scrolled, "a hand scroll stays");
+    // Turned far past the end: the last tab is at the edge, nothing after it.
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(5000.0) }).unwrap();
+    settle(&mut app);
+    let ends = |app: &Headless, id: &str| (edges(app, id).1 - edges(app, "bv-strip-bm").1).abs() < 1.0;
+    assert!(ends(&app, "fp-bookmarks-20"), "{:?} in {:?}", edges(&app, "fp-bookmarks-20"), edges(&app, "bv-strip-bm"));
 
     // List 9 has a name of its own, so + makes a list, and it is whole.
     press(&mut app, "new-bookmarks");
@@ -141,6 +147,49 @@ fn a_group_left_folds_and_the_open_one_scrolls_in_its_box() {
     press(&mut app, "bv-tab-fp");
     assert!(!shows(&app, "fp-bookmarks-21") && shows(&app, "bv-tab-bm"));
     whole_in(&app, "focus-tab-1", "bv-row-0");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn closed_tabs_leave_no_gap() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("no_gap", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    // From the last tab on, the pointer at rest: the one before slides to its place and shows its ×.
+    app.hover("id:fp-bookmarks-20").unwrap();
+    settle(&mut app);
+    let at = edges(&app, "bm-list-20-close");
+    for n in (13..=20).rev() {
+        let close = format!("bm-list-{n}-close");
+        assert!(shows(&app, &close), "{close} shows with the pointer at rest");
+        assert!((edges(&app, &close).0 - at.0).abs() < 6.0, "{close} is where the last × was: {:?} for {at:?}", edges(&app, &close));
+        press(&mut app, &close);
+        let (tab, strip) = (edges(&app, &format!("fp-bookmarks-{}", n - 1)), edges(&app, "bv-strip-bm"));
+        assert!((tab.1 - strip.1).abs() < 1.0, "{n} closed, nothing empty after the last tab: {tab:?} in {strip:?}");
+    }
+    // Down to two: all fit, the box is as wide as its tabs, and the "All tabs" button goes.
+    for n in (10..=12).rev() {
+        app.hover(&format!("id:fp-bookmarks-{n}")).unwrap();
+        settle(&mut app);
+        press(&mut app, &format!("bm-list-{n}-close"));
+    }
+    let (first, last, strip) = (edges(&app, "fp-bookmarks-8"), edges(&app, "fp-bookmarks-9"), edges(&app, "bv-strip-bm"));
+    assert!((first.0 - strip.0).abs() < 1.0 && (last.1 - strip.1).abs() < 1.0, "{first:?} {last:?} in {strip:?}");
+    assert!(!shows(&app, "bv-all-bm"));
+
+    // Another tab closed than the open one, that one out of sight: the tabs stay as scrolled by hand.
+    let _ = std::fs::remove_dir_all(&root);
+    drop(app);
+    let (mut app, root) = start("no_jump", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(-5000.0) }).unwrap();
+    settle(&mut app);
+    let first = edges(&app, "fp-bookmarks-8");
+    app.hover("id:fp-bookmarks-9").unwrap();
+    settle(&mut app);
+    press(&mut app, "bm-list-9-close");
+    assert_eq!(edges(&app, "fp-bookmarks-8"), first, "no jump to the open tab");
+    assert!(shows(&app, "bm-list-10-close"), "the next one slid under the pointer");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -243,7 +292,7 @@ fn unused_lists_do_not_pile_up() {
 
     // Close unused lists: 4 only (2 has a name). One ⌘Z.
     pick(&mut app, "fp-bookmarks", "Close unused lists");
-    assert!(kept(&root).starts_with("lists\t1 2 3\nlist\t1\nname\t2\ttodo"), "{}", kept(&root));
+    assert!(kept(&root).starts_with("lists\t1 2 3\nlist\t3\nname\t2\ttodo"), "{}", kept(&root));
     app.press_key("mod+z").unwrap();
     settle(&mut app);
     assert!(kept(&root).starts_with("lists\t1 2 3 4\nlist\t4\nname\t2\ttodo"), "{}", kept(&root));

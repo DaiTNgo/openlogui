@@ -348,16 +348,7 @@ pub(crate) fn retab(w: Ws, page: &str, renamed: Draft) {
     });
     if page != name {
         let (old, new) = (Page::LogFormat(page.to_string()), Page::LogFormat(name));
-        w.pages.update(|v| {
-            for p in v.iter_mut() {
-                if *p == old {
-                    *p = new.clone();
-                }
-            }
-        });
-        if w.page.with(|p| p.as_ref() == Some(&old)) {
-            w.page.set(Some(new));
-        }
+        crate::ws::rename_page(w, &old, new);
     }
 }
 

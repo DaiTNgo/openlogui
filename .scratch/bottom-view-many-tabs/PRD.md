@@ -35,6 +35,8 @@ Headless, window 1300 wide (tab row 730), 13 Bookmarks lists, the Focus Tab open
 
 01 a group left folds to its name · 02 the open tab in sight · 03 "All tabs" button · 04 unused Bookmarks lists. Do 01 first; 02 and 03 build on it.
 
+From the review of 2026-12-25: 05 the strip moves only when it should (bugs) · 06 `TabStrip` simpler · 07 list rules out of the screens · 08 the tabs built in one place · 09 small gaps. 05 first; 06 and 07 before 08.
+
 ## Design
 
 2026-12-25, accepted by the user the same day: https://claude.ai/artifact/Qda77CMkJcHNADby9JkS3h (private to the user). Three screens: Focus open, Bookmarks open with 13 lists and the "All tabs" menu, a narrow column.
