@@ -279,21 +279,35 @@ mod tests {
     #[test]
     fn a_log_record_gives_its_line_the_time_and_level() {
         let line = logs(r#"{"timeUnixNano":"1765900000380000000","observedTimeUnixNano":"1765900009000000000","severityNumber":17,"severityText":"ERROR","body":{"stringValue":"no"}}"#);
-        assert_eq!(read(&line), (true, 1765900000.38, "1765900000380000000".into(), LogLevel::Error, "ERROR".into()));
+        assert_eq!(read(&line), (true, 1765900000.38, "2025-12-16 15:46:40.380Z".into(), LogLevel::Error, "ERROR".into()));
         // The cell shows a stretch of the line.
         assert_eq!(entry(&line).span_text("level"), Some("ERROR"));
         assert_eq!(entry(&line).span_text("timestamp"), Some("1765900000380000000"));
     }
 
     #[test]
+    fn the_time_cell_is_a_date_go_to_time_reads() {
+        let line = logs(r#"{"timeUnixNano":"1765900000481999999","body":{"stringValue":"no"}}"#);
+        let e = entry(&line);
+        let row = crate::space::reading::ParsedRow::of(&e, "otel.json".into());
+        // Cut to the millisecond, never into the next one.
+        assert_eq!((row.time(), row.time.at()), ("2025-12-16 15:46:40.481Z", None));
+        assert_eq!(crate::space::reading::clock_ms(row.time()), Some(((15 * 60 + 46) * 60 + 40) * 1000 + 481));
+        assert_eq!(crate::live::sources::shown_time(row.time(), 1200).as_deref(), Some("2025-12-16 15:46:41.681Z +1.20s"));
+        // The column's value is what the cell shows; the line keeps the number.
+        assert_eq!(crate::column_key::ColumnKey::Timestamp.value(&e), Some("2025-12-16 15:46:40.481Z"));
+        assert!(e.raw_line.contains("1765900000481999999"));
+    }
+
+    #[test]
     fn the_severity_number_and_the_observed_time_stand_in() {
         for (number, level, name) in [(1, LogLevel::Verbose, "TRACE"), (8, LogLevel::Debug, "DEBUG"), (9, LogLevel::Info, "INFO"), (14, LogLevel::Warn, "WARN"), (17, LogLevel::Error, "ERROR"), (24, LogLevel::Fatal, "FATAL")] {
             let line = logs(&format!(r#"{{"timeUnixNano":"0","observedTimeUnixNano":"1765900000000000000","severityNumber":{number},"severityText":""}}"#));
-            assert_eq!(read(&line), (true, 1765900000.0, "1765900000000000000".into(), level, name.into()));
+            assert_eq!(read(&line), (true, 1765900000.0, "2025-12-16 15:46:40.000Z".into(), level, name.into()));
         }
         // No severity (0 is UNSPECIFIED), and a time written as a number.
         let line = logs(r#"{"timeUnixNano":1765900000000000000,"severityNumber":0}"#);
-        assert_eq!(read(&line), (true, 1765900000.0, "1765900000000000000".into(), LogLevel::Unknown, String::new()));
+        assert_eq!(read(&line), (true, 1765900000.0, "2025-12-16 15:46:40.000Z".into(), LogLevel::Unknown, String::new()));
     }
 
     #[test]
@@ -301,16 +315,16 @@ mod tests {
         let line = logs(
             r#"{"timeUnixNano":"1765900002000000000","severityText":"Information"},{"timeUnixNano":"1765900001000000000","severityNumber":13},{"severityText":"error","severityNumber":17},{"timeUnixNano":"1765900003000000000","severityText":"odd"}"#,
         );
-        assert_eq!(read(&line), (true, 1765900001.0, "1765900001000000000".into(), LogLevel::Error, "error".into()));
+        assert_eq!(read(&line), (true, 1765900001.0, "2025-12-16 15:46:41.000Z".into(), LogLevel::Error, "error".into()));
     }
 
     #[test]
     fn spans_and_metrics_have_a_time_and_no_level() {
         let spans = r#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"b","startTimeUnixNano":"1765900002000000000","endTimeUnixNano":"1765900003000000000"},{"name":"a","startTimeUnixNano":"1765900001000000000"}]}]}]}"#;
-        assert_eq!(read(spans), (true, 1765900001.0, "1765900001000000000".into(), LogLevel::Unknown, String::new()));
+        assert_eq!(read(spans), (true, 1765900001.0, "2025-12-16 15:46:41.000Z".into(), LogLevel::Unknown, String::new()));
         for kind in ["gauge", "sum", "histogram", "exponentialHistogram", "summary"] {
             let line = format!(r#"{{"resourceMetrics":[{{"scopeMetrics":[{{"metrics":[{{"name":"m","{kind}":{{"dataPoints":[{{"startTimeUnixNano":"1765900000000000000","timeUnixNano":"1765900005000000000","asInt":"1"}}]}}}}]}}]}}]}}"#);
-            assert_eq!(read(&line), (true, 1765900005.0, "1765900005000000000".into(), LogLevel::Unknown, String::new()), "{kind}");
+            assert_eq!(read(&line), (true, 1765900005.0, "2025-12-16 15:46:45.000Z".into(), LogLevel::Unknown, String::new()), "{kind}");
         }
     }
 
@@ -376,7 +390,7 @@ mod tests {
     #[test]
     fn a_line_with_spaces_around_it_keeps_its_stretches() {
         let line = format!("  {}  ", logs(r#"{ "timeUnixNano" : "1765900000000000000" , "severityText" : "WARN" }"#));
-        assert_eq!(entry(&line).time_str(), "1765900000000000000");
+        assert_eq!(entry(&line).time_str(), "2025-12-16 15:46:40.000Z");
         assert_eq!(entry(&line).span_text("level"), Some("WARN"));
     }
 }
