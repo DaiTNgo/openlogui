@@ -1,6 +1,6 @@
 # 09: Other menus close when their row is made again
 
-Status: ready-for-agent
+Status: fixed on `claude/menus-stay-open`, not merged; not looked at in the app
 
 **Type:** bug. **Blocked by:** none
 
@@ -38,6 +38,12 @@ Open these menus under `w.root`, as `place_menu` does, from one helper, so that 
 
 ## Done when
 
-- [ ] A test for each menu of the table: the view is made again while the menu is up, and the menu stays.
-- [ ] A test for the Line Menu while a Live Log Space follows.
-- [ ] An item of a tab's menu acts on the tab it was opened on, also when another one closed meanwhile.
+- [x] A test for each menu of the table: the view is made again while the menu is up, and the menu stays.
+- [x] A test for the Line Menu while a Live Log Space follows.
+- [x] An item of a tab's menu acts on the tab it was opened on, also when another one closed meanwhile.
+
+## Comments
+
+2026-12-25: The five menus of the table closed in a test before the fix, and stay after it (`tests/views/menus_stay_open.rs`, `tests/live/patterns_live.rs`, `tests/terminal_commands/agent_groups.rs`). The Line Menu's test was only run after the fix, so whether it closed before is not known. Every menu of the main window now opens through `native_menu(w.root, ..)` (`kit/overlay.rs`); those of Settings, Log Formats and the SSH form do not, as their items hold state of the page. A Focus Tab is found by its number: when it is the last one left and gets number 1 again while its menu is up, its items do nothing.
+
+Full run with main (`585b52f0`) merged in: 1250 of 1256 passed; the 6 that fail also fail on `585b52f0` alone.

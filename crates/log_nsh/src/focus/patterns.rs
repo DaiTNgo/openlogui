@@ -41,7 +41,7 @@ use log_core::pattern::table::{PatternRows, PatternTable};
 use log_core::pattern::values::{ValueTally, Values};
 use log_core::pattern::{MAX_PATTERNS, WILD};
 use log_core::row_set::RowSet;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use log_core::pattern::RwLock;
@@ -831,7 +831,7 @@ fn row_menu(w: Ws, tab: Tab, item: &Item, at: Point<Points>) {
             let _ = set_clipboard_text(l);
         }
     }));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// Hide pattern: a pattern condition of the Scope. The lines of the pattern (and their Continuation Lines)

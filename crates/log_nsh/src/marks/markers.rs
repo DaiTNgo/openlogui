@@ -10,7 +10,7 @@ use log_core::highlight::MESSAGE_COLUMN;
 use log_core::keymap::{Command as K, Keymap};
 use log_core::palette::{HighlightColor, Hue, Shade};
 use log_core::text_highlight::add_text_highlight;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use super::{Bookmark, Kept, Marks, TextSel};
@@ -489,7 +489,7 @@ pub fn color_menu(w: Ws) {
     for name in SWATCH_NAMES {
         items.push(MenuItem::new(format!("Everywhere in {name}")).on_select(move || pick(name, true)));
     }
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 

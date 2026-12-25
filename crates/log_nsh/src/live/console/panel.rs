@@ -9,7 +9,7 @@ use crate::terminal::{Kind, ansi_text, prompt_name};
 use nsh_base::theme;
 use crate::kit::key_label;
 use crate::ws::Ws;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -85,7 +85,7 @@ fn console_menu(w: Ws, at: Point<Points>) {
         let _ = set_clipboard_text(console_text(w));
     }));
     items.push(MenuItem::new("Clear").on_select(move || builtin(w, "clear", "")));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// Runs a pinned command, or its Shortcut: one that takes a value here is
@@ -111,7 +111,7 @@ fn pin_menu(w: Ws, c: TermCmd, at: Point<Points>) {
         }),
         MenuItem::new("Unpin").on_select(move || crate::commands::toggle_pin(w, &name)),
     ];
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {

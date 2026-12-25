@@ -5,7 +5,7 @@
 use crate::spaces::actions::{Item, Target};
 use crate::spaces::ask::Place;
 use crate::ws::*;
-use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::geometry::{Point, Points};
 use nsh_core::prelude::*;
 
@@ -189,12 +189,10 @@ fn popup_items(w: Ws, t: Target, asks: Place) -> Vec<MenuItem> {
 }
 
 /// Shows the menu of `t`, a row of the sidebar, at the pointer: the row asks.
-/// Under no owner: the rows are made again when a read ends or a Live file changes, and a menu
-/// the row owned would close under the pointer.
 pub fn popup_actions(w: Ws, t: Target) {
     let items = popup_items(w, t, Place::Row);
     if !items.is_empty() {
-        let _ = Owner::detached().run(|| popup_menu(items));
+        let _ = crate::kit::overlay::native_menu(w.root, items, None);
     }
 }
 
@@ -203,6 +201,6 @@ pub fn popup_actions(w: Ws, t: Target) {
 pub async fn popup_actions_at(w: Ws, t: Target, at: Point<Points>) {
     let items = popup_items(w, t, Place::Title);
     if !items.is_empty() {
-        popup_menu_at(items, at).await;
+        crate::kit::overlay::native_menu(w.root, items, Some(at)).await;
     }
 }

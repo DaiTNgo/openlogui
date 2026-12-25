@@ -3,7 +3,7 @@
 use log_core::view_cols::{ViewCol};
 use crate::kit::*;
 use nsh_base::theme;
-use nsh_core::element::desktop::{MenuItem, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -43,7 +43,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
             }
             items.push(MenuItem::new("Auto-fit all columns").on_select(move || crate::view::columns::auto_fit_all(w)));
             items.push(MenuItem::new(w.palette.named("Columns…", log_core::keymap::Command::ShowColumns)).on_select(move || crate::spaces::show::show_panel(w, Panel::Columns)));
-            let _ = popup_menu_at(items, e.page_position);
+            let _ = crate::kit::overlay::native_menu(w.root, items, Some(e.page_position));
         })
     };
     let mut h = view()

@@ -7,7 +7,6 @@ use crate::ws::Ws;
 use log_core::device::Store;
 use log_core::device;
 use nsh_core::element::desktop::MenuItem;
-use nsh_core::element::desktop::popup_menu_at;
 use super::add_dialog;
 use super::browser;
 use super::bugreport;
@@ -23,7 +22,7 @@ pub fn add_device(w: Ws) {
 /// address, Delete Device…. Nothing that connects, disconnects or opens
 /// Settings: a double click, a click and the tab's status bar do those.
 pub fn row_menu(w: Ws, name: &str, at: Point<Points>) {
-    let _ = popup_menu_at(menu_items(w, name, w.dev.deleting), at);
+    let _ = crate::kit::overlay::native_menu(w.root, menu_items(w, name, w.dev.deleting), Some(at));
 }
 
 /// The items of that menu, which the Device's tab has too. `ask`: where Delete Device… asks (`Devs::deleting`:

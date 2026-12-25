@@ -334,7 +334,7 @@ fn scope_values(w: Ws, key: String, finds: Signal<Vec<(String, String)>>) -> Vie
 
 /// The Saved Scopes menu of Log Space `id`: save the current Scope, then each one of the format with its own submenu.
 fn saved_scopes_menu(w: Ws, id: u64) {
-    use nsh_core::element::desktop::{MenuItem, popup_menu};
+    use nsh_core::element::desktop::MenuItem;
     let mut items = vec![MenuItem::new("Save current Scope…").on_select(move || crate::view::share::name_scope(w, Some(None)))];
     let list = crate::live::scope::saved_list(w, id);
     if !list.is_empty() {
@@ -359,5 +359,5 @@ fn saved_scopes_menu(w: Ws, id: u64) {
         ];
         items.push(MenuItem::submenu(label, sub));
     }
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }

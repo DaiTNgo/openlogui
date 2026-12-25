@@ -35,7 +35,7 @@ use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
 use crate::spaces::entry::{SpaceEntry, TabRef};
 use crate::kit::overlay::tip;
 use crate::ws::*;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use super::tab_drag::{self, Hand, draggable, drop_place};
@@ -617,9 +617,16 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
 /// Remote Command), then the closing ones and Compare…; an Agent Tab closes alone.
 fn tab_menu(w: Ws, i: usize) {
     let Some(t) = w.tabs.with_untracked(|v| v.get(i).copied()) else { return };
+    // Where the tab is when an item is picked: another one may have closed or moved meanwhile.
+    let on_it = move |act: fn(Ws, usize)| {
+        let is_it = |x: &TabRef| (x.space, x.part, x.view) == (t.space, t.part, t.view);
+        if let Some(i) = w.tabs.with_untracked(|v| v.iter().position(is_it)) {
+            act(w, i);
+        }
+    };
     let mut items = if t.is_user() { keep_items(w, &tab_order::key_of(&t)) } else { Vec::new() };
     if crate::live::can_watch(w, &t) {
-        items.push(MenuItem::new("Watch").checked(t.watch).on_select(move || crate::live::toggle_watch(w, i)));
+        items.push(MenuItem::new("Watch").checked(t.watch).on_select(move || on_it(crate::live::toggle_watch)));
         items.push(MenuItem::separator());
     }
     // A Live Log Space with a file waiting to reconnect: try at once.
@@ -633,9 +640,9 @@ fn tab_menu(w: Ws, i: usize) {
         items.push(MenuItem::separator());
         items.push(MenuItem::new("Compare…").on_select(move || crate::compare::picker::open(w, Some(t.space))));
     } else {
-        items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || crate::view::tabs::close_tab(w, i)));
+        items.push(MenuItem::new(w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)).on_select(move || on_it(crate::view::tabs::close_tab)));
     }
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// The menu of the tab of page `p`: what its row in the dock offers (a Device, a Terminal Command), then the closing ones.
@@ -651,7 +658,7 @@ fn page_menu(w: Ws, p: &Page) {
         items.push(MenuItem::separator());
     }
     items.extend(closing_items(w, StripTab::Page(p.clone())));
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
 /// Keep Tab on the Preview Tab, then a line; else none.
@@ -736,5 +743,5 @@ fn group_menu(w: Ws, id: crate::ws::GroupId) {
     let Some(g) = crate::spaces::agent_groups::group(w, id) else { return };
     let follow = g.follow;
     let items = vec![MenuItem::new("Follow agent").checked(follow).on_select(move || crate::spaces::agent_groups::set_follow(w, id, !follow)), MenuItem::separator(), MenuItem::new("Close group").on_select(move || crate::view::agent_groups::close_group(w, id))];
-    let _ = popup_menu(items);
+    let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }

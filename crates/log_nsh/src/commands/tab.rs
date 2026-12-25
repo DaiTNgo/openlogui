@@ -35,7 +35,7 @@ use crate::kit::Appearance;
 use nsh_base::theme;
 use crate::kit::tokens::Palette;
 use crate::kit::overlay::{tip, tip_wrapped};
-use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::keymap::When;
 
 /// What the Script field's tooltip says of a script.
@@ -93,7 +93,7 @@ pub fn page(w: Ws, name: String) -> View {
     let pm = page.clone();
     let more = more_btn("More", "cmd-more").size(BtnSize::Bar).appearance(Appearance::Secondary).on_press(move || {
         let Some(c) = untracked(|| draft(w, &pm).and_then(|d| current(w, &d))) else { return };
-        let _ = popup_menu(cmd_menu::items(w, &c));
+        let _ = crate::kit::overlay::native_menu(w.root, cmd_menu::items(w, &c), None);
     });
     let title = format!("/{page}");
     let head = view()
@@ -634,7 +634,7 @@ fn result_menu(w: Ws, page: &str, sel: String, at: Point<Points>) {
     items.push(MenuItem::new("Copy all").on_select(move || {
         let _ = set_clipboard_text(text.clone());
     }));
-    let _ = popup_menu_at(items, at);
+    let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 
 /// A line for each step that puts a value where a shell runs it as a

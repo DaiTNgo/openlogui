@@ -157,7 +157,7 @@ fn open_in_full(w: Ws, id: &str) {
     }
     let items = files.into_iter().map(|(device, path, label)| nsh_core::element::desktop::MenuItem::new(label).on_select(move || super::download(w, device.clone(), path.clone()))).collect::<Vec<_>>();
     if !items.is_empty() {
-        let _ = nsh_core::element::desktop::popup_menu(items);
+        let _ = crate::kit::overlay::native_menu(w.root, items, None);
     }
 }
 
