@@ -242,6 +242,7 @@ pub(super) fn follow_other_cmd(cx: &Ctx) -> Result<Value, String> {
             _ => return Err("this Live Log Space follows files on several Devices: say which one the files are on with device".into()),
         },
     };
+    gate_device(cx, &device)?;
     let local = device == LOCAL_DEVICE;
     let mut what = Vec::new();
     for p in &paths {
@@ -317,6 +318,7 @@ pub(super) fn clear_cmd(cx: &Ctx) -> Result<Value, String> {
 /// background, the View's Live Log Space, `LOAD_MORE_STEP` lines.
 pub(super) fn load_more_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
+    gate_space(cx, id)?;
     let w = cx.w;
     // `all`: up to the Full Read Limit; `lines`: that many; else the Load More Step.
     let n = if cx.flag("all") == Some(true) { Some(limits(w).full) } else { cx.arg("lines").and_then(Value::as_u64).map(|n| n as usize) };
@@ -547,7 +549,7 @@ pub(super) fn edit_logcat_cmd(cx: &Ctx) -> Result<Value, String> {
         return Err(format!("{} is not a Logcat", f.name));
     }
     gate_device(cx, &f.device)?;
-    let buffers = cx.arg("buffers").and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_str().map(|s| s.trim().to_string())).collect::<Vec<_>>());
+    let buffers = buffers_arg(cx)?;
     let app = cx.text("app").map(str::to_string);
     let advanced = match cx.text("advanced").map(str::trim).filter(|a| !a.is_empty()) {
         Some(t) => Some(serde_json::from_str::<log_core::adb::advanced::LogcatAdvanced>(t).map_err(|e| format!("advanced: {e}"))?),
@@ -555,6 +557,16 @@ pub(super) fn edit_logcat_cmd(cx: &Ctx) -> Result<Value, String> {
     };
     logcat_edit::replace_with(cx.w, id, ix, buffers, app, advanced)?;
     Ok(json!({ "space": id, "file": f.name, "message": "the Logcat reads the new values from now on" }))
+}
+
+/// The `buffers` given, if any: a name no Logcat has is refused, not dropped.
+fn buffers_arg(cx: &Ctx) -> Result<Option<Vec<String>>, String> {
+    let Some(a) = cx.arg("buffers").and_then(Value::as_array) else { return Ok(None) };
+    let b: Vec<String> = a.iter().filter_map(|b| b.as_str()).map(|b| b.trim().to_ascii_lowercase()).collect();
+    if let Some(bad) = b.iter().find(|b| !crate::devices::adb_app::BUFFERS.contains(&b.as_str())) {
+        return Err(format!("there is no logcat buffer \"{bad}\": use {}", crate::devices::adb_app::BUFFERS.join(", ")));
+    }
+    Ok(Some(b))
 }
 
 pub(super) const OPEN_LAST_BOOT_ARGS: &[crate::command::args::Arg] = &[
@@ -573,7 +585,7 @@ pub(super) fn open_last_boot_cmd(cx: &Ctx) -> Result<Value, String> {
         None => return Err(format!("no Device called {device}")),
     }
     gate_device(cx, &device)?;
-    let buffers: Vec<String> = cx.arg("buffers").and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_str().map(|s| s.trim().to_string())).collect()).unwrap_or_default();
+    let buffers = buffers_arg(cx)?.unwrap_or_default();
     let packages = log_core::device::adb::parse_packages(cx.text("app").unwrap_or_default());
     let into = if cx.flag("into") == Some(true) { Some(space_of(cx)?) } else { None };
     let spec = log_core::device::LogcatSpec { buffers, packages, advanced: Default::default() };
@@ -581,7 +593,7 @@ pub(super) fn open_last_boot_cmd(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "device": device, "message": "opening the last boot's log" }))
 }
 
-/// Sources: each source of the Live Log Space of the View, as the Sources panel lists it.
+/// Sources: each source of the Live Log Space of the View, as the Sources panel lists it, and its Live Globs.
 pub(super) fn sources_cmd(cx: &Ctx) -> Result<Value, String> {
     let id = space_of(cx)?;
     let info = cx.w.live.info.with_untracked(|m| m.get(&id).cloned()).ok_or("not a Live Log Space")?;
@@ -603,7 +615,9 @@ pub(super) fn sources_cmd(cx: &Ctx) -> Result<Value, String> {
             })
         })
         .collect();
-    Ok(json!({ "space": id, "sources": list, "raw_time": info.raw_time, "offsets": info.offsets.iter().map(|(d, ms)| json!({ "device": d, "ms": ms })).collect::<Vec<_>>() }))
+    // What `live.edit_glob` and `live.watch_glob` name one by.
+    let globs: Vec<Value> = edit::globs(cx.w, id).iter().map(|g| json!({ "glob": g.pat(), "device": g.device, "watching": !g.stopped })).collect();
+    Ok(json!({ "space": id, "sources": list, "globs": globs, "raw_time": info.raw_time, "offsets": info.offsets.iter().map(|(d, ms)| json!({ "device": d, "ms": ms })).collect::<Vec<_>>() }))
 }
 
 pub(super) const SET_SOURCE_ARGS: &[crate::command::args::Arg] = &[
@@ -664,14 +678,8 @@ fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     }
     connected(cx, &d)?;
     let app = text_of(cx, "app").unwrap_or_else(|| d.app().to_string());
-    let buffers: Vec<String> = match cx.arg("buffers").and_then(Value::as_array) {
-        Some(a) => {
-            let b: Vec<String> = a.iter().filter_map(|b| b.as_str()).map(|b| b.trim().to_ascii_lowercase()).collect();
-            if let Some(bad) = b.iter().find(|b| !crate::devices::adb_app::BUFFERS.contains(&b.as_str())) {
-                return Err(format!("there is no logcat buffer \"{bad}\": use {}", crate::devices::adb_app::BUFFERS.join(", ")));
-            }
-            b
-        }
+    let buffers: Vec<String> = match buffers_arg(cx)? {
+        Some(b) => b,
         None if d.logcat_buffers.is_empty() => log_core::device::adb::DEFAULT_BUFFERS.iter().map(|s| s.to_string()).collect(),
         None => d.logcat_buffers.clone(),
     };
@@ -682,7 +690,15 @@ fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     }
     let into = live_space_arg(cx, "space")?;
     let id = super::follow_with(w, &d.name, vec![(log_core::device::Follow::Logcat(spec), None)], into, None, true);
+    if id.is_none() {
+        return Err(not_followed(w));
+    }
     Ok(json!({ "device": d.name, "space": id }))
+}
+
+/// Why following just now opened nothing, as the status bar says it.
+fn not_followed(w: crate::ws::Ws) -> String {
+    w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())).unwrap_or_else(|| "nothing could be followed".into())
 }
 
 /// The Live Log Space `name` gives, if it does (it must be one).
@@ -742,6 +758,9 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
         let start = text_of(cx, "start_from").filter(|t| !t.is_empty());
         let what = files.iter().map(|f| (log_core::device::Follow::File(f.clone()), start.clone())).collect();
         let id = super::follow_with(w, me, what, into, name.clone(), true);
+        if id.is_none() {
+            return Err(not_followed(w));
+        }
         if let (Some(id), Some(c)) = (id, choice) {
             super::set_format(w, id, c);
         }

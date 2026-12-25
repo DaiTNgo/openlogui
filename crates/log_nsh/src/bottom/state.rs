@@ -63,6 +63,8 @@ pub struct Bottom {
     pub(in crate::bottom) otel_here: Signal<bool>,
     /// The Traces tab was asked for by a Command (`otel::cmds`): how many times.
     pub(in crate::bottom) open_asked: Signal<u64>,
+    /// New since as the Command `patterns.since` asks for it (the time as typed, Only new), until the Patterns tab takes it.
+    pub(in crate::bottom) since_asked: Signal<Option<(String, bool)>>,
     /// The group last asked to show its open tab, and how many times one was.
     pub(in crate::bottom) revealed: Signal<(u64, FpTab)>,
     /// The widths of the Traces tab's parts, as dragged (`otel_tab.tsv`, for the whole app).
@@ -161,6 +163,10 @@ impl Bottom {
     pub fn ask_open_otel(self) {
         self.open_asked.update(|n| *n += 1);
     }
+    /// New since for the Patterns tab, whose own signals exist only while it is drawn: set by its Command, emptied by the tab that takes it.
+    pub fn since_asked(self) -> Signal<Option<(String, bool)>> {
+        self.since_asked
+    }
     /// The open tab of group `k` comes into sight, though it was open already and scrolled away.
     pub fn reveal(self, k: FpTab) {
         self.revealed.update(|r| *r = (r.0 + 1, k));
@@ -211,6 +217,7 @@ impl Bottom {
             restoring: signal(false),
             otel_here: signal(false),
             open_asked: signal(0),
+            since_asked: signal(None),
             revealed: signal((0, FpTab::Focus)),
             absent: signal(None),
             otel_widths: signal(crate::otel::traces::load_widths()),

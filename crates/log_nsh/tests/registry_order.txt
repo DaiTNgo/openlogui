@@ -11,8 +11,8 @@ compare.new|Compare|New…||None|false|true|true|View|6
 compare.next|Compare|Next Difference||None|false|false|true|View|0
 compare.previous|Compare|Previous Difference||None|false|false|true|View|0
 compare.runs|Compare|List Runs||None|false|false|false|View|5
-compare.diff|Compare|Read Differences||None|false|false|false|View|3
-compare.update|Compare|New lines · Update||None|false|false|true|View|0
+compare.diff|Compare|Read Differences||None|false|false|false|View|4
+compare.update|Compare|New lines · Update||None|false|false|true|View|1
 compare.open_line|Compare|Open Line||None|false|false|false|Window|3
 compare.fold|Compare|Folds and Only Differences||None|false|false|false|View|4
 workspace.remove_log_space|Workspace|Remove Log Space||None|true|false|true|View|0
@@ -103,6 +103,7 @@ patterns.focus|Patterns|Focus on Pattern||None|true|false|false|View|3
 patterns.unfocus|Patterns|Stop Focusing||None|true|false|false|View|4
 patterns.hide|Patterns|Hide Pattern||None|true|false|false|View|1
 patterns.show_again|Patterns|Show Pattern Again||None|true|false|false|View|2
+patterns.since|Patterns|New Since||None|true|false|false|Window|3
 command_palette.toggle|Workspace|Command Palette||Some(CommandPalette)|false|false|true|Window|0
 appearance.system|Appearance|Follow System||None|false|false|true|View|0
 appearance.light|Appearance|Light||None|false|false|true|View|0
@@ -131,7 +132,7 @@ log_format.set_reader|Log Format|Set Telemetry Reader||None|false|false|false|Vi
 inspector.toggle_pretty|Inspector|Toggle Pretty||Some(ToggleInspectorPretty)|false|false|true|View|0
 workspace.quick_connect|Workspace|Quick Connect…||Some(QuickConnect)|false|true|true|View|1
 devices.add|Devices|Add Device…||None|false|true|true|View|16
-devices.edit|Devices|Edit Device||None|false|false|false|View|17
+devices.edit|Devices|Edit Device||None|false|false|false|View|19
 devices.delete|Devices|Delete Device||None|false|false|false|View|1
 devices.import_ssh|Devices|Import from ~/.ssh/config||None|false|false|true|View|0
 devices.connect|Devices|Connect||None|false|false|false|View|1

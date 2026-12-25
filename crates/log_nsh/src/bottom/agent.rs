@@ -12,7 +12,7 @@ use super::*;
 const MOVE_ARGS: &[Arg] = &[
     Arg::required("tab", ArgKind::OneOf(&["focus", "bookmarks", "patterns", "traces", "inspector", "terminal"]), "The group to move (traces: the OpenTelemetry group). It moves whole, with all its tabs."),
     Arg::required("to", ArgKind::OneOf(&["left", "right", "split", "bottom", "window", "column"]), "left, right (split is the same): a new column just left or right of the group's own; bottom: back to the end of the first column; window: a window of its own; column: the end of column `group`."),
-    Arg::optional("group", ArgKind::Int, "With `to` column: the column to join, 0 is the leftmost (get_state docks.bottom.columns)."),
+    Arg::optional("group", ArgKind::Int, "With `to` column: the column to join, 0 is the leftmost (get_state docks.bottom.layout.columns)."),
 ];
 
 /// The group a name in `args` stands for.
