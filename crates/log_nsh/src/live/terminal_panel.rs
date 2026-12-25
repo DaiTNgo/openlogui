@@ -362,7 +362,7 @@ fn title_bar(w: Ws) -> View {
         }))
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
         .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Stop what runs · ⌃C").on_press(move || logic::stop(w))))
-        .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on · ⌃`").on_press(move || hide(w)))
+        .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on").command(w.palette.keymap(), log_core::keymap::Command::ToggleTerminal).on_press(move || hide(w)))
 }
 
 /// `v` drags the panel as `what` says; the place is kept once it is let go.
