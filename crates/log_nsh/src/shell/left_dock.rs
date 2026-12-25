@@ -67,6 +67,9 @@ const NAME_TIP_CHARS: usize = 18;
 /// step more, so its icon sits under the space's name.
 const FILE_INDENT: f32 = sp::SM + size::ICON_LG + sp::SM;
 
+/// Where the name starts in a row: past the lead of [`row_of`] and its icon, from where that starts.
+const NAME_IN: f32 = sp::XS + size::ICON + sp::SM;
+
 /// Whether dragging `from_id` onto `target_id` places it below `target_id`
 /// (`true` when `from_id` comes from above `target_id` in sidebar order).
 pub(crate) fn space_drop_below(order: &[u64], from_id: u64, target_id: u64) -> Option<bool> {
@@ -289,10 +292,13 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
         }
         // A Live one connected: its green dot, at the row's end (in the ⋯'s slot).
         let dot_id = e.connected.then(|| format!("space-{id}-connected"));
+        let row_ref = element_ref();
+        crate::spaces::ask::focus_after_rename(w, Target::Space(id), row_ref);
         let row = row
             .flex_1()
             .min_w(px(0.0))
             .cursor_pointer()
+            .element_ref(&row_ref)
             .test_id(&format!("space-{id}"))
             .tooltip(tip(named_tip(&preview_name, e.tooltip)))
             .drag_value(DragValue::new(SpaceDrag(id)))
@@ -303,8 +309,10 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 crate::live::open_entry::open_entry(w, id, None)
             })
             .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
-        let mut outer = view().h(px(ROW)).relative().flex_row().items_center().pl_0p5();
+        let me = element_ref();
+        let mut outer = view().element_ref(&me).h(px(ROW)).relative().flex_row().items_center().pl_0p5();
         outer = row_ground(outer, on).child(chevron).child(row);
+        outer = outer.child(crate::spaces::ask::every_file_at_row(w, crate::shell::space_menu::ASKS, id, me)).child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::Space(id), sp::XXS + size::ICON_LG + NAME_IN, me));
         // Made by an agent: its mark, always there (hover moves nothing).
         if let Some(agent) = &e.made_by {
             outer = outer.child(agent_mark(id, agent));
@@ -350,11 +358,14 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                 let on = shown == Some((id, Some(i)));
                 let preview_name = f.name.clone();
                 let blocks_here = blocks.clone();
-                let file_row = row_ground(view().h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
+                let (me, row_ref) = (element_ref(), element_ref());
+                crate::spaces::ask::focus_after_rename(w, Target::File(id, i), row_ref);
+                let file_row = row_ground(view().element_ref(&me).h(px(size::ROW_H)).relative().flex_row().items_center().pl(px(FILE_INDENT - sp::XS)), on).child(
                     row_of(Lucide::File, f.name, f.device, on, f.missing.then(|| id_missing(id, Some(i))), f.utf16.then(|| id_utf16(id, Some(i))), true)
                         .flex_1()
                         .min_w(px(0.0))
                         .cursor_pointer()
+                        .element_ref(&row_ref)
                         .test_id(&format!("space-{id}-file-{i}"))
                         .tooltip(tip(named_tip(&preview_name, f.tooltip)))
                         .drag_value(DragValue::new(FileDrag { space: id, file: i }))
@@ -365,6 +376,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         })
                         .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),
                 );
+                let file_row = file_row.child(crate::spaces::ask::rename_in_row(w, crate::shell::space_menu::ASKS, Target::File(id, i), FILE_INDENT - sp::XS + NAME_IN, me));
                 // Dropped on another file of the same space: its block goes there. The line shows
                 // above or below the block the dragged file would go next to (the edge file of it).
                 let file_row = file_row

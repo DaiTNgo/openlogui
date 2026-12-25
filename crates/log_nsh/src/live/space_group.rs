@@ -180,7 +180,7 @@ pub(crate) fn rename(cx: &Ctx) -> Result<Value, String> {
         None => Target::Space(e.id),
     };
     let Some(new) = cx.text("name").map(str::trim) else {
-        crate::spaces::ask::rename(cx.window()?, t);
+        crate::spaces::ask::rename(cx.window()?, t, crate::spaces::ask::Place::Window);
         return Ok(Value::Null);
     };
     if new.is_empty() {

@@ -211,6 +211,11 @@ pub fn acting<R>(actor: Option<&str>, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Whether an agent's call runs now ([`acting`]): nobody looks at a control then.
+pub fn agent_acts() -> bool {
+    ACTOR.with(|a| a.borrow().is_some())
+}
+
 /// `text` as the status bar says it: "Claude Code: Cleared gw-01" while an
 /// agent's call runs ([`acting`]), else `text`.
 pub fn by_agent(text: String) -> String {

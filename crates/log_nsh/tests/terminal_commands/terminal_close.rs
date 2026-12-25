@@ -122,6 +122,12 @@ fn hide_keeps_the_shell_and_close_ends_it_and_keeps_the_lines() {
     press(&mut app, "log-terminal-ask-cancel");
     assert!(!shows(&app, "id:log-terminal-ask"));
     assert!(alive(pid), "Cancel keeps the command");
+    // Enter is Cancel: it has the focus.
+    close(&mut app);
+    settle(&mut app, 200);
+    app.press_key("enter").unwrap();
+    settle(&mut app, 300);
+    assert!(!shows(&app, "id:log-terminal-ask") && alive(pid), "Enter keeps the command");
 
     // ---- Close: the command ends, the panel hides, the lines stay with their Break.
     close(&mut app);

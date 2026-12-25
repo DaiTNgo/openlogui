@@ -149,7 +149,7 @@ pub fn install(w: Ws) {
         }
     }) });
     // No key of its own (task 6.3).
-    w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
+    w.palette.add(Command { log_only: true, on: Some(|w| in_sight(w, FpTab::Otel)), refuses: Some(|w| (!present(w, FpTab::Otel)).then(|| crate::otel::traces::no_telemetry(w, crate::live::format_apply::choose_shown_format))), ..Command::window("otel.show_traces", "OpenTelemetry", "Show Traces", |w| open_on(w, FpTab::Otel)) });
     // What an agent reads and does in the OpenTelemetry group (`otel::cmds`).
     for c in crate::otel::cmds::commands() {
         w.palette.add(c);

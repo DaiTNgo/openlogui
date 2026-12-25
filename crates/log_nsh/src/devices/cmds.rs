@@ -532,7 +532,7 @@ fn connect(cx: &Ctx) -> Result<Value, String> {
 fn disconnect(cx: &Ctx) -> Result<Value, String> {
     let d = device_of(cx)?;
     allowed(cx, &d)?;
-    super::end_shell(cx.w, &d.name, super::End::Disconnect);
+    super::end_shell(cx.w, &d.name, super::End::Disconnect, super::EndFrom::Command);
     if cx.w.dev.rt_of(&d.name).conn == super::Conn::Off {
         return Ok(json!({ "device": d.name, "connected": false }));
     }

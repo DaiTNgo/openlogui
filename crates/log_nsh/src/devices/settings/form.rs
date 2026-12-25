@@ -290,21 +290,35 @@ pub(super) fn body(w: Ws, name: &str, d: Device, mode: Mode) -> View {
     remove(v, w, &n)
 }
 
-/// Head: the Device's name and Rename….
+/// Head: the Device's name and Rename…, which turns the name into a field.
 pub(super) fn head(v: View, w: Ws, n: &str) -> View {
+    use crate::devices::name_dialog;
     let (name, back) = (n.to_string(), n.to_string());
+    let editing = computed({
+        let name = name.clone();
+        move || name_dialog::renaming(w, &name)
+    });
+    let title = view().flex_1().min_w(px(0.0)).child(dynamic({
+        let name = name.clone();
+        move || if editing.get() { name_dialog::head_field(w) } else { view().child(heading(format!("{name} · Settings"))) }
+    }));
+    let rename = view().flex_none().child(when(move || !editing.get(), move || {
+        let (n, me) = (name.clone(), element_ref());
+        name_dialog::focus_after(w, &name, me);
+        btn("Rename…", "set-rename").face().on_press(move || name_dialog::rename(w, &n)).focusable(true).element_ref(&me)
+    }));
     v.child(
         view()
             .flex_row()
             .items_center()
             .gap_2()
             .child(region(w, n, |d| d.kind, |d| view().child(icon(crate::devices::dock::kind_icon(d.kind), size::ICON_LG).text_color(theme().muted_foreground))))
-            .child(heading(format!("{} · Settings", name)).flex_1())
+            .child(title)
             .child(region(w, n, |d| d.kind, move |d| {
                 let back = back.clone();
                 btn(if d.kind.has_shell() { "Back to Shell" } else { "Back" }, "set-back").icon(Lucide::ArrowLeft).on_press(move || w.dev.update(&back, |rt| rt.view = crate::devices::View::Shell))
             }))
-            .child(btn("Rename…", "set-rename").on_press(move || crate::devices::name_dialog::rename(w, &name))),
+            .child(rename),
     )
 }
 

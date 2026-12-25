@@ -3,6 +3,7 @@
 //! compare, live, devices and formats, so it is the window's; the actions it runs are the features'.
 
 use crate::spaces::actions::{Item, Target};
+use crate::spaces::ask::Place;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
@@ -40,7 +41,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         out.extend(crate::live::ui::glob_items(w, id, crate::live::edit::globs(w, id)).into_iter().filter(|it| !it.label.starts_with("Edit")));
         if crate::spaces::show::name_of(w, id).is_some() {
             let sep = !out.is_empty();
-            out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, Target::Space(id))) });
+            out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, Target::Space(id), Place::Row)) });
             out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) });
         }
         return out;
@@ -131,7 +132,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     }
     // Log Format ▸: a file's own (a Log Space of one file), a Log Space's of several files (ADR-0022) or what a file of one reads alone with (ADR-0029), picked from the list.
     let formats = match t {
-        Target::Space(id) if many => Some(crate::live::format_apply::space_format_items(w, id)),
+        Target::Space(id) if many => Some(crate::live::format_apply::space_format_items(w, id, Place::Row)),
         // A file of a Log Space of several files: the format it reads alone with here (ADR-0029).
         Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::live::format_apply::source_format_items(w, id, i)),
         Target::File(_, i) => sp.space.files.get(i).map(|f| crate::live::format_apply::file_format_items(w, &f.path)),
@@ -154,13 +155,20 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         Target::File(id, i) if many => Target::File(id, i),
         Target::Space(id) | Target::File(id, _) => Target::Space(id),
     };
-    out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, rename_t)) });
+    out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, rename_t, Place::Row)) });
     match t {
         Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep: false, run: Box::new(move || crate::spaces::actions::remove_file(w, id, i)) }),
         Target::Space(id) | Target::File(id, _) => out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) }),
     }
     out
 }
+
+/// What the Log Spaces menu's questions run (`live` is above `spaces`).
+pub(crate) const ASKS: crate::spaces::ask::Runs = crate::spaces::ask::Runs {
+    rename: crate::live::space_group::rename,
+    every: crate::live::format_apply::apply_every,
+    kept: crate::live::format_apply::every_kept,
+};
 
 /// Shows the menu of `t` at the pointer.
 pub fn popup_actions(w: Ws, t: Target) {
