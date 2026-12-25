@@ -121,7 +121,7 @@ fn narrow_columns_cut_nothing() {
     // The Time band.
     app.press("id:msg-3").unwrap();
     settle(&mut app, 500);
-    inside(&app, 2, &["time-prev-label", "time-prev-value", "time-next-label", "time-next-value"]);
+    inside(&app, 2, &["time-prev-label", "time-prev-value", "time-next-label", "time-next-value", "time-first-label", "time-first-value"]);
 
     // ---- The Focus Tab at its least.
     app.press("id:bv-col-1 >> id:focus-tab-1").unwrap();

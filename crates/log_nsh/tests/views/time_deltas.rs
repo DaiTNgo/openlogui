@@ -106,9 +106,10 @@ fn selection_delta_and_the_time_band() {
     settle(&mut app, 150);
     app.press("id:msg-3").unwrap();
     until(&mut app, "the band", |a| says(a, "time-module", "+2.4 s"));
-    assert!(has(&app, "Previous line") && has(&app, "Previous DB") && has(&app, "Next line"), "{:?}", texts(&app));
+    assert!(has(&app, "Previous line") && has(&app, "Previous DB") && has(&app, "Next line") && has(&app, "Since first line"), "{:?}", texts(&app));
     assert!(says(&app, "time-prev", "+12 ms"), "{:?}", texts(&app));
     assert!(says(&app, "time-next", "+3 m 17 s"), "{:?}", texts(&app));
+    assert!(says(&app, "time-first", "+2.4 s"), "{:?}", texts(&app));
     assert!(!shows(&app, "time-process") && !shows(&app, "time-break"), "it has a module, static: {:?}", texts(&app));
     assert!(!says(&app, "inspector-row-3", "3"), "no line number: the status bar says it");
     // The band is not part of the text that is selected and copied; the line is.
@@ -130,7 +131,7 @@ fn selection_delta_and_the_time_band() {
     assert!(has(&app, "1 of 4"), "{:?}", texts(&app));
     // The first line has nothing above it: only the line below is left, and
     // the band is as high, so the text under it does not move.
-    assert!(!shows(&app, "time-prev") && !shows(&app, "time-module") && says(&app, "time-next", "+2.4 s"), "{:?}", texts(&app));
+    assert!(!shows(&app, "time-prev") && !shows(&app, "time-module") && !shows(&app, "time-first") && says(&app, "time-next", "+2.4 s"), "{:?}", texts(&app));
     assert_eq!(band_h(&app), full, "the band keeps its height");
     // Line 4 (API): since the API line above (line 2); no line below it.
     app.press("id:msg-4").unwrap();

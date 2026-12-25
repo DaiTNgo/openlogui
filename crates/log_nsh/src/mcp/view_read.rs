@@ -172,6 +172,7 @@ pub fn inspector(w: Ws, v: &TabView, n: Option<usize>) -> Result<Value, String> 
                 Kind::Module => "module",
                 Kind::Process => "process",
                 Kind::Next => "next",
+                Kind::First => "first",
                 Kind::Break => "break",
             };
             let ms = match &s.mark {
