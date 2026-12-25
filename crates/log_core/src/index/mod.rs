@@ -11,6 +11,7 @@ pub mod handles;
 pub mod indexing;
 pub mod line_index;
 pub mod meta;
+pub mod kept_records;
 pub mod records;
 #[cfg(test)]
 mod records_tests;
@@ -204,6 +205,24 @@ impl FileIndex {
     /// that are not the first of their line.
     pub(crate) fn shift(&self, row: usize) -> i64 {
         self.skips.before(row) as i64 - self.records.extra(row) as i64
+    }
+
+    /// The lines the rows are of.
+    pub(crate) fn held_lines(&self) -> usize {
+        self.len() - self.records.total()
+    }
+
+    /// The line row `row` is of, 0-based among [`Self::held_lines`].
+    pub(crate) fn held_line_of(&self, row: usize) -> usize {
+        row - self.records.extra(row)
+    }
+
+    /// The index without its first `k` rows, which are whole lines; the Scope dropped none.
+    pub(crate) fn without_first(&self, k: usize) -> Self {
+        let first = self.lines.span(k).map_or(self.lines.end(), |(start, _)| start);
+        // A line of several records starts before its first row.
+        let start = self.records.of_row(k).map_or(first, |l| l.start);
+        Self { lines: self.lines.without_first(k, first - start), meta: self.meta.without_first(k), skips: SkipTable::default(), records: self.records.without_first(k, start) }
     }
 
     /// Whether a row's line is not its place in the rows, anywhere in the file.

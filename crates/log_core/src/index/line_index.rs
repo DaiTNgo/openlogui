@@ -163,9 +163,21 @@ impl LineIndex {
         top
     }
 
-    /// The index of the lines from line `k` on, of a source that starts where line `k` did.
-    pub(crate) fn without_first(&self, k: usize) -> Self {
+    /// Take back the last `bytes` skipped ([`Self::skip`]).
+    pub(crate) fn unskip(&mut self, bytes: u64) {
+        if bytes == 0 {
+            return;
+        }
+        match self.pop() {
+            Some(len) => self.push(len - bytes),
+            None => self.end -= bytes,
+        }
+    }
+
+    /// The index of the lines from line `k` on, of a source that starts `lead` bytes before line `k`.
+    pub(crate) fn without_first(&self, k: usize, lead: u64) -> Self {
         let mut out = Self::default();
+        out.skip_start(lead);
         for len in self.lens(k, self.lines) {
             out.push(len);
         }

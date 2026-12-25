@@ -1,6 +1,7 @@
 //! One file of a merged Space, read alone with its own Log Format.
 
 use crate::space::STEP_EVERY;
+use crate::index::indexing::IndexOptions;
 use crate::log_format::LogFormat;
 use crate::row_order::RotationNumbering;
 use crate::space_view::ParsedFile;
@@ -172,9 +173,14 @@ impl Space {
             let again = if f.held {
                 // A Live file's lines are in memory: indexed again from those bytes.
                 match f.parsed.indexed.as_ref() {
-                    Some(held) => crate::index::file::IndexedFile::index_now(held.source.clone(), crate::formats::options_of(format.as_ref())).map(|x| {
+                    Some(held) => crate::index::file::IndexedFile::index_now(held.source.clone(), IndexOptions { kept_records: held.kept_records(), ..crate::formats::options_of(format.as_ref()) }).map(|x| {
                         let mut p = ParsedFile::from_indexed(x);
-                        p.raw_breaks = f.parsed.raw_breaks.clone();
+                        // A Break stays above the line it was above, whose rows may be others now.
+                        if let Some(now) = p.indexed.as_ref().filter(|now| now.has_records() || held.has_records()) {
+                            p.raw_breaks = Arc::new(f.parsed.raw_breaks.iter().map(|(&row, mark)| (now.row_of_held_line(held.held_line_of(row)), mark.clone())).collect());
+                        } else {
+                            p.raw_breaks = f.parsed.raw_breaks.clone();
+                        }
                         p
                     }).map_err(io::Error::other),
                     None => Ok(f.parsed.clone()),

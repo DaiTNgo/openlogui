@@ -16,6 +16,7 @@
 use super::fast;
 use super::line_index::{line_text, split_lines};
 use super::meta::{RawMeta, micros, seconds};
+use super::kept_records::Places;
 use super::records::{self, SplitLine};
 use super::{FileIndex, ByteSource};
 use crate::column::FieldMaxChars;
@@ -63,12 +64,14 @@ pub struct IndexOptions {
     /// A line is one row, whatever it holds: a Reader Plugin reads the file,
     /// and it is given lines.
     pub whole_lines: bool,
+    /// The lines kept only in part when they came (a Live file under a Scope).
+    pub kept_records: Option<Arc<super::kept_records::KeptRecords>>,
 }
 
 impl IndexOptions {
     /// Whether an OTLP line of several records is a row for each of them:
     /// Auto-detect reads the lines (a Log Format's template reads a line).
-    fn splits(&self) -> bool {
+    pub(crate) fn splits(&self) -> bool {
         self.format.is_none() && !self.whole_lines
     }
 }
@@ -344,13 +347,15 @@ impl<'a> Collector<'a> {
     }
 
     /// The records of a line `start` bytes into the block, `len` bytes long: a
-    /// row each. The Scope judges each of them; the line is dropped when it
-    /// keeps none.
-    fn take_records<'r>(&mut self, start: u64, len: u64, head: u64, rows: impl Iterator<Item = (u64, RawMeta, LineFacts<'r>, &'r str)>) {
+    /// row each. The Scope judges each of them (of `only`, when just those were
+    /// kept as the line came); the line is dropped when it keeps none.
+    fn take_records<'r>(&mut self, start: u64, len: u64, head: u64, only: Option<Places>, rows: impl Iterator<Item = (u64, RawMeta, LineFacts<'r>, &'r str)>) {
         self.skip(head);
         let (first, mut count, mut kept) = (self.out.lens.len(), 0, Vec::new());
         for (bytes, raw, facts, message) in rows {
-            if self.take_row(bytes, raw, &facts, Some(message)) {
+            if only.as_ref().is_some_and(|o| o.binary_search(&count).is_err()) {
+                self.skip(bytes);
+            } else if self.take_row(bytes, raw, &facts, Some(message)) {
                 kept.push(count);
             }
             count += 1;
@@ -457,7 +462,8 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
                 .collect();
             let (head, lens) = records::stretches(&text, &found, len);
             let rows = lens.into_iter().zip(&entries).map(|(len, (raw, entry))| (len, *raw, LineFacts::of_entry(entry), entry.payload()));
-            collect.take_records(start - len, len, head, rows);
+            let only = options.kept_records.as_ref().and_then(|k| k.of(block.first_line + i));
+            collect.take_records(start - len, len, head, only, rows);
             continue;
         }
         read_line(&text, options, locked, &mut |raw, facts, message| match at {

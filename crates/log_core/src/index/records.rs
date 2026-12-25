@@ -20,7 +20,7 @@ pub(crate) fn row_text(bytes: &[u8], record: bool) -> &[u8] {
 /// (its `text` was made up) is no JSON, and stays whole.
 pub(crate) fn split<'a>(text: &'a Cow<'_, str>) -> Option<Vec<Record<'a>>> {
     let Cow::Borrowed(line) = text else { return None };
-    otlp_line::records(line.trim()).filter(|r| r.len() > 1)
+    otlp_line::several(line)
 }
 
 /// Where the parts of a split line start in it: `text` is the line, `len` its bytes with its line break. The bytes
@@ -98,6 +98,29 @@ impl RecordTable {
     /// Rows up to row `row` beyond one for each line: a row's line is that many above its place in the rows.
     pub(crate) fn extra(&self, row: usize) -> usize {
         self.above(row).map_or(0, |l| l.extra + (row - l.row).min(l.rows - 1))
+    }
+
+    /// The first row of line `line` (0-based, of the lines that have rows).
+    pub(crate) fn row_of_line(&self, line: usize) -> usize {
+        match self.lines[..self.lines.partition_point(|l| l.row - l.extra <= line)].last() {
+            Some(l) if l.row - l.extra == line => l.row,
+            Some(l) => line + l.extra + l.rows - 1,
+            None => line,
+        }
+    }
+
+    /// Take the last split line back.
+    pub(super) fn pop(&mut self) {
+        self.lines.pop();
+    }
+
+    /// The table without the first `rows` rows, which are whole lines, `bytes` bytes of the file.
+    pub(super) fn without_first(&self, rows: usize, bytes: u64) -> Self {
+        let mut out = Self::default();
+        for l in &self.lines[self.lines.partition_point(|l| l.row < rows)..] {
+            out.push(SplitLine { row: l.row - rows, start: l.start - bytes, ..l.clone() });
+        }
+        out
     }
 
     pub(super) fn shrink_to_fit(&mut self) {

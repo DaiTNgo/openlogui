@@ -258,12 +258,12 @@ fn lines_written_to_the_file_are_split_too() {
     write!(file, "{line}\n{line}").unwrap();
     assert_eq!(f.extend().unwrap(), Extended::Appended { range: 1..3, replaced_last: false, more: false });
     assert_eq!(entries(&f).iter().map(|e| (e.payload().trim_start_matches("api ").to_string(), e.index)).collect::<Vec<_>>(), [("before", 1), ("one", 2), ("two", 2)].map(|(m, n)| (m.to_string(), n)));
-    // A last line of several records with no line break: when it grows, the file is read from the top.
+    // A last line of several records with no line break is read again whole.
     let source: Arc<dyn ByteSource> = Arc::new(super::DiskSource::on_demand(file.path(), super::HandleBudget::shared()));
     let f = IndexedFile::index_now(source, options(None)).unwrap();
     assert_eq!(f.len(), 5);
     write!(file, "\n").unwrap();
-    assert_eq!(f.extend().unwrap(), Extended::Rewritten);
+    assert_eq!(f.extend().unwrap(), Extended::Appended { range: 3..5, replaced_last: true, more: false });
 }
 
 #[test]
@@ -293,4 +293,41 @@ fn an_ordinary_log_is_its_lines() {
     assert!(data.file.meta.as_slice().iter().all(|m| m.record().is_none()));
     let lens: Vec<u64> = text.split_inclusive('\n').map(|l| l.len() as u64).collect();
     assert_eq!(data.file.lines.lens(0, 400), lens);
+}
+
+/// The last line was read with no line break; its rows all go when the rest comes, and the row above has its own
+/// length again, whatever the last line is then.
+#[test]
+fn a_cut_last_line_of_several_records_is_read_again_whole() {
+    let line = logs(&[log(1, "INFO", "a"), log(2, "WARN", "b"), log(3, "ERROR", "c")]);
+    let above = "2026-12-25 10:00:00.000 INFO api plain\n";
+    for (before, rest) in [(above, "\n".to_string()), ("", "\n".into()), (above, format!("\n{line}\n{above}")), (above, " is no JSON now\n".into()), ("", format!("{line}\n"))] {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), format!("{before}{line}")).unwrap();
+        let f = IndexedFile::index_now(Arc::new(super::DiskSource::on_demand(file.path(), super::HandleBudget::shared())), options(None)).unwrap();
+        assert_eq!(f.len(), before.lines().count() + 3);
+        std::fs::OpenOptions::new().append(true).open(file.path()).unwrap().write_all(rest.as_bytes()).unwrap();
+        let first = before.lines().count();
+        assert!(matches!(f.extend().unwrap(), Extended::Appended { range, replaced_last: true, .. } if range.start == first));
+        let want = indexed(&format!("{before}{line}{rest}"), options(None));
+        let says = |f: &IndexedFile| (0..f.len()).map(|n| (f.entry(n).unwrap().raw_line.to_string(), f.meta(n), f.line_number(n), f.record_place(n))).collect::<Vec<_>>();
+        assert_eq!(says(&f), says(&want), "{before:?} {rest:?}");
+        assert_eq!(f.held_lines(), want.held_lines());
+    }
+}
+
+/// A line still being written is no JSON yet: it waits for its line break.
+#[test]
+fn a_line_being_written_is_not_shown_in_pieces() {
+    let line = logs(&[log(1, "INFO", "a"), log(2, "WARN", "b")]);
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), format!("{line}\n")).unwrap();
+    let f = IndexedFile::index_now(Arc::new(super::DiskSource::on_demand(file.path(), super::HandleBudget::shared())), options(None)).unwrap();
+    let add = |text: &str| std::fs::OpenOptions::new().append(true).open(file.path()).unwrap().write_all(text.as_bytes()).unwrap();
+    add(&line[..line.len() / 2]);
+    assert_eq!(f.extend().unwrap(), Extended::Same);
+    assert_eq!(f.len(), 2);
+    add(&format!("{}\n", &line[line.len() / 2..]));
+    assert_eq!(f.extend().unwrap(), Extended::Appended { range: 2..4, replaced_last: false, more: false });
+    assert_eq!(f.line_number(3), Some((2, 0)));
 }

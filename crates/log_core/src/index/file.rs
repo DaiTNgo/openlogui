@@ -11,6 +11,7 @@ use super::view_rows::{row_weight, rows};
 use super::{Block, ByteSource, read_entries};
 use crate::model::LogEntry;
 use crate::parser::text::LineParser;
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 /// Lines read from the file at a time when one is not in the cache.
@@ -140,6 +141,11 @@ impl IndexedFile {
         self.options.arrival.clone()
     }
 
+    /// Which records of its lines were kept (a Live file's).
+    pub(crate) fn kept_records(&self) -> Option<Arc<super::kept_records::KeptRecords>> {
+        self.options.kept_records.clone()
+    }
+
     /// The same lines, their text read with `options` from now on, at once:
     /// nothing is indexed, so the time, level and Filter values held of each
     /// line stay those of the reading before until it is indexed again.
@@ -176,6 +182,26 @@ impl IndexedFile {
     /// Whether a line of the file is several rows (`index::records`).
     pub fn has_records(&self) -> bool {
         !self.indexed.data.read().file.records.is_empty()
+    }
+
+    /// The lines its rows are of: fewer than the rows when a line is several.
+    pub fn held_lines(&self) -> usize {
+        self.indexed.data.read().file.held_lines()
+    }
+
+    /// The line row `row` is of, 0-based among [`Self::held_lines`]; past the last row, the next line.
+    pub fn held_line_of(&self, row: usize) -> usize {
+        self.indexed.data.read().file.held_line_of(row)
+    }
+
+    /// The first row of line `line` of [`Self::held_lines`]; past the last line, the next row.
+    pub fn row_of_held_line(&self, line: usize) -> usize {
+        self.indexed.data.read().file.records.row_of_line(line)
+    }
+
+    /// The place in its line (0-based) of the record that is row `row`; None for a row that is a whole line.
+    pub fn record_place(&self, row: usize) -> Option<u32> {
+        self.indexed.data.read().file.records.of_row(row).map(|l| l.record_of(row) - 1)
     }
 
     /// Row `n`'s number in its file (1-based, the lines the Scope dropped
@@ -631,11 +657,17 @@ impl IndexedFile {
             }
             None => None,
         };
-        // The rows of a cut last line that has several records are not told
-        // apart from its other bytes here: the file is read from the top.
-        if cut_last.is_some_and(|(last, _)| self.indexed.data.read().file.records.of_row(last).is_some()) {
-            return Ok(Extended::Rewritten);
-        }
+        // All its rows, when it has several records; `lead`: its bytes before
+        // the first of them, which the row above holds.
+        let (cut_last, first_line, split, lead) = {
+            let data = self.indexed.data.read();
+            let split = cut_last.and_then(|(last, _)| data.file.records.of_row(last)).map(|l| (l.row, l.start));
+            let lead = split.and_then(|(row, start)| Some(data.file.lines.span(row)?.0 - start)).unwrap_or(0);
+            let cut = split.or(cut_last);
+            // The line read again (if any) and the new ones are numbered from where the index stops now.
+            let first_line = cut.map_or_else(|| data.file.held_lines(), |(row, _)| data.file.held_line_of(row));
+            (cut, first_line, split.is_some(), lead)
+        };
         let from = cut_last.map_or(end, |(_, start)| start);
         // A batch at a time (task 9.1): a file that grew a lot is indexed
         // over several calls, the UI drawn between them.
@@ -658,14 +690,12 @@ impl IndexedFile {
         let (removed, overflowed) = {
             let data = self.indexed.data.read();
             let removed = match cut_last {
-                Some((last, _)) => Some(self.read_back(&data, last)?),
+                Some((first, _)) => Some(self.read_back(&data, first..count)?),
                 None => None,
             };
             (removed, data.filter.overflowed())
         };
         let locked = self.indexed.locked.load(std::sync::atomic::Ordering::Acquire);
-        // The line read again (if any) and the new ones are numbered from where the index stops now.
-        let first_line = cut_last.map_or(count, |(last, _)| last);
         let lines = super::indexing::read_more(bytes, &self.options, locked, overflowed, first_line);
         let mut data = self.indexed.data.write();
         if data.file.lines.end() != end || data.file.len() != count {
@@ -673,16 +703,24 @@ impl IndexedFile {
             return Ok(Extended::Same);
         }
         if let (Some((last, _)), Some(removed)) = (cut_last, removed) {
-            data.file.lines.pop();
+            for _ in last..count {
+                data.file.lines.pop();
+            }
+            data.file.lines.unskip(lead);
+            if split {
+                data.file.records.pop();
+            }
             data.file.meta.truncate(last);
             // The lines dropped after it are read again with it.
             data.file.skips.retain_through(last);
             data.group_dropped = false;
             data.parent_seen = data.filter.first_timed_row().is_some_and(|r| r < last) || !data.file.skips.is_empty();
             let parent_row = (0..last).rev().find(|&r| data.file.meta.get(r).is_some_and(|m| m.parent_dist == 0)).unwrap_or(0);
-            data.filter.truncate_to(last, parent_row, &[removed][..]);
+            data.filter.truncate_to(last, parent_row, &removed[..]);
             // Only the line read again changes: the rows above it stay.
-            rows().forget_row(self.file_key, last);
+            for row in last..count {
+                rows().forget_row(self.file_key, row);
+            }
         }
         super::indexing::add_more(&mut data, lines);
         let (new_len, new_end) = (data.file.len(), data.file.lines.end());
@@ -692,12 +730,12 @@ impl IndexedFile {
         Ok(Extended::Appended { range: first..new_len, replaced_last: cut_last.is_some(), more })
     }
 
-    /// The first `k` lines, read, for [`Self::without_first`]: before the source changes. `None`
-    /// when the index cannot lose them alone and the file must be read again: line `k` continues a
-    /// line that goes, the Scope dropped lines, a line is several rows, or no line is left.
+    /// The first `k` rows, which are whole lines, read, for [`Self::without_first`]: before the source changes. `None`
+    /// when the index cannot lose them alone and the file must be read again: row `k` continues a
+    /// line that goes, the Scope dropped lines, or no line is left.
     pub(crate) fn leaving(&self, k: usize) -> Option<Vec<LogEntry>> {
         let data = self.indexed.data.read();
-        if self.indexed.is_utf16() || data.file.shifted() || data.file.meta.get(k).is_none_or(|m| m.parent_dist != 0) {
+        if self.indexed.is_utf16() || !data.file.skips.is_empty() || data.file.meta.get(k).is_none_or(|m| m.parent_dist != 0) {
             return None;
         }
         let mut parser = LineParser::new();
@@ -715,7 +753,7 @@ impl IndexedFile {
         let mut data = {
             let old = self.indexed.data.read();
             super::indexing::IndexedData {
-                file: super::FileIndex { lines: old.file.lines.without_first(k), meta: old.file.meta.without_first(k), skips: Default::default(), records: Default::default() },
+                file: old.file.without_first(k),
                 filter: old.filter.clone(),
                 max_chars: old.max_chars.clone(),
                 group_dropped: false,
@@ -758,14 +796,14 @@ impl IndexedFile {
         Some(Self::new(source, Arc::new(indexed), self.options.clone()))
     }
 
-    /// Line `n` as it was indexed, read again (the file only grew since).
-    fn read_back(&self, data: &super::indexing::IndexedData, n: usize) -> std::io::Result<LogEntry> {
+    /// Rows `rows` as they were indexed, read again (the file only grew since).
+    fn read_back(&self, data: &super::indexing::IndexedData, rows: Range<usize>) -> std::io::Result<Vec<LogEntry>> {
+        let want = rows.len();
         let mut parser = LineParser::new();
         parser.set_config(self.options.config.clone());
         parser.set_format(self.options.format.clone());
-        read_entries(&*self.source, &data.file, n..n + 1, &mut parser)?
-            .pop()
-            .ok_or_else(|| std::io::Error::other("the line is gone"))
+        let read = read_entries(&*self.source, &data.file, rows, &mut parser)?;
+        (read.len() == want).then_some(read).ok_or_else(|| std::io::Error::other("the line is gone"))
     }
 }
 

@@ -56,6 +56,14 @@ Khi một dòng OTLP JSON có từ hai bản ghi trở lên (Log Record, span ho
 - **WHEN** Scope ẩn bản ghi giữa trong ba bản ghi của một dòng
 - **THEN** còn hai hàng của dòng đó, và không có dòng nào được tính là bị bỏ
 
+#### Scenario: File đang được ghi tiếp
+- **WHEN** một file OTLP đang theo dõi có dòng nhiều bản ghi mà vượt Live Window
+- **THEN** các dòng cũ nhất đi trọn cả dòng, không để lại hàng lẻ của một dòng; dòng mới nhất luôn được giữ, dù nó có nhiều bản ghi hơn Live Window
+
+#### Scenario: Scope với file đang được ghi tiếp
+- **WHEN** Scope ẩn INFO và một dòng mới có bản ghi INFO lẫn ERROR
+- **THEN** chỉ bản ghi ERROR thành hàng, và vẫn vậy sau Load more, sau khi Live Window bỏ dòng cũ và sau Resume
+
 ### Requirement: Hàng OTLP có time, level và nội dung của bản ghi
 Hàng của một bản ghi, và hàng của dòng OTLP có một bản ghi, SHALL có time, level và MESSAGE của bản ghi, để Main View, Filter, Time Range và Patterns dùng được. Time SHALL là `timeUnixNano` của Log Record (không có hoặc bằng 0 thì `observedTimeUnixNano`), `startTimeUnixNano` của span, `timeUnixNano` sớm nhất trong các điểm đo của metric; đọc theo UTC. Level SHALL là `severityText` của Log Record, để trống thì tên của `severityNumber` (1–4 TRACE, 5–8 DEBUG, 9–12 INFO, 13–16 WARN, 17–20 ERROR, 21–24 FATAL). Span và metric SHALL NOT có level. Ô TIMESTAMP SHALL hiện ngày giờ theo UTC đến mili giây (`2025-12-16 15:46:40.380Z`) thay cho số nano giây; Go to Time đọc được giờ đó, còn chữ gốc SHALL giữ nguyên số.
 

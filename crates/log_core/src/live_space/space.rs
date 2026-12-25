@@ -262,6 +262,7 @@ impl LiveSpace {
         for f in &mut self.files {
             changed |= f.read_with(applied.as_ref(), later);
         }
+        self.follow_reshaped();
         self.format = kept.clone();
         let reading = crate::space::Reading::of(applied, kept);
         if changed || reading != self.reading {
@@ -688,9 +689,10 @@ impl LiveSpace {
             // What waited while Paused first, in the order it came (Resume
             // leaves it to the pump, off the UI thread).
             if self.paused.is_none() {
-                while let Some(ev) = f.pending.pop_front() {
+                while let Some((ev, partly)) = f.pending.pop_front() {
                     reformat |= matches!(ev, SourceEvent::CommandChanged { .. });
                     f.pre_kept = true;
+                    f.partly = partly;
                     let structural = f.apply_noted(ev, &limits, i, &mut note);
                     f.pre_kept = false;
                     self.rebuild |= structural;
@@ -720,7 +722,8 @@ impl LiveSpace {
                         }
                         _ => {}
                     }
-                    f.pending.push_back(ev);
+                    let partly = std::mem::take(&mut f.partly);
+                    f.pending.push_back((ev, partly));
                     changed = true;
                     continue;
                 }
@@ -929,7 +932,7 @@ impl LiveSpace {
             let target = (held + n.unwrap_or(limits.step)).min(limits.full);
             f.window = target;
             f.loading = Some((held, target - held));
-            f.send(SourceCommand::SetWindow(target));
+            f.ask(f.held_lines() + target - held);
             reading += 1;
         }
         (reading, at_limit)
@@ -946,7 +949,7 @@ impl LiveSpace {
             if f.loading.take().is_some() {
                 f.window = f.held().max(self.limits.window);
                 // The source reads no more older lines than it has now.
-                f.send(SourceCommand::SetWindow(f.held()));
+                f.ask(f.held_lines());
             }
         }
     }

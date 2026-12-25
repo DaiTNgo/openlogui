@@ -25,4 +25,6 @@ Indexing makes a row of each record of an OTLP line that holds at least two (a *
 - A row is no longer a line: rows of a line share its number. What takes a place in the rows for a line of the file must ask the index (`FileIndex::file_line`).
 - Memory follows records, not lines: a record costs what a line costs.
 - The records of a line are often out of time order (a stretch for each resource), so a space of one such file is searched from the top by Go to Time, not by halves.
-- A followed file whose last line has several records and no line break yet is read from the top when it grows.
+- A Live file counts two things. Its text, its source and its Arrival Times count lines; what is held, Breaks, the Live Window and a row's place count rows (`LiveFile::held_lines`, `held`). The Live Window lets go of whole lines, and never of the newest.
+- A Live file holds a line whole even when the Scope keeps some of its records only. Which ones is written down as the line comes (`index::kept_records`), so an index built again has the same rows.
+- A Log Format with a template makes other rows of the same lines: every row of a Live file then gets a new place, so none is taken for another.

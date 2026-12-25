@@ -62,6 +62,11 @@ pub(super) enum OtlpLevel<'a> {
     Named(&'static str),
 }
 
+/// The records of `line` when it has at least two: then each is a row of its own (`index::records`).
+pub(crate) fn several(line: &str) -> Option<Vec<Record<'_>>> {
+    records(line.trim()).filter(|r| r.len() > 1)
+}
+
 /// The records of `text`, in the order of the line; `None` when it is not an OTLP line.
 pub(crate) fn records(text: &str) -> Option<Vec<Record<'_>>> {
     if !crate::telemetry::otlp::is_otlp_first_line(text) {
