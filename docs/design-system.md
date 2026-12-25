@@ -68,10 +68,8 @@ Written in the kit, once. A screen does not style them.
 | Its menu is open | the hover ground, until the menu closes |
 | Disabled | dimmed, no hover; its tooltip says why where that is not plain |
 | Error in a field | red edge, and the reason under it in a line whose height is kept (`message_slot`) |
-| Keyboard focus | today a quiet ground, too close to hover to be seen |
-| Pressed | today none |
-
-The last two are being changed: `.scratch/ui-behaviors/issues/04-visible-keyboard-focus-and-press.md` holds the decision. Do not copy the look of today.
+| Keyboard focus | a 2 pt ring in `primary`, 1 pt outside the control (`focus_ring`); inside a list's row, whose neighbours touch it (`focus_ring_inside`). The ground stays. A field has its own edge in `primary` instead |
+| Pressed | the hover ground, about twice as strong, at once and without scaling; over the ground of a chosen row. It comes with `hover_bg`, `hover_soft` and the controls of the kit |
 
 ## Which surface
 

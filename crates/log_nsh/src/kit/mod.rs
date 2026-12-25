@@ -67,7 +67,7 @@ pub(crate) use fields::{field_box, spin_button, text_area};
 pub(crate) use buttons::{IconPosition, dock_btn, remove_btn};
 pub(crate) use headings::{dialog_head, dialog_title, heading, labelled, labelled_row, section_head};
 pub(crate) use notes::{Hint, NoteTone, empty_state, message_slot, note, note_line};
-pub(crate) use buttons::{HoverBg, HoverSoft, Says, btn_face, disclosure_trigger, note_btn, pressable, row_btn};
+pub(crate) use buttons::{HoverBg, HoverSoft, Says, btn_face, disclosure_trigger, focus_ring, focus_ring_inside, note_btn, pressable, row_btn};
 pub(crate) use controls::{Tick, checkbox, swatch_row, switch, tick_box};
 pub(crate) use controls::LabelPosition;
 pub(crate) use segments::SegSize;

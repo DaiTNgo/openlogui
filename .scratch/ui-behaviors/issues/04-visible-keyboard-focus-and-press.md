@@ -40,4 +40,16 @@ So neither the ground of today nor the `ring` token will do; `primary` does ever
 - [ ] Nothing moves when the focus comes or goes
 - [ ] The Widget Book shows the focus and the pressed look
 - [ ] Screenshots with Tab on, light and dark: icon button, action button, filled button, list row at a scroll edge, tab, segment, field
-- [ ] The two rows (Keyboard focus, Pressed) of the States table in `docs/design-system.md` say the new look
+- [x] The two rows (Keyboard focus, Pressed) of the States table in `docs/design-system.md` say the new look
+
+## Comments
+
+**2026-12-25: written, nothing compiled or run.** The code, the tests and the Widget Book samples are on `claude/focus-ring-and-pressed-099307`. The open boxes wait for a run.
+
+- Kit: `focus_ring`, `focus_ring_inside` and the pressed ground of `hover_bg` / `hover_soft` in `kit/buttons.rs`; `alpha::PRESSED_OVERLAY` 0.22. `hover_only` is for a box not pressed itself. `peek.rs` and `details.rs` use the kit's ring.
+- Tests: `tests/views/focus_and_press.rs` (contrast, guard, press, ring and layout). Outside cargo, a script found the least contrast of `primary` in all built-in variants to be 3.18 (a Gruvbox Dark variant, on `primary-row`), and no `focus_visible` with a ground left in `src/`.
+- Not as decided, on purpose: the ring is inside the edge for rows of lists and menus (they touch, the next row's ground would cover it), and for split and cut buttons (their box clips), in `background` on a filled one.
+- A mouse press marks every view under the pointer (like `:active` in CSS), so a button inside a row that can be pressed shows the row pressed too. Look at it in the app.
+- Not covered, outside this ticket's files: no ring on the bar in `inspector/band.rs` and the rows in `marks/bookmarks.rs`; neither ring nor pressed look on the tabs (`shell/tab_bar.rs`, `shell/bottom_tabs.rs`) and the rows of `settings/keymap_page.rs`; `devices/settings/route.rs` has a focus ground of its own (`focus:bg-accent`). In the kit, a select's trigger has no pressed look, and Space on a labelled switch or checkbox shows none. The screenshot box asks for a tab: that needs the change in `shell/` first.
+
+To run, from `crates/log_nsh`: `../../scripts/agent-cargo.sh cargo nextest run --test views focus_and_press kit_buttons widget_book props_only no_own_looks no_literals text_fits patterns_peek patterns_details`, then the screenshots.

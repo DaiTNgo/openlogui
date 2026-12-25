@@ -7,7 +7,7 @@ use std::rc::Rc;
 use crate::kit::tokens::AppTheme;
 use crate::kit::overlay::tip_wrapped;
 use crate::kit::row_focus::Held;
-use crate::kit::{HoverBg, alpha, dialog_surface, icon, mono, on_count, remove_btn, ui};
+use crate::kit::{HoverBg, alpha, colors, dialog_surface, focus_ring, icon, mono, on_count, remove_btn, ui};
 use crate::size;
 
 /// What every card stands on: round corners, a 1 pt edge in `edge`, the page's ground.
@@ -183,6 +183,9 @@ impl AccordionCard {
                 .gap_1p5()
                 .pl_2()
                 .cursor_pointer()
+                // The head around it has the hover.
+                .active(|s| s.bg(colors::fg_over(alpha::PRESS_OVER_HOVER)))
+                .focus_visible(focus_ring)
                 .accessibility_label(move || {
                     Some(SharedString::from(match on_said() {
                         0 if locked_said() => format!("{}, {said}", label()),
@@ -218,7 +221,7 @@ impl AccordionCard {
                 .flex_row()
                 .items_center()
                 .gap_1()
-                .hover_bg()
+                .hover_only()
                 .opacity(move || if dim() || locked_dim() { alpha::DIM } else { 1.0_f32 })
                 .child(view().flex_1().min_w(px(0.0)).child(trigger));
             if let Some((name, id, press)) = clear.clone() {
