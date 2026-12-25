@@ -21,7 +21,6 @@ use crate::kit::overlay::{question_at, question_card};
 use nsh_core::overlay::{Align, Placement};
 use nsh_base::theme;
 use crate::ws::*;
-use log_core::keymap::TerminalPlace;
 use log_core::terminal::keys::SshTarget;
 use log_core::terminal::{DisplayCursor, Phase, TerminalState};
 use nsh_base::{Terminal, TerminalApi, TerminalEvent, TerminalProps};
@@ -468,7 +467,7 @@ fn screen(w: Ws, id: u64) -> View {
         _ => {}
     });
     let at = element_ref();
-    w.palette.watch_terminal(at, TerminalPlace::Panel);
+    w.palette.watch_terminal(at);
     view()
         .element_ref(&at)
         .flex_1()
