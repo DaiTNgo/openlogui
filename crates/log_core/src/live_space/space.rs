@@ -924,6 +924,8 @@ impl LiveSpace {
             f.cleared = Some((at.clone(), n));
             f.loading = None;
             f.older_left = false;
+            // The older lines Load more read are gone: what comes now fills a Live Window again.
+            f.window = self.limits.window;
             f.send(SourceCommand::Clear);
         }
         // Nothing held: the order the lines came in starts again.

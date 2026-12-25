@@ -638,7 +638,7 @@ impl LiveFile {
     /// What the Break above the oldest line says.
     pub fn top(&self, limits: &Limits) -> Top {
         if let Some((at, freed)) = &self.cleared {
-            return Top::Cleared { at: at.clone(), freed: *freed };
+            return Top::Cleared { at: at.clone(), freed: *freed, left: self.older_left };
         }
         if let Some((from, want)) = self.loading {
             return Top::Loading { want, got: self.held().saturating_sub(from) };
@@ -1299,9 +1299,10 @@ impl LiveFile {
         self.reindex();
     }
 
-    /// The Live Window holds: the oldest lines past it go (not after Load more).
+    /// The Live Window holds: the oldest lines past it go (not after Load more,
+    /// until a Clear, whose new lines fill a Live Window again).
     pub(super) fn keep_window(&mut self, limits: &Limits) -> bool {
-        if self.loading.is_some() || self.window > limits.window || (self.cleared.is_some() && self.what != Follow::Terminal) {
+        if self.loading.is_some() || self.window > limits.window {
             return false;
         }
         // A Load more that read fewer lines than the Live Window still

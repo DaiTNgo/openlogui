@@ -222,6 +222,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             }
         })
     };
+    let left_since = |left: bool| if left { format!("; older lines since then left the window (Live Window {})", grouped(limits.window)) } else { String::new() };
     Some(match &f.top {
         Top::Start => return None,
         Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
@@ -253,8 +254,8 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             vec![load_more_button(w, limits, true)],
         ),
         Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
-        Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), Lucide::Trash, false, "live-top", vec![]),
-        Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on{}", grouped(*freed), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged{}", grouped(*freed), shown_device_here(&f.device), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
     })
 }
 

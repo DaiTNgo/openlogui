@@ -591,6 +591,35 @@ fn paused_lines_wait_and_clear_drops_what_is_held() {
     assert_eq!(msgs(&s.build(8, 2).unwrap()), vec!["api line 6"]);
 }
 
+/// After a Clear the Live Window still holds, also when Load more had made it wider.
+#[test]
+fn a_cleared_file_keeps_to_the_live_window() {
+    for more in [false, true] {
+        let (f, tx, _rx) = fake(10);
+        let mut s = LiveSpace::new("prod-2".into(), Limits { window: 10, step: 5, full: 100 });
+        s.add(f);
+        tail(&tx, lines(0, 10));
+        s.pump();
+        if more {
+            s.files[0].older_left = true;
+            assert_eq!(s.load_more(None), (1, 0));
+        }
+        assert_eq!(s.clear(), 10);
+        append(&tx, lines(10, 20));
+        s.pump();
+        assert_eq!(s.files[0].held(), 10);
+        assert!(matches!(s.files[0].top(&s.limits), Top::Cleared { freed: 10, left: false, .. }));
+        for from in (20..200).step_by(4) {
+            append(&tx, lines(from, from + 4));
+            s.pump();
+            assert!(s.files[0].held() <= 11, "{} lines held", s.files[0].held());
+        }
+        assert_eq!(msgs(&s.build(8, 2).unwrap()).last().unwrap(), "api line 199");
+        assert_eq!(arrived(&s).len(), s.files[0].held());
+        assert!(matches!(s.files[0].top(&s.limits), Top::Cleared { freed: 10, left: true, .. }));
+    }
+}
+
 /// Lines the Scope does not keep are neither stored nor counted as waiting while Paused
 /// (openspec `main-view-scope` 6.4), and what waited is not judged again on Resume.
 #[test]
