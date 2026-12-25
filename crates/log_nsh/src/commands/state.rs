@@ -1,7 +1,7 @@
 //! The Commands area's memory: the dock's and the tab's signals.
 
 use nsh_core::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use crate::commands::load_pins;
 use super::run::Run;
@@ -57,6 +57,8 @@ pub struct Draft {
 #[derive(Clone, Copy)]
 pub struct Cmds {
     pub(in crate::commands) q: Signal<String>,
+    /// The Sets folded in the dock, by file (`None`: Built in); kept while the app runs.
+    pub(in crate::commands) folded: Signal<BTreeSet<Option<PathBuf>>>,
     /// The Set whose menu shows (by file).
     pub(in crate::commands) set_menu: Signal<Option<PathBuf>>,
     /// + Add Set: open, the new Set's name, the Devices ticked, the command that goes in it.
@@ -101,6 +103,7 @@ impl Cmds {
         Cmds {
             apps,
             q: signal(String::new()),
+            folded: signal(BTreeSet::new()),
             set_menu: signal(None),
             add_open: signal(false),
             add_name: signal(String::new()),

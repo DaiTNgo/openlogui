@@ -19,6 +19,7 @@ mod agent_tab_views;
 mod browser_console_gui;
 mod command_args;
 mod commands;
+mod commands_dock;
 mod shell_remote;
 mod terminal;
 mod terminal_ask_stop;

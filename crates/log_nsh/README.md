@@ -152,7 +152,7 @@ list of `shell/registry.rs`).
 | `devices/` | `devices_files` | `devices`, `devices_adb`, `devices_adb_server`, `devices_adb_wifi`, `add_device_dialog`, `device_*`, `this_computer` | `devices_files device`, `devices_files add_device_dialog` |
 | `live/` | `live` | `live`, `live_*`, `logcat`, `logcat_kernel`, `follow_browser`, `time_deltas_live`; flood in `perf` | `live live_`, `live logcat`, `perf live_` |
 | `terminal/` | `terminal_commands` | `terminal`, `terminal_shell`, `terminal_ask_stop`, `terminal_log_space`, `terminal_log_space_lifecycle`, `terminal_live_batch` | `terminal_commands terminal` |
-| `commands/` | `terminal_commands` | `commands`, `command_args`, `agent_commands`, `agent_groups`, `agent_tab_views`, `view_commands`, `browser_console_gui` | `terminal_commands command`, `terminal_commands agent_` |
+| `commands/` | `terminal_commands` | `commands`, `commands_dock`, `command_args`, `agent_commands`, `agent_groups`, `agent_tab_views`, `view_commands`, `browser_console_gui` | `terminal_commands command`, `terminal_commands agent_` |
 | `mcp/` | `mcp_otel` | `mcp_server`, `mcp_bridge`, `mcp_bridge_until`, `mcp_rows`, `mcp_agent_group`, `mcp_agent_watch`, `mcp_set_format_every` | `mcp_otel mcp_` |
 | `palette/` | `views` | `palette` (the Command Palette; `kit_palette_colors` is the Theme's colors) | `views palette` |
 | `settings/` | `views` | `settings`, `themes`, `perf_monitor_log` | `views settings`, `views themes` |

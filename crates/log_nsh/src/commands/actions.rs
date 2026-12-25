@@ -139,6 +139,12 @@ pub fn edit(w: Ws, c: &TermCmd) {
         ask: c.ask,
         ..Draft::default()
     };
+    // Its Set is unfolded in the dock, so the row of the tab that shows is seen.
+    if w.cmds.folded.with_untracked(|f| f.contains(&d.file)) {
+        w.cmds.folded.update(|f| {
+            f.remove(&d.file);
+        });
+    }
     w.cmds.drafts.update(|m| {
         m.entry(c.name.clone()).or_insert(d);
     });
