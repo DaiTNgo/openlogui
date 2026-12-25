@@ -61,21 +61,26 @@ pub(crate) fn overlay_head(label: impl IntoReactive<SharedString>) -> View {
     view().h(px(OVERLAY_HEAD_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(label))
 }
 
-/// A row of the list, chosen while `selected` (the arrow keys move it, and screen readers hear it). `name`
-/// takes what is left; put [`overlay_tag`]s and buttons after it. `indent` sets it under the row before it.
-/// `id` is its test id.
-pub(crate) fn overlay_row(id: impl AsRef<str>, name: Text, indent: bool, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    let mut row = list_row(id.as_ref()).size(RowSize::Large).rounded().selected(selected).on_press(press);
-    if indent {
-        row = row.child(view().w(px(sp::LG)).flex_none());
-    }
-    row.child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
+/// What leads an [`overlay_row`], before its name.
+#[derive(Clone, Copy)]
+pub(crate) enum RowLead {
+    Nothing,
+    /// Room that sets it under the row before it.
+    Indent,
+    /// The icon of an object found by its name.
+    Icon(Icon),
 }
 
-/// An [`overlay_row`] that starts with an icon: an object found by its name.
-pub(crate) fn overlay_icon_row(id: impl AsRef<str>, glyph: Icon, name: Text, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
-    let row = list_row(id.as_ref()).size(RowSize::Large).rounded().selected(selected).on_press(press);
-    row.child(icon(glyph, size::ICON_SM).text_color(move || theme().faint())).child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
+/// A row of the list, chosen while `selected` (the arrow keys move it, and screen readers hear it). `name`
+/// takes what is left; put [`overlay_tag`]s and buttons after it. `id` is its test id.
+pub(crate) fn overlay_row(id: impl AsRef<str>, name: Text, lead: RowLead, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    let mut row = list_row(id.as_ref()).size(RowSize::Large).rounded().selected(selected).on_press(press);
+    row = match lead {
+        RowLead::Nothing => row,
+        RowLead::Indent => row.child(view().w(px(sp::LG)).flex_none()),
+        RowLead::Icon(glyph) => row.child(icon(glyph, size::ICON_SM).text_color(move || theme().faint())),
+    };
+    row.child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
 }
 
 /// A faint word after a row's name: where it comes from, what is special about it.

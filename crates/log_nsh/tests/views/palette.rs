@@ -168,8 +168,10 @@ fn finds_log_spaces_and_recent_opens() {
     // The Log Space takes the file's name.
     let path = root.join("Checkout errors");
     std::fs::write(&path, LOG).unwrap();
-    // A Recent Open of a Device this run never connects to.
-    std::fs::write(root.join("cfg/recent.tsv"), "prod-2\t@dev=prod-2\t@verb=follow\t/var/log/api/app.log\n").unwrap();
+    // A Recent Open of a Device this run never connects to, and one of a second file.
+    let other = root.join("other.log");
+    std::fs::write(&other, "2026-12-08 10:00:01.000 INFO other\n2026-12-08 10:00:02.000 INFO more\n").unwrap();
+    std::fs::write(root.join("cfg/recent.tsv"), format!("prod-2\t@dev=prod-2\t@verb=follow\t/var/log/api/app.log\nother.log\t{}\n", other.display())).unwrap();
     // SAFETY: set before the engine starts, under `serial()`.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(path));
@@ -236,6 +238,18 @@ fn finds_log_spaces_and_recent_opens() {
     assert!(has(&app, "RECENT") && shows(&app, "id:pal-search-settings"), "no command matches: {:?}", texts(&app));
     app.submit("id:pal-input").unwrap();
     settle(&mut app, 1500);
+    assert!(!shows(&app, "id:palette") && bar_says(&app, "4 lines"), "{:?}", texts(&app));
+
+    // Enter on a Log Space whose tab is open but not the one shown shows it.
+    open(&mut app);
+    typed(&mut app, "other.log");
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 1500);
+    assert!(bar_says(&app, "2 lines"), "{:?}", texts(&app));
+    open(&mut app);
+    typed(&mut app, "ckout err");
+    app.submit("id:pal-input").unwrap();
+    settle(&mut app, 300);
     assert!(!shows(&app, "id:palette") && bar_says(&app, "4 lines"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }
