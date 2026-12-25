@@ -83,7 +83,7 @@ pub fn reload(w: Ws) {
     refresh(w, false);
 }
 
-/// Reads the files again now (after the app wrote one).
+/// Reads the files again now (before the app changes one, and after).
 pub fn reload_now(w: Ws) {
     refresh(w, true);
 }
@@ -91,7 +91,7 @@ pub fn reload_now(w: Ws) {
 /// Reads the files (`force`: even when none changed) and writes `loaded` only
 /// when what was read differs, so a read that finds the same does not wake
 /// every reader (the Terminal binds the shortcuts again when a name or a key moved:
-/// a keystroke in a Script changes neither).
+/// a keystroke in a Script changes neither). The open tabs follow what differs.
 fn refresh(w: Ws, force: bool) {
     let (root, project) = project_of(w);
     if !force {
@@ -109,4 +109,5 @@ fn refresh(w: Ws, force: bool) {
         return;
     }
     w.cmds.loaded.set(now);
+    super::actions::follow_files(w);
 }

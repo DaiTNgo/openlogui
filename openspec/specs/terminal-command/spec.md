@@ -4,7 +4,7 @@
 Cách chạy Command từ Commands tab: click để sửa, double-click để chạy, hai view, chọn Device, kết nối rồi chạy, và nơi hiện kết quả.
 ## Requirements
 ### Requirement: Click sửa, double click chạy
-Trong mục Commands của dock trái, bấm một lần lên một Terminal Command SHALL mở Commands tab của nó ở view sửa và SHALL NOT chạy gì. Double click SHALL mở Commands tab của nó ở view kết quả và chạy nó. Dòng lệnh SHALL NOT có nút sửa riêng, và tooltip của dòng SHALL ghi hai thao tác này. Menu chuột phải của một lệnh SHALL có Pin hoặc Unpin, "Move to another Set…" và Delete, và SHALL NOT có "Edit". Double click lên một lệnh không chạy được ở đây SHALL NOT chạy và SHALL báo lý do.
+Trong mục Commands của dock trái, bấm một lần lên một Terminal Command SHALL mở Commands tab của nó ở view sửa và SHALL NOT chạy gì. Double click SHALL mở Commands tab của nó ở view kết quả và chạy nó. Dòng lệnh SHALL NOT có nút sửa riêng, và tooltip của dòng SHALL ghi hai thao tác này. Menu chuột phải của một lệnh SHALL có "Run…", rồi các mục như menu ⋯ của Commands tab: "Rename…", "Move to Set" (các Set dùng ở đây và "New Set…"), "Shortcut…", "Pin to the Terminal", "Ask before running", "Connection Types", Duplicate và Delete; nó SHALL NOT có "Edit". Lệnh có sẵn SHALL chỉ có "Run…", "Shortcut…", "Pin to the Terminal" và Duplicate. Rename, Ask before running, Connection Types, Move to Set, Duplicate và Delete SHALL hoàn tác được bằng một lần ⌘Z. Double click lên một lệnh không chạy được ở đây SHALL NOT chạy và SHALL báo lý do.
 
 #### Scenario: Click
 - **WHEN** người dùng bấm một lần lên `/restart-api` trong mục Commands
@@ -16,14 +16,22 @@ Trong mục Commands của dock trái, bấm một lần lên một Terminal Com
 
 #### Scenario: Menu chuột phải
 - **WHEN** người dùng chuột phải một lệnh của Project
-- **THEN** menu có Pin, "Move to another Set…" và Delete, không có "Edit"
+- **THEN** menu có "Rename…", "Move to Set", "Pin to the Terminal" và Delete, không có "Edit"
+
+#### Scenario: File đổi từ bên ngoài rồi đổi tên
+- **WHEN** tab của `/restart` đã đóng, một chương trình khác đổi script của nó trong file, và người dùng đổi tên nó từ dock
+- **THEN** file có tên mới và script mới
+
+#### Scenario: Hai Set có lệnh trùng tên
+- **WHEN** người dùng chọn một mục trong menu của lệnh bị che
+- **THEN** chỉ lệnh đó thay đổi, lệnh cùng tên ở Set kia giữ nguyên
 
 #### Scenario: Lệnh không chạy được ở đây
 - **WHEN** người dùng double click một lệnh bị che bởi lệnh cùng tên của Project
 - **THEN** lệnh không chạy, và hệ thống báo lý do
 
 ### Requirement: Hai view của Commands tab
-Commands tab của một Terminal Command SHALL có hai view: view sửa (tên, Command Set, mô tả, script) và view kết quả; mỗi lúc tab SHALL hiện một view. Một nút trên tab SHALL chuyển qua lại giữa hai view. Nút Run ở view sửa SHALL chuyển sang view kết quả rồi chạy lệnh. View kết quả SHALL hiện tên lệnh, Device đang chạy, trạng thái (đang chạy, xong, lỗi), rồi từng bước của script theo thứ tự với dòng lệnh đã điền biến và output của nó; text ở đó SHALL bôi và chép được. View kết quả SHALL có nút chạy lại, và nút dừng khi lệnh đang chạy. Mỗi lần chạy SHALL thay kết quả của lần trước. Khi lệnh chưa chạy lần nào, view kết quả SHALL ghi điều đó kèm nút Run.
+Commands tab của một Terminal Command SHALL có hai view: view sửa (script và mô tả) và view kết quả; mỗi lúc tab SHALL hiện một view. Đầu tab, chung cho hai view, SHALL hiện tên lệnh, Command Set của nó và những gì khác thường (hỏi trước khi chạy, chỉ chạy trên một Connection Type), công tắc "Edit | Result", một nút chạy và menu ⋯. Nút chạy SHALL là Run, là Stop khi lệnh đang kết nối hoặc đang chạy (kể cả khi lệnh hay Set của nó không còn), và là "Run again" ở view kết quả sau khi chạy xong. Run ở view sửa SHALL chuyển sang view kết quả rồi chạy lệnh. View kết quả SHALL hiện Device đang chạy, trạng thái (đang chạy, xong, lỗi), rồi từng bước của script theo thứ tự với dòng lệnh đã điền biến và output của nó; text ở đó SHALL bôi và chép được. Mỗi lần chạy SHALL thay kết quả của lần trước. Khi lệnh chưa chạy lần nào, view kết quả SHALL ghi điều đó, và nút ở đầu tab là Run.
 
 #### Scenario: Chuyển view
 - **WHEN** Commands tab đang ở view kết quả và người dùng bấm nút chuyển
@@ -38,12 +46,12 @@ Commands tab của một Terminal Command SHALL có hai view: view sửa (tên, 
 - **THEN** view kết quả hiện output của bước đầu, ghi trạng thái lỗi, và bước thứ hai không chạy
 
 #### Scenario: Chạy lại
-- **WHEN** người dùng bấm nút chạy lại ở view kết quả
+- **WHEN** người dùng bấm "Run again" ở view kết quả
 - **THEN** kết quả cũ được thay bằng kết quả của lần chạy mới
 
 #### Scenario: Chưa chạy
 - **WHEN** người dùng mở tab bằng click rồi chuyển sang view kết quả
-- **THEN** view kết quả ghi lệnh chưa chạy và có nút Run
+- **THEN** view kết quả ghi lệnh chưa chạy, và đầu tab có nút Run
 
 ### Requirement: Kết quả tách khỏi tab Device và Terminal
 Chạy một Terminal Command từ mục Commands hoặc từ Commands tab SHALL hiện kết quả chỉ trong view kết quả của Commands tab của lệnh đó. Nó SHALL NOT ghi gì vào Shell của tab Device, SHALL NOT ghi gì vào Terminal của Log Space, và SHALL NOT mở tab Device. Nó SHALL NOT cần một Live Log Space đang mở.

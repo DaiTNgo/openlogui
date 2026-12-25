@@ -100,6 +100,8 @@ pub struct CmdSet {
     pub devices: Vec<String>,
     /// Used in this Project.
     pub here: bool,
+    /// Its file is there (the Project's and Mine are Sets before they have one).
+    pub made: bool,
     pub cmds: Vec<TermCmd>,
 }
 
@@ -261,6 +263,41 @@ pub struct Loaded {
     pub(crate) stamp: Vec<Option<SystemTime>>,
 }
 
+/// What is said of a name [`name_ok`] refuses.
+pub const BAD_NAME: &str = "A name is letters, digits, - and _";
+
+/// Whether `name` (without its `/`) can be a command's.
+pub fn name_ok(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The last part of a path, to show: a Set's file, a Project's folder.
+pub fn file_name(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+/// The values a script takes, in order: `{service}`, not `{args}` / `{1}` / `{device}`.
+pub fn vars_of(script: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = script;
+    while let Some(i) = rest.find('{') {
+        rest = &rest[i + 1..];
+        let Some(j) = rest.find('}') else { break };
+        let v = &rest[..j];
+        if !v.is_empty() && v.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') && v != "args" && v != "device" && v != "user" && !v.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|x| x == v) {
+            out.push(v.to_string());
+        }
+        rest = &rest[j + 1..];
+    }
+    out
+}
+
+/// What the command takes, from its script; a script of `{1}` / `{args}` keeps what it had.
+pub fn args_for(script: &str, had: &str) -> String {
+    let v = vars_of(script);
+    if v.is_empty() { if script.contains("{1}") || script.contains("{args}") { had.to_string() } else { String::new() } } else { v.iter().map(|x| format!("<{x}>")).collect::<Vec<_>>().join(" ") }
+}
+
 /// Parses one `commands.toml`.
 pub fn parse(text: &str, from: Source) -> Result<(Vec<TermCmd>, Option<String>), String> {
     parse_set(text, from).map(|(c, l, _, _)| (c, l))
@@ -273,7 +310,7 @@ fn parse_set(text: &str, from: Source) -> Result<(Vec<TermCmd>, Option<String>, 
     let mut out = Vec::new();
     for c in def.command {
         let name = c.name.trim().trim_start_matches('/').to_string();
-        if name.is_empty() || !name.chars().all(|ch| ch.is_alphanumeric() || ch == '-' || ch == '_') {
+        if !name_ok(&name) {
             return Err(format!("“{}” is not a command name: letters, digits, - and _", c.name));
         }
         let run = match c.run {
@@ -369,13 +406,15 @@ pub fn load(root: Option<PathBuf>, project: Option<PathBuf>) -> Loaded {
     }
     files.push((user.clone(), Source::User(user.clone()), SetKind::Mine));
     for (f, from, kind) in files {
-        let text = std::fs::read_to_string(&f).unwrap_or_default();
+        let text = std::fs::read_to_string(&f);
+        let made = text.is_ok();
+        let text = text.unwrap_or_default();
         let name = match kind {
             SetKind::Project => root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Project".into()),
             SetKind::Mine => "Mine".to_string(),
             SetKind::Named => set_name(&f),
         };
-        let mut set = CmdSet { name, file: f.clone(), kind, projects: Vec::new(), devices: Vec::new(), here: kind != SetKind::Named, cmds: Vec::new() };
+        let mut set = CmdSet { name, file: f.clone(), kind, projects: Vec::new(), devices: Vec::new(), here: kind != SetKind::Named, made, cmds: Vec::new() };
         match parse_set(&text, from.clone()) {
             Ok((cmds, launch, projects, devices)) => {
                 set.projects = projects.into_iter().map(PathBuf::from).collect();
@@ -409,6 +448,13 @@ pub fn load(root: Option<PathBuf>, project: Option<PathBuf>) -> Loaded {
 }
 
 impl Loaded {
+    /// The command `name` of the Set file `file` (`None`: a built-in), as it is now.
+    pub fn command_at(&self, file: Option<&Path>, name: &str) -> Option<TermCmd> {
+        match file {
+            None => builtins().into_iter().find(|c| c.name == name),
+            Some(f) => self.sets.iter().find(|s| s.file == f)?.cmds.iter().find(|c| c.name == name).cloned(),
+        }
+    }
     /// What the Commands dock shows: the commands without their steps, and
     /// without the files' stamps. A keystroke in a Script changes only those,
     /// so a memo of this stays equal and the dock's rows are not made again.
@@ -456,6 +502,24 @@ impl Loaded {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_script_takes_its_named_values() {
+        assert_eq!(vars_of("sudo systemctl restart {service}\nsystemctl status {service} | head -{n}"), vec!["service", "n"]);
+        assert!(vars_of("echo {1} {args} {device}").is_empty());
+        // `{user}` is the Device's, as `{device}`: never asked.
+        assert!(vars_of("ssh {user}@{device} uptime").is_empty());
+        assert_eq!(args_for("chown {user} {path}", ""), "<path>");
+        assert_eq!(args_for("restart {service}", ""), "<service>");
+        assert_eq!(args_for("curl -d order={1}", "<order>"), "<order>");
+        assert_eq!(args_for("df -h", "<x>"), "");
+    }
+
+    #[test]
+    fn a_name_is_letters_digits_dash_and_underscore() {
+        assert!(name_ok("restart-api_2"));
+        assert!(!name_ok("") && !name_ok("a b") && !name_ok("a/b"));
+    }
 
     #[test]
     fn parses_commands_and_launch() {
