@@ -11,9 +11,10 @@
 use super::backward::{BackwardLines, cut_before_start};
 use super::line_time::newest_timestamp;
 use super::source::{
-    BreakKind, EarlierFile, EarlierStart, Inbox, LineSource, Outbox, ReadProgress, SourceCommand, SourceEvent,
-    SourceHandle, SourceStatus, remote_channels,
+    EarlierFile, EarlierStart, Inbox, LineSource, Outbox, ReadProgress, SourceCommand, SourceEvent, SourceHandle,
+    SourceStatus, remote_channels,
 };
+use crate::breaks::BreakKind;
 use super::splitter::LineSplitter;
 use super::supervisor::{Served, SshConnector, Supervised, supervise, wait_for_command};
 use crate::remote::browse::{dirname, join};

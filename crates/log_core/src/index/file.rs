@@ -33,20 +33,20 @@ pub struct IndexedFile {
     /// one.
     generations: Mutex<Vec<GenerationStart>>,
     /// Breaks above lines inside a Generation, by position.
-    marks: Mutex<std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>>,
+    marks: Mutex<std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>>,
     /// The output each line of a Remote Command came from, by position.
     streams: Mutex<super::meta::Runs<Option<crate::model::Stream>>>,
     /// Breaks below lines, by position: where a Remote Copy's read stopped.
-    marks_after: Mutex<std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>>,
+    marks_after: Mutex<std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>>,
 }
 
 /// What placing the entries of a block takes of its file, each locked once
 /// for the whole block.
 struct Placing<'a> {
     generations: &'a [GenerationStart],
-    marks: &'a std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>,
+    marks: &'a std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>,
     streams: &'a super::meta::Runs<Option<crate::model::Stream>>,
-    marks_after: &'a std::collections::BTreeMap<usize, Arc<crate::live::BreakMark>>,
+    marks_after: &'a std::collections::BTreeMap<usize, Arc<crate::breaks::BreakMark>>,
 }
 
 /// Most bytes `IndexedFile::extend` indexes in one call.
@@ -62,7 +62,7 @@ pub(crate) struct GenerationStart {
     pub(crate) first_number: usize,
     /// Its number, as the file's Markers count Generations.
     pub(crate) generation: u32,
-    mark: Option<Arc<crate::live::BreakMark>>,
+    mark: Option<Arc<crate::breaks::BreakMark>>,
 }
 
 /// What the indexed part of a file was: which file, how long, and a hash of

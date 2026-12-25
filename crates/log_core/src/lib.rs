@@ -22,6 +22,7 @@ pub mod density;
 pub mod device;
 pub mod duration_fmt;
 pub mod bookmarks;
+pub mod breaks;
 pub mod extract;
 pub mod fail;
 pub mod focus_tab;

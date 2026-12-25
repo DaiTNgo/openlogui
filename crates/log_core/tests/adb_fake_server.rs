@@ -152,7 +152,8 @@ async fn mdns_services_give_the_connect_port_of_a_paired_host() {
 // ---------------------------------------------------------------------------
 
 use log_core::adb::{AdbCommandSource, AdbPlace, Target};
-use log_core::live::{BreakKind, LineSource, RestartKind, SourceEvent, SourceHandle, SourceStatus};
+use log_core::breaks::{BreakKind, RestartKind};
+use log_core::live::{LineSource, SourceEvent, SourceHandle, SourceStatus};
 
 const EMU: &str = "emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:2\n";
 

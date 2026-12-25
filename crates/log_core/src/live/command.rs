@@ -10,9 +10,9 @@
 
 use super::resume::{ResumePoint, Verdict, parse_timestamp};
 use super::source::{
-    BreakKind, Inbox, LineSource, Outbox, RestartKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus,
-    StreamMask, remote_channels,
+    Inbox, LineSource, Outbox, SourceCommand, SourceEvent, SourceHandle, SourceStatus, StreamMask, remote_channels,
 };
+use crate::breaks::{BreakKind, RestartKind};
 use super::splitter::LineSplitter;
 use super::supervisor::{Connector, Served, SshConnector, Supervised, supervise, wait_for_command};
 use crate::logcat::LogcatShape;

@@ -12,7 +12,7 @@ use crate::text_metrics::text_cells;
 use crate::view_data::{ViewData, ViewFile};
 use crate::marker::TextMarker;
 use crate::workspace::log_space::{FileOrigin, LogFile};
-use crate::live::BreakMark;
+use crate::breaks::BreakMark;
 use crate::index::meta::{LineMeta, NO_TIME};
 use crate::index::view_rows::{pack, unpack};
 use crate::row_order::{RotationNumbering, RowOrder};

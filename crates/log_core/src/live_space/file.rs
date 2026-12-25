@@ -8,7 +8,7 @@ use crate::index::file::IndexedFile;
 use crate::index::indexing::IndexOptions;
 use crate::index::kept_records::KeptRecords;
 use crate::index::source::ByteSource as Bytes;
-use crate::live::BreakKind;
+use crate::breaks::BreakKind;
 use crate::live::SourceCommand;
 use crate::live::SourceEvent;
 use crate::live::SourceHandle;

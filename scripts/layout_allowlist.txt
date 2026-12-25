@@ -58,9 +58,6 @@ file: terminal/shell.rs  # ticket 22: disk access to move into the feature's sto
 
 # check_core_layers.py: pure modules of log_core that use one that does I/O (solid-review-2026-12-25/02 step 2, maintainability/05): `core-io: <file under crates/log_core/src>-><module>  # what for`
 core-io: agent_gate.rs->device  # maintainability/05
-core-io: index/file.rs->live  # maintainability/05
-core-io: model.rs->live  # maintainability/05
-core-io: space_view.rs->live  # maintainability/05
 core-io: workspace/log_space.rs->remote  # maintainability/05
 
 # check_core_layers.py: the one cycle of log_core (solid-review-2026-12-25/02 step 3). A module that joins it is not allowed; take one out when it leaves.

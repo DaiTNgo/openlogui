@@ -5,7 +5,8 @@
 //! Generation when the file got shorter.
 
 use log_core::adb::{AdbFileSource, AdbPlace, AdbServer, Target};
-use log_core::live::{BreakKind, LineSource, SourceEvent, SourceHandle, SourceStatus};
+use log_core::breaks::BreakKind;
+use log_core::live::{LineSource, SourceEvent, SourceHandle, SourceStatus};
 
 mod adb_support;
 use adb_support::*;

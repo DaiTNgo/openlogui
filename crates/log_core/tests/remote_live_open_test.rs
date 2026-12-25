@@ -4,7 +4,8 @@
 //! skipped without them.
 #![cfg(unix)]
 
-use log_core::live::{BreakKind, LineSource, RemoteFileSource, SourceCommand, SourceEvent, SourceHandle};
+use log_core::breaks::BreakKind;
+use log_core::live::{LineSource, RemoteFileSource, SourceCommand, SourceEvent, SourceHandle};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::remote::{KnownHosts, MemorySecrets, RemoteHub};
 use std::io::Write;

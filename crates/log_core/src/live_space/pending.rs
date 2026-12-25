@@ -4,7 +4,7 @@
 //! (`BreakKind::Skipped`, as a source counts what it could not keep).
 
 use super::file::Partly;
-use crate::live::BreakKind;
+use crate::breaks::BreakKind;
 use crate::live::SourceEvent;
 use std::collections::VecDeque;
 
