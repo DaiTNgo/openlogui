@@ -55,6 +55,8 @@ const PICK_W: f32 = 320.0;
 const VAR_W: f32 = 96.0;
 /// About the height of a line of the result (12.5 pt monospace), before it is measured.
 const LINE_H: f32 = size::LINE_MONO;
+/// The head's button: room for its longest word, "Run again", so that it keeps its width.
+const RUN_W: f32 = size::NAME_SM_W * 0.6;
 /// Rows of the Script field before it grows: the form is the script.
 const SCRIPT_ROWS: u32 = 10;
 
@@ -241,21 +243,55 @@ fn head_said(w: Ws, page: String) -> impl IntoElement {
     })
 }
 
-/// Run, on the form; the result view has its own buttons.
+/// What the head's button does.
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    Run,
+    Stop,
+    Again,
+}
+
+/// The one button that runs the command, whichever view shows: Run on the
+/// form; on the result Run before the first run and after a cancelled one,
+/// Run again after it ended; Stop on both while it connects or runs.
 fn run_button(w: Ws, page: String) -> impl IntoElement {
-    dynamic(move || {
+    let p0 = page.clone();
+    // Running, cancelled: apart from the rest, so that an output line reads no more than this.
+    let ran = computed(move || w.cmds.runs.with(|m| m.get(&p0).map(|r| (r.running(), r.status == Status::Cancelled))));
+    let p1 = page.clone();
+    let state = computed(move || -> Option<(Act, Option<String>, Option<String>)> {
         w.cmds.loaded().with(|_| ());
-        let Some(d) = draft(w, &page).filter(|d| d.view == CmdView::Edit) else { return view() };
-        let Some(c) = current(w, &d) else { return view() };
+        let d = draft(w, &p1)?;
+        let c = current(w, &d)?;
         let set = w.cmds.loaded().with_untracked(|l| l.set_of(&c.from).cloned());
-        let why = why_not(w, set.as_ref(), &c);
-        let off = why.is_some();
-        let about = why.unwrap_or_else(|| match d.dev {
-            Some(n) => format!("Runs on {n} and shows what it prints"),
-            None => "Runs on a Device you choose and shows what it prints".to_string(),
-        });
+        let act = match ran.get() {
+            Some((true, _)) => Act::Stop,
+            Some((false, false)) if d.view == CmdView::Result => Act::Again,
+            _ => Act::Run,
+        };
+        Some((act, why_not(w, set.as_ref(), &c), d.dev))
+    });
+    dynamic(move || {
+        let Some((act, why, dev)) = state.get() else { return view() };
         let p = page.clone();
-        view().child(btn("Run", "cmd-try").primary(true).size(BtnSize::Bar).icon(Lucide::Play).tip(about).disabled(off).on_press(move || run::run_here(w, &p, false)))
+        let button = if act == Act::Stop {
+            btn("Stop", "cmd-try").size(BtnSize::Bar).width(RUN_W).icon(Lucide::Square).on_press(move || run::stop(w, &p))
+        } else {
+            let off = why.is_some();
+            let about = why.unwrap_or_else(|| match dev {
+                Some(n) => format!("Runs on {n} and shows what it prints"),
+                None => "Runs on a Device you choose and shows what it prints".to_string(),
+            });
+            btn(if act == Act::Again { "Run again" } else { "Run" }, "cmd-try")
+                .primary(true)
+                .size(BtnSize::Bar)
+                .width(RUN_W)
+                .icon(Lucide::Play)
+                .tip(about)
+                .disabled(off)
+                .on_press(move || run::run_here(w, &p, act == Act::Again))
+        };
+        view().child(button)
     })
 }
 
@@ -357,8 +393,8 @@ fn edit_body(w: Ws, page: String) -> View {
     view().flex_1().min_h(px(0.0)).child(scroll().flex_1().min_h(px(0.0)).child(body))
 }
 
-/// What the command printed when it last ran from here: its first line
-/// ([`result_head`]), "Run on" or the values
+/// What the command printed when it last ran from here: a thin line with
+/// where it is and on which Device ([`result_state`]), "Run on" or the values
 /// asked when they are, the Device's questions while it connects, then each
 /// step's command line and what it printed. Cancelled before it ran says "Did
 /// not run", with the Terminal's "Did not run /x" as its last line.
@@ -373,7 +409,7 @@ fn result_body(w: Ws, page: String) -> View {
         let run = state.get();
         let d = w.cmds.drafts.with(|m| m.get(&p0).cloned());
         let Some(d) = d else { return view() };
-        result_head(w, &p0, &d, run.as_ref())
+        result_state(w, &p0, &d, run.as_ref())
     });
     let p1 = page.clone();
     // The prompts: "Run on", the values asked, "Run /name on prod-2?".
@@ -432,10 +468,7 @@ fn result_body(w: Ws, page: String) -> View {
     let lines = view()
         .flex_1()
         .min_h(px(0.0))
-        .mt_2()
         .bg(theme().console())
-        .border_t(px(1.0))
-        .border_color(theme().line_soft())
         .selectable(true)
         .on_text_selection_change(move |e: &TextSelectionEvent| selected.set(e.text.to_string()))
         .on_context_menu({
@@ -474,35 +507,36 @@ fn result_line(k: Kind, t: &str) -> View {
         .child(crate::terminal::ansi_text(&pal, t, color).whitespace_normal().flex_1().min_w(px(0.0)).font_weight(weight))
 }
 
-/// The first line of the result view.
-fn result_head(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
-    let mut v = view().flex_none().flex_row().items_center().gap_2p5().px_4().pt_3().child(mono(format!("/{}", d.name)).text_sm().font_weight(FontWeight::SEMIBOLD).text_color(theme().primary_text()));
-    let Some(run) = run else {
-        let p = page.to_string();
-        return v
-            .child(ui("Not run yet").text_color(theme().faint()).test_id("cmd-res-status"))
-            .child(spacer())
-            .child(btn("Run", "cmd-res-run").primary(true).on_press(move || run::run_here(w, &p, false)));
+/// The result view's line: a dot and words for where the run is, then
+/// "Change Device…". Run, Stop and Run again are in the tab's head.
+fn result_state(w: Ws, page: &str, d: &Draft, run: Option<&Run>) -> View {
+    let dev = run.map(|r| r.dev.clone()).filter(|n| !n.is_empty()).or_else(|| d.dev.clone()).unwrap_or_default();
+    let (words, color) = match run {
+        None => ("Not run yet".to_string(), theme().ghost()),
+        Some(r) => (
+            r.line_text(&dev),
+            match r.status {
+                Status::Done => theme().ok_text(),
+                Status::Failed(_) => theme().destructive,
+                Status::Connecting | Status::Running => theme().primary,
+                Status::Stopped | Status::Cancelled => theme().muted_foreground,
+            },
+        ),
     };
-    let dev = if run.dev.is_empty() { d.dev.clone().unwrap_or_default() } else { run.dev.clone() };
-    if !dev.is_empty() {
+    let mut v = view()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_h(px(size::SMALL_BAR_H))
+        .px_4()
+        .border_b(px(1.0))
+        .border_color(theme().line_soft())
+        .child(dot(color, size::DOT))
+        .child(ui(words).min_w(px(0.0)).truncate().test_id("cmd-res-status"));
+    if run.is_some() && !dev.is_empty() {
         let p = page.to_string();
-        v = v.child(link_btn(format!("on {dev}"), "cmd-res-dev").on_press(move || run::change_device(w, &p)).tooltip(tip("Run it on another Device".to_string())));
-    }
-    let color = match run.status {
-        Status::Done => theme().ok_text(),
-        Status::Failed(_) => theme().destructive,
-        _ => theme().muted_foreground,
-    };
-    v = v.child(ui(run.status_text()).text_color(color).test_id("cmd-res-status")).child(spacer());
-    let p = page.to_string();
-    if run.running() {
-        v = v.child(btn("Stop", "cmd-res-stop").on_press(move || run::stop(w, &p)));
-    } else if run.status == Status::Cancelled {
-        // Not run: Run asks again (the Device kept), as before it was cancelled.
-        v = v.child(btn("Run", "cmd-res-run").primary(true).on_press(move || run::run_here(w, &p, false)));
-    } else {
-        v = v.child(btn("Run again", "cmd-res-again").primary(true).on_press(move || run::run_here(w, &p, true)));
+        v = v.child(link_btn("Change Device…", "cmd-res-dev").on_press(move || run::change_device(w, &p)).tooltip(tip("Run it on another Device".to_string())));
     }
     v
 }

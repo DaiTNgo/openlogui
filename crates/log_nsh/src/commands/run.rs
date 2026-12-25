@@ -76,6 +76,19 @@ impl Run {
             Status::Cancelled => "did not run".to_string(),
         }
     }
+    /// The result view's line: "Done on cyber", "Failed on cyber · exit 1".
+    pub fn line_text(&self, dev: &str) -> String {
+        let on = if dev.is_empty() { String::new() } else { format!(" on {dev}") };
+        match &self.status {
+            Status::Connecting => format!("Connecting to {dev}…"),
+            Status::Running => format!("Running{on}"),
+            Status::Done => format!("Done{on}"),
+            Status::Failed(e) if e.is_empty() => format!("Failed{on}"),
+            Status::Failed(e) => format!("Failed{on} · {e}"),
+            Status::Stopped => format!("Stopped{on}"),
+            Status::Cancelled => "Did not run".to_string(),
+        }
+    }
     /// The lines as they show, one per line.
     pub fn text(&self) -> String {
         self.lines.iter().map(|(k, t)| if *k == Kind::You { format!("$ {t}") } else { crate::kit::ansi::strip(t) }).collect::<Vec<_>>().join("\n")
@@ -224,7 +237,7 @@ fn choose(w: Ws, page: &str, ask: bool, again: bool, shown: Option<String>) {
     }
 }
 
-/// A click on the Device in the result view's first line: "Run on" lists
+/// "Change Device…" in the result view's line: "Run on" lists
 /// the Devices again; the one chosen is kept for the next run.
 pub fn change_device(w: Ws, page: &str) {
     set_draft(w, page, |d| {
@@ -548,6 +561,8 @@ mod tests {
         assert_eq!(r.status_text(), "connecting to prod-2…");
         r.status = Status::Failed("exit 1".into());
         assert_eq!(r.status_text(), "failed · exit 1");
+        assert_eq!(r.line_text("prod-2"), "Failed on prod-2 · exit 1");
+        assert_eq!(r.line_text(""), "Failed · exit 1");
         assert!(!r.running());
         assert_eq!(r.text(), "$ df -h\n/dev/sda1 40%");
         assert!(terminal_only("bookmark") && terminal_only("clear") && !terminal_only("launch"));
