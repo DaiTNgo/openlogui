@@ -144,6 +144,9 @@ pub fn status_text(state: &TerminalState) -> String {
 
 /// The note shown under the status: no marks, a kill.
 pub fn note_text(state: &TerminalState) -> Option<String> {
+    if state.no_marks && state.scripts_blocked {
+        return Some("A policy of this computer blocks PowerShell scripts, so each line runs on its own; `cd` is kept, variables and aliases are not.".to_string());
+    }
     if state.no_marks {
         return Some("Your shell gives no command marks: each line runs on its own; `cd` is kept, `export` and aliases are not.".to_string());
     }
@@ -350,7 +353,7 @@ fn title_bar(w: Ws) -> View {
             view().child(mono(text).text_xs().text_color(theme().warn_text()).test_id("log-terminal-pending"))
         }))
         // Stop: ⌃C, and the program is killed if it stays (vim and other full-screen programs do not leave on ⌃C).
-        .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Stop what runs · ⌃C").on_press(move || logic::stop(w))))
+        .child(when(move || running.get(), move || ibtn(Lucide::Square, "Stop", "log-terminal-stop").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip(crate::terminal::input::stop_tip()).on_press(move || logic::stop(w))))
         .child(ibtn(Lucide::EyeOff, "Hide", "log-terminal-hide").icon_size(size::ICON_SM).icon_color(theme().muted_foreground).tip("Hide, the shell lives on").command(w.palette.keymap(), log_core::keymap::Command::ToggleTerminal).on_press(move || hide(w)))
 }
 
@@ -522,7 +525,7 @@ mod tests {
 
     #[test]
     fn the_words_of_the_panel_follow_the_shell() {
-        let mut s = TerminalState { phase: Phase::Stopped, folder: "/Users/me".into(), command: String::new(), pending: String::new(), full_screen: false, no_marks: false, run_lines: 0, process_id: None, note: String::new(), greeting: String::new(), display_rev: 0 };
+        let mut s = TerminalState { phase: Phase::Stopped, folder: "/Users/me".into(), command: String::new(), pending: String::new(), full_screen: false, no_marks: false, scripts_blocked: false, run_lines: 0, process_id: None, note: String::new(), greeting: String::new(), display_rev: 0 };
         assert_eq!(status_text(&s), "Shell stopped · Enter to start");
         s.phase = Phase::Starting;
         assert_eq!(status_text(&s), "Starting the shell…");
@@ -536,6 +539,8 @@ mod tests {
         assert_eq!(note_text(&s), None);
         s.no_marks = true;
         assert!(note_text(&s).unwrap().contains("no command marks"), "{:?}", note_text(&s));
+        s.scripts_blocked = true;
+        assert!(note_text(&s).unwrap().contains("policy"), "{:?}", note_text(&s));
         s.no_marks = false;
         s.note = "Stopped by force and started again".into();
         assert_eq!(note_text(&s).as_deref(), Some("Stopped by force and started again"));

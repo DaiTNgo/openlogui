@@ -593,6 +593,7 @@ fn marks() -> Group {
         about: "Small shapes.",
         items: vec![
             item(&["icon", "more_dots"], "A Lucide icon in the text's color; the filled ⋯.", "", || line().child(icon(Lucide::Play, size::ICON)).child(icon(Lucide::Pin, size::ICON_LG)).child(more_dots(size::ICON))),
+            item(&["brand_mark"], "The app's logo, in its own colors.", "", || line().child(brand_mark(size::ICON_LG * 3.0))),
             item(&["dot"], "A status dot.", "", || line().child(dot(theme().primary, size::DOT)).child(dot(theme().destructive, size::DOT)).child(dot(theme().warn_dot(), size::DOT_SM))),
             item(&["color_mark"], "The color a rule paints with; a state is a dot.", "dot is a state.", || line().child(color_mark(theme().primary)).child(color_mark(theme().warn_dot()))),
             item(&["drop_line"], "Where a dragged row would land: over or under it.", "", || wide().gap_2().child(view().relative().child(ui("Above")).child(drop_line(false))).child(view().relative().child(ui("Below")).child(drop_line(true)))),

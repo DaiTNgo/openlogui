@@ -41,6 +41,9 @@ pub enum FilterEvent {
     CommandLine(String),
     /// OSC 133 `D`: the command ended; `None` when no code was given.
     CommandEnd(Option<i32>),
+    /// OSC 133 `P;blocked` (the app's own): a policy keeps PowerShell from
+    /// running the integration script, so no other mark will come.
+    ScriptsBlocked,
     /// OSC 7: the shell's folder, as a path (the `file://host` part removed
     /// and the percent codes decoded).
     Folder(String),
@@ -200,6 +203,7 @@ impl State {
                     .and_then(|p| p.trim().parse::<i32>().ok());
                 self.events.push(FilterEvent::CommandEnd(code));
             }
+            b'P' if params.get(2).is_some_and(|p| *p == b"blocked") => self.events.push(FilterEvent::ScriptsBlocked),
             _ => {}
         }
     }
@@ -480,6 +484,15 @@ mod tests {
         assert_eq!(events.last(), Some(&FilterEvent::CommandEnd(Some(130))));
         let (events, _) = run(&[C, b"\x1b]133;D\x07"]);
         assert_eq!(events.last(), Some(&FilterEvent::CommandEnd(None)));
+    }
+
+    #[test]
+    fn a_blocked_script_is_told_and_is_no_prompt() {
+        let (events, _) = run(&[b"\x1b]133;P;blocked\x07"]);
+        assert_eq!(events, [FilterEvent::ScriptsBlocked]);
+        // The marks of other programs (`P;k=i`) say nothing here.
+        let (events, _) = run(&[b"\x1b]133;P;k=i\x07"]);
+        assert!(events.is_empty(), "{events:?}");
     }
 
     #[test]

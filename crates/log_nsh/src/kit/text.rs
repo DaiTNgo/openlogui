@@ -105,7 +105,7 @@ pub(crate) fn stroke_keys(stroke: &str, platform: Platform) -> Vec<String> {
     let k = k.pressed(!apple);
     let m = k.modifiers;
     let held: [(bool, &str); 4] = if apple {
-        [(m.ctrl, "⌃"), (m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘")]
+        [(m.ctrl, "⌃"), (m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘")] // key-sign-ok: macOS only
     } else {
         [(m.ctrl, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (m.cmd, if os == Os::Windows { "Win" } else { "Super" })]
     };
