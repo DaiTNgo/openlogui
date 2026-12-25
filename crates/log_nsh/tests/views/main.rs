@@ -60,6 +60,7 @@ mod log_space_persistence;
 mod log_space_tabs;
 mod main_view_scroll;
 mod middle_click_close;
+mod move_keys;
 mod no_duplicate_spaces;
 mod no_ghost_words;
 mod no_literals;

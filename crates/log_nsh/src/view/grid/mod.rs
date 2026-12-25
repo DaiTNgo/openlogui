@@ -6,6 +6,7 @@ use nsh_core::prelude::*;
 
 mod cache;
 mod drag;
+mod fast_wheel;
 mod frame;
 mod gutter;
 mod header;

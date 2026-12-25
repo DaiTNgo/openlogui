@@ -95,6 +95,10 @@ const NOT_IN_A_MENU: &[(K, &str)] = &[
     (K::ToggleSearchHighlight, "a switch of the Bottom View"),
     (K::HighlightEverywhere, "acts on the text under the pointer or selected"),
     (K::AddToLastBookmark, "the short way of Add Bookmark"),
+    (K::PageUp, "moves the current line: its keys have no ⌘ or ⌃ to put in a menu"),
+    (K::PageDown, "moves the current line: its keys have no ⌘ or ⌃ to put in a menu"),
+    (K::FirstLine, "moves the current line: its keys have no ⌘ or ⌃ to put in a menu"),
+    (K::LastLine, "moves the current line: its keys have no ⌘ or ⌃ to put in a menu"),
 ];
 
 fn stroke(s: &str) -> Shortcut {
