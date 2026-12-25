@@ -39,6 +39,6 @@ pub(crate) use agent::state as terminal_commands_state;
 mod cmds;
 mod state;
 
-pub(crate) use actions::{copy, copy_set, delete, delete_set, edit, export_set, find, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, remove_here, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, use_here, why_not};
-pub(crate) use cmds::{add_set, import_dialog, install};
+pub(crate) use actions::{copy, delete, edit, find, import, import_file, load_pins, move_into, name_for, new_command, pinned, pins, restore, save_line, set_name_ok, set_taken, sets, show_dock, toggle_pin, try_change, why_not};
+pub(crate) use cmds::{import_dialog, install};
 pub(crate) use state::{CmdView, Cmds, Draft};

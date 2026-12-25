@@ -1,14 +1,11 @@
 //! What can be done with Terminal Commands and Sets: pins, undo, edit, Sets, import, Save as command.
 
-use crate::command::ctx::Ctx;
 use crate::ws::{Page, Ws};
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
 use std::path::{Path, PathBuf};
-use serde_json::json;
 use super::store::CmdText;
 use crate::commands::Draft;
-use crate::commands::add_set;
 use crate::commands::model;
 use crate::commands::store;
 

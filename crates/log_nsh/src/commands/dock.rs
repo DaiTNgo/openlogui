@@ -22,7 +22,7 @@ use crate::commands::set_menu::{self, open_file};
 use crate::commands::why_not;
 use crate::ws::Page;
 use crate::ws::Ws;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use super::model::CmdSet;
 use super::model::Loaded;
 use super::model::SetKind;

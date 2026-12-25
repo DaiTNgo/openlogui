@@ -239,7 +239,7 @@ fn head_said(w: Ws, page: String) -> impl IntoElement {
         } else {
             (d.bad.clone(), NoteTone::Error, "cmd-bad")
         };
-        view().min_w(px(0.0)).flex_row().child(note_line(said.clone(), tone).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(said)).test_id(id))
+        view().flex_1().min_w(px(0.0)).flex_row().child(note_line(said.clone(), tone).flex_shrink(1.0).min_w(px(0.0)).tooltip(tip_wrapped(said)).test_id(id))
     })
 }
 
