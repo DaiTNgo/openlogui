@@ -11,7 +11,13 @@ use crate::kit::data_font;
 use crate::kit::mono_family;
 use crate::kit::sans;
 
+/// The interface's monospace text: `text_xs()`, whatever the Data Font Size is.
 pub(crate) fn mono(s: impl IntoReactive<SharedString>) -> Text {
+    text(s).font_family(mono_family()).text_xs().whitespace_nowrap()
+}
+
+/// The text of a log line: the data font at the Data Font Size.
+pub(crate) fn log_mono(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(mono_family()).text_size(px(data_font::size())).whitespace_nowrap()
 }
 
@@ -56,7 +62,7 @@ pub(crate) fn on_count(n: usize, held: Option<&str>) -> SharedString {
 
 /// Text with Syntax Color: stretches of it in the color of their token.
 pub(crate) fn colored(line: &str, size: f32) -> Text {
-    let mut out = mono("").text_size(px(size)).text_color(theme().syn_text());
+    let mut out = log_mono("").text_size(px(size)).text_color(theme().syn_text());
     let mut at = 0usize;
     let pal = Palette::now();
     for s in spans_of(line, &pal) {

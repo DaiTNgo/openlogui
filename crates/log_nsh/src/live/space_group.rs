@@ -433,6 +433,15 @@ fn open_file_alone(cx: &Ctx) -> Result<Value, String> {
 
 // ----- the user's tab ---------------------------------------------------------
 
+/// A Live Log Space nothing reads is followed again when it shows, which
+/// connects to its Devices: an agent needs Allow devices and each one's box.
+pub(crate) fn gate_reopen(cx: &Ctx, id: u64) -> Result<(), String> {
+    if crate::live::is_asleep(id) || crate::spaces::show::loaded_space_untracked(cx.w, id).is_none() {
+        crate::live::agent_may_reopen(cx.w, id)?;
+    }
+    Ok(())
+}
+
 /// Show: the Log Space `space` (or its file `file` alone) shows in the
 /// user's tab, as a click on its row in the dock does: its tab, or a new one,
 /// read again first when no tab had it.
@@ -443,6 +452,7 @@ fn show(cx: &Ctx) -> Result<Value, String> {
         Some(i) => Some(file_of(&e, i)?),
         None => None,
     };
+    gate_reopen(cx, id)?;
     crate::spaces::agent_groups::follow_off(cx.w);
     crate::live::open_entry::open_entry(cx.w, id, part);
     Ok(json!({ "space": id, "name": e.name, "file": part }))
@@ -465,6 +475,7 @@ fn switch_tab(cx: &Ctx) -> Result<Value, String> {
     if crate::spaces::show::shown_tab(w) == Some(i) {
         w.page.set(None);
     } else {
+        gate_reopen(cx, tabs[i].space)?;
         crate::spaces::agent_groups::follow_off(w);
         // A user's tab: what `view::tabs::activate_tab` does for one.
         crate::diagnostics::activity::record("switch-tab", format!("tab {} of {}", i + 1, tabs.len()));

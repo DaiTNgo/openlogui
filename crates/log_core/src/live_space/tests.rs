@@ -1155,6 +1155,34 @@ fn file_order_adds_the_last_files_new_lines_and_equals_a_full_build() {
 }
 
 #[test]
+fn by_time_each_row_is_followed_past_lines_that_left_and_lines_that_came_in_among_them() {
+    let (mut s, tx_app, tx_wrk, _, _) = received(10);
+    s.set_row_order(RowOrder::Time);
+    tail(&tx_app, (1..11).map(|i| at(i, 0, &format!("app {i}"))).collect());
+    append(&tx_wrk, vec![at(3, 500, "wrk 1"), at(4, 500, "wrk 2")]);
+    s.pump();
+    let mut before = s.build(8, 2).unwrap();
+    // wrk is behind: its lines come in among app's; app's trims come at some of the batches.
+    let (mut trims, mut among) = (0, 0);
+    for k in 0..12 {
+        append(&tx_app, vec![at(11 + k, 0, &format!("app {}", 11 + k))]);
+        append(&tx_wrk, vec![at(5 + k, 500, &format!("wrk {}", 3 + k)), at(5 + k, 600, &format!("wrk {}.5", 3 + k))]);
+        s.pump();
+        let now = s.build(8, 2).unwrap();
+        let moved = now.rows_moved(&before).unwrap();
+        let want: Vec<Option<usize>> = (0..before.len()).map(|n| (0..now.len()).find(|&m| now.row_key(m) == before.row_key(n))).collect();
+        assert_eq!((0..before.len()).map(|n| moved.now_at(n)).collect::<Vec<_>>(), want, "{:?} to {:?}", msgs(&before), msgs(&now));
+        let some: Vec<usize> = (0..before.len()).step_by(3).collect();
+        assert_eq!(moved.now_of(&some), some.iter().filter_map(|&n| want[n]).collect::<Vec<_>>());
+        assert_eq!(moved.trimmed(), want.contains(&None));
+        trims += usize::from(moved.trimmed());
+        among += usize::from(want.iter().flatten().zip(want.iter().flatten().skip(1)).any(|(a, b)| b - a > 1));
+        before = now;
+    }
+    assert!(trims > 2 && among > 5, "{trims} trims, {among} times among older lines");
+}
+
+#[test]
 fn a_trim_drops_only_the_lines_that_left_and_keeps_the_order_of_the_rest() {
     let (mut s, tx_app, tx_wrk, a, w) = received(10);
     tail(&tx_app, (1..7).map(|i| at(i, 0, &format!("app {i}"))).collect());
@@ -1171,19 +1199,21 @@ fn a_trim_drops_only_the_lines_that_left_and_keeps_the_order_of_the_rest() {
     assert_eq!(s.files[0].held(), 10);
     let after = s.build(8, 2).unwrap();
     assert_eq!(msgs(&after), vec!["app 3", "app 4", "app 5", "app 6", "wrk 1", "wrk 2", "app 7", "app 8", "app 9", "app 10", "app 11", "app 12"]);
-    // What left, for those who keep rows by number.
-    let left = after.rows_trimmed(&before).unwrap();
-    assert_eq!((left.now_at(0), left.now_at(1), left.now_at(2), left.now_at(7)), (None, None, Some(0), Some(5)));
-    assert_eq!(left.now_of(&[0, 1, 3, 6]), vec![1, 4]);
-    assert_eq!((after.rows_trimmed(&after), before.rows_trimmed(&after)), (None, None), "nothing left; older lines came back");
+    // Where each row went, for those who keep rows by number.
+    let moved = after.rows_moved(&before).unwrap();
+    assert_eq!((moved.now_at(0), moved.now_at(1), moved.now_at(2), moved.now_at(7)), (None, None, Some(0), Some(5)));
+    assert_eq!(moved.now_of(&[0, 1, 3, 6]), vec![1, 4]);
+    assert!(moved.trimmed());
+    assert_eq!(before.rows_moved(&after), None, "older lines came back");
     // The row of app 6 moved up two, its key stayed.
     assert_eq!((after.row_key(3), key), (key, Some((a, 5))));
     assert!(arrived(&s).iter().all(|&(u, seq)| u != a || seq >= 2), "{:?}", arrived(&s));
     assert_eq!(arrived(&s).iter().filter(|&&(u, _)| u == w).count(), 2);
     // Built again from the sequence (a switch there and back): the same rows.
     s.set_row_order(RowOrder::Time);
-    // By time wrk 1 and wrk 2 are among app's: not the same rows in the same order.
-    assert_eq!(s.build(8, 2).unwrap().rows_trimmed(&before), None);
+    // Another order of the same lines.
+    let by_time = s.build(8, 2).unwrap();
+    assert_eq!(by_time.rows_moved(&before), None);
     s.set_row_order(RowOrder::Received);
     assert_eq!(msgs(&s.build(8, 2).unwrap()), msgs(&after));
 }

@@ -172,6 +172,11 @@ fn rows_of(w: Ws, id: u64) -> Vec<usize> {
     w.marks.kept().with_untracked(|k| k.bookmarks.iter().find(|b| b.id == id).map(|b| b.rows.to_vec())).unwrap_or_default()
 }
 
+/// How tall a card's line is: it grows with the log text it holds, as the grid's rows do.
+fn line_h() -> f32 {
+    (size::BTN_XS * crate::kit::data_font::row_scale(crate::kit::data_font::drawn_size())).round()
+}
+
 /// One line of a card: its number in the file and its stored text (whole,
 /// whatever columns show). A click on it goes to it in the view; × takes it
 /// out of the Bookmark. `dim` is a line in a gap, shown but not kept.
@@ -186,7 +191,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
     let paint = crate::marks::markers::paint_of(w, row, &line);
     let (id, k) = (c.id, c.k);
     view()
-        .h(px(size::BTN_XS))
+        .h(px(line_h()))
         .flex_row()
         .items_center()
         .opacity(if dim { alpha::DISABLED } else { 1.0 })
@@ -209,7 +214,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
 fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> View {
     let (id, k) = (c.id, c.k);
     view()
-        .h(px(size::BTN_XS))
+        .h(px(line_h()))
         .flex_row()
         .items_center()
         .opacity(alpha::DISABLED)
@@ -484,7 +489,7 @@ pub fn bookmarks_tab(w: Ws) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::BTN_XS))
+    .estimated_item_size(px(line_h()))
     .content_padding_bottom(px(sp::LG))
     .empty(empty_state("Hover a line and press + in its gutter. For several lines, select them in the gutter and press B.", NoteTone::Hint, "bm-empty", vec![]))
     .flex_1()
