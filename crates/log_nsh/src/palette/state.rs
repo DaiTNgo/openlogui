@@ -1,5 +1,6 @@
 //! The palette's state (one field of `Ws`), the settings it can find by name, Recently used.
 
+use super::places::Source;
 use super::{Command, SettingsJump};
 use super::stroke_of;
 use crate::files::paths::config_dir;
@@ -8,6 +9,8 @@ use nsh_core::prelude::*;
 
 /// The most commands "Recently used" lists.
 pub const MAX_RECENT: usize = 5;
+/// The most Log Spaces, and Recent Opens, a search lists, so the commands stay in sight.
+pub const MAX_PLACES: usize = 5;
 
 /// A setting the palette can find by name: where it lives in Settings.
 #[derive(Clone, Copy)]
@@ -56,6 +59,8 @@ pub struct Palette {
     pub(in crate::palette) field: ElementRef,
     /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
     pub(in crate::palette) held: Signal<bool>,
+    /// Where the Log Spaces and Recent Opens come from, set at start by `shell/`.
+    pub(in crate::palette) places: Stored<Option<Source>>,
 }
 
 impl Palette {
@@ -85,6 +90,7 @@ impl Palette {
             jump: signal(None),
             field: element_ref(),
             held: signal(false),
+            places: stored(None),
         }
     }
 
@@ -93,6 +99,11 @@ impl Palette {
         if self.held.get_untracked() != on {
             self.held.set(on);
         }
+    }
+
+    /// Where the places a search finds come from: the palette knows no feature (R1).
+    pub fn set_places(self, source: Source) {
+        self.places.replace(Some(source));
     }
 
     pub fn recent(self) -> ReadSignal<Vec<String>> {

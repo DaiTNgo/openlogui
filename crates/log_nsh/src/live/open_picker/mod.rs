@@ -32,7 +32,7 @@ pub(crate) use into::{IntoNow, browsed, follow_dest, into_now, keep_recent, loca
 pub(crate) use local::{INTO_SEG_CHARS, go_local, head, is_archive_name, local_can, local_foot, local_list, local_options, open_local, row};
 pub(crate) use names::names_panel;
 pub(crate) use quick::{is_quick, quick_foot, quick_go, quick_list};
-pub(crate) use start::{reopen, start_list};
+pub(crate) use start::{recent_name, reopen, start_list};
 
 pub fn picker_overlay(w: Ws) -> impl IntoElement {
     let o = w.pk.opt();

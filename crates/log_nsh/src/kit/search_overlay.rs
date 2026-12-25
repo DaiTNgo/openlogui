@@ -70,6 +70,12 @@ pub(crate) fn overlay_row(id: impl AsRef<str>, name: Text, indent: bool, selecte
     row.child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
 }
 
+/// An [`overlay_row`] that starts with an icon: an object found by its name.
+pub(crate) fn overlay_icon_row(id: impl AsRef<str>, glyph: Icon, name: Text, selected: impl Fn() -> bool + 'static, press: impl Fn() + 'static) -> View {
+    let row = list_row(id.as_ref()).size(RowSize::Large).rounded().selected(selected).on_press(press);
+    row.child(icon(glyph, size::ICON_SM).text_color(move || theme().faint())).child(name.flex_1().min_w(px(0.0)).truncate().text_sm())
+}
+
 /// A faint word after a row's name: where it comes from, what is special about it.
 pub(crate) fn overlay_tag(t: impl IntoReactive<SharedString>) -> Text {
     ui(t).text_xs().text_color(move || theme().faint())

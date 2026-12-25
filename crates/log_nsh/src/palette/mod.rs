@@ -13,6 +13,9 @@
 //! A setting whose name matches shows under "Settings" and opens the Settings
 //! tab at it (`Palette::jump` says where: the Settings page reads it). When no
 //! command matches, "Search settings for …" does the same with the words.
+//! Typing also finds [`Places`], which `shell/` hands over: Log Spaces (listed
+//! before the commands) and Recent Opens (after the settings), at most
+//! [`MAX_PLACES`](state::MAX_PLACES) of each.
 //! ↑ ↓ pick a row, Enter or a press runs it, Esc or the backdrop closes.
 //!
 //! The commands are a registry ([`Command`], defined in `command/`): [`builtin`] lists those of the
@@ -22,7 +25,7 @@
 //! `log_core::keymap::Command` takes its shortcut from the user's
 //! `keymap.json`, and says "Changed" when it is not the default.
 //!
-//! Files: `card.rs` the ⌘K card (field, list, foot), `state.rs` the palette's state and the settings it finds, `actions.rs` open / close / run, `keys.rs` the
+//! Files: `places.rs` the Log Space and Recent rows, `card.rs` the ⌘K card (field, list, foot), `state.rs` the palette's state and the settings it finds, `actions.rs` open / close / run, `keys.rs` the
 //! keys bound, `rank.rs` the ranking by typed words, `cmds.rs` its own Command, the
 //! contract of a command's arguments and context. The commands themselves are each feature's `cmds.rs`,
 //! listed by `shell/registry.rs`.
@@ -33,6 +36,7 @@ pub(crate) mod cmds;
 mod here;
 pub(crate) use here::available;
 mod keys;
+mod places;
 mod rank;
 mod state;
 #[cfg(test)]
@@ -48,4 +52,5 @@ pub use crate::command::Command;
 pub(crate) use crate::ws::SettingsJump;
 pub(crate) use crate::kit::stroke_of;
 pub use state::Palette;
+pub(crate) use places::{Place, Places};
 

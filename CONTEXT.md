@@ -55,7 +55,7 @@ Which Shortcut runs which Command of the Command Palette, changed on the Keymap 
 _Avoid_: Keybindings, hotkeys.
 
 **Command Palette**:
-The floating box, opened with ⇧⌘P (also F1 and ⌘K), that runs any Command by typing words of its name. It shows only the Commands that work in the current tab, each with its Shortcut.
+The floating box, opened with ⇧⌘P (also F1 and ⌘K), that runs any Command by typing words of its name. It shows only the Commands that work in the current tab, each with its Shortcut. Typing also finds Log Spaces (Enter shows the tab, opening one if there is none) and Recent Opens (Enter does what a click in the Open picker's Recent does), at most five of each; a Recent Open that went into a listed Log Space is left out.
 _Avoid_: Command bar, action menu.
 
 **MCP Server**:
