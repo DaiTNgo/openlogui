@@ -326,11 +326,11 @@ fn legend() -> View {
         .child(chip("On one side only, or another LEVEL", theme().destructive, theme().error_soft()))
         .child(chip("Same line, other values", theme().warn_text(), theme().warn_soft()))
         .child(spacer())
-        .child(key_cap("N"))
+        .child(key_caps("n"))
         .child(ui("next").text_xs().text_color(theme().muted_foreground))
-        .child(key_cap("⇧N"))
+        .child(key_caps("shift+n"))
         .child(ui("previous").text_xs().text_color(theme().muted_foreground))
-        .child(key_cap("⏎"))
+        .child(key_caps("enter"))
         .child(ui("Open Line").text_xs().text_color(theme().muted_foreground))
 }
 

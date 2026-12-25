@@ -2,7 +2,7 @@ use super::*;
 use super::rank::{hits, words_of};
 use crate::command::Here;
 use crate::files::paths::Platform;
-use crate::kit::shortcut_label;
+use crate::kit::{shortcut_label, stroke_keys};
 use log_core::keymap;
 use serde_json::Value;
 
@@ -63,6 +63,17 @@ fn shortcuts_read_as_the_tooltips_write_them() {
     assert_eq!(shortcut_label("shift+mod+c", mac), "⇧⌘C");
     let s = keymap::Shortcut::parse("cmd-alt-b").unwrap();
     assert_eq!(stroke_of(&s), "mod+alt+b");
+}
+
+#[test]
+fn a_key_cap_holds_one_key_of_the_stroke() {
+    let mac = Platform::MacOs;
+    assert_eq!(stroke_keys("shift+mod+p", mac), ["⇧", "⌘", "P"]);
+    assert_eq!(stroke_keys("escape", mac), ["Esc"]);
+    assert_eq!(stroke_keys("ctrl+tab", mac), ["⌃", "Tab"]);
+    assert_eq!(stroke_keys("shift+enter", mac), ["⇧", "Enter"]);
+    assert_eq!(stroke_keys("mod+plus", Platform::Linux), ["Ctrl", "="]);
+    assert_eq!(stroke_keys("mod+shift+up", Platform::Windows), ["Ctrl", "Shift", "↑"]);
 }
 
 #[test]

@@ -211,8 +211,8 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
                     .flex_row()
                     .items_center()
                     .px(px((size::BTN_SM - size::ICON) / 2.0));
-                let key = w.palette.shortcut(log_core::keymap::Command::GoToTime);
-                if key.is_empty() { slot } else { slot.child(key_cap(key)) }
+                let stroke = w.palette.stroke(log_core::keymap::Command::GoToTime);
+                if stroke.is_empty() { slot } else { slot.child(key_caps(&stroke)) }
             }
         }))
         // Escape closes the opened field.

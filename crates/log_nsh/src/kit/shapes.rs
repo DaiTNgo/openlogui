@@ -10,6 +10,7 @@ use crate::kit::no_ground;
 use crate::kit::pressable;
 use crate::kit::sp;
 use crate::kit::ui;
+use crate::kit::{shortcut_label, stroke_keys};
 use crate::size;
 
 /// A stroked Lucide icon (24×24 box, stroke 2), in the element's text color.
@@ -69,25 +70,31 @@ pub(crate) fn error_outline(part: View, on: impl Fn() -> bool + 'static) -> View
     part.rounded_md().outline(px(1.0)).outline_offset(px(sp::XXS)).outline_color(move || if on() { theme().error_edge() } else { no_ground() })
 }
 
-/// A keyboard shortcut cap (`⌃G`, `⌘⌥1`): `text_xs()` monospace in a 1 pt
-/// `LINE` bordered `rounded_sm` box on `DOCK`. For a key named in a sentence or a legend; beside a row's
-/// label it is [`key_hint`].
-pub(crate) fn key_cap(keys: impl IntoReactive<SharedString>) -> View {
-    view()
-        .flex_none()
-        .flex_row()
-        .items_center()
-        .px_1()
-        .py(px(1.0))
-        .rounded_sm()
-        .border_1()
-        .border_color(theme().border)
-        .bg(theme().sidebar)
-        .child(mono(keys).text_xs().text_color(theme().muted_foreground))
+/// A keyboard shortcut (`mod+shift+p`, as nsh writes strokes) with one cap per key, as VS Code draws it.
+/// Its accessible name is the whole Shortcut (`⇧⌘P`). Menus and tooltips name keys in plain text.
+pub(crate) fn key_caps(stroke: &str) -> View {
+    let platform = log_core::files::picker::Platform::current();
+    let caps = stroke_keys(stroke, platform).into_iter().fold(view().flex_none().flex_row().items_center().gap_0p5(), |v, key| {
+        v.child(
+            view()
+                .h(px(size::KEY_CAP))
+                .min_w(px(size::KEY_CAP))
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .px_1()
+                .rounded_sm()
+                .border_1()
+                .border_color(theme().border)
+                .bg(theme().sidebar)
+                .child(ui(key).text_color(theme().foreground)),
+        )
+    });
+    let name = SharedString::from(shortcut_label(stroke, platform));
+    caps.label(name)
 }
 
-/// The key of a row, written plain and faint beside its label, so a list of rows stays quiet. A key named in
-/// a sentence or a legend is a [`key_cap`].
+/// The key of a row, written plain and faint beside its label, so a list of rows stays quiet.
 pub(crate) fn key_hint(keys: impl IntoReactive<SharedString>) -> View {
     view().flex_none().child(mono(keys).text_xs().text_color(theme().faint()))
 }
