@@ -120,6 +120,13 @@ fn opens_filters_runs_remembers_and_closes() {
     let kept = std::fs::read_to_string(root.join("cfg/palette_recent")).unwrap();
     assert_eq!(kept.lines().collect::<Vec<_>>(), vec!["navigate.next_error", "inspector.toggle"]);
 
+    // A row of the palette draws its Shortcut in caps, named as the whole of it.
+    app.press_key("mod+k").unwrap();
+    settle(&mut app, 300);
+    assert!(app.screen().count("id:pal-inspector-toggle >> label:⌘I").is_ok_and(|n| n > 0) || !cfg!(target_os = "macos"), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 300);
+
     // The shortcuts the tooltips promise: ⌘J hides the Bottom View, ⌘I shows it on the Inspector, ⌘⌥2 the Columns panel.
     app.press_key("mod+j").unwrap();
     settle(&mut app, 150);
