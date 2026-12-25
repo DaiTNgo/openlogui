@@ -49,7 +49,11 @@ Rule for every ticket: new reach is a Command with `args` (ADR-0025 "Commands ta
 | 17 | Rename a Terminal Command, manage a Command Set | act |
 | 18 | Where a command runs, and whether it asks: user only, held by tests | test |
 | 19 | Count rows by level, module or time | read |
+| 20 | Remove, replace and reset a Shortcut | act |
+| 21 | Take a file out of a Live Log Space | act |
 
 Order: 16 last (it needs the others or an allow-list). 01, 02, 03 first: smallest and most used.
 
 17–19 were added on 2026-12-25 from reading the code again. Most Commands asked for in 01–15 are in the code by then, though their tickets still say `ready-for-agent` and their boxes are not ticked: check the code before starting one.
+
+20 and 21 were found on 2026-12-25 by the guard test of 16. A new menu item needs a line in `crates/log_nsh/tests/menu_items.txt`.

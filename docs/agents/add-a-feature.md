@@ -168,6 +168,9 @@ The order of the list is the order "All commands" shows (and `tests/registry_ord
 goes after the last line; the palette's own commands have no list any more (`palette::builtin` is gone). Two
 branches adding a feature add different lines and merge cleanly.
 
+A menu item needs a line in `tests/menu_items.txt` that names the Command an agent runs for the same, or says why
+only the user may do it (`tests/terminal_commands/menu_parity.rs` fails without).
+
 ## 8. `store.rs` (R7), if it keeps a file
 
 Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models.
