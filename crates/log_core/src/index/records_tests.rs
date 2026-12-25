@@ -331,3 +331,22 @@ fn a_line_being_written_is_not_shown_in_pieces() {
     assert_eq!(f.extend().unwrap(), Extended::Appended { range: 2..4, replaced_last: false, more: false });
     assert_eq!(f.line_number(3), Some((2, 0)));
 }
+
+/// The resource and scope of a record are its own, whatever its place in the line.
+#[test]
+fn a_record_gives_its_line_resource_and_scope() {
+    let line = request(&[resource("api", &[scope_logs("a", &[log(1, "INFO", "one")]), scope_logs("b", &[log(2, "INFO", "two")])]), resource("web", &[scope_logs("a", &[log(3, "INFO", "three")])])]);
+    let f = indexed(&format!("plain\n{line}\n"), options(None));
+    assert_eq!(f.record_line(0).unwrap(), None);
+    for (row, service, scope, body) in [(1, "api", "a", "one"), (2, "api", "b", "two"), (3, "web", "a", "three")] {
+        let l = f.record_line(row).unwrap().unwrap();
+        assert_eq!((l.text.as_str(), l.place, l.records), (line.as_str(), row as u32 - 1, 3));
+        assert_eq!(l.text[l.record.clone()], *f.entry(row).unwrap().raw_line);
+        assert!(l.text[l.record.clone()].contains(body));
+        assert!(l.text[l.resource.clone().unwrap()].contains(service) && l.text[l.resource.unwrap()].starts_with("{\"attributes\""));
+        assert_eq!(l.text[l.scope.unwrap()], format!(r#"{{"name":"{scope}"}}"#));
+    }
+    let bare = indexed(&format!("{}\n", r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{},{}]}]}]}"#), options(None));
+    let l = bare.record_line(1).unwrap().unwrap();
+    assert_eq!((l.resource, l.scope), (None, None));
+}

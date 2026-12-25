@@ -10,6 +10,7 @@ use super::cache::bin::{Bad, Read, Reader, Writer};
 use super::line_index::line_text;
 use crate::parser::otlp_line::{self, Record};
 use std::borrow::Cow;
+use std::ops::Range;
 
 /// The text of a row whose bytes are `bytes`: a record's JSON, or a line without its line break.
 pub(crate) fn row_text(bytes: &[u8], record: bool) -> &[u8] {
@@ -154,5 +155,33 @@ impl RecordTable {
             out.push(l);
         }
         Ok(out)
+    }
+}
+
+/// The whole line of a row that is a record: what the row's text leaves out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordLine {
+    /// The line without its line break.
+    pub text: String,
+    /// The place of the row's record in the line (0-based), of `records`.
+    pub place: u32,
+    pub records: u32,
+    /// The record, and the JSON of the resource and scope it is under, in `text`.
+    pub record: Range<usize>,
+    pub resource: Option<Range<usize>>,
+    pub scope: Option<Range<usize>>,
+}
+
+impl RecordLine {
+    /// Of record `place` of the line `text`; None when the line no longer holds it.
+    pub(crate) fn of(text: String, place: u32) -> Option<Self> {
+        let found = otlp_line::several(&text)?;
+        let r = found.get(place as usize)?;
+        let range = |part: &str| {
+            let start = part.as_ptr() as usize - text.as_ptr() as usize;
+            start..start + part.len()
+        };
+        let (records, record, resource, scope) = (found.len() as u32, range(r.text), r.resource.map(range), r.scope.map(range));
+        Some(Self { records, place, record, resource, scope, text })
     }
 }

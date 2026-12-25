@@ -204,6 +204,22 @@ impl IndexedFile {
         self.indexed.data.read().file.records.of_row(row).map(|l| l.record_of(row) - 1)
     }
 
+    /// Which record of its line row `row` is, and of how many (1-based: "record 3 of 8", the
+    /// records the Scope dropped counted); None for a row that is a whole line.
+    pub fn record_number(&self, row: usize) -> Option<(u32, u32)> {
+        self.indexed.data.read().file.records.of_row(row).map(|l| (l.record_of(row), l.records))
+    }
+
+    /// The whole line of the record that is row `row`, read from the file and
+    /// parsed (blocking: a line may hold thousands of records); None for a row
+    /// that is a whole line, or when the file no longer has it.
+    pub fn record_line(&self, row: usize) -> std::io::Result<Option<super::records::RecordLine>> {
+        let Some((start, len, place)) = self.indexed.data.read().file.records.of_row(row).map(|l| (l.start, l.len, l.record_of(row) - 1)) else { return Ok(None) };
+        let bytes = self.source.read_range(start, usize::try_from(len).map_err(std::io::Error::other)?)?;
+        let text = String::from_utf8_lossy(super::line_index::line_text(&bytes)).into_owned();
+        Ok(super::records::RecordLine::of(text, place))
+    }
+
     /// Row `n`'s number in its file (1-based, the lines the Scope dropped
     /// counted) and how many lines it dropped just above the row.
     pub fn numbering(&self, n: usize) -> Option<(usize, u64)> {

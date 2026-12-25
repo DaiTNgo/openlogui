@@ -104,6 +104,19 @@ impl Space {
         Some((number, if follows { gap } else { 0 }))
     }
 
+    /// Which record of its line row `n` is, and of how many (1-based): "record 3 of 8". None for a
+    /// row that is a whole line. With `numbering`, two rows of one file with one number are of one line.
+    pub fn record_number(&self, n: usize) -> Option<(u32, u32)> {
+        let (f, pos) = self.at(n)?;
+        self.files.get(f)?.parsed.indexed.as_ref()?.record_number(pos)
+    }
+
+    /// The whole line row `n` is a record of ([`crate::index::file::IndexedFile::record_line`]; blocking).
+    pub fn record_line(&self, n: usize) -> std::io::Result<Option<crate::index::records::RecordLine>> {
+        let Some(indexed) = self.at(n).and_then(|(f, pos)| Some((self.files.get(f)?.parsed.indexed.as_ref()?, pos))) else { return Ok(None) };
+        indexed.0.record_line(indexed.1)
+    }
+
     /// The largest number the Gutter can show: the row count, or, when the
     /// Scope dropped lines ([`Self::file_numbered`]), a file's last line
     /// number if that is larger. Asks each file for its last line only.

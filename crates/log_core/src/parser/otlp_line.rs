@@ -40,6 +40,11 @@ pub(crate) struct Record<'a> {
     level: Option<OtlpLevel<'a>>,
     /// Never empty.
     says: Option<&'a str>,
+    /// The JSON of the resource and of the scope it is under, stretches of the
+    /// line: the same for its neighbours. None when the line has none there,
+    /// and for a record read alone (`record`).
+    pub(crate) resource: Option<&'a str>,
+    pub(crate) scope: Option<&'a str>,
 }
 
 /// What a line's records say together.
@@ -74,29 +79,37 @@ pub(crate) fn records(text: &str) -> Option<Vec<Record<'_>>> {
     }
     let request: Request = serde_json::from_str(text).ok()?;
     let mut out = Vec::new();
-    for scope in request.logs.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for r in scope.records.iter().flatten() {
-            out.push(read_record(RecordKind::Log, r.get())?);
+    for r in request.logs.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Log, r.resource, s.scope, &s.records)?;
         }
     }
-    for scope in request.spans.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for r in scope.spans.iter().flatten() {
-            out.push(read_record(RecordKind::Span, r.get())?);
+    for r in request.spans.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Span, r.resource, s.scope, &s.spans)?;
         }
     }
-    for scope in request.metrics.iter().flatten().flat_map(|r| r.scopes.iter().flatten()) {
-        for r in scope.metrics.iter().flatten() {
-            out.push(read_record(RecordKind::Metric, r.get())?);
+    for r in request.metrics.iter().flatten() {
+        for s in r.scopes.iter().flatten() {
+            add(&mut out, RecordKind::Metric, r.resource, s.scope, &s.metrics)?;
         }
     }
     out.sort_by_key(|r| r.text.as_ptr() as usize);
     Some(out)
 }
 
+/// Adds the `records` under a resource and a scope; None when one does not read.
+fn add<'a>(out: &mut Vec<Record<'a>>, kind: RecordKind, resource: Option<&'a RawValue>, scope: Option<&'a RawValue>, records: &Option<Vec<&'a RawValue>>) -> Option<()> {
+    for r in records.iter().flatten() {
+        out.push(Record { resource: resource.and_then(object), scope: scope.and_then(object), ..read_record(kind, r.get())? });
+    }
+    Some(())
+}
+
 /// The record `text` is, read as `records` read it with its line. One that no longer reads (the file was written
 /// over) says nothing.
 pub(super) fn record(kind: RecordKind, text: &str) -> Record<'_> {
-    read_record(kind, text).unwrap_or(Record { kind, text, time: None, level: None, says: None })
+    read_record(kind, text).unwrap_or(Record { kind, text, time: None, level: None, says: None, resource: None, scope: None })
 }
 
 fn read_record(kind: RecordKind, text: &str) -> Option<Record<'_>> {
@@ -120,7 +133,7 @@ fn read_record(kind: RecordKind, text: &str) -> Option<Record<'_>> {
             (points.filter_map(|p| p.time.and_then(nanos)).min_by_key(|t| t.0), None, m.name.and_then(string))
         }
     };
-    Some(Record { kind, text, time, level, says: says.filter(|m| !m.is_empty()) })
+    Some(Record { kind, text, time, level, says: says.filter(|m| !m.is_empty()), resource: None, scope: None })
 }
 
 impl<'a> OtlpLine<'a> {
@@ -183,6 +196,11 @@ impl<'a> Found<'a> {
     }
 }
 
+/// The text of a JSON object; None for null or another value.
+fn object(v: &RawValue) -> Option<&str> {
+    Some(v.get()).filter(|t| t.starts_with('{'))
+}
+
 /// The text between the quotes of a string.
 fn string(v: &RawValue) -> Option<&str> {
     v.get().strip_prefix('"')?.strip_suffix('"')
@@ -222,12 +240,16 @@ struct Request<'a> {
 
 #[derive(Deserialize)]
 struct ResourceLogs<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeLogs")]
     scopes: Option<Vec<ScopeLogs<'a>>>,
 }
 
 #[derive(Deserialize)]
 struct ScopeLogs<'a> {
+    #[serde(borrow)]
+    scope: Option<&'a RawValue>,
     #[serde(borrow, rename = "logRecords")]
     records: Option<Vec<&'a RawValue>>,
 }
@@ -268,12 +290,16 @@ struct AnyValue<'a> {
 
 #[derive(Deserialize)]
 struct ResourceSpans<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeSpans")]
     scopes: Option<Vec<ScopeSpans<'a>>>,
 }
 
 #[derive(Deserialize)]
 struct ScopeSpans<'a> {
+    #[serde(borrow)]
+    scope: Option<&'a RawValue>,
     #[serde(borrow)]
     spans: Option<Vec<&'a RawValue>>,
 }
@@ -288,12 +314,16 @@ struct Span<'a> {
 
 #[derive(Deserialize)]
 struct ResourceMetrics<'a> {
+    #[serde(borrow)]
+    resource: Option<&'a RawValue>,
     #[serde(borrow, rename = "scopeMetrics")]
     scopes: Option<Vec<ScopeMetrics<'a>>>,
 }
 
 #[derive(Deserialize)]
 struct ScopeMetrics<'a> {
+    #[serde(borrow)]
+    scope: Option<&'a RawValue>,
     #[serde(borrow)]
     metrics: Option<Vec<&'a RawValue>>,
 }
