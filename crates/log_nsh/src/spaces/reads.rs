@@ -15,7 +15,7 @@ thread_local! {
 impl Read {
     /// `kept`: it brings nothing the entry does not keep, so it may be stopped.
     pub(super) fn new(kind: ReadKind, id: Option<u64>, part: Option<usize>, kept: bool, quiet: bool, progress: Progress) -> Self {
-        Read { key: LAST.with(|l| l.replace(l.get() + 1)) + 1, kind, id, part, kept, quiet, base: None, progress }
+        Read { key: LAST.with(|l| l.replace(l.get() + 1)) + 1, kind, id, part, kept, quiet, base: None, progress, pct: None }
     }
 
     /// It is for the user, and may be stopped.
@@ -31,6 +31,11 @@ impl Read {
                 ReadKind::Open => t.is_user() && t.part == self.part,
                 ReadKind::Again | ReadKind::Switch => !left,
             }
+    }
+
+    /// Whether the tab `t` waits for it: a read again is for every tab of its Log Space.
+    fn shows_on(&self, t: &TabRef) -> bool {
+        !self.quiet && self.id == Some(t.space) && (self.kind != ReadKind::Open || (t.is_user() && t.part == self.part))
     }
 
     /// Whether `next`, which starts now, takes its place. `tabbed`: what it opens has a tab, which
@@ -58,6 +63,32 @@ pub(super) fn ended(w: Ws, key: u64) {
     if w.sp.reads.with_untracked(|v| v.iter().any(|r| r.key == key)) {
         w.sp.reads.update(|v| v.retain(|r| r.key != key));
     }
+}
+
+/// The read `key` (None: files unpacked before any read) is at `pct` percent.
+pub(super) fn progressed(w: Ws, key: Option<u64>, pct: u8) {
+    if key.is_some_and(|key| w.sp.reads.with_untracked(|v| v.iter().any(|r| r.key == key && r.pct != Some(pct)))) {
+        w.sp.reads.update(|v| {
+            if let Some(r) = v.iter_mut().find(|r| Some(r.key) == key) {
+                r.pct = Some(pct);
+            }
+        });
+    }
+    crate::spaces::set_load_pct(w, Some(pct));
+}
+
+/// How far the read that the tab `t` waits for is, in percent. Tracked.
+pub(crate) fn tab_pct(w: Ws, t: &TabRef) -> Option<u8> {
+    w.sp.reads.with(|v| v.iter().filter(|r| r.shows_on(t)).find_map(|r| r.pct))
+}
+
+/// Whether every read that shows how far it is has a tab to show it on ([`tab_pct`]); a new Log
+/// Space has none yet. Tracked.
+pub(crate) fn all_on_tabs(w: Ws) -> bool {
+    w.sp.reads.with(|v| {
+        let mut shown = v.iter().filter(|r| r.pct.is_some()).peekable();
+        shown.peek().is_some() && w.tabs.with(|tabs| shown.all(|r| tabs.iter().any(|t| r.shows_on(t))))
+    })
 }
 
 /// Whether the Log Space `e` (its file `part` alone) is being opened now, just as it is kept.
@@ -117,6 +148,16 @@ mod tests {
         assert!(!read(ReadKind::Again, 1, None, false).ends_with(&space, false));
         let quiet = Read { quiet: true, ..open };
         assert!(!quiet.ends_with(&space, false));
+    }
+
+    #[test]
+    fn a_read_shows_on_the_tabs_that_wait_for_it() {
+        let (space, file) = (TabRef::user(1, None), TabRef::user(1, Some(2)));
+        let open = read(ReadKind::Open, 1, Some(2), true);
+        assert!(open.shows_on(&file) && !open.shows_on(&space));
+        let again = read(ReadKind::Again, 1, None, false);
+        assert!(again.shows_on(&file) && again.shows_on(&space) && !again.shows_on(&TabRef::user(2, None)));
+        assert!(!Read { quiet: true, ..again }.shows_on(&space));
     }
 
     #[test]

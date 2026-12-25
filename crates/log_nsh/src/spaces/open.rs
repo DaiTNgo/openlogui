@@ -366,7 +366,7 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
     // An agent's read shows nothing; the user's says where Archives were unpacked.
     let shows_progress = quiet.is_none();
     if shows_progress && !switch {
-        crate::spaces::set_load_pct(w, Some(0));
+        crate::spaces::reads::progressed(w, Some(key), 0);
     }
     let noted = log_core::files::archives::take_noted();
     let had_noted = !noted.is_empty();
@@ -409,8 +409,8 @@ fn read(w: Ws, id: Option<u64>, space_label: String, recent_paths: Vec<PathBuf>,
         // The status line and loading bar follow unpacking & indexing while the read runs off the UI thread.
         let job = blocking(open);
         let read = match id.filter(|_| switch) {
-            Some(id) => switching(w, id, &progress, job).await,
-            None => unpacking(w, &progress, shows_progress, &space_label, job).await,
+            Some(id) => switching(w, id, key, &progress, job).await,
+            None => unpacking(w, &progress, shows_progress, Some(key), &space_label, job).await,
         };
         crate::spaces::reads::ended(w, key);
         if progress.cancelled() {
@@ -621,9 +621,9 @@ fn show_switched(w: Ws, id: u64, sp: Space, part: Option<usize>) {
 }
 
 /// Waits for `job`, which reads the Log Space `id` again with another Log
-/// Format: the loading bar and "Reading as ‹format›… 42%" show once it took
+/// Format (the read `key`): the loading bar and "Reading as ‹format›… 42%" show once it took
 /// [`QUIET`](crate::spaces::format_switch::QUIET), while that is the format picked last.
-async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Progress, mut job: tokio::task::JoinHandle<T>) -> Result<T, tokio::task::JoinError> {
+async fn switching<T>(w: Ws, id: u64, key: u64, progress: &log_core::files::archives::Progress, mut job: tokio::task::JoinHandle<T>) -> Result<T, tokio::task::JoinError> {
     let format = || crate::spaces::show::loaded_space_untracked(w, id).map(|s| s.space.reading.format.clone());
     let ours = format();
     let mut wait = crate::spaces::format_switch::QUIET;
@@ -634,7 +634,7 @@ async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Prog
                 wait = UNPACK_TICK;
                 if !progress.cancelled() && ours.is_some() && format() == ours {
                     let percent = progress.bar_percent();
-                    crate::spaces::set_load_pct(w, Some(percent));
+                    crate::spaces::reads::progressed(w, Some(key), percent);
                     crate::spaces::set_status(w, crate::spaces::format_switch::reading_line(ours.as_ref().and_then(Option::as_ref), Some(percent)));
                 }
             }
@@ -644,11 +644,13 @@ async fn switching<T>(w: Ws, id: u64, progress: &log_core::files::archives::Prog
 
 /// Waits for `job`, a blocking task that unpacks/indexes with `progress`,
 /// updating `load_pct` continuously and `status` while unpacking (`show`:
-/// off for an agent's read, which shows nothing).
+/// off for an agent's read, which shows nothing). `read`: its key in
+/// [`reads`](crate::spaces::reads), whose tab shows the percent.
 pub(crate) async fn unpacking<T>(
     w: Ws,
     progress: &log_core::files::archives::Progress,
     show: bool,
+    read: Option<u64>,
     space_label: &str,
     mut job: tokio::task::JoinHandle<T>,
 ) -> Result<T, tokio::task::JoinError> {
@@ -659,7 +661,7 @@ pub(crate) async fn unpacking<T>(
                 if !show || progress.cancelled() {
                     continue;
                 }
-                crate::spaces::set_load_pct(w, Some(progress.bar_percent()));
+                crate::spaces::reads::progressed(w, read, progress.bar_percent());
                 if let Some((name, percent)) = progress.snapshot() {
                     crate::spaces::set_status(w, unpacking_line(&name, percent));
                 } else if progress.had_archive() {

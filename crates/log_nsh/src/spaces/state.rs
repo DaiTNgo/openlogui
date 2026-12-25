@@ -77,11 +77,13 @@ pub struct Read {
     /// The entry when the read started, without its lines.
     pub(in crate::spaces) base: Option<SpaceEntry>,
     pub(in crate::spaces) progress: log_core::files::archives::Progress,
+    /// How far it is, as its tab shows it (None: nothing to show, or not yet).
+    pub(in crate::spaces) pct: Option<u8>,
 }
 
 impl PartialEq for Read {
     fn eq(&self, o: &Self) -> bool {
-        self.key == o.key
+        (self.key, self.pct) == (o.key, o.pct)
     }
 }
 

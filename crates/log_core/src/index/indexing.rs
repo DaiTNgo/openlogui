@@ -9,9 +9,9 @@
 //! 3. The blocks are added in file order, which settles the lines at the
 //!    top of a block that continue a line of the block before.
 //!
-//! Each added block is published to `Indexed` at once; `Progress` tells a
-//! listener, at most every 50 ms (and for the first and last block). A
-//! cancelled Indexing keeps the lines added so far.
+//! Each added block goes in `Indexed` at once, and its bytes are counted in
+//! `IndexOptions::progress`, which whoever waits for the file reads. A
+//! cancelled Indexing (`IndexOptions::cancel`) gives no file.
 
 use super::fast;
 use super::line_index::{line_text, split_lines};
@@ -29,7 +29,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
-use std::time::{Duration, Instant};
 
 /// The first block, small so the first screen comes early.
 const FIRST_READ: usize = 256 << 10;
@@ -40,8 +39,6 @@ const READ_AHEAD: usize = 4;
 /// Lines that must read alike both ways before a file locks on the fast
 /// reader.
 const LOCK_LINES: usize = 64;
-/// How often `Progress` is sent at most.
-const PUBLISH_EVERY: Duration = Duration::from_millis(50);
 
 /// How a file's lines are read.
 #[derive(Clone, Default)]
@@ -183,16 +180,6 @@ impl Indexed {
     }
 }
 
-/// What a listener hears: the lines indexed so far, and how far through the
-/// source; `outcome` once it ended.
-#[derive(Debug, Clone, PartialEq)]
-struct Progress {
-    lines: usize,
-    bytes: u64,
-    total: u64,
-    outcome: Option<Outcome>,
-}
-
 /// Index all of `source` on the calling thread, the same way.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn index_all(source: &dyn ByteSource, options: &IndexOptions) -> (IndexedData, Outcome) {
@@ -204,8 +191,7 @@ pub(crate) fn index_all(source: &dyn ByteSource, options: &IndexOptions) -> (Ind
 /// (then it has no lines).
 pub(crate) fn index_all_utf16(source: &dyn ByteSource, options: &IndexOptions) -> (IndexedData, Outcome, bool) {
     let indexed = Indexed::default();
-    let (tx, _rx) = async_channel::unbounded();
-    let outcome = run(source, options, &indexed, &options.cancel, &tx);
+    let outcome = run(source, options, &indexed, &options.cancel);
     source.release();
     let utf16 = indexed.is_utf16();
     (indexed.data.into_inner(), outcome, utf16)
@@ -584,7 +570,6 @@ fn run(
     options: &IndexOptions,
     indexed: &Indexed,
     cancel: &AtomicBool,
-    tx: &async_channel::Sender<Progress>,
 ) -> Outcome {
     let total = match source.len() {
         Ok(total) => total,
@@ -703,7 +688,6 @@ fn run(
 
         let mut waiting = BTreeMap::new();
         let mut next = 0;
-        let mut published = None::<Instant>;
         let mut reported = 0u64;
         for out in out_rx.iter() {
             if cancel.load(Ordering::Acquire) {
@@ -716,7 +700,6 @@ fn run(
                 let mut data = indexed.data.write();
                 add_block(&mut data, out);
                 *overflowed.write().unwrap() = data.filter.overflowed();
-                let lines = data.file.len();
                 let bytes = data.file.lines.end();
                 drop(data);
                 if let Some(p) = &options.progress {
@@ -725,10 +708,6 @@ fn run(
                         p.fetch_add(delta, Ordering::Relaxed);
                         reported = bytes;
                     }
-                }
-                if published.is_none_or(|at| at.elapsed() >= PUBLISH_EVERY) {
-                    published = Some(Instant::now());
-                    let _ = tx.try_send(Progress { lines, bytes, total, outcome: None });
                 }
             }
         }
@@ -758,6 +737,7 @@ mod bench {
     use super::*;
     use crate::index::BytesSource;
     use std::fmt::Write as _;
+    use std::time::Instant;
 
     const LINES: usize = 1_000_000;
     const LEVELS: [&str; 5] = ["INFO", "WARN", "ERROR", "DEBUG", "TRACE"];

@@ -1,5 +1,5 @@
 //! A Log Space being read for a tab stops being read when nobody needs it (architecture-review/02):
-//! its tab was closed, or another tab was chosen meanwhile. Nothing of it comes back when the
+//! its tab was closed, or another tab was chosen meanwhile. While it is read, its tab shows how far. Nothing of it comes back when the
 //! Indexing goes on, and it opens again as before (headless, `nsh-testing`).
 
 use log_core::index::indexing::hold;
@@ -108,6 +108,10 @@ fn a_read_nobody_needs_stops_and_does_not_come_back() {
     let mut app = start();
     until(&mut app, "the third is being read", |a| says(a, "Opening 1 file"));
     assert!(shows(&app, "tab-3") && !says(&app, "carol-row"));
+    // How far it is shows on its tab, and nowhere twice.
+    assert!(shows(&app, "tab-loading-3") && !shows(&app, "tab-loading-1") && !shows(&app, "loading-bar"));
+    let width = |app: &Headless| app.screen().layout("id:tab-3").unwrap().unwrap().bounds.size.width.0;
+    let reading = width(&app);
 
     // Its tab is closed: the read stops, and what showed of it goes at once.
     app.press("id:close-tab-3").unwrap();
@@ -117,9 +121,10 @@ fn a_read_nobody_needs_stops_and_does_not_come_back() {
     // One tab is chosen, then another: only the last one shows, whichever read would end last.
     app.press("id:tab-1").unwrap();
     settle(&mut app, 200);
-    assert!(says(&app, "Opening 1 file"));
+    assert!(shows(&app, "tab-loading-1"));
     app.press("id:tab-2").unwrap();
     settle(&mut app, 200);
+    assert!(shows(&app, "tab-loading-2") && !shows(&app, "tab-loading-1"));
     drop(held);
     until(&mut app, "the second is read", |a| says(a, "bravo-row"));
     settle(&mut app, 1000);
@@ -131,6 +136,9 @@ fn a_read_nobody_needs_stops_and_does_not_come_back() {
     until(&mut app, "the first is read", |a| says(a, "alpha-row"));
     app.press("id:space-3").unwrap();
     until(&mut app, "the third is read", |a| says(a, "carol-row") && shows(a, "tab-3"));
+    // The bar goes with the read, and took no room.
+    assert!(!shows(&app, "tab-loading-3"));
+    assert_eq!(width(&app), reading);
     drop(app);
 
     let _ = std::fs::remove_dir_all(&root);
