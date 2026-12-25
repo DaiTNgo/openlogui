@@ -1,6 +1,6 @@
 # 02: Effects write files on the UI thread, with a full disk flush
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** none
 
@@ -22,6 +22,8 @@ Measured on this Mac (APFS, 2 KB, 60 writes of a temporary file and a rename): *
 ## Measured
 
 2026-12-25, this Mac, dev build of the tests, in the app itself (`tests/perf/effect_cost.rs`): `bottom_view.tsv` at each press of a Bottom View tab, median 5.6 to 6.6 ms (worst 7.7; 19.8 once in the trial run); `history.tsv` for each Search kept, 6.0 to 6.5 ms (worst 8.5). `bottom_tabs.tsv` and `spaces.json` have timers but were not reported on.
+
+**After** (same probe, 2026-12-25): 0.013 ms a Bottom View tab and 0.012 ms a Search kept on the UI thread (were 5.6 and 6.0); the disk is waited for on the writer thread, and at quit.
 
 ## What to build
 

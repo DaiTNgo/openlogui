@@ -1,6 +1,6 @@
 # 03: Seven listeners of the Log Spaces list run on every Live batch
 
-Status: wontfix (point 2, by measure); point 1 can go with any change to `right_dock.rs`
+Status: done (point 1; point 2 is not worth it, by measure)
 
 **Blocked by:** none
 

@@ -1,6 +1,6 @@
 # Effects and listeners: what still runs for nothing
 
-Status: needs-triage
+Status: done (01 to 05, 2026-12-25; the figures below are from before, each ticket has those after)
 
 **Checked again on 2026-12-25 at `b358137c`**, after OTLP records, the title bar, the tab strip and the Commands redesign came into main: 01–04 all still stand (line numbers brought up to date, 01 has a second reader), and 05 is new here. See "What came into main since".
 

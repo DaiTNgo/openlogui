@@ -1,6 +1,6 @@
 # 01: A Search is compiled again and announced as new on every Live batch
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** none
 
@@ -29,6 +29,8 @@ The rows of the lists are safe: they read through a memo of `SameSearch` (`view/
 | 2,000 rows | not measured | 2 runs | 5.2 ms (7.0) | 10.5 ms |
 
 No batch added a line to the block, so every one of these runs is for nothing. The time is that of making the views; laying out and drawing them comes on top and was not measured. `around` (a Record Row) was not measured. Compiling the Search is 0.005 ms: it matters only because it gives a new `Arc`.
+
+**After** (same probe, 2026-12-25): the body runs **0 times** a batch at 1, 300 and 2,000 rows, and the Search is not compiled again. Tests: `live_batch_ui_work.rs` (text, selection, resource and scope), `views/search.rs` (tone). Focus Find was left: its list already reads through `SameSearch`.
 
 ## What to build
 

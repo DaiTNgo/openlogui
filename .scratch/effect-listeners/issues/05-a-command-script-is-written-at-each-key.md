@@ -1,6 +1,6 @@
 # 05: Typing in a command's Script writes the file, with a full disk flush, at each key
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** none
 
@@ -23,6 +23,8 @@ The write alone was measured for ticket 02 at a median of 4.1 ms, p95 5.3, on th
 |---|---|---|
 | Write (`store::put`) | 5.1 ms (worst 7.4) | 5.2 ms (worst 6.2) |
 | Read all again (`reload_now`) | 0.4 ms (worst 0.5) | 1.3 ms (worst 1.9) |
+
+**After** (same probe, 2026-12-25): 34 keys make 1 write (4.8 ms) and 1 read (0.5 to 0.7 ms), 300 ms after the last key. That one write is still on the UI thread. The quit hook has no test: the headless platform does not run it.
 
 ## What to build
 

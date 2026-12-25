@@ -1,6 +1,6 @@
 # 04: Without a Filter, the ruler's Highlight lane counts every row on every batch
 
-Status: ready-for-agent
+Status: done
 
 **Blocked by:** none
 
@@ -15,6 +15,8 @@ The cost grows with the lines held. Measured below.
 ## Measured
 
 2026-12-25, this Mac, dev build of the tests, `tests/perf/effect_cost.rs`, 1,000,000 lines: `count_pinned` runs **3 times a batch**, 0.31 ms each (worst 0.83), about 1 ms a batch. With 20,000 lines it is 0.012 ms: it grows with the lines, so about 3 ms a run is to be expected at 10 million (not measured). Low for now.
+
+**After** (same probe, 2026-12-25): no full count in any batch (was 3 a batch, 1 ms); a batch reads its own rows and at most 63 more (`PaintHits`, `ruler_redraws.rs`).
 
 ## What to build
 
