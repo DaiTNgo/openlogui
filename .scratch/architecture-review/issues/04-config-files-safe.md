@@ -2,7 +2,7 @@
 
 **Type:** task
 
-**Status:** partly done 2026-12-25 (`claude/config-not-lost`): damaged files are kept. Open: newer versions, one layer
+**Status:** partly done 2026-12-25 (`claude/config-not-lost`): damaged files are kept, a newer `spaces.json` is left as it is. Open: one layer
 
 **Blocked by:** None. Related: `.scratch/lib-over-handwritten/issues/03,04` (atomic save) and 13 (config folder).
 
@@ -21,7 +21,7 @@
 
 - [ ] Every config file is read through one layer
 - [x] A file that does not parse is kept as `.bad` and not overwritten
-- [ ] A newer file is never downgraded
+- [x] A newer file is never downgraded (`spaces.json`, the one file of this list with a version)
 - [ ] Tests: corrupt file, newer version, missing file
 
 ## Done 2026-12-25
@@ -33,6 +33,9 @@
 
 Still open:
 
-- [ ] A newer file is never downgraded (`spaces.json` has no check of its version when read)
 - [ ] One `ConfigFile<T>` layer. A line of a `.tsv` file that is not understood is still dropped at the next save
 - [ ] `devices/edit.rs` (`pending.tsv`) and `files_view.tsv` read on their own
+
+A newer `spaces.json` (`version` above `SPACES_VERSION`): the writer thread asks the file right before each write (`config_file::write_later_unless`, `spaces::store::newer`), so it also holds when the newer app writes while the older one runs. It is not set aside, nothing is swept from the app's folders, what reads of it shows, and a note that stays says that nothing is saved.
+
+This works only from builds that have it, and only when `SPACES_VERSION` is raised: a field added without raising it is still dropped by an older build.

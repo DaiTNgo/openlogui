@@ -38,10 +38,19 @@ pub fn write_to(f: &Path, text: &str) {
     }
 }
 
+/// Whether a file that holds this text is left as it is.
+type Leave = fn(&str) -> bool;
+
+struct Write {
+    file: PathBuf,
+    text: String,
+    leave: Option<Leave>,
+}
+
 /// What [`write_later`] was given and has not written yet.
 struct Later {
     /// The latest text of each file, in the order the files were given.
-    waiting: Vec<(PathBuf, String)>,
+    waiting: Vec<Write>,
     /// One text is out of `waiting` and being written.
     writing: bool,
     /// The writer thread was started (it never ends).
@@ -65,17 +74,28 @@ fn later() -> MutexGuard<'static, Later> {
 /// next given, with the same text too. Until [`flush`], the file may still
 /// hold the text before; a file given here is not also written with [`write_to`].
 pub fn write_later(f: PathBuf, text: String) {
+    give(Write { file: f, text, leave: None });
+}
+
+/// [`write_later`], but a file whose text `leave` says yes to is not written
+/// over. It is asked right before the write, on the writer thread: another
+/// program may have written the file since it was read.
+pub fn write_later_unless(f: PathBuf, text: String, leave: Leave) {
+    give(Write { file: f, text, leave: Some(leave) });
+}
+
+fn give(new: Write) {
     let mut l = later();
-    match l.waiting.iter().position(|(p, _)| *p == f) {
-        Some(i) => l.waiting[i].1 = text,
-        None => l.waiting.push((f, text)),
+    match l.waiting.iter().position(|w| w.file == new.file) {
+        Some(i) => l.waiting[i] = new,
+        None => l.waiting.push(new),
     }
     if !l.running {
         l.running = std::thread::Builder::new().name("config-writer".into()).spawn(write_waiting).is_ok();
         if !l.running {
             // No thread to be had: written here, not lost.
-            for (f, text) in std::mem::take(&mut l.waiting) {
-                write_changed(&f, &text);
+            for w in std::mem::take(&mut l.waiting) {
+                write_changed(&w);
             }
         }
     }
@@ -99,24 +119,30 @@ fn write_waiting() {
             l = GIVEN.wait(l).unwrap_or_else(PoisonError::into_inner);
             continue;
         }
-        let (f, text) = l.waiting.remove(0);
+        let next = l.waiting.remove(0);
         l.writing = true;
         drop(l);
         // A panic (a logger's) must not end the thread: `flush` would wait for ever.
-        let _ = std::panic::catch_unwind(|| write_changed(&f, &text));
+        let _ = std::panic::catch_unwind(|| write_changed(&next));
         l = later();
         l.writing = false;
         TRIED.notify_all();
     }
 }
 
-/// [`write_to`], unless `f` holds `text` already. The file itself is asked,
+/// [`write_to`], unless the file holds the text already, or one to leave. The file itself is asked,
 /// not a memory of the last write: it may have been deleted or changed since,
 /// or the write may have failed.
-fn write_changed(f: &Path, text: &str) {
-    if !std::fs::read(f).is_ok_and(|now| now == text.as_bytes()) {
-        write_to(f, text);
+fn write_changed(w: &Write) {
+    let now = std::fs::read(&w.file).ok();
+    if now.as_deref() == Some(w.text.as_bytes()) {
+        return;
     }
+    let now = now.as_deref().and_then(|b| std::str::from_utf8(b).ok());
+    if w.leave.zip(now).is_some_and(|(leave, now)| leave(now)) {
+        return;
+    }
+    write_to(&w.file, &w.text);
 }
 
 /// Writes `value` to the file `f` as pretty JSON, atomically (the folder is
@@ -285,6 +311,24 @@ mod tests {
         write_later(f.clone(), "two".into());
         flush();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+    }
+
+    #[test]
+    fn a_file_to_leave_is_not_written_over_while_it_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("x.json");
+        let leave: Leave = |now| now.starts_with("newer");
+        let write = |text: &str| {
+            write_later_unless(f.clone(), text.into(), leave);
+            flush();
+            std::fs::read_to_string(&f).unwrap()
+        };
+        assert_eq!(write("one"), "one");
+        // Another program writes it between two saves.
+        std::fs::write(&f, "newer").unwrap();
+        assert_eq!(write("two"), "newer");
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(write("two"), "two");
     }
 
     #[test]

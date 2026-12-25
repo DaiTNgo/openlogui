@@ -1,0 +1,263 @@
+# How an agent does what each menu item does (mcp-parity 16). Read by tests/terminal_commands/menu_parity.rs.
+# <answer> <- <file under src/>: <label as written, cut at 90 characters>
+#   an id, or several    the Commands that do it (run_command)
+#   user: <why>          no Command, on purpose (.scratch/mcp-parity/README.md, "Kept from agents by design")
+#   gap: <ticket>        an agent cannot do it yet
+#   listed: <where>      the inside of a helper: its items have lines of their own
+
+bottom_view.move <- bottom/actions.rs: groups.iter().map(|&g| name_of(g)).collect::<Vec<_>>().join(" · ")
+bottom_view.move <- bottom/actions.rs: "Split Left".into()
+bottom_view.move <- bottom/actions.rs: "Split Right".into()
+bottom_view.move <- bottom/actions.rs: "Open in new window".into()
+listed: the calls of `item` below it <- bottom/actions.rs: label
+
+commands.rename <- commands/cmd_menu.rs: "Rename…"
+settings.set_shortcut <- commands/cmd_menu.rs: format!("Shortcut… {key}")
+commands.pin <- commands/cmd_menu.rs: "Pin to the Terminal"
+user: it guards what an agent runs (ticket 18) <- commands/cmd_menu.rs: "Ask before running"
+commands.copy <- commands/cmd_menu.rs: "Duplicate"
+commands.delete <- commands/cmd_menu.rs: "Delete"
+commands.move <- commands/cmd_menu.rs: s.label()
+commands.add_set commands.move <- commands/cmd_menu.rs: "New Set…"
+user: a Connection Type bounds where an agent's run goes (ticket 18) <- commands/cmd_menu.rs: k.label()
+
+commands.use_here <- commands/dock.rs: "Use a Set from another Project… (there is none)"
+commands.add_set <- commands/dock.rs: "New Set…"
+user: an imported Set brings shell text (ADR-0025) <- commands/dock.rs: "Import Set from file…"
+terminal./launch <- commands/dock.rs: "Run…"
+
+user: the steps of a command are the user's (ADR-0025) <- commands/set_menu.rs: "New Command in this Set…"
+user: a Set's Devices bound where an agent's run goes (ticket 18); its Projects are commands.use_here and commands.remove_here <- commands/set_menu.rs: "Edit Set…"
+user: opens the user's own editor; get_state gives the commands <- commands/set_menu.rs: format!("Open {}", file_name(&file))
+commands.export_set <- commands/set_menu.rs: "Export file…"
+user: the clipboard is the user's; get_state gives the commands (ticket 17) <- commands/set_menu.rs: "Copy as text"
+commands.remove_here <- commands/set_menu.rs: "Remove from this Project"
+commands.delete_set <- commands/set_menu.rs: "Delete Set"
+commands.use_here <- commands/set_menu.rs: format!("{} · {used}", s.name)
+
+user: the clipboard is the user's; get_state gives the last run <- commands/tab.rs: "Copy"
+user: the clipboard is the user's; get_state gives the last run <- commands/tab.rs: "Copy all"
+
+devices.duplicate <- devices/actions.rs: "Duplicate"
+user: the clipboard is the user's; get_state gives the Devices <- devices/actions.rs: "Copy address"
+devices.take_bug_report <- devices/actions.rs: if running { bugreport::BUSY } else { "Take bug report" }
+devices.delete <- devices/actions.rs: "Delete Device…"
+
+workspace.quick_connect <- devices/dock.rs: "Quick Connect…"
+devices.import_ssh <- devices/dock.rs: "Import from ~/.ssh/config…"
+devices.add <- devices/dock.rs: "Add Device…"
+
+live.open_last_boot <- devices/files/logcat.rs: "Open last boot's log"
+devices.edit <- devices/files/logcat.rs: "Logcat settings…"
+
+listed: the calls of `item` below it <- devices/files/menus.rs: label
+user: only how the user's list looks; devices.list_dir gives what is in the folder <- devices/files/menus.rs: "Permissions"
+user: only how the user's list looks; devices.list_dir gives what is in the folder <- devices/files/menus.rs: "Owner"
+devices.follow_logs workspace.open_remote <- devices/files/menus.rs: "New Live Log Space"
+devices.follow_logs workspace.open_remote <- devices/files/menus.rs: "The open Live Log Space of this Device"
+devices.mkdir <- devices/files/menus.rs: "New folder"
+devices.new_file <- devices/files/menus.rs: "New file"
+devices.transfer <- devices/files/menus.rs: "Upload here…"
+devices.upload_folder <- devices/files/menus.rs: "Upload a folder here…"
+devices.refresh <- devices/files/menus.rs: "Refresh"
+user: the clipboard is the user's; devices.list_dir gives the paths <- devices/files/menus.rs: "Copy path"
+user: a Device Shell is the user's (ADR-0025) <- devices/files/menus.rs: "Open in Shell"
+
+listed: the calls of `item` below it <- devices/files/rows.rs: label.to_string()
+devices.list_dir <- devices/files/rows.rs: "Open"
+user: a Device Shell is the user's (ADR-0025) <- devices/files/rows.rs: "Open in Shell"
+devices.transfer <- devices/files/rows.rs: "Upload here…"
+devices.upload_folder <- devices/files/rows.rs: "Upload a folder here…"
+devices.download <- devices/files/rows.rs: "Download"
+devices.download <- devices/files/rows.rs: "Download to…"
+user: the clipboard is the user's; devices.list_dir gives the paths <- devices/files/rows.rs: "Copy path"
+devices.rename <- devices/files/rows.rs: "Rename…"
+user: opens the user's own editor; devices.download then devices.transfer change a file <- devices/files/rows.rs: "Edit…"
+workspace.open_remote <- devices/files/rows.rs: &copy
+workspace.open_remote <- devices/files/rows.rs: &follow
+devices.download <- devices/files/rows.rs: "Download"
+devices.download <- devices/files/rows.rs: "Download to…"
+user: the clipboard is the user's; devices.list_dir gives the paths <- devices/files/rows.rs: "Copy path"
+devices.rename <- devices/files/rows.rs: "Rename…"
+devices.delete_files <- devices/files/rows.rs: "Delete…"
+
+devices.edit <- devices/ssh_fill.rs: label
+
+devices.connect <- devices/status_bar.rs: "Connect"
+devices.connect <- devices/status_bar.rs: "Retry now"
+devices.disconnect devices.connect <- devices/status_bar.rs: "Reconnect"
+devices.disconnect <- devices/status_bar.rs: label
+devices.disconnect <- devices/status_bar.rs: label
+devices.edit <- devices/status_bar.rs: label
+user: a Port Forward opens a port <- devices/status_bar.rs: cut_middle(&label, RULE_CHARS)
+
+user: a Device Shell is the user's (ADR-0025) <- devices/tab.rs: "Copy"
+user: a Device Shell is the user's (ADR-0025) <- devices/tab.rs: "Paste"
+user: a Device Shell is the user's (ADR-0025) <- devices/tab.rs: "Copy all"
+user: a Device Shell is the user's (ADR-0025) <- devices/tab.rs: "Clear"
+user: a Device Shell is the user's (ADR-0025) <- devices/tab.rs: "New Shell"
+
+workspace.open workspace.open_remote <- files/picker/parts.rs: o.label
+
+patterns.go <- focus/patterns.rs: "Go to first"
+patterns.go <- focus/patterns.rs: "Go to last"
+patterns.values <- focus/patterns.rs: "Show values"
+patterns.focus patterns.unfocus <- focus/patterns.rs: label
+patterns.hide <- focus/patterns.rs: label
+user: the clipboard is the user's; patterns.list gives the pattern <- focus/patterns.rs: "Copy pattern"
+user: the clipboard is the user's; patterns.list gives the row <- focus/patterns.rs: "Copy first line"
+
+patterns.focus patterns.unfocus <- focus/patterns/details.rs: label
+user: the clipboard is the user's; patterns.values gives the values <- focus/patterns/details.rs: "Copy value"
+
+patterns.list <- focus/patterns/head.rs: "Since this tab was opened"
+patterns.list <- focus/patterns/head.rs: "Since the last Break"
+patterns.list <- focus/patterns/head.rs: "Since the current line"
+patterns.list <- focus/patterns/head.rs: "At a time…"
+patterns.list <- focus/patterns/head.rs: label
+patterns.list <- focus/patterns/head.rs: "Clear"
+
+focus_pane.bookmark_all <- focus/tabs.rs: "Bookmark all lines"
+focus_pane.save_lines <- focus/tabs.rs: "Export lines…"
+focus_tab.duplicate <- focus/tabs.rs: "Duplicate tab"
+focus_tab.close <- focus/tabs.rs: "Close tab"
+
+log_format.preview <- formats/editor/page.rs: label.clone()
+
+log_format.set_reader <- formats/editor/telemetry.rs: "None"
+log_format.set_reader <- formats/editor/telemetry.rs: "OTLP JSON Lines"
+log_format.set_reader <- formats/editor/telemetry.rs: format!("{} {}", m.name, m.version)
+user: always off, it says why a plugin cannot be picked <- formats/editor/telemetry.rs: format!("{} — {e}", l.name)
+user: always off, it says the plugin is missing <- formats/editor/telemetry.rs: format!("{name} (not installed)")
+user: always off, it says there is none <- formats/editor/telemetry.rs: "No Reader Plugin installed"
+user: a plugin is code that runs <- formats/editor/telemetry.rs: "Install Plugin…"
+
+user: a plugin is code that runs <- formats/plugins_page.rs: "Reload"
+user: shows a folder in the system's file manager <- formats/plugins_page.rs: crate::kit::os_words::show_in_label_here()
+user: a plugin is code that runs <- formats/plugins_page.rs: "Remove"
+
+highlight_template.pick <- highlight/panel.rs: format!("{}{}", if star { "★ " } else { "" }, t.name)
+highlight_template.only_here <- highlight/panel.rs: "Only this Log Space"
+highlight_template.save_as <- highlight/panel.rs: "Save as new template…"
+highlight_template.rename highlight_template.set_default highlight_template.delete <- highlight/panel.rs: format!("Manage templates of {name}…")
+view_settings.copy_highlights <- highlight/panel.rs: "Copy all"
+highlight.add_rule <- highlight/panel.rs: "Paste"
+highlight.remove_rule highlight.add_rule <- highlight/panel.rs: "Paste and replace all"
+user: the clipboard is the user's; get_state gives the rules <- highlight/panel.rs: "Copy"
+
+user: the clipboard is the user's; get_state gives the last run <- live/console/panel.rs: "Copy"
+user: the clipboard is the user's; get_state gives the last run <- live/console/panel.rs: "Copy all"
+terminal./clear <- live/console/panel.rs: "Clear"
+terminal./launch <- live/console/panel.rs: "Run"
+user: the steps of a command are the user's (ADR-0025) <- live/console/panel.rs: "Edit…"
+commands.pin <- live/console/panel.rs: "Unpin"
+
+live.open_in_full <- live/files.rs: label
+
+log_format.edit <- live/format_apply.rs: "Log Format settings…"
+log_space.set_format <- live/format_apply.rs: "Auto-detect"
+log_space.set_format <- live/format_apply.rs: f.name.clone()
+
+workspace.open <- live/open_picker/menu.rs: crate::kit::os_words::browse_label_here()
+workspace.open_remote <- live/open_picker/menu.rs: "Servers…"
+devices.follow_logcat <- live/open_picker/menu.rs: "Android devices…"
+user: the Log Terminal is the user's (ADR-0039) <- live/open_picker/menu.rs: "Terminal…"
+workspace.follow_browser <- live/open_picker/menu.rs: "Follow a browser…"
+
+
+log_space.set_row_order <- live/space_ops.rs: label
+log_space.rotated_numbering <- live/space_ops.rs: label
+log_space.sort_files <- live/space_ops.rs: "Added"
+log_space.sort_files <- live/space_ops.rs: "Name"
+log_space.move_file <- live/space_ops.rs: "Custom"
+
+live.load_more <- live/ui.rs: format!("{} lines{hint}", grouped(n))
+live.load_more <- live/ui.rs: format!("Everything up to {} lines", grouped(full))
+live.follow_other <- live/ui.rs: "Follow other files…"
+live.reconnect <- live/ui.rs: "Reconnect"
+devices.connect <- live/ui.rs: "Open Device"
+devices.connect <- live/ui.rs: d.clone()
+live.edit_file <- live/ui.rs: "Edit…"
+devices.download <- live/ui.rs: "Download"
+live.edit_logcat <- live/ui.rs: "Edit…"
+live.open_last_boot <- live/ui.rs: "Open last boot's log"
+live.save_output <- live/ui.rs: "Save output as .log…"
+devices.download <- live/ui.rs: "Download remote files…"
+log_space.open_file_alone <- live/ui.rs: "Open in new Log Space"
+user: the clipboard is the user's; get_state gives the sources <- live/ui.rs: if is_cmd { "Copy command" } else if is_browser { "Copy URL" } else { "Copy path" }
+live.copy_as_one_file <- live/ui.rs: "Copy as one file"
+log_space.rename <- live/ui.rs: "Rename…"
+log_space.remove_file <- live/ui.rs: "Remove from Log Space"
+workspace.remove_log_space <- live/ui.rs: "Remove Log Space"
+live.edit_glob <- live/ui.rs: "Edit glob…"
+live.watch_glob <- live/ui.rs: if stopped { "Resume watching" } else { "Stop watching" }
+live.edit_glob <- live/ui.rs: g.pat()
+live.watch_glob <- live/ui.rs: g.pat()
+
+bookmark.move <- marks/actions.rs: list_name(w, n)
+bookmark.remove <- marks/actions.rs: "Remove bookmark"
+
+marker.add highlight.add_everywhere highlight.color marker.remove highlight.text_remove scope.set_text filter.set_custom <- marks/markers.rs: match (a, &m.hide) { (TextAct::HideLines, Some(text)) => format!("Hide lines containing “{…
+highlight.color <- marks/markers.rs: format!("Mark here in {name}")
+highlight.color <- marks/markers.rs: format!("Everywhere in {name}")
+
+user: the clipboard is the user's; read_rows gives the lines <- marks/selection.rs: if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }
+bookmark.create <- marks/selection.rs: w.palette.named("Bookmark", log_core::keymap::Command::AddBookmark)
+scope.set <- marks/selection.rs: format!("Stop hiding {column} “{label}”")
+scope.set <- marks/selection.rs: format!("Hide {column} “{label}”")
+filter.set <- marks/selection.rs: focus_value_label(&focus_column, &label, focused)
+bookmark.add_rows <- marks/selection.rs: label
+live.reconnect <- marks/selection.rs: "Reconnect"
+
+settings.set_shortcut <- settings/keymap_page.rs: "Add Shortcut…"
+settings.set_shortcut <- settings/keymap_page.rs: if keys.len() == 1 { "Replace Shortcut…" } else { "Replace All Shortcuts…" }
+settings.reset_shortcut <- settings/keymap_page.rs: format!("Remove {}", glyphs(&sc))
+settings.reset_shortcut <- settings/keymap_page.rs: "Reset to Default"
+user: the clipboard is the user's; list_commands gives the ids <- settings/keymap_page.rs: "Copy Command ID"
+
+bookmark.rename_list <- shell/bottom_tabs.rs: "Rename…"
+bookmark.close_list <- shell/bottom_tabs.rs: "Close list"
+bookmark.close_other_lists <- shell/bottom_tabs.rs: "Close other lists"
+bookmark.close_unused_lists <- shell/bottom_tabs.rs: "Close unused lists"
+focus_tab.switch <- shell/bottom_tabs.rs: if t.find.is_empty() { t.name } else { format!("{} {}", t.name, t.find) }
+bookmark.switch_list <- shell/bottom_tabs.rs: format!("{} {}", l.name, fmt_count(l.bookmarks))
+
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: "Save current Scope…"
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: "Apply"
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: "Overwrite with the current Scope"
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: "Rename…"
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: if star { "Remove default" } else { "Make default" }
+user: Saved Scopes are the user's; scope.set and scope.set_text change the Scope <- shell/right_dock.rs: "Delete"
+
+compare.new <- shell/space_menu.rs: "Compare…"
+log_space.add_files <- shell/space_menu.rs: "Add files…"
+log_space.rename <- shell/space_menu.rs: "Rename…"
+workspace.remove_log_space <- shell/space_menu.rs: "Remove Log Space"
+log_space.reload <- shell/space_menu.rs: "Reload"
+log_space.locate <- shell/space_menu.rs: "Locate…"
+log_space.remove_file <- shell/space_menu.rs: "Remove from Log Space"
+workspace.remove_log_space <- shell/space_menu.rs: "Remove Log Space"
+log_space.reload <- shell/space_menu.rs: "Reload"
+log_space.open_file_alone <- shell/space_menu.rs: "Open in new Log Space"
+user: shows a file in the system's file manager; get_state gives the paths <- shell/space_menu.rs: crate::kit::os_words::reveal_label_here()
+user: the clipboard is the user's; get_state gives the paths <- shell/space_menu.rs: "Copy path"
+log_space.rename <- shell/space_menu.rs: "Rename…"
+log_space.remove_file <- shell/space_menu.rs: "Remove from Log Space"
+workspace.remove_log_space <- shell/space_menu.rs: "Remove Log Space"
+listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
+
+live.watch <- shell/tab_bar.rs: "Watch"
+live.reconnect <- shell/tab_bar.rs: "Reconnect"
+workspace.close_tab <- shell/tab_bar.rs: "Close Tab"
+compare.new <- shell/tab_bar.rs: "Compare…"
+workspace.close_other_tabs <- shell/tab_bar.rs: "Close Other Tabs"
+user: how the user watches an agent <- shell/tab_bar.rs: "Follow agent"
+user: the Agent Group is closed by the user; an agent closes its own tabs (close_tab) <- shell/tab_bar.rs: "Close group"
+
+columns.hide <- view/grid/header.rs: "Hide column"
+columns.auto_fit_all <- view/grid/header.rs: "Auto-fit all columns"
+panel.columns <- view/grid/header.rs: "Columns…"
+
+view_settings.copy_filter view_settings.copy_columns view_settings.copy_highlights view_settings.copy_scope view_settings.copy_search <- view/share.rs: format!("Copy {} as View Settings", part.label())
+view_settings.copy <- view/share.rs: "Copy View Settings…"
+view_settings.paste <- view/share.rs: "Paste View Settings…"

@@ -188,7 +188,7 @@ pub(crate) fn set_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, 
 }
 
 /// [`set_shortcut`] in place of all the Shortcuts `cmd` had.
-fn replace_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, String> {
+pub(in crate::settings) fn replace_shortcut(w: Ws, cmd: Command, sc: Shortcut) -> Result<String, String> {
     give(w, cmd, sc, Keymap::replace)
 }
 
@@ -207,28 +207,40 @@ fn give(w: Ws, cmd: Command, sc: Shortcut, how: fn(&mut Keymap, Command, Shortcu
     }
 }
 
-/// Takes Shortcut `sc` from `cmd`.
+/// Takes Shortcut `sc` from `cmd`, from the Keymap page.
 pub(in crate::settings) fn remove_shortcut(w: Ws, cmd: Command, sc: &Shortcut) {
     listen(w, None);
+    let note = take_shortcut(w, cmd, sc);
+    w.set.key_note.set(note);
+}
+
+/// Takes Shortcut `sc` from `cmd`; what it did, as the Keymap page says it.
+pub(in crate::settings) fn take_shortcut(w: Ws, cmd: Command, sc: &Shortcut) -> String {
     let mut km = w.set.keymap.get_untracked();
     km.remove(cmd, sc);
     keep_keymap(w, km);
-    w.set.key_note.set(format!("{} no longer runs {}.", glyphs(sc), cmd.name()));
+    format!("{} no longer runs {}.", glyphs(sc), cmd.name())
+}
+
+/// Puts `cmd` back to its default Shortcuts, from the Keymap page.
+pub(in crate::settings) fn reset_shortcuts(w: Ws, cmd: Command) {
+    listen(w, None);
+    let note = default_shortcuts(w, cmd);
+    w.set.key_note.set(note);
 }
 
 /// Puts `cmd` back to its default Shortcuts; one given to another Command stays there, and the note says so.
-pub(in crate::settings) fn reset_shortcuts(w: Ws, cmd: Command) {
-    listen(w, None);
+pub(in crate::settings) fn default_shortcuts(w: Ws, cmd: Command) -> String {
     let mut km = w.set.keymap.get_untracked();
     km.reset(cmd);
     let has = km.shortcuts(cmd);
     let gone: Vec<String> = cmd.default_shortcuts().iter().filter(|s| !has.contains(s)).map(glyphs).collect();
     keep_keymap(w, km);
-    w.set.key_note.set(if gone.is_empty() {
+    if gone.is_empty() {
         format!("{} is back to its default.", cmd.name())
     } else {
         format!("{} is back to its default, but {} stays with the command you gave it to.", cmd.name(), gone.join(", "))
-    });
+    }
 }
 
 /// Shows Settings on `page`, its search cleared (the tab itself opens through `ws::show_page`).

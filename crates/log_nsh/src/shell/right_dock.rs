@@ -232,8 +232,7 @@ fn scope_panel(w: Ws) -> View {
     });
     // Sources opens at the row that asks for it. The box stays when the row goes (the last source ticked
     // again in the panel), so the panel does too.
-    let (sources, sources_panel) = crate::live::hang_sources(w, crate::live::SourcesFrom::Scope, view().child(sources), Placement::Bottom, Align::End);
-    let sources_box = view().child(sources).child(sources_panel);
+    let sources = crate::live::hang_sources(w, crate::live::SourcesFrom::Scope, view().focusable(false).child(sources), Placement::Bottom, Align::End);
     // The name field that "Save current Scope…" and "Rename…" of the head's menu open.
     let naming = w.share.scope_naming();
     let name_field = dynamic(move || {
@@ -296,7 +295,7 @@ fn scope_panel(w: Ws) -> View {
     );
     view()
         .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(picker), Some(actions)))
-        .child(dock_body().child(notice).child(hint).child(add).child(sources_box).child(name_field).child(patterns).child(columns))
+        .child(dock_body().child(notice).child(hint).child(add).child(sources).child(name_field).child(patterns).child(columns))
 }
 
 /// The value list of column `key`, over the Scope of the Log Space shown; `finds` keeps what is typed in each.

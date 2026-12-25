@@ -18,7 +18,7 @@
 use nsh_icon_lucide::Lucide;
 use super::{Info, device_states_of, follow_other_in, read_space, tick_space, with_space};
 use crate::kit::*;
-use nsh_base::theme;
+use nsh_base::{PopoverEvent, popover, theme};
 use crate::kit::os_words::shown_device_here;
 use crate::ws::*;
 use log_core::filter::ValueState;
@@ -376,42 +376,45 @@ pub fn toggle_list(w: Ws, from: From) {
     open.set(if open.get_untracked() == Some(from) { None } else { Some(from) });
 }
 
-/// `opener`, the box around what opens Sources at `from`, and the panel that hangs from it while it is open
-/// there (an overlay: it takes no room). Put both where neither is made again as the sources change.
+/// `opener`, the box around what opens Sources at `from`, with the panel that hangs from it while it is open
+/// there (an overlay: it takes no room). Put it where it is not made again as the sources change.
 ///
-/// A press on `opener` counts as one outside the panel, and comes before the button's own: it would close the
-/// panel, and the button open it again. So a press outside is not heard while the pointer is on `opener`.
-pub(crate) fn hang(w: Ws, from: From, opener: View, placement: Placement, align: Align) -> (View, View) {
+/// `opener` is the popover's trigger: its press opens and closes the panel, and by mouse or by finger is not a
+/// press outside. A box around a button of its own is not focusable, and that button calls [`toggle_list`].
+pub(crate) fn hang(w: Ws, from: From, opener: View, placement: Placement, align: Align) -> View {
     let open = w.live.sources.open;
-    let anchor = element_ref();
-    let over = signal(false);
-    let opener = opener.element_ref(&anchor).on_mouse_enter(move |_: &MouseEvent| over.set(true)).on_mouse_leave(move |_: &MouseEvent| over.set(false));
+    let shows = move || open.get() == Some(from) && has_list(w);
     let close = move || {
         if open.get_untracked() == Some(from) {
             open.set(None);
         }
     };
-    let panel = view().absolute().child(when(move || open.get() == Some(from) && has_list(w), move || {
+    let panel = when(shows, move || {
         let keys = KeyOptions { when: When::Always, ..KeyOptions::default() };
         on_key_with("escape", keys, move |_| close());
         let data = computed(move || shown_panel(w));
-        crate::kit::overlay::popover_at(
-            &anchor,
-            placement,
-            align,
-            sp::XS,
-            move || {
-                if !over.get_untracked() {
-                    close();
+        popover_card(PANEL_W).test_id("live-sources-panel").child(dynamic(move || match data.get() {
+            Some(p) => body(w, p),
+            None => view(),
+        }))
+    });
+    // A column, so that the opener is as wide as the room there is and its text is cut.
+    view().min_w(px(0.0)).flex_shrink(1.0).child(
+        popover()
+            .open(move || Some(shows()))
+            .placement(placement)
+            .align(align)
+            .offset(Points(sp::XS))
+            .on_open_change(move |e: &PopoverEvent| {
+                match e {
+                    PopoverEvent::OpenChange(true, _) => open.set(Some(from)),
+                    PopoverEvent::OpenChange(false, _) => close(),
+                    _ => {}
                 }
-            },
-            popover_card(PANEL_W).test_id("live-sources-panel").child(dynamic(move || match data.get() {
-                Some(p) => body(w, p),
-                None => view(),
-            })),
-        )
-    }));
-    (opener, panel)
+            })
+            .trigger(opener)
+            .child(panel),
+    )
 }
 
 /// The panel: Sources and their groups, "Giờ như trong file", "Add source…".

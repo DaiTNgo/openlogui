@@ -55,7 +55,8 @@ pub fn install(w: Ws, show_active: bool) {
     crate::live::sweep_old_runs();
     // A command an earlier run left running (it crashed) is said, with its process id.
     crate::live::terminal::report_leftovers(w);
-    match crate::spaces::disk_sweep::spaces_of(&read) {
+    // A newer version's list may use a folder in a way this one does not know: nothing goes.
+    match crate::spaces::disk_sweep::spaces_of(&read).filter(|_| !store::left_to_newer()) {
         Some(spaces) => crate::spaces::disk_sweep::start(spaces),
         None => crate::files::index_cache::first_limit_pass(Vec::new()),
     }

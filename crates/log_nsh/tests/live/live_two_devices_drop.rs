@@ -179,8 +179,6 @@ fn the_state_opens_sources_where_only_the_lost_device_has_retry_now() {
     until(&mut app, "said in full", |a| has(a, "1 source off") && has_start(a, "Reconnecting prod-2"));
     app.press("id:live-source-app.log").unwrap();
     until(&mut app, "ticked again", |a| !has(a, "1 source off") && !has(a, "1 off"));
-    // As a mouse does: the pointer comes to the button before it goes down.
-    app.hover("id:live-state").unwrap();
     app.press("id:live-state").unwrap();
     until(&mut app, "closed", |a| !shows(a, "id:live-sources-panel"));
 }
