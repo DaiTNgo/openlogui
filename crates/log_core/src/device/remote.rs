@@ -209,6 +209,23 @@ pub trait Forwards: Send + Sync {
     }
 }
 
+/// Live sources on a Device.
+pub trait Follows: Send + Sync {
+    /// Follows a file, or runs a command, on the Device as a Live source:
+    /// what it reads comes on the handle. `window` is the Live Window.
+    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
+        self.follow_from(d, what, window, None, None)
+    }
+
+    /// Like [`Follows::follow`], a Remote File read from its Starting Time
+    /// `start` (a span such as `1h`, or a time on the file's clock; None:
+    /// its newest lines). A command has none. `resume`: where the lines the
+    /// app keeps in its Remote Cache end; the file is read on from there when
+    /// it is still the same file, else as a new one below a Break
+    /// (live-remote-cache decision 6).
+    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String>;
+}
+
 /// Everything the Device tab does over the network. The calls other than
 /// `connect` block: call them from `blocking`.
 pub trait Remote: Send + Sync {
@@ -316,23 +333,6 @@ pub trait Remote: Send + Sync {
         Err(no_commands(d))
     }
 
-    /// Follows a file, or runs a command, on the Device as a Live source:
-    /// what it reads comes on the handle. `window` is the Live Window.
-    fn follow(&self, _d: &Device, _what: &Follow, _window: usize) -> Result<SourceHandle, String> {
-        Err("This Device cannot follow files".into())
-    }
-
-    /// Like [`Remote::follow`], a Remote File read from its Starting Time
-    /// `start` (a span such as `1h`, or a time on the file's clock; None:
-    /// its newest lines). A command has none. `resume`: where the lines the
-    /// app keeps in its Remote Cache end; the file is read on from there when
-    /// it is still the same file, else as a new one below a Break
-    /// (live-remote-cache decision 6).
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        let _ = (start, resume);
-        self.follow(d, what, window)
-    }
-
     /// The size of each file of `paths` on the Device and when it last
     /// changed (seconds since the epoch, when known), in the order of
     /// `paths`; None for one that is not there. Nothing is read: one batch
@@ -419,6 +419,11 @@ pub trait Remote: Send + Sync {
     fn forwards(&self, _d: &Device) -> Option<&dyn Forwards> {
         None
     }
+    /// What follows files and commands of `d`. None: its type has no source here (a Browser is read
+    /// through its hub).
+    fn follows(&self, _d: &Device) -> Option<&dyn Follows> {
+        None
+    }
 }
 
 /// A part of a Remote, or the words that say why there is none.
@@ -434,6 +439,10 @@ impl dyn Remote + '_ {
 
     pub fn need_forwards(&self, d: &Device) -> Result<&dyn Forwards, String> {
         self.forwards(d).ok_or_else(|| "Port forwards are for SSH Devices".to_string())
+    }
+
+    pub fn need_follows(&self, d: &Device) -> Result<&dyn Follows, String> {
+        self.follows(d).ok_or_else(|| if d.kind == Kind::Browser { "Not an SSH Device" } else { "This Device cannot follow files" }.to_string())
     }
 }
 
@@ -754,12 +763,6 @@ impl Remote for Router {
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         self.of(d).pipe(d, command)
     }
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.of(d).follow(d, what, window)
-    }
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        self.of(d).follow_from(d, what, window, start, resume)
-    }
     fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
         self.of(d).stat_many(d, paths)
     }
@@ -794,6 +797,13 @@ impl Remote for Router {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
             Kind::Adb | Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        match d.kind {
+            Kind::Ssh => Some(&*self.ssh),
+            Kind::Adb => Some(&self.adb),
+            Kind::Serial | Kind::Telnet | Kind::Browser => None,
         }
     }
 }

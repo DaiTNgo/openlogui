@@ -540,7 +540,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
         return Err(format!("{path} is already in {space}"));
     }
     let window = super::limits(w).window;
-    let handle = device::remote().follow_from(&d, &new, window, start.as_deref(), None).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
+    let handle = device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &new, window, start.as_deref(), None)).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
     let same = device == from_device && path == from_path;
     let was = if same {
         super::with_space(id, |ls| ls.reread(i, handle));
@@ -607,7 +607,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let mut failed = Vec::new();
     for p in &plan.add {
         let base = base_of(p);
-        match device::remote().follow_from(&d, &Follow::File(p.clone()), window, None, None) {
+        match device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &Follow::File(p.clone()), window, None, None)) {
             Ok(handle) => {
                 let name = log_core::live::sources::suggest_name(&base, &crate::kit::os_words::shown_device_here(&new.device), &names);
                 names.push((name.clone(), crate::kit::os_words::shown_device_here(&new.device)));

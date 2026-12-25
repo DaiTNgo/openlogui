@@ -852,45 +852,6 @@ impl Remote for SshRemote {
         Ok(Pipe { output, input: itx })
     }
 
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_from(d, what, window, None, None)
-    }
-
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        let server_id = d.server_id.clone().ok_or("Not an SSH Device")?;
-        let servers = Arc::new(Mutex::new(Store::load().servers));
-        let hub = self.hub.clone();
-        Ok(match what {
-            Follow::File(path) => RemoteFileSource {
-                hub,
-                servers,
-                server_id,
-                path: path.clone(),
-                name: format!("{}:{path}", d.name),
-                window,
-                start_time: start.filter(|t| !t.trim().is_empty()).map(str::to_string),
-                glob_inodes: None,
-                resume,
-            }
-            .spawn(),
-            Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
-            Follow::Logcat(_) | Follow::LastBoot(_) => return Err(format!("{} is not an Android device: a Logcat is read from an ADB Device", d.name)),
-            Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),
-            Follow::Command(command) => RemoteCommandSource {
-                hub,
-                servers,
-                server_id,
-                command: command.clone(),
-                preset: None,
-                restart_on_exit: false,
-                name: format!("{}$ {command}", d.name),
-                window,
-                previous: Vec::new(),
-            }
-            .spawn(),
-        })
-    }
-
     /// One SFTP channel for the whole batch, asked file after file (a size
     /// and a time each, nothing read), within [`STAT_MANY_TIMEOUT`]. A file
     /// that cannot be asked is None; when none of them can, the connection
@@ -973,6 +934,43 @@ impl Remote for SshRemote {
                     None => return Ok(None),
                 }
             }
+        })
+    }
+}
+
+impl Follows for SshRemote {
+    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
+        let server_id = d.server_id.clone().ok_or("Not an SSH Device")?;
+        let servers = Arc::new(Mutex::new(Store::load().servers));
+        let hub = self.hub.clone();
+        Ok(match what {
+            Follow::File(path) => RemoteFileSource {
+                hub,
+                servers,
+                server_id,
+                path: path.clone(),
+                name: format!("{}:{path}", d.name),
+                window,
+                start_time: start.filter(|t| !t.trim().is_empty()).map(str::to_string),
+                glob_inodes: None,
+                resume,
+            }
+            .spawn(),
+            Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
+            Follow::Logcat(_) | Follow::LastBoot(_) => return Err(format!("{} is not an Android device: a Logcat is read from an ADB Device", d.name)),
+            Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),
+            Follow::Command(command) => RemoteCommandSource {
+                hub,
+                servers,
+                server_id,
+                command: command.clone(),
+                preset: None,
+                restart_on_exit: false,
+                name: format!("{}$ {command}", d.name),
+                window,
+                previous: Vec::new(),
+            }
+            .spawn(),
         })
     }
 }

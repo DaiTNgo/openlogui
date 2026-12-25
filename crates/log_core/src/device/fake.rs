@@ -499,7 +499,7 @@ impl FakeRemote {
         self.follows.lock().unwrap().iter().filter(|f| !f.events.is_closed() && !f.told.lock().unwrap().contains(&SourceCommand::Close)).count()
     }
 
-    /// [`Remote::follow`] from the Starting Time `start` (None: the last `window` lines).
+    /// [`Follows::follow`] from the Starting Time `start` (None: the last `window` lines).
     fn follow_since(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("Network is unreachable".into());
@@ -1356,24 +1356,6 @@ impl Remote for FakeRemote {
         Ok(Pipe { output, input: itx })
     }
 
-    /// Like the real sources: the last `window` lines of the file at once,
-    /// older ones as the window grows (Load more), new ones as [`FakeRemote::grow`] writes them.
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_since(d, what, window, None, None)
-    }
-
-    /// Notes the Starting Time asked, then follows as [`Remote::follow`] does,
-    /// from the first line since that time ([`first_since`]). With `resume`,
-    /// as the real source: the same file reads on from where the app's lines
-    /// end, another one gives its Break first.
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        let on = what.key().to_string();
-        if resume.is_none() {
-            self.starts.lock().unwrap().push((on, start.map(str::to_string)));
-        }
-        self.follow_since(d, what, window, start, resume)
-    }
-
     /// Each file's length and the time of its last write, from memory; a
     /// Device that cannot be reached fails. Notes each call ([`FakeRemote::stats`]).
     fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
@@ -1459,6 +1441,30 @@ impl Remote for FakeRemote {
 
     fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
         (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
+    }
+
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
+    }
+}
+
+impl Follows for FakeRemote {
+    /// Like the real sources: the last `window` lines of the file at once,
+    /// older ones as the window grows (Load more), new ones as [`FakeRemote::grow`] writes them.
+    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
+        self.follow_since(d, what, window, None, None)
+    }
+
+    /// Notes the Starting Time asked, then follows as [`Follows::follow`] does,
+    /// from the first line since that time ([`first_since`]). With `resume`,
+    /// as the real source: the same file reads on from where the app's lines
+    /// end, another one gives its Break first.
+    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
+        let on = what.key().to_string();
+        if resume.is_none() {
+            self.starts.lock().unwrap().push((on, start.map(str::to_string)));
+        }
+        self.follow_since(d, what, window, start, resume)
     }
 }
 

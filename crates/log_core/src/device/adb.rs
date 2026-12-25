@@ -663,10 +663,37 @@ impl Remote for AdbRemote {
         })
     }
 
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_from(d, what, window, None, None)
+    /// The device left adb's list or stopped being ready (its session's
+    /// watcher on `track-devices-l` closed it); at once when not connected.
+    /// Watched on the adb runtime; the future handed back only waits for
+    /// its word, so any executor can await it. It never resolves once the
+    /// Device is disconnected (or connected again with a new session).
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
+        let (sessions, name) = (self.sessions.clone(), d.name.clone());
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        self.rt.spawn(async move {
+            loop {
+                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
+                if !current {
+                    return;
+                }
+                if s.is_closed() {
+                    let _ = tx.send(());
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        Some(Box::pin(async move {
+            if rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }))
     }
+}
 
+impl Follows for AdbRemote {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, _start: Option<&str>, _resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         let base = adb::AdbCommandSource {
             rt: self.rt.handle().clone(),
@@ -703,35 +730,6 @@ impl Remote for AdbRemote {
             Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
             Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),
         })
-    }
-
-    /// The device left adb's list or stopped being ready (its session's
-    /// watcher on `track-devices-l` closed it); at once when not connected.
-    /// Watched on the adb runtime; the future handed back only waits for
-    /// its word, so any executor can await it. It never resolves once the
-    /// Device is disconnected (or connected again with a new session).
-    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
-        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
-        let (sessions, name) = (self.sessions.clone(), d.name.clone());
-        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        self.rt.spawn(async move {
-            loop {
-                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
-                if !current {
-                    return;
-                }
-                if s.is_closed() {
-                    let _ = tx.send(());
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-        });
-        Some(Box::pin(async move {
-            if rx.await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }))
     }
 }
 

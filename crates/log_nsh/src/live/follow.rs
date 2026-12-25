@@ -58,7 +58,7 @@ pub(crate) fn follow_with(w: Ws, device: &str, what: Vec<(Follow, Option<String>
         return None;
     };
     let on = d.name.clone();
-    follow_open(w, &on, what, into, name, Vec::new(), keep, move |f, start| device::remote().follow_from(&d, f, window, start, None))
+    follow_open(w, &on, what, into, name, Vec::new(), keep, move |f, start| device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, f, window, start, None)))
 }
 
 /// Follows files of this computer as they grow, in the Live Log Space `into`

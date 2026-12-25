@@ -193,7 +193,7 @@ pub fn back_to_window_space(w: Ws, id: u64) -> bool {
     let window = limits(w).window;
     let devs = w.dev;
     let follow = move |f: &LiveFile| devs.get(&f.device).and_then(|d| {
-        device::remote().follow(&d, &f.what, window).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
+        device::remote().need_follows(&d).and_then(|r| r.follow(&d, &f.what, window)).inspect_err(|e| log::warn!("follow live file failed: {} (Device {}): {e}", f.name, f.device)).ok()
     });
     if with_space(id, |ls| ls.back_to_window(follow)).is_none() {
         return false;

@@ -373,7 +373,7 @@ impl Devices {
                 Follow::Logcat(spec) => spec.name("").trim_start_matches(':').to_string(),
                 _ => unreachable!("only files and a Logcat are asked for"),
             };
-            let handle = conn.remote().follow_from(&d, &what, window, None, None).map_err(|e| failed(&d.name, &e))?;
+            let handle = conn.remote().need_follows(&d).and_then(|r| r.follow_from(&d, &what, window, None, None)).map_err(|e| failed(&d.name, &e))?;
             // An SSH file shows its last thousand lines; the rest of the window is asked for.
             if matches!(what, Follow::File(_)) {
                 handle.send(SourceCommand::SetWindow(window));

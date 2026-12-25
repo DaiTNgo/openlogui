@@ -2,8 +2,7 @@
 //! `FakeRemote` that notes what each of those shells is sent, and the steps
 //! they take in the app (follow a file of prod-2, open its Terminal, type a line).
 
-use log_core::device::{self, ConnEvent, Device, ExecOut, FakeRemote, FileEntry, FileStat, Follow, Pipe, Remote, ResumeFrom, Shell, ShellIn, Store, Wrote};
-use log_core::live::SourceHandle;
+use log_core::device::{self, ConnEvent, Device, ExecOut, FakeRemote, FileEntry, FileStat, Follows, Pipe, Remote, Shell, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -114,14 +113,11 @@ impl Remote for ShellRemote {
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         self.fake.exec(d, command, stop, out)
     }
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.fake.follow(d, what, window)
-    }
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        self.fake.follow_from(d, what, window, start, resume)
-    }
     fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
         self.fake.stat_many(d, paths)
+    }
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        self.fake.follows(d)
     }
 }
 
