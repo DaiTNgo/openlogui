@@ -899,3 +899,28 @@ fn a_merge_of_most_rows_or_of_lines_that_just_got_a_time_is_built_again() {
     grow(&c_src, &c, "2026-12-08 10:00:00.000 INFO api c timed\n");
     assert!(s.appended(&[1, 1]).is_none(), "the line before took its time: it moves");
 }
+
+#[test]
+fn the_fields_of_a_merged_log_space_are_those_its_lines_hold() {
+    let d = Dir::new("fields");
+    let auto = || Some(FormatChoice::AutoDetect);
+    // Lines as Docker keeps them: `stream` is a key of the line.
+    let new = d.file("svc.log", "{\"log\":\"two\",\"stream\":\"stderr\",\"user\":\"ann\",\"time\":\"2026-12-08T10:00:03Z\"}\n");
+    let old = d.file("svc.log.1", "{\"log\":\"one\",\"stream\":\"stdout\",\"user\":\"bob\",\"time\":\"2026-12-08T10:00:01Z\"}\n");
+    let s = Space::open_in(&[], "svc".into(), &[new, old], &[], auto(), 4, 2).unwrap();
+    assert!(s.is_merged());
+    let has = |fields: &[String], name: &str| fields.iter().any(|f| f == name);
+    let fields = s.field_names();
+    assert!(has(&fields, "stream") && has(&fields, "user"), "{fields:?}");
+    // What is offered has its values in the rows.
+    let cells: Vec<Vec<String>> = s.out_rows(&[0, 1], &["stream".into(), "user".into()], false).into_iter().map(|r| r.cells).collect();
+    assert_eq!(cells, [["stdout", "bob"], ["stderr", "ann"]]);
+    // The Log Name is a column of Filter, but no field: the line does not hold it.
+    assert!(s.with_rows(|_, index| index.columns_in_use().any(|c| c.key == "log_name")));
+    assert!(!has(&fields, "log_name"), "{fields:?}");
+    // Nor is there a `stream` where no line has one.
+    let a = d.file("a.log", "2026-12-08 10:00:00.000 INFO [A] one\n");
+    let b = d.file("b.log", "2026-12-08 10:00:01.000 INFO [B] two\n");
+    let fields = Space::open_in(&[], "plain".into(), &[a, b], &[], auto(), 4, 2).unwrap().field_names();
+    assert!(!has(&fields, "stream") && !has(&fields, "log_name"), "{fields:?}");
+}
