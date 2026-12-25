@@ -1,6 +1,6 @@
 # 02: `faint` and `hint` reach 4.5:1
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Blocked by: None
 
@@ -23,5 +23,38 @@ Blocked by: None
 - [ ] A test reads every built-in JSON file, both halves and every variant: `faint` and `hint` at least 4.5:1 on `background` and `sidebar`, and 3:1 on `muted` and `primary-row`
 - [ ] The pairs in `text_reads_on_its_grounds_in_every_theme` ask the same
 - [ ] In each Theme `muted-foreground` has more contrast than `faint` on `background`
-- [ ] Only `faint` and `hint` change in the files, with what is written as `var(--..)` of them
+- [x] Only `faint` and `hint` change in the files, with what is written as `var(--..)` of them
 - [ ] Screenshots, One Light, Ayu Light and log_nsh: a log with DEBUG lines and a stack trace, Files of a Device, an open menu
+
+## Comments
+
+2026-12-25, agent (branch `claude/faint-hint-contrast-ffeaba`): code written, nothing compiled or run (asked so). Every number below comes from a Python copy of `lift` and `contrast_ratio`; that copy gives back every old `faint` of the Zed-made themes exactly.
+
+Contrast is on `background` / `sidebar` / `muted` / `primary-row`. "Both" is `faint` and `hint`, the same color there. The last column is `muted-foreground` on `background`.
+
+| Theme | Token | Old | Contrast | New | Contrast | Muted |
+|---|---|---|---|---|---|---|
+| log_nsh Light | `faint` | `#6b7484` | 4.71 / 4.43 / 4.13 / 3.90 | `#677080` | 4.99 / 4.70 / 4.38 / 4.13 | 5.97 |
+| log_nsh Light | `hint` | `#6e7787` | 4.51 / 4.25 / 3.96 / 3.73 | `#666f7e` | 5.07 / 4.77 / 4.45 / 4.19 | 5.97 |
+| One Light | both | `#7a7b81` | 4.04 / 3.54 / 3.08 / 3.06 | `#696a6f` | 5.17 / 4.53 / 3.94 / 3.92 | 6.80 |
+| One Dark | both | `#8b8e9c` | 4.30 / 3.83 / 3.15 / 2.75 | `#989ba7` | 5.06 / 4.51 / 3.70 / 3.23 | 6.37 |
+| Ayu Light | both | `#7a7d80` | 4.04 / 3.51 / 3.04 / 3.21 | `#66696c` | 5.38 / 4.68 / 4.06 / 4.28 | 6.00 |
+| Ayu Dark | both | `#7b7c7b` | 4.54 / 3.84 / 3.02 / 2.83 | `#878885` | 5.34 / 4.51 / 3.55 / 3.33 | 6.85 |
+| Ayu Mirage | both | `#969798` | 5.02 / 3.94 / 3.04 / 2.87 | `#a3a3a3` | 5.82 / 4.57 / 3.52 / 3.33 | 7.72 |
+| Gruvbox Light | both | `#766a60` | 4.63 / 3.89 / 3.19 / 3.24 | `#6a6058` | 5.40 / 4.54 / 3.72 / 3.79 | 6.81 |
+| Gruvbox Dark | both | `#a39580` | 5.03 / 4.03 / 3.17 / 3.32 | `#b0a38b` | 5.94 / 4.76 / 3.74 / 3.91 | 7.32 |
+| Gruvbox Light Hard | both | `#766a60` | 4.77 / 3.89 / 3.19 / 3.33 | `#6a6058` | 5.56 / 4.55 / 3.72 / 3.89 | 7.02 |
+| Gruvbox Light Soft | both | `#766a60` | 4.18 / 3.86 / 3.19 / 2.97 | `#6a6058` | 4.88 / 4.51 / 3.72 / 3.47 | 6.15 |
+| Gruvbox Dark Hard | both | `#a39580` | 5.60 / 4.09 / 3.17 / 3.67 | `#ac9e87` | 6.24 / 4.57 / 3.53 / 4.10 | 8.14 |
+| Gruvbox Dark Soft | both | `#a39580` | 4.48 / 4.02 / 3.17 / 2.92 | `#b0a38b` | 5.29 / 4.74 / 3.74 / 3.44 | 6.52 |
+
+- All floors hold in every Theme and variant, and `muted-foreground` stays stronger than `faint`: no Theme had to give one up.
+- One, Ayu and Gruvbox: the new values are what `readable()` now makes from the Zed files, so the files and the importer still agree on these tokens. log_nsh is not mapped from Zed: `lift` on its old values.
+- `lift` moves in steps of 5%, so in log_nsh `hint` lands a hair darker than `faint` (it was a hair paler). The eye does not see it.
+- In the importer `sidebar` is `DOCK` and `muted` is `CHROME`. The gutter (`SUNK`), a hovered and a selected row are held to 3:1 in `readable()` too.
+- The dark half of `log_nsh.json` is the same as its light half, and changed with it.
+
+Still to run:
+- From `crates/log_nsh`: `../../scripts/agent-cargo.sh cargo nextest run --test views kit_themes_contrast kit_tokens_store kit_palette_colors themes`
+- From the root: `scripts/agent-cargo.sh cargo test -p log_core zed_theme`
+- The screenshots of the last box.
