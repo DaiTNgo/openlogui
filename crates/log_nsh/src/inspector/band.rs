@@ -16,7 +16,7 @@ pub(super) const LOOK_AFTER: Duration = Duration::from_millis(120);
 
 
 /// The width of the band from which its rows stand side by side; with the
-/// Break row of a Live Log Space, the wider one.
+/// Break row of a Live Log Space, the wider one. At the usual text size: larger text needs a wider band.
 const ONE_LINE: f32 = 560.0;
 const ONE_LINE_LIVE: f32 = 700.0;
 /// The height of one row of the band.
@@ -78,9 +78,10 @@ pub(super) fn time_band(w: Ws) -> View {
     });
     // The width of the band, told apart at [`ONE_LINE`] and [`ONE_LINE_LIVE`] only.
     let wide: Signal<(bool, bool)> = signal((true, true));
+    let grown = crate::kit::data_font::scale().max(1.0);
     let measure = view().flex_none().w_full().on_layout(move |b: &Bounds<Points>| {
         let width = b.size.width.0;
-        let now = (width >= ONE_LINE, width >= ONE_LINE_LIVE);
+        let now = (width >= ONE_LINE * grown, width >= ONE_LINE_LIVE * grown);
         if wide.get_untracked() != now {
             wide.set(now);
         }
