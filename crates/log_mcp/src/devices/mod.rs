@@ -61,8 +61,8 @@ pub struct Devices {
     fixed: Option<Arc<dyn Remote>>,
 }
 
-/// Text from a Device, with nothing that could make a line of its own.
-fn clean(s: &str) -> String {
+/// Text from a Device or a file name, with nothing that could make a line of its own.
+pub(crate) fn clean(s: &str) -> String {
     s.chars().take(300).map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
@@ -196,6 +196,26 @@ fn absolute(path: &str) -> Result<(), String> {
 /// The newest first.
 fn by_time(entries: &mut [FileEntry]) {
     entries.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+}
+
+/// A folder's entries as a table, the newest first: what `list` answers, of a
+/// Device and of this computer. `place` says whose they are.
+pub(crate) fn table(mut entries: Vec<FileEntry>, place: &str, limit: Option<usize>) -> String {
+    by_time(&mut entries);
+    let limit = limit.unwrap_or(DEFAULT_ENTRIES).clamp(1, MAX_ENTRIES);
+    let mut out = vec![format!("{} entries in {place}", entries.len()), "name\tsize\tmodified".to_string()];
+    for e in entries.iter().take(limit) {
+        let time = e
+            .modified
+            .and_then(|s| chrono::DateTime::from_timestamp(i64::try_from(s).ok()?, 0))
+            .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
+            .unwrap_or_default();
+        out.push(format!("{}{}\t{}\t{time}", clean(&e.name), if e.is_dir { "/" } else { "" }, e.size));
+    }
+    if entries.len() > limit {
+        out.push(format!("{} more left out: raise limit", entries.len() - limit));
+    }
+    out.join("\n")
 }
 
 /// The files `paths` name on the Device, globs (in the last part only) newest first, and how
@@ -423,21 +443,7 @@ impl Devices {
         let conn = self.conn(d, &gate);
         conn.connect(stop)?;
         gate.check()?;
-        let mut entries = conn.remote().list(&conn.device, &dir).map_err(|e| failed(&conn.device.name, &e))?;
-        by_time(&mut entries);
-        let limit = limit.unwrap_or(DEFAULT_ENTRIES).clamp(1, MAX_ENTRIES);
-        let mut out = vec![format!("{} entries in {} on {}", entries.len(), clean(&dir), conn.device.name), "name\tsize\tmodified".to_string()];
-        for e in entries.iter().take(limit) {
-            let time = e
-                .modified
-                .and_then(|s| chrono::DateTime::from_timestamp(i64::try_from(s).ok()?, 0))
-                .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
-                .unwrap_or_default();
-            out.push(format!("{}{}\t{}\t{time}", clean(&e.name), if e.is_dir { "/" } else { "" }, e.size));
-        }
-        if entries.len() > limit {
-            out.push(format!("{} more left out: raise limit", entries.len() - limit));
-        }
-        Ok(out.join("\n"))
+        let entries = conn.remote().list(&conn.device, &dir).map_err(|e| failed(&conn.device.name, &e))?;
+        Ok(table(entries, &format!("{} on {}", clean(&dir), conn.device.name), limit))
     }
 }

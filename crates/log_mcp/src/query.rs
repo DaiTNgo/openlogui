@@ -6,7 +6,7 @@ use crate::patterns;
 use log_core::row_text::Options as RowOptions;
 use log_core::filter::{FilterState, ValueState, parse_time_bound};
 use log_core::palette::Tone;
-use log_core::row_count::{By, Counter, parse_by};
+use log_core::row_count::Counter;
 use log_core::row_set::RowSet;
 use log_core::row_text::{self, Fold, Format};
 use log_core::search::{Bad, Compiled};
@@ -15,10 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;
-const DEFAULT_GROUPS: usize = 20;
 pub(crate) const DEFAULT_COLUMNS: [&str; 5] = ["row", "time", "level", "module", "message"];
-/// The most rows `count` parses at a time.
-const RUN: usize = 1024;
 const CANCELLED: &str = "stopped";
 
 /// The rows a call picks.
@@ -121,15 +118,6 @@ pub(crate) fn selected_in(log: &View, pick: &Pick, stop: &AtomicBool, waiting: b
     Ok((set, notes))
 }
 
-fn is_continuation(log: &View, row: usize) -> bool {
-    log.space.row_time(row).is_some_and(|(_, continuation)| continuation)
-}
-
-/// Each Continuation Line of `set` as its Parent Line.
-pub(crate) fn as_parents(log: &View, set: &RowSet) -> RowSet {
-    set.into_iter().map(|n| if is_continuation(log, n) { log.space.timed_row(n).unwrap_or(n) } else { n }).collect()
-}
-
 /// How the rows of `page` are written, its columns checked against `fields`
 /// (`any_column`: they are taken as asked, for a log with no rows yet).
 pub(crate) fn options(fields: &[String], asked: &[String], page: &Page, any_column: bool) -> Result<(Vec<String>, RowOptions), String> {
@@ -183,7 +171,7 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
     // place of the rows asked for. `search` keeps the line that matched.
     let mut hidden = 0;
     if page.with_block || !searched {
-        let entries = as_parents(log, &set);
+        let entries = log.space.as_parents(&set);
         if !page.with_block {
             hidden = set.len() - entries.len();
         }
@@ -270,46 +258,13 @@ pub fn rows(log: &Log, pick: &Pick, page: &Page, searched: bool, stop: &AtomicBo
 /// The answer of `count` (blocking).
 pub fn count(log: &Log, pick: &Pick, by: &[String], limit: Option<usize>, stop: &AtomicBool) -> Result<String, String> {
     let log = &log.view()?;
-    let mut known: Vec<String> = ["level", "module", "source"].iter().map(|s| s.to_string()).collect();
-    known.extend(log.fields.iter().cloned());
-    let by: Vec<By> = by.iter().map(|b| parse_by(b, &known)).collect::<Result<_, _>>()?;
-    let mut counter = Counter::new(by)?;
-    let columns = counter.columns();
+    let mut counter = Counter::parse(by, &log.fields)?;
     let mut notes = log.notes.clone();
     let (set, said) = selected(log, pick, stop)?;
     notes.extend(said);
-    let set = as_parents(log, &set);
-
-    let mut rows = set.into_iter().peekable();
-    while let Some(from) = rows.next() {
-        if stop.load(Ordering::Relaxed) {
-            return Err(CANCELLED.into());
-        }
-        let mut n = 1;
-        while n < RUN && rows.next_if_eq(&(from + n)).is_some() {
-            n += 1;
-        }
-        for (i, row) in log.space.parsed(from, n).iter().enumerate() {
-            // A Continuation Line whose Parent Line has no time stays itself.
-            if is_continuation(log, from + i) {
-                continue;
-            }
-            let values: Vec<Option<&str>> = columns
-                .iter()
-                .map(|c| {
-                    let v = match c.as_str() {
-                        "level" => row.level(),
-                        "module" => row.tag(),
-                        "source" => &row.source,
-                        field => row.field(field).0,
-                    };
-                    (!v.is_empty()).then_some(v)
-                })
-                .collect();
-            counter.add(&values, log.space.own_time(from + i), row.time());
-        }
-    }
-    let table = counter.finish(limit.unwrap_or(DEFAULT_GROUPS).clamp(1, MAX_LIMIT));
+    log.space.count_rows(&set, &mut counter, &|| stop.load(Ordering::Relaxed)).ok_or(CANCELLED)?;
+    let limit = counter.limit(limit);
+    let table = counter.finish(limit);
     notes.insert(0, format!("{} rows counted", table.total));
     notes.push(table.text);
     Ok(notes.join("\n"))

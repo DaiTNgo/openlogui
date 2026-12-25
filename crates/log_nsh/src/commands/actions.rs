@@ -3,6 +3,7 @@
 use crate::ws::{Page, StripTab, Ws};
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use nsh_core::prelude::*;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use super::run::Run;
@@ -74,18 +75,7 @@ pub fn restore(w: Ws, files: Files) {
     crate::commands::reload_now(w);
 }
 
-/// Runs `change` on files `fs`; then says `done` with Undo (⌘Z), or why it failed.
-pub(crate) fn change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce() -> Result<(), String>) -> bool {
-    match try_change(w, fs, done, change) {
-        Ok(()) => true,
-        Err(e) => {
-            w.say(e);
-            false
-        }
-    }
-}
-
-/// [`change`] that gives back why it failed instead of saying it.
+/// Runs `change` on files `fs`; then says `done` with Undo (⌘Z), or gives back why it failed.
 pub(crate) fn try_change(w: Ws, fs: &[&Path], done: String, change: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     let before = written(w, fs, change)?;
     did(w, &done, Undo::Files(before));
@@ -680,27 +670,63 @@ pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
 
 /// Remove from this Project: the Set stays, used elsewhere.
 pub fn remove_here(w: Ws, set: &CmdSet) {
-    let Ok(root) = project_root(w) else { return };
+    if project_root(w).is_err() {
+        return;
+    }
+    if let Err(e) = try_remove_here(w, set) {
+        w.say(e);
+    }
+}
+
+/// [`remove_here`], giving why it could not instead of saying it.
+pub(crate) fn try_remove_here(w: Ws, set: &CmdSet) -> Result<(), String> {
+    let root = project_root(w)?;
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
-    change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
+    try_change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None))
 }
 
 /// Delete Set: its file goes, in every Project.
 pub fn delete_set(w: Ws, set: &CmdSet) {
-    let f = set.file.clone();
-    change(w, &[&set.file], format!("Deleted {} and its commands, in every Project", set.name), || std::fs::remove_file(&f).map_err(|e| e.to_string()));
+    if let Err(e) = try_delete_set(w, set) {
+        w.say(e);
+    }
 }
 
-/// Export file…: the Set's file, copied to Downloads.
+/// [`delete_set`], giving why it could not instead of saying it.
+pub(crate) fn try_delete_set(w: Ws, set: &CmdSet) -> Result<(), String> {
+    let f = set.file.clone();
+    try_change(w, &[&set.file], format!("Deleted {} and its commands, in every Project", set.name), || std::fs::remove_file(&f).map_err(|e| e.to_string()))
+}
+
+/// Export file…: the Set's file, copied to Downloads (over a file of its name there).
 pub fn export_set(w: Ws, set: &CmdSet) {
+    if let Err(e) = try_export_set(w, set, true) {
+        w.say(e);
+    }
+}
+
+/// [`export_set`], giving the file written, or why it could not instead of
+/// saying it. Without `replace`, a file of that name is left and refused.
+pub(crate) fn try_export_set(w: Ws, set: &CmdSet, replace: bool) -> Result<PathBuf, String> {
     write_waiting(w);
     let to = crate::files::paths::downloads_dir().join(format!("{}.toml", set.name));
-    match std::fs::read_to_string(&set.file).and_then(|t| std::fs::write(&to, t)) {
-        Ok(()) => w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name)),
+    let written = std::fs::read_to_string(&set.file).and_then(|t| {
+        if replace {
+            std::fs::write(&to, t)
+        } else {
+            std::fs::File::create_new(&to).and_then(|mut f| f.write_all(t.as_bytes()))
+        }
+    });
+    match written {
+        Ok(()) => {
+            w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name));
+            Ok(to)
+        }
+        Err(e) if !replace && e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!("{} is already there: only the user replaces it", to.display())),
         Err(e) => {
             log::warn!("export commands failed: {} ({}): {}", set.name, to.display(), log_core::fail::describe(&e));
-            w.say(format!("Could not save {}: {e}", to.display()));
+            Err(format!("Could not save {}: {e}", to.display()))
         }
     }
 }
