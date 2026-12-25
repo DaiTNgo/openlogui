@@ -878,6 +878,7 @@ pub struct SpacesFile {
 /// Space; 1 had one list for the Project). An app of a lower version never
 /// writes over the file (`ConfigFile::version`). Raise it with every field or value
 /// an app without it would lose by reading the file and writing it again.
+/// `tests/spaces_fields.txt` lists the fields; a test of `store.rs` fails when they change.
 pub const SPACES_VERSION: u32 = 2;
 
 /// The name of the Highlight Template that takes the Project's list when no
