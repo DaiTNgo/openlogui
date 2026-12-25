@@ -14,3 +14,5 @@ The Columns section only switched columns on and off. Widths were reachable only
 - No reordering: columns keep the order of the Log Format, then the Detected Fields switched on (ADR-0021). Dragging rows was tried and removed.
 - No sorting: lines stay in the Row Order.
 - Values show as stored (ADR-0007): no per-column display format.
+
+_Added 2026-12-25:_ The panel's first row is "Line numbers", which is no column: it shows or hides the numbers of the Gutter in both views, for every Log Space (kept in the app's settings file, with no row in Settings). It has no width, and "Show all" leaves it as it is.

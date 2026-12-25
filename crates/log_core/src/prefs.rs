@@ -166,8 +166,11 @@ pub const SEARCH_HIGHLIGHT: &str = "searchHighlight";
 /// Pretty of the Inspector (its header's switch), kept like a setting but
 /// with no row in Settings.
 pub const INSPECTOR_PRETTY: &str = "inspectorPretty";
+/// The Gutter shows no line numbers (the "Line numbers" switch of the Columns
+/// panel is off), in every Log Space; no row in Settings.
+pub const LINE_NUMBERS_HIDDEN: &str = "lineNumbersHidden";
 /// The on/off values kept that are no settings (off unless kept).
-const REMEMBERED: &[&str] = &[INSPECTOR_PRETTY];
+const REMEMBERED: &[&str] = &[INSPECTOR_PRETTY, LINE_NUMBERS_HIDDEN];
 
 /// Where Device Files downloads to (Settings › Devices); empty: `~/Downloads`.
 pub const DOWNLOAD_DIR: &str = "downloadDir";
@@ -562,6 +565,9 @@ mod tests {
         let mut p = p;
         p.set(INSPECTOR_PRETTY, "false".into());
         assert!(!p.is_changed(INSPECTOR_PRETTY));
+        assert!(def_of(LINE_NUMBERS_HIDDEN).is_none() && !p.switch(LINE_NUMBERS_HIDDEN), "line numbers show unless hidden");
+        p.set(LINE_NUMBERS_HIDDEN, "true".into());
+        assert_eq!(p.changed().iter().filter(|(k, _)| k == LINE_NUMBERS_HIDDEN).count(), 1);
     }
 
     #[test]

@@ -96,7 +96,7 @@ fn header_and_rows_scroll_sideways_with_bars_to_drag() {
     assert!((width("cell-time-1") - width("columns-head-time")).abs() < 1.0 && (width("cell-level-1") - width("columns-head-level")).abs() < 1.0);
     // MESSAGE as wide as the widest one ("api line 5 " and 3000 x's, 3011
     // characters), not as the whole line with its time and level.
-    let fixed = 80.0 + width("columns-head-time") + width("columns-head-level") + width("columns-head-module");
+    let fixed = width("gutter-1") + width("columns-head-time") + width("columns-head-level") + width("columns-head-module");
     let tight = fixed + 16.0 + 3012.0 * 7.3;
     assert!(header_w > view_w + 3000.0 && (header_w - tight).abs() < 2.0, "header {header_w} (tight {tight}) in a view of {view_w}");
 

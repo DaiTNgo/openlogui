@@ -5,7 +5,6 @@ use crate::kit::*;
 use nsh_base::theme;
 use crate::ws::*;
 use nsh_core::prelude::*;
-use crate::view::grid::COL_GUTTER;
 use crate::view::grid::column_header;
 
 /// The parts of a frame that tell the Main View's from a Focus Tab's: the
@@ -110,7 +109,7 @@ pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
     let time_x = computed(move || {
         let cols = crate::view::actions::view_cols(w);
         let at = cols.iter().position(|c| *c == ViewCol::Time)?;
-        Some(w.widths.with(|wd| COL_GUTTER + cols[..at].iter().map(|c| wd.of(c)).sum::<f32>() + wd.time - 1.0))
+        Some(w.widths.with(|wd| wd.gutter + cols[..at].iter().map(|c| wd.of(c)).sum::<f32>() + wd.time - 1.0))
     });
     view()
         .absolute()
@@ -139,7 +138,7 @@ pub(crate) fn col_rules(w: Ws, rows_h: impl Fn() -> f32 + 'static) -> View {
 /// Match in it seen). Never less than the view: MESSAGE then fills it.
 pub(crate) fn content_width(w: Ws) -> f32 {
     let wd = w.widths.get();
-    let fixed = COL_GUTTER + crate::view::actions::view_cols(w).iter().map(|c| wd.of(c)).sum::<f32>();
+    let fixed = wd.gutter + crate::view::actions::view_cols(w).iter().map(|c| wd.of(c)).sum::<f32>();
     let widest = w.file.with(|f| f.as_ref().map_or(0, |f| f.space.widest_message())) as f32;
     // MESSAGE's padding (8 on each side), and a character to spare.
     fixed + 2.0 * sp::MD + (widest + 1.0) * crate::kit::data_font::char_w()

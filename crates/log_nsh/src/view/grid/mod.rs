@@ -27,7 +27,7 @@ pub use list::{ROW_H, row_h};
 pub(crate) use list::{ListKind, row_list};
 pub(crate) use row::{Look, PaneRow, look_key, parsed_row};
 pub(crate) use ruler_lanes::{lane_color, level_totals, passing_rows, ruler, ruler_marker_hits};
-pub(crate) use widths::{COL_GUTTER, ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, column_width, late_tip, refresh_widths, set_width, toggle_fit};
+pub(crate) use widths::{ColWidths, FLOOR, LATE_MARK, WidthMemo, auto_fit, column_width, late_tip, line_numbers, refresh_widths, set_width, toggle_fit};
 
 /// The Parsed View: every row of the space shown, read a block at a time.
 pub fn grid(w: Ws) -> impl IntoElement {
@@ -37,7 +37,7 @@ pub fn grid(w: Ws) -> impl IntoElement {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use super::widths::{COL_DETECTED, shown_width};
+    use super::widths::{COL_DETECTED, gutter_digits, shown_width};
     use crate::files::reading::ParsedRowColors;
     use crate::kit::tokens::Palette;
     use crate::spaces::SharedSpace;
@@ -191,8 +191,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_gutter_has_room_for_an_even_number_of_digits_from_four() {
+        for (number, digits) in [(0, 4), (1, 4), (9_999, 4), (10_000, 6), (999_999, 6), (1_000_000, 8), (99_999_999, 8), (100_000_000, 10)] {
+            assert_eq!(gutter_digits(number), digits, "{number}");
+        }
+    }
+
+    #[test]
     fn a_column_is_found_by_its_key() {
-        let w = ColWidths { time: 1.0, source: 2.0, level: 3.0, module: 4.0, det: vec![("pid".into(), 5.0)] };
+        let w = ColWidths { gutter: 9.0, numbers: true, time: 1.0, source: 2.0, level: 3.0, module: 4.0, det: vec![("pid".into(), 5.0)] };
         let by_key: Vec<f32> = ["time", "source", "level", "module", "pid", "other"].iter().map(|k| w.of_key(k)).collect();
         assert_eq!(by_key, vec![1.0, 2.0, 3.0, 4.0, 5.0, COL_DETECTED]);
         assert_eq!(w.of(&ViewCol::Field("pid".into())), w.of_key("pid"));

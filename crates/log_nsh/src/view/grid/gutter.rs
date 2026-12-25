@@ -9,7 +9,6 @@ use crate::marks::GutterDrag;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use std::sync::Arc;
-use crate::view::grid::COL_GUTTER;
 use crate::view::grid::list::RowId;
 
 /// The + in the gutter's 16 pt Bookmark button: between the `size::ICON_*`
@@ -139,7 +138,8 @@ pub(crate) fn gutter_number(w: Ws, n: usize, in_pane: bool) -> (usize, u64) {
 }
 
 /// The gutter of the line at `at` in the list (row `n`, shown as `number`):
-/// the Error / Warn triangle, then the number, right-aligned. A click or a
+/// the Error / Warn triangle, then the number, right-aligned (none while line
+/// numbers are off: its label says it). A click or a
 /// drag selects whole lines (Shift-click a range, ⌘-click one more);
 /// hovering shows a + that bookmarks the line.
 #[allow(clippy::too_many_arguments)]
@@ -148,16 +148,19 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let hover = g.hover;
     let picked = move || lines.with(|v| v.binary_search(&n).is_ok());
     let pre = if g.pane { "fp-" } else { "" };
+    // The row reads the widths too, so it is built again when either changes.
+    let (wide, numbers) = w.widths.with(|wd| (wd.gutter, wd.numbers));
     let g_view = view()
-        .w(px(COL_GUTTER))
+        .w(px(wide))
         .h_full()
         .flex_none()
         .flex_row()
         .items_center()
         .gap_1()
-        .when(marker.is_some(), |v| v.pl_1p5())
+        // Without numbers the triangle is right of the +, not under it.
+        .when(marker.is_some(), |v| if numbers { v.pl_1p5() } else { v.pl_5() })
         .when(marker.is_none(), |v| v.pl_4())
-        .pr_2()
+        .when(numbers, |v| v.pr_2())
         .relative()
         // Clear unless the line is picked: the row's ground (hover, current, a Highlight Rule) shows through.
         .bg(move || if picked() { theme().primary_soft() } else { AdaptiveColor::TRANSPARENT })
@@ -166,7 +169,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .border_r_1()
         .border_color(if s.current { theme().primary } else { theme().line_faint() })
         .cursor_pointer()
-        .label("Click, drag or Shift-click to select lines")
+        .label(if numbers { "Click, drag or Shift-click to select lines".to_string() } else { format!("Line {number}. Click, drag or Shift-click to select lines") })
         .row_id(|| format!("{pre}gutter-{}", n + 1))
         .on_press(move |e: &PressEvent| {
             let (m, p) = (e.modifiers, crate::files::paths::Platform::current());
@@ -229,5 +232,5 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .on_press(move || g.bookmark(w, n))
                 .child(icon(Lucide::Plus, PLUS_ICON).text_color(theme().background))
         }))
-        .child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { theme().faint() }))
+        .when(numbers, move |v| v.child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { theme().faint() })))
 }

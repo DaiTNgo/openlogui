@@ -7,7 +7,6 @@ use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use crate::view::grid::COL_GUTTER;
 
 /// The Column Header of the Main View (`id` "columns") or of the Bottom
 /// View ("fp-columns"): the same columns, in the same order. A right click
@@ -57,7 +56,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
         .border_b(px(1.0))
         .border_color(theme().border)
         .test_id(id)
-        .child(view().w(px(COL_GUTTER)).flex_none());
+        .child(view().w(move || px(w.widths.with(|wd| wd.gutter))).flex_none());
     let head_id = |key: &str| format!("{id}-head-{key}");
     for c in layout {
         let tag = if matches!(c, ViewCol::Detected(_)) { "detected" } else { "" };
@@ -82,7 +81,7 @@ pub(crate) fn column_header(w: Ws, layout: &[ViewCol], hidden: usize, id: &'stat
     // both sides of each divider. A right click on one is on its column's header.
     for (i, c) in layout.iter().enumerate() {
         let upto = layout[..=i].to_vec();
-        let edge = move || COL_GUTTER + w.widths.with(|all| upto.iter().map(|c| all.of(c)).sum::<f32>());
+        let edge = move || w.widths.with(|all| all.gutter + upto.iter().map(|c| all.of(c)).sum::<f32>());
         h = h.child(menu(crate::view::columns::handle(w, id, c.key(), edge), c.key().to_string(), *c != ViewCol::Time));
     }
     h

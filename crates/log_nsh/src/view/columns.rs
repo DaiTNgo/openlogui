@@ -7,7 +7,7 @@
 //! Auto-fit All" and the header's "Auto-fit all columns" give every width back
 //! to Auto-fit (`grid::auto_fit`). Spec `column-resize`.
 
-use crate::view::grid::{self, COL_GUTTER, FLOOR};
+use crate::view::grid::{self, FLOOR};
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -172,7 +172,7 @@ fn cancel() {
 
 /// Where column `key` starts in the content of its view: past the Gutter and the columns before it.
 fn left_of(w: Ws, key: &str) -> f32 {
-    let mut x = COL_GUTTER;
+    let mut x = w.widths.with_untracked(|wd| wd.gutter);
     for c in crate::view::actions::view_cols(w) {
         if c.key() == key {
             break;

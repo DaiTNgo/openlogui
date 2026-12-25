@@ -19,7 +19,6 @@ use nsh_base::theme;
 use crate::command::ctx::{Ctx, NO_LOG};
 use log_core::duration_fmt::format_duration;
 use crate::kit::*;
-use crate::view::grid::COL_GUTTER;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use crate::files::reading::{ERROR_MARK, GoTo, clock, fmt_clock, parse_go_to};
@@ -175,9 +174,9 @@ pub fn row_gap(sp: &SharedSpace, n: usize, time: &str, threshold_s: u64) -> Opti
 }
 
 /// The Time Gap mark: a 1 px rule along the row's top edge and its label
-/// over it, starting where the gutter ends, so it never covers a line number.
+/// over it, starting where the gutter ends (`gutter_w`), so it never covers a line number.
 /// It covers the start of the TIMESTAMP cell (the date).
-pub fn gap_mark(label: String, n: usize) -> View {
+pub fn gap_mark(label: String, n: usize, gutter_w: f32) -> View {
     view()
         .absolute()
         .left(px(0.0))
@@ -191,7 +190,7 @@ pub fn gap_mark(label: String, n: usize) -> View {
         .child(
             view()
                 .absolute()
-                .left(px(COL_GUTTER))
+                .left(px(gutter_w))
                 .top(px(0.0))
                 .px_1()
                 .test_id(&format!("gap-label-{}", n + 1))

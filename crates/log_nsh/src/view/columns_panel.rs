@@ -1,5 +1,5 @@
 //! The Columns panel of the right dock: the Log Format the columns come from,
-//! then one row per column (and per Detected Field) with its switch and its
+//! the switch of the Gutter's line numbers (every Log Space's), then one row per column (and per Detected Field) with its switch and its
 //! width. TIMESTAMP and MESSAGE always show.
 //! A Detected Field says one of its values, so it can be judged while off.
 
@@ -67,7 +67,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         let _ = shape.get();
         let (c, fields, m) = (cols.get_untracked(), fmt.get(), merged.get());
         let listed = log_core::view_cols::Cols::listed(&fields, m);
-        let mut list = compact_card().in_dock();
+        let mut list = compact_card().in_dock().child(line_numbers_row(w));
         for x in listed {
             list = list.child(match &x {
                 ViewCol::Time => always(rows, "time", "TIMESTAMP", "col-time"),
@@ -85,6 +85,12 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
         list.child(always(rows, "message", "MESSAGE", "col-message"))
     });
     view().child(head).child(dock_body().child(format_row).child(fixed).child(detected(rows, fmt)))
+}
+
+/// "Line numbers": the Gutter's, no column (no width; "Show all" leaves it).
+fn line_numbers_row(w: Ws) -> View {
+    let sw = switch("Line numbers", "col-line-numbers").checked(move || grid::line_numbers(w)).on_change(move |on: bool| crate::view::actions::show_line_numbers(w, on));
+    list_row("col-row-line-numbers").passive().face().child(ui("Line numbers").flex_1().text_color(theme().foreground)).child(sw)
 }
 
 /// TIMESTAMP or MESSAGE: no switch. MESSAGE takes the rest of the width.
