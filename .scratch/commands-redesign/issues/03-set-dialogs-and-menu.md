@@ -6,7 +6,7 @@ Today both unfold in the middle of the list and push the rows down. "None ticked
 
 **Blocked by:** 02
 
-**Status:** done 2026-12-25 on `claude/commands-redesign`, not merged
+**Status:** done 2026-12-25 on `claude/commands-redesign`, merged into local main
 
 - [x] A Set's menu: New Command in this Set…, Edit Set… | Open its file, Export file…, Copy as text | and for a named Set, Remove from this Project, Delete Set. "Open" only when the file is there. Built in has no menu
 - [x] New Set (from ▾, "New Set…" of a Move to Set menu, and "Commands: Add Set…" with no name): Name, Runs on, Cancel, Create Set. A name that is taken or cannot be a file name is said under the field, in room kept for it

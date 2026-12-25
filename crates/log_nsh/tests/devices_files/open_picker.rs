@@ -406,11 +406,11 @@ fn the_open_menu_shows_one_section_of_the_start_list() {
 
     // ---- The ▾ names the quick ways; a section row opens the picker on it alone.
     press(&mut app, "open-files-more");
-    for row in ["browse", "folder", "servers", "android", "terminal", "browser"] {
+    for row in ["browse", "servers", "android", "terminal", "browser"] {
         assert!(shows(&app, &format!("id:open-menu-{row}")), "the menu has {row}: {:?}", texts(&app));
     }
-    // The open dialog takes files or folders, so a folder has its row; nothing repeats the picker.
-    for row in ["recent", "quick"] {
+    // A folder opens from the start page or by a drop; nothing repeats the picker.
+    for row in ["folder", "recent", "quick"] {
         assert!(!shows(&app, &format!("id:open-menu-{row}")), "no {row}: {:?}", texts(&app));
     }
     app.press_key("escape").unwrap();
