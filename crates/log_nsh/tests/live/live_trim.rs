@@ -1,0 +1,297 @@
+//! A trim of the Live Window (its oldest lines leave) while the app is used, with more new lines in
+//! the same batch than the list looks around for a row (`flood-interactions`; headless, over a
+//! `FakeRemote`): Follow stays on, the line read stays, a gutter drag and a line's menu go on, the
+//! Focus neither goes empty nor moves, and what is copied is what was selected last. And the Follow
+//! button is the same one from batch to batch.
+
+use log_core::device::{self, FakeRemote, Store};
+use log_core::remote::server::{AuthMethod, Server, ServerStore};
+use nsh_core::element::Root;
+use nsh_core::geometry::{Points, Size, point};
+use nsh_core::platform::{Environment, Idiom, Os};
+use nsh_engine::EngineConfig;
+use nsh_testing::Headless;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const APP: &str = "/var/log/api/app.log";
+/// The Live Window: past 4 096 rows, where the list no longer compares every row.
+const WINDOW: usize = 5000;
+
+struct Stream {
+    app: Headless,
+    fake: Arc<FakeRemote>,
+    sent: usize,
+    _root: Temp,
+}
+
+struct Temp(std::path::PathBuf);
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn line(i: usize) -> String {
+    let level = if i.is_multiple_of(10) { "ERROR" } else { "INFO" };
+    format!("2026-12-08 {:02}:{:02}:{:02}.{:03} {level} api request {i} done and answered to the client that asked for it\n", 10 + i / 3_600_000, i / 60_000 % 60, i / 1000 % 60, i % 1000)
+}
+
+fn number(t: &str) -> Option<usize> {
+    t.split_once("request ")?.1.split(' ').next()?.parse().ok()
+}
+
+impl Stream {
+    fn start(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("log_nsh_live_trim_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cfg")).unwrap();
+        // SAFETY: set before the engine starts; tests take turns (`serial`).
+        unsafe {
+            std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
+            std::env::set_var(log_core::row_order::ENV_LIVE_ORDER, "received");
+        }
+        let mut servers = ServerStore::default();
+        servers.save(Server::new("prod-2", "10.20.4.12", "deploy", AuthMethod::Agent { socket: Default::default(), preferred_key: None })).unwrap();
+        servers.save_to(&root.join("cfg/servers.json")).unwrap();
+        let mut store = Store::load();
+        let mut p2 = store.devices().into_iter().find(|d| d.name == "prod-2").unwrap();
+        p2.default_logs = "/var/log/api/".into();
+        store.put("prod-2", &p2).unwrap();
+        std::fs::write(root.join("cfg/settings.tsv"), format!("liveWindow\t{WINDOW}\nfullRead\t{}\n", WINDOW * 4)).unwrap();
+        let fake = FakeRemote::new();
+        fake.put(APP, &(0..WINDOW).map(line).collect::<String>());
+        device::set_remote(fake.clone() as Arc<dyn device::Remote>);
+        log_nsh::set_open_path(None);
+        let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+        config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+        config.viewport = Size { width: Points(1500.0), height: Points(900.0) };
+        config.environment.window = config.viewport;
+        let mut s = Stream { app: Headless::start(config).unwrap(), fake, sent: WINDOW, _root: Temp(root) };
+        s.wait(600);
+        s.app.press_key("mod+o").unwrap();
+        s.wait(200);
+        s.app.type_text("id:pk-input", "prod-2").unwrap();
+        s.until("listed", |s| s.app.screen().texts().contains(&"app.log"));
+        s.app.press("id:pk-follow").unwrap();
+        s.until("the newest line", |s| s.main().last().is_some_and(|r| r.1 == WINDOW - 1));
+        s.wait(500);
+        s
+    }
+
+    fn wait(&mut self, ms: u64) {
+        self.app.wait(Duration::from_millis(ms)).unwrap();
+    }
+
+    fn until(&mut self, what: &str, f: impl Fn(&Stream) -> bool) {
+        for _ in 0..200 {
+            if f(self) {
+                return;
+            }
+            self.app.next_change(Duration::from_millis(30)).unwrap();
+        }
+        panic!("never: {what}\n{:?}", self.app.screen().texts());
+    }
+
+    fn shows(&self, id: &str) -> bool {
+        self.app.screen().count(&format!("id:{id}")).unwrap_or(0) > 0
+    }
+
+    /// The whole rows in sight of the list `list` whose cells are `cell`N: (N, the request, its top).
+    fn rows(&self, list: &str, cell: &str) -> Vec<(usize, usize, f32)> {
+        let Some(b) = self.app.screen().layout(&format!("id:{list}")).ok().flatten().map(|l| l.bounds) else { return Vec::new() };
+        let (top, end) = (b.origin.y.0, b.origin.y.0 + b.size.height.0);
+        let mut v: Vec<_> = self
+            .app
+            .screen()
+            .layout_nodes()
+            .into_iter()
+            .filter(|n| !n.hidden && n.bounds.origin.y.0 >= top && n.bounds.origin.y.0 + n.bounds.size.height.0 <= end)
+            .filter_map(|n| Some((n.test_id.as_deref()?.strip_prefix(cell)?.parse::<usize>().ok()?, n.bounds.origin.y.0)))
+            .filter_map(|(n, y)| Some((n, number(self.app.screen().match_texts(&format!("id:{cell}{n}")).ok()?.first()?)?, y)))
+            .collect();
+        v.sort_by(|a, b| a.2.total_cmp(&b.2));
+        v
+    }
+
+    fn main(&self) -> Vec<(usize, usize, f32)> {
+        self.rows("grid", "msg-")
+    }
+
+    fn focus(&self) -> Vec<(usize, usize, f32)> {
+        self.rows("fp-list", "fp-msg-")
+    }
+
+    fn held(&self) -> usize {
+        let t = self.app.screen().accessibility(Some("id:info")).ok().flatten().map(|i| i.name).unwrap_or_default();
+        t.split(" line").next().unwrap_or("").rsplit("of ").next().unwrap_or("").chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0)
+    }
+
+    fn grow(&mut self, lines: usize) {
+        self.fake.grow(APP, &(self.sent..self.sent + lines).map(line).collect::<String>());
+        self.sent += lines;
+    }
+
+    /// 600 new lines and the oldest 600 gone, in one batch; `each` is asked at every change meanwhile.
+    fn trim(&mut self, each: impl FnMut(&Stream)) {
+        self.trim_with(600, each);
+    }
+
+    /// `lines` new lines that fill the Live Window past its limit, in one batch.
+    fn trim_with(&mut self, lines: usize, mut each: impl FnMut(&Stream)) {
+        self.grow(lines);
+        let t = Instant::now();
+        let mut done = None;
+        while done.is_none_or(|d: Instant| d.elapsed() < Duration::from_millis(700)) {
+            assert!(t.elapsed() < Duration::from_secs(10), "no trim: {} lines", self.held());
+            self.app.next_change(Duration::from_millis(20)).unwrap();
+            each(self);
+            // The status bar counts the build's rows, or the lines selected: then the caller looks at the rows' numbers.
+            let selected = self.held() < 100;
+            if done.is_none() && (t.elapsed() > Duration::from_millis(300) && self.held() == WINDOW || selected && t.elapsed() > Duration::from_millis(900)) {
+                done = Some(Instant::now());
+            }
+        }
+    }
+
+    fn up(&mut self, list: &str, rows: f32) {
+        self.app.wheel(&format!("id:{list}"), point(Points(0.0), Points(-log_nsh::view::ROW_H * rows))).unwrap();
+        self.wait(300);
+    }
+
+    fn copied(&mut self) -> Vec<Option<usize>> {
+        self.app.set_clipboard(None);
+        self.app.press_key("mod+c").unwrap();
+        self.wait(150);
+        self.app.screen().clipboard().unwrap_or_default().lines().map(number).collect()
+    }
+}
+
+#[test]
+fn follow_stays_on_over_trims() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("follow");
+    assert!(s.shows("live-following"));
+    // Many lines leave and few come in the same batch (a steady stream), then as many as leave.
+    for (before, with) in [(450, 100), (480, 40), (0, 600), (0, 1500)] {
+        if before > 0 {
+            s.grow(before);
+            s.until("held past the Live Window", |s| s.held() == WINDOW + before);
+            s.wait(300);
+        }
+        s.trim_with(with, |s| assert!(s.shows("live-following") && !s.shows("live-follow"), "Follow went off by itself: +{before} +{with}"));
+        let last = s.sent - 1;
+        s.until("the newest line shows", |s| s.main().last().is_some_and(|r| r.1 == last));
+        assert!(s.shows("live-following"));
+    }
+}
+
+#[test]
+fn the_line_read_and_a_gutter_drag_stay_over_a_trim() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("read");
+    s.up("grid", 60.0);
+    let (_, top, y) = s.main()[0];
+    s.trim(|s| assert_eq!(s.main().first().map(|r| (r.1, r.2)), Some((top, y)), "the line at the top moved"));
+    assert!(s.shows("live-follow"), "Follow came back by itself");
+    // A drag held over the next trim selects the lines it was drawn over.
+    let v = s.main();
+    let want: Vec<_> = v[4..=9].iter().map(|r| Some(r.1)).collect();
+    s.app.drag_and_hold(&format!("id:gutter-{}", v[4].0), point(Points(0.0), Points(v[9].2 - v[4].2)), Default::default()).unwrap();
+    s.trim(|_| {});
+    let now = s.main().into_iter().find(|r| Some(r.1) == want[0]).expect("still in view");
+    assert_eq!((now.0, now.2), (v[4].0 - 600, v[4].2), "a trim, and the line did not move");
+    s.app.drop_held().unwrap();
+    s.wait(200);
+    assert_eq!(s.copied(), want);
+}
+
+#[test]
+fn a_lines_menu_stays_open_over_a_trim() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("menu");
+    s.up("grid", 60.0);
+    let (row, request, _) = s.main()[8];
+    s.app.right_click(&format!("id:msg-{row}")).unwrap();
+    s.wait(200);
+    s.trim(|s| assert!(s.app.menu().is_some(), "the menu closed by itself"));
+    s.app.set_clipboard(None);
+    s.app.choose_menu_item("Copy line").unwrap();
+    s.wait(200);
+    assert_eq!(number(s.app.screen().clipboard().unwrap_or_default()), Some(request));
+}
+
+#[test]
+fn the_follow_button_is_the_same_one_over_batches() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("button");
+    s.up("grid", 60.0);
+    let node = |s: &Stream| s.app.screen().layout_nodes().into_iter().find(|n| n.test_id.as_deref() == Some("live-follow")).map(|n| n.id);
+    let button = node(&s);
+    assert!(button.is_some());
+    s.grow(20);
+    s.until("counted", |s| s.app.screen().texts().contains(&"Follow ↓ 20 new"));
+    s.grow(20);
+    s.until("counted on", |s| s.app.screen().texts().contains(&"Follow ↓ 40 new"));
+    assert_eq!(node(&s), button, "made again by a batch");
+    // A batch lands while it is down.
+    s.app.drag_and_hold("id:live-follow", point(Points(0.0), Points(0.0)), Default::default()).unwrap();
+    s.grow(20);
+    s.until("counted under the pointer", |s| s.app.screen().texts().contains(&"Follow ↓ 60 new"));
+    s.app.drop_held().unwrap();
+    s.until("following", |s| s.shows("live-following"));
+}
+
+/// The Focus of `set`: never empty and never other lines over a trim, at its end and scrolled up.
+fn focus_over_trims(name: &str, set: impl Fn(&mut Stream)) {
+    let mut s = Stream::start(name);
+    set(&mut s);
+    s.until("the Focus lists its lines", |s| s.focus().len() > 3 && s.focus().iter().all(|r| r.1 % 10 == 0));
+    s.trim(|s| {
+        let v = s.focus();
+        assert!(!v.is_empty() && v.iter().all(|r| r.1 % 10 == 0), "at its end: {v:?}");
+    });
+    s.up("fp-list", 20.0);
+    let (_, top, y) = s.focus()[0];
+    s.trim(|s| assert_eq!(s.focus().first().map(|r| (r.1, r.2)), Some((top, y)), "scrolled up"));
+}
+
+#[test]
+fn the_focus_of_a_filter_stays_over_trims() {
+    let _serial = crate::serial();
+    focus_over_trims("filter", |s| {
+        if !s.shows("fcol-level") {
+            s.app.press("id:panel-filter").unwrap();
+        }
+        s.until("the Filter panel", |s| s.shows("fcol-level"));
+        s.app.press("id:fcol-level").unwrap();
+        s.until("its values", |s| s.shows("fval-level-error"));
+        s.app.press("id:fval-level-error").unwrap();
+    });
+}
+
+#[test]
+fn the_focus_of_a_search_stays_over_trims() {
+    let _serial = crate::serial();
+    focus_over_trims("search", |s| s.app.type_text("id:search", "ERROR").unwrap());
+}
+
+#[test]
+fn copy_gives_the_lines_selected_after_a_trim_not_text_selected_before_it() {
+    let _serial = crate::serial();
+    let mut s = Stream::start("copy");
+    s.up("grid", 60.0);
+    let (row, request, _) = s.main()[6];
+    s.app.drag(&format!("id:msg-{row}"), point(Points(-1000.0), Points(0.0)), Default::default()).unwrap();
+    assert_eq!(s.copied(), vec![Some(request)], "the text selected");
+    // Many lines leave and few come: the cell stays, its line has another number.
+    s.grow(450);
+    s.wait(600);
+    s.trim_with(100, |_| {});
+    let v = s.main();
+    let want: Vec<_> = v[4..=9].iter().map(|r| Some(r.1)).collect();
+    s.app.drag(&format!("id:gutter-{}", v[4].0), point(Points(0.0), Points(v[9].2 - v[4].2)), Default::default()).unwrap();
+    s.wait(200);
+    assert_eq!(s.copied(), want);
+}

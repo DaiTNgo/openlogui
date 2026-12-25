@@ -469,7 +469,6 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
         if paused.get() != Some(false) {
             return view();
         }
-        let unseen = w.live.unseen.get();
         let mark = if w.live.at_end.get() {
             if compact.get() {
                 bar_mark(Lucide::ArrowDownToLine, "Following", theme().ok_text(), theme().ok_soft(), "live-following")
@@ -477,11 +476,16 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
                 chip("Following", theme().ok_text(), theme().ok_soft()).test_id("live-following")
             }
         } else {
-            let label = if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() };
+            // Bound, not read here: each batch changes the count, and a button made again under
+            // the pointer loses the press.
+            let label = move || {
+                let unseen = w.live.unseen.get();
+                if unseen > 0 { format!("Follow ↓ {} new", grouped(unseen)) } else { "Follow ↓".to_string() }
+            };
             let back = if compact.get() {
-                ibtn(Lucide::ArrowDown, format!("{label} — back to the newest line"), "live-follow").tone(BtnTone::Accent)
+                ibtn(Lucide::ArrowDown, "Follow: back to the newest line", "live-follow").name(move || SharedString::from(format!("{} — back to the newest line", label()))).tone(BtnTone::Accent)
             } else {
-                link_btn(label, "live-follow").name("Follow: back to the newest line")
+                link_btn(move || SharedString::from(label()), "live-follow").name("Follow: back to the newest line")
             };
             back.on_press(move || super::follow_end(w))
         };

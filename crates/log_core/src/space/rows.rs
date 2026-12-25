@@ -7,6 +7,34 @@ use crate::view_data::BoundRows;
 use super::space::Space;
 use super::space::SpaceFile;
 
+/// The rows a trim of the Live Window took from a build ([`Space::rows_trimmed`]), ascending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trimmed {
+    rows: Vec<usize>,
+}
+
+impl Trimmed {
+    /// Where row `n` of the older build is now; `None`: it left.
+    pub fn now_at(&self, n: usize) -> Option<usize> {
+        self.rows.binary_search(&n).err().map(|gone| n - gone)
+    }
+
+    /// `rows` (ascending) as they are numbered now, without those that left.
+    pub fn now_of(&self, rows: &[usize]) -> Vec<usize> {
+        let mut gone = 0;
+        let mut out = Vec::with_capacity(rows.len());
+        for &n in rows {
+            while self.rows.get(gone).is_some_and(|&g| g < n) {
+                gone += 1;
+            }
+            if self.rows.get(gone) != Some(&n) {
+                out.push(n - gone);
+            }
+        }
+        out
+    }
+}
+
 impl Space {
     pub fn len(&self) -> usize {
         self.view.len()
@@ -184,6 +212,46 @@ impl Space {
             Some((uid, first)) => (uid, first + line as i64),
             None => (f as u64, line as i64),
         })
+    }
+
+    /// The rows of `before`, an older build of this Live Log Space, that a trim of the Live Window
+    /// took: the first lines of its files. `None` when no line left that way, or when the rows that
+    /// stayed are not this build's first rows in the same order (lines merged in among them, another
+    /// Row Order, older lines loaded). Costs the rows down to the last one that left.
+    pub fn rows_trimmed(&self, before: &Space) -> Option<Trimmed> {
+        if self.files.len() != before.files.len() {
+            return None;
+        }
+        let mut left = Vec::with_capacity(self.files.len());
+        for (old, new) in before.files.iter().zip(&self.files) {
+            let ((was, from), (is, to)) = (old.row_key?, new.row_key?);
+            if was != is || to < from {
+                return None;
+            }
+            left.push(((to - from) as usize).min(old.line_count()));
+        }
+        let total: usize = left.iter().sum();
+        if total == 0 {
+            return None;
+        }
+        let mut rows = Vec::with_capacity(total);
+        for n in 0..before.len() {
+            if rows.len() == total {
+                break;
+            }
+            if before.at(n).is_some_and(|(f, line)| line < left[f]) {
+                rows.push(n);
+            }
+        }
+        let trimmed = Trimmed { rows };
+        // The last row that stayed is where it must be when nothing came in above it; a few
+        // others, against another order of the same rows.
+        let len = before.len();
+        let stayed = len.checked_sub(trimmed.rows.len()).filter(|&n| n > 0)?;
+        let last = (0..len).rev().find(|n| trimmed.rows.binary_search(n).is_err())?;
+        let step = (len / 16).max(1);
+        let same = |n: usize| trimmed.now_at(n).is_none_or(|to| before.row_key(n) == self.row_key(to));
+        (trimmed.now_at(last) == Some(stayed - 1) && same(last) && (0..len).step_by(step).all(same)).then_some(trimmed)
     }
 
     /// Rows `from..from + count`, parsed (time, level, tag, message, source).
