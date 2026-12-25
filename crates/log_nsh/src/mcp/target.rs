@@ -172,7 +172,9 @@ impl Calls {
         if dormant {
             let actor = actor_of(w, t.group);
             match kind {
-                SpaceKind::Live => acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space))),
+                SpaceKind::Live => {
+                    acting(Some(&actor), || crate::spaces::quietly(|| crate::live::reopen(w, t.space)));
+                }
                 SpaceKind::Static => crate::spaces::open::read_quietly(w, Some(t.space),
                     Vec::new(),
                     None,

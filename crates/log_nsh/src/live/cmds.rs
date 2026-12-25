@@ -690,7 +690,15 @@ fn follow_logcat(cx: &Ctx) -> Result<Value, String> {
     }
     let into = live_space_arg(cx, "space")?;
     let id = super::follow_with(w, &d.name, vec![(log_core::device::Follow::Logcat(spec), None)], into, None, true);
+    if id.is_none() {
+        return Err(not_followed(w));
+    }
     Ok(json!({ "device": d.name, "space": id }))
+}
+
+/// Why following just now opened nothing, as the status bar says it.
+fn not_followed(w: crate::ws::Ws) -> String {
+    w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone())).unwrap_or_else(|| "nothing could be followed".into())
 }
 
 /// The Live Log Space `name` gives, if it does (it must be one).
@@ -750,6 +758,9 @@ fn open_remote(cx: &Ctx) -> Result<Value, String> {
         let start = text_of(cx, "start_from").filter(|t| !t.is_empty());
         let what = files.iter().map(|f| (log_core::device::Follow::File(f.clone()), start.clone())).collect();
         let id = super::follow_with(w, me, what, into, name.clone(), true);
+        if id.is_none() {
+            return Err(not_followed(w));
+        }
         if let (Some(id), Some(c)) = (id, choice) {
             super::set_format(w, id, c);
         }

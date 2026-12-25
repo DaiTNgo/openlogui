@@ -74,6 +74,12 @@ pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
             }
         };
         for s in sources {
+            // Followed by the user's choice again: its Live Glob may bring it again.
+            v[at].taken_out.retain(|(d, p)| match &s {
+                SourceSpec::RemoteFile { device, path, .. } => d != device || p != path,
+                SourceSpec::LiveGlob { device, dir, pattern, .. } => d != device || !super::edit::matches(dir, pattern, p),
+                _ => true,
+            });
             if !v[at].sources.iter().any(|k| k.same_as(&s)) {
                 v[at].sources.push(s);
             }
@@ -88,10 +94,20 @@ pub fn keep_sources(w: Ws, id: u64, name: &str, sources: Vec<SourceSpec>) {
 /// (watching for new ones unless it is stopped; a stopped one reads only
 /// the files it had that are still there). A Device that cannot be reached
 /// shows as any lost connection does, with Retry.
-pub fn reopen(w: Ws, id: u64) {
+///
+/// Run by an agent, each of its Devices must let agents use it, whatever
+/// Command leads here; else nothing opens, and the status bar (and so the
+/// Command's answer) says why. Whether it opened.
+pub fn reopen(w: Ws, id: u64) -> bool {
+    if let Err(why) = agent_may_reopen(w, id) {
+        let name = crate::spaces::show::name_of(w, id).unwrap_or_default();
+        log::info!("Live Log Space {id} not opened again for an agent: {why}");
+        w.say(format!("{name} is not opened: {why}"));
+        return false;
+    }
     // A Dormant one that kept its lines shows them at once and reads on.
     wake_space(w, id);
-    let Some((name, sources)) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| (e.name.clone(), e.sources.clone()))) else { return };
+    let Some((name, sources)) = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| (e.name.clone(), e.sources.clone()))) else { return false };
     let mut by_device: Vec<(String, Vec<(Follow, Option<String>)>)> = Vec::new();
     let mut globs = Vec::new();
     let mut browsers: Vec<SourceSpec> = Vec::new();
@@ -124,7 +140,7 @@ pub fn reopen(w: Ws, id: u64) {
     }
     if by_device.is_empty() && globs.is_empty() && browsers.is_empty() && terminals.is_empty() {
         w.say(format!("Could not open {name}: it follows nothing"));
-        return;
+        return false;
     }
     for folder in terminals {
         terminal::reopen(w, id, folder);
@@ -141,6 +157,19 @@ pub fn reopen(w: Ws, id: u64) {
         log::warn!("Browser Console sources not started in Live Log Space {id}: {e}");
         w.say(e);
     }
+    true
+}
+
+/// Whether what runs now may open the Live Log Space `id` again: an agent
+/// needs Allow devices and the box of each Device it connects to; the user
+/// needs nothing.
+pub(crate) fn agent_may_reopen(w: Ws, id: u64) -> Result<(), String> {
+    if crate::ws::agent_acts() {
+        for d in reopen_devices(w, id) {
+            crate::devices::cmds::agent_gate(w, Some(d.as_str()))?;
+        }
+    }
+    Ok(())
 }
 
 /// The Live Log Space `id` stops reading (its last tab closed, or it was
@@ -320,7 +349,8 @@ pub(super) fn sources_devices(w: Ws, id: u64) -> Vec<String> {
                         | SourceSpec::RemoteCommand { device, .. }
                         | SourceSpec::LiveGlob { device, .. }
                         | SourceSpec::BrowserTab { device, .. }
-                        | SourceSpec::UrlPattern { device, .. } => Some(device.clone()),
+                        | SourceSpec::UrlPattern { device, .. }
+                        | SourceSpec::Logcat { device, .. } => Some(device.clone()),
                         _ => None,
                     })
                     .collect()

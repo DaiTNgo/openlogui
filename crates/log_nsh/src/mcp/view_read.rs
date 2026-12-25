@@ -267,7 +267,7 @@ pub fn undo(w: Ws) -> Value {
     json!({ "depth": depth, "label": note.unwrap_or_else(|| format!("Last change to {area}")), "area": area })
 }
 
-/// What the rows `rows` of Log Space `space` carry that `read_rows` shows with `decor`: Markers (byte range of
+/// What the rows `rows` of what `space` names (`SharedSpace::key`, as Markers, Bookmarks and paints keep it) carry that `read_rows` shows with `decor`: Markers (byte range of
 /// the line, color, who), Text Highlights (the stretches they paint now), the Highlight Rule that colors the row
 /// in View `view` (its id from `highlight_rules`, and the color), and the Bookmarks that hold it (id and list).
 /// A row with nothing gives no entry. `sp` is the Log Space read, for the lines' text.

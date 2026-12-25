@@ -181,14 +181,14 @@ async fn take(ui: &WsHandle, space: Option<u64>, target: Option<String>, group: 
         return Err("`searched` needs `target`: the View (one of your Agent Tab ids, or \"user\") whose Search to follow".into());
     }
     ui.on_ui(move |w| -> Result<Taken, String> {
-        let Some(t) = target else { return find_space(w, space).map(|s| (s.space, None, Where { space: s.id, view: None })) };
+        let Some(t) = target else { return find_space(w, space).map(|s| (s.space.clone(), None, Where { space: s.key(), view: None })) };
         let on = resolve(w, Some(&t), group.as_deref(), false)?;
         if on.user && w.page.with_untracked(|p| p.is_some()) {
             return Err(format!("No log tab is shown (the app shows {}): give `space`, an id from get_state", w.page.with_untracked(|p| p.as_ref().map(|p| p.label())).unwrap_or_default()));
         }
         let v = crate::view::actions::view(w, on.view).ok_or("There is no such Agent Tab: it was closed (list_tabs gives your group's tabs)")?;
         let sp = v.file.get_untracked().ok_or("This tab has no lines yet: its Log Space is still being read")?;
-        let at = Where { space: sp.id, view: Some(on.view) };
+        let at = Where { space: sp.key(), view: Some(on.view) };
         let key = sp.key();
         let pass = if filtered { v.passing_rows(key)? } else { None };
         if !searched {

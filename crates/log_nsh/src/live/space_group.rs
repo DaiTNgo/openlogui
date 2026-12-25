@@ -436,10 +436,8 @@ fn open_file_alone(cx: &Ctx) -> Result<Value, String> {
 /// A Live Log Space nothing reads is followed again when it shows, which
 /// connects to its Devices: an agent needs Allow devices and each one's box.
 pub(crate) fn gate_reopen(cx: &Ctx, id: u64) -> Result<(), String> {
-    if cx.actor.is_some() && (crate::live::is_asleep(id) || crate::spaces::show::loaded_space_untracked(cx.w, id).is_none()) {
-        for d in crate::live::reopen_devices(cx.w, id) {
-            crate::devices::cmds::agent_gate(cx.w, Some(d.as_str()))?;
-        }
+    if crate::live::is_asleep(id) || crate::spaces::show::loaded_space_untracked(cx.w, id).is_none() {
+        crate::live::agent_may_reopen(cx.w, id)?;
     }
     Ok(())
 }

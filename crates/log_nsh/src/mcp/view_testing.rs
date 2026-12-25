@@ -297,9 +297,15 @@ pub async fn run_command(view: Option<u32>, id: &str, args: serde_json::Value) -
         let view = view.map_or(ViewId::USER, ViewId);
         crate::palette::available(w, view, &c).map_err(str::to_string)?;
         crate::command::args::check(Some(&args), c.args)?;
-        c.call(&crate::command::ctx::Ctx::on(w, view, args, Some("test".into())))
+        // As `mcp::cmds` runs it: what it does knows that an agent acts.
+        crate::ws::acting(Some("test"), || c.call(&crate::command::ctx::Ctx::on(w, view, args, Some("test".into()))))
     })
     .await
+}
+
+/// The status bar's note now ("" with none).
+pub async fn note() -> String {
+    on_ui(|w| w.toast.with_untracked(|t| t.as_ref().map(|t| t.text.clone()).unwrap_or_default())).await
 }
 
 /// The tool `get_state` with `args`, as a client sends them.

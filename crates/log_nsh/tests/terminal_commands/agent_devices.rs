@@ -188,3 +188,98 @@ fn an_agent_takes_out_a_file_a_live_glob_brought_and_opens_it_again_only_when_ev
     run(a, None, "workspace.next_tab", Value::Null).unwrap();
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The app with a Live Glob of prod-2 (a.log, b.log) followed, its files looked for every second: the
+/// Log Space the app started with, and the live one.
+fn follow_glob(tag: &str) -> (Setup, Arc<FakeRemote>, u64, u64) {
+    // SAFETY: set before the glob is followed; the tests take turns (`serial`).
+    unsafe { std::env::set_var("LOG_NSH_GLOB_SCAN", "1") };
+    let (mut s, fake) = start(tag);
+    let a = &mut s.app;
+    off_ui(a, vt::set_setting("mcpDevices", "true"));
+    connect(a, "prod-2");
+    let first = off_ui(a, vt::space_ids())[0];
+    run(a, None, "devices.follow_logs", json!({ "device": "prod-2", "path": DIR })).unwrap();
+    let live = |a: &mut Headless| off_ui(a, vt::spaces()).into_iter().find(|s| s.live).map(|s| s.id);
+    until(a, "the Live Glob is followed", |a| live(a).is_some_and(|id| files(a, id) == ["a.log", "b.log"]));
+    let id = live(a).unwrap();
+    (s, fake, first, id)
+}
+
+#[test]
+fn no_command_of_an_agent_wakes_a_live_log_on_a_device_it_may_not_use() {
+    let _serial = crate::serial();
+    let (Setup { mut app, root, .. }, _fake, first, id) = follow_glob("agent_dev_wake");
+    let a = &mut app;
+
+    // Its tab left and Dormant: closing the tab that shows would show it next.
+    off_ui(a, vt::set_setting("warmBudget", "0"));
+    run(a, None, "workspace.show", json!({ "space": first })).unwrap();
+    until(a, "it is Dormant", |a| !off_ui(a, vt::is_loaded(id)));
+    off_ui(a, vt::let_agents_use("prod-2", false));
+    run(a, None, "workspace.close_tab", Value::Null).unwrap();
+    let note = off_ui(a, vt::note());
+    assert!(note.contains("\"prod-2\" is not allowed"), "{note}");
+    a.wait(Duration::from_millis(500)).unwrap();
+    assert!(!off_ui(a, vt::is_loaded(id)), "not read again");
+    assert_eq!(off_ui(a, vt::tabs()), [(id, None)], "its tab stays");
+    assert_eq!(off_ui(a, vt::shown_space()), None, "nothing shows");
+
+    // Removed while allowed, Undo puts it back and does not follow it.
+    off_ui(a, vt::let_agents_use("prod-2", true));
+    run(a, None, "workspace.show", json!({ "space": id })).unwrap();
+    until(a, "it reads", |a| files(a, id) == ["a.log", "b.log"]);
+    run(a, None, "workspace.remove_log_space", Value::Null).unwrap();
+    off_ui(a, vt::let_agents_use("prod-2", false));
+    run(a, None, "edit.undo", Value::Null).unwrap();
+    a.wait(Duration::from_millis(500)).unwrap();
+    assert!(off_ui(a, vt::space_ids()).contains(&id), "back in the dock");
+    assert!(!off_ui(a, vt::is_loaded(id)), "not followed");
+
+    // The user's own press needs no box.
+    off_ui(a, vt::let_agents_use("prod-2", true));
+    run(a, None, "workspace.show", json!({ "space": id })).unwrap();
+    until(a, "it reads again", |a| files(a, id) == ["a.log", "b.log"]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_file_taken_out_of_a_watched_live_glob_stays_out_until_it_is_followed_by_its_path() {
+    let _serial = crate::serial();
+    let (Setup { mut app, root, .. }, fake, _, id) = follow_glob("agent_dev_out");
+    let a = &mut app;
+    let at = off_ui(a, vt::spaces()).into_iter().find(|s| s.id == id).unwrap().files.iter().position(|f| f == "b.log").unwrap();
+    run(a, None, "log_space.remove_file", json!({ "space": id, "file": at })).unwrap();
+
+    // The glob looks again and brings a new file, not that one.
+    fake.put(&format!("{DIR}c.log"), LINE);
+    until(a, "c.log joined", |a| files(a, id).contains(&"c.log".to_string()));
+    assert_eq!(files(a, id), ["a.log", "c.log"]);
+
+    // Closed and opened again: still out.
+    off_ui(a, vt::close_user_tab(id));
+    until(a, "it reads nothing", |a| !off_ui(a, vt::is_loaded(id)));
+    run(a, None, "workspace.show", json!({ "space": id })).unwrap();
+    until(a, "open again", |a| files(a, id).len() >= 2);
+    a.wait(Duration::from_millis(1500)).unwrap();
+    assert_eq!(files(a, id), ["a.log", "c.log"]);
+
+    run(a, None, "live.follow_other", json!({ "device": "prod-2", "paths": [format!("{DIR}b.log")] })).unwrap();
+    until(a, "b.log is back", |a| files(a, id) == ["a.log", "b.log", "c.log"]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn following_that_fails_at_once_is_an_error_not_a_log_space_of_null() {
+    let _serial = crate::serial();
+    let (Setup { mut app, root, .. }, fake) = start("agent_dev_fail");
+    let a = &mut app;
+    off_ui(a, vt::set_setting("mcpDevices", "true"));
+    connect(a, "prod-2");
+    let before = off_ui(a, vt::space_ids());
+    fake.set_down(true);
+    let err = run(a, None, "workspace.open_remote", json!({ "device": "prod-2", "paths": [OTHER], "mode": "live" })).unwrap_err();
+    assert!(err.contains("Could not follow") && err.contains("unreachable"), "{err}");
+    assert_eq!(off_ui(a, vt::space_ids()), before);
+    let _ = std::fs::remove_dir_all(&root);
+}

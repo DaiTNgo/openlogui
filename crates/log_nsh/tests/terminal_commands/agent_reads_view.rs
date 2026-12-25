@@ -40,7 +40,7 @@ fn state(app: &mut Headless, args: Value) -> Value {
 
 /// What row `n` carries, as `read_rows` with `decor` gives it.
 fn decor(app: &mut Headless, n: u64) -> Value {
-    let a = ReadRows { from_row: n, count: 1, decor: true, ..Default::default() };
+    let a = ReadRows { target: Some("user".into()), from_row: n, count: 1, decor: true, ..Default::default() };
     off_ui(app, rows::read_rows(a)).unwrap()["rows"][0]["decor"].clone()
 }
 

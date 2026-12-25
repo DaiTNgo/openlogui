@@ -237,6 +237,7 @@ fn an_agent_edits_log_formats_and_reads_the_lists_it_picks_from() {
     let template = "%{WORD:level}|%{GREEDY:message}";
     let v = run(&mut app, "log_format.new", json!({ "name": "Pipes", "template": template, "globs": "*.pipe" })).unwrap();
     assert_eq!((&v["name"], &v["fields"], &v["globs"]), (&json!("Pipes"), &json!(["level", "message"]), &json!(["*.pipe"])), "{v}");
+    assert!(v["id"] == "log_format.new" && v["format_id"].is_string(), "the Command's id and the format's: {v}");
     let e = run(&mut app, "log_format.new", json!({ "name": "pipes", "template": template })).unwrap_err();
     assert!(e.contains("already a Log Format"), "{e}");
     let e = run(&mut app, "log_format.new", json!({ "name": "Bad", "template": "%{NOPE:x}" })).unwrap_err();
