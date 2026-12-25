@@ -14,7 +14,7 @@ mod undo;
 
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
-pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, ViewId, close_page, show_page};
+pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripTab, ViewId, close_page, rename_page, set_tab_order, show_page, tab_order_without_file};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
 
@@ -89,6 +89,9 @@ pub struct Ws {
     /// The open pages (tabs that are not Log Spaces), and the one shown: while
     /// one shows, the center is that page instead of the Log Space in `file`.
     pub pages: Signal<Vec<Page>>,
+    /// The user's tabs, of Log Spaces and pages together, as last dragged (empty: never;
+    /// `shell::tab_order`). For the session only. Written in `ws/ids.rs` only.
+    pub tab_order: Signal<Vec<StripTab>>,
     pub page: Signal<Option<Page>>,
     /// The Compare tabs: their two sides, what they worked out, and the picker.
     pub cmp: crate::compare::Compares,
@@ -194,6 +197,7 @@ impl Ws {
             hscroll: element_ref(),
             tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
+            tab_order: signal(Vec::new()),
             cmp: crate::compare::Compares::new(),
             page,
             shown_dev: computed(move || match page.get() {

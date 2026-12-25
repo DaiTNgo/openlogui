@@ -170,13 +170,16 @@ pub fn locate(w: Ws, id: u64, i: usize, path: PathBuf) {
 /// Tab's View is let go by `view::agent_groups::watch_tabs`), and the tabs of the files after it
 /// follow them up.
 pub fn file_removed(w: Ws, id: u64, i: usize) {
-    crate::spaces::update_tabs(w, |v| {
-        v.retain(|t| !(t.space == id && t.part == Some(i)));
-        for t in v.iter_mut().filter(|t| t.space == id) {
-            if let Some(p) = t.part.as_mut().filter(|p| **p > i) {
-                *p -= 1;
+    batch(|| {
+        crate::ws::tab_order_without_file(w, id, i);
+        crate::spaces::update_tabs(w, |v| {
+            v.retain(|t| !(t.space == id && t.part == Some(i)));
+            for t in v.iter_mut().filter(|t| t.space == id) {
+                if let Some(p) = t.part.as_mut().filter(|p| **p > i) {
+                    *p -= 1;
+                }
             }
-        }
+        });
     });
 }
 

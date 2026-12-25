@@ -15,16 +15,21 @@ enum Stop {
     Page(Page),
 }
 
-/// The tabs in the order the strip draws them (`tab_bar`): the user's, each unfolded Agent
-/// Group's (`groups`: its id and whether it is open), those of no group listed, the pages.
-fn stops(tabs: &[TabRef], groups: &[(GroupId, bool)], pages: &[Page]) -> Vec<Stop> {
+/// The tabs in the order the strip draws them (`tab_bar`): the user's with the pages (`user`), each unfolded Agent
+/// Group's (`groups`: its id and whether it is open), those of no group listed.
+fn stops(user: Vec<StripTab>, tabs: &[TabRef], groups: &[(GroupId, bool)]) -> Vec<Stop> {
     let at = |keep: &dyn Fn(&TabRef) -> bool| tabs.iter().enumerate().filter(|(_, t)| keep(t)).map(|(i, _)| Stop::Log(i)).collect::<Vec<_>>();
-    let mut out = at(&|t| t.is_user());
+    let mut out: Vec<Stop> = user
+        .into_iter()
+        .filter_map(|s| match s {
+            StripTab::Log(..) => tabs.iter().position(|t| t.is_user() && super::tab_order::key_of(t) == s).map(Stop::Log),
+            StripTab::Page(p) => Some(Stop::Page(p)),
+        })
+        .collect();
     for (id, _) in groups.iter().filter(|(_, open)| *open) {
         out.extend(at(&|t| t.group == Some(*id)));
     }
     out.extend(at(&|t| t.group.is_some_and(|g| !groups.iter().any(|(id, _)| *id == g))));
-    out.extend(pages.iter().cloned().map(Stop::Page));
     out
 }
 
@@ -43,7 +48,8 @@ fn next_place(at: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 
 fn stops_now(w: Ws) -> Vec<Stop> {
     let groups: Vec<(GroupId, bool)> = w.groups.list().with_untracked(|v| v.iter().map(|g| (g.id, g.open)).collect());
-    w.tabs.with_untracked(|t| w.pages.with_untracked(|p| stops(t, &groups, p)))
+    let user = untracked(|| super::tab_order::user_strip(w));
+    w.tabs.with_untracked(|t| stops(user, t, &groups))
 }
 
 /// Shows `s`, as a press on its tab does.

@@ -304,6 +304,28 @@ fn whole_text(tab: Tab, text: &str) -> View {
     all
 }
 
+/// A value, whole: it wraps at its spaces, and a long word of it in [`pieces`].
+pub(super) fn long_text(text: &str, ink: AdaptiveColor) -> View {
+    let row = view().flex_row().min_w(px(0.0)).max_w(relative(1.0));
+    if text.split(' ').all(|word| word.chars().count() <= PIECE) {
+        return row.child(mono(text.to_string()).whitespace_normal().min_w(px(0.0)).text_xs().text_color(ink));
+    }
+    let mut row = row.flex_wrap().items_center();
+    let words = text.split(' ').count();
+    for (i, word) in text.split(' ').enumerate() {
+        let mut cut = pieces(word);
+        if cut.is_empty() {
+            cut.push("");
+        }
+        let last = cut.len() - 1;
+        for (k, piece) in cut.into_iter().enumerate() {
+            let piece = mono(piece.to_string()).text_xs().text_color(ink);
+            row = row.child(if k == last && i + 1 < words { piece.mr(px(crate::kit::data_font::char_w())) } else { piece });
+        }
+    }
+    row
+}
+
 /// `part` cut where a line may break: right after a punctuation mark when there is one, and no piece longer than
 /// [`PIECE`], which the narrowest details have room for.
 fn pieces(part: &str) -> Vec<&str> {
@@ -444,7 +466,7 @@ fn one_line(tab: Tab, n: usize, name: String, slot: &SlotValues) -> View {
         .gap_1p5()
         .child(wildcard_title(tab, n, name))
         .child(ui(says).text_color(theme().muted_foreground))
-        .child(mono(value).whitespace_normal().min_w(px(0.0)).text_xs())
+        .child(long_text(&value, theme().foreground).test_id(&format!("patterns-values-only-{n}")))
 }
 
 /// The title, the [`SHOWN`] most frequent values, and "Show all n" when there are more.
@@ -494,7 +516,7 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
             }));
             let _ = popup_menu_at(items, e.page_position);
         })
-        .child(mono(val.text.clone()).whitespace_normal().flex_1().min_w(px(0.0)).text_xs())
+        .child(long_text(&val.text, theme().foreground).flex_1())
         .child(dynamic(move || match shown() {
             true => view().flex_none().child(ui("Focused").text_color(theme().primary).test_id(&format!("{ids}-on-{n}-{k}"))),
             false => view(),

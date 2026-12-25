@@ -1,8 +1,9 @@
-//! The tab bar: the tabs of Log Spaces and File Views (`Ws::tabs`: a Log
-//! Space and each of its files shown alone have tabs of their own), the
-//! user's first, then each Agent Group (ADR-0025): its chip (name, colour,
-//! busy mark; a press folds or unfolds it, its menu has Follow agent and
-//! Close group) and, unfolded, its Agent Tabs; then one tab per page. ✕
+//! The tab bar: the user's tabs first, those of Log Spaces and File Views
+//! (`Ws::tabs`: a Log Space and each of its files shown alone have tabs of
+//! their own) and one per page, dragged into any order (`tab_order`); then
+//! each Agent Group (ADR-0025): its chip (name, colour, busy mark; a press
+//! folds or unfolds it, its menu has Follow agent and Close group) and,
+//! unfolded, its Agent Tabs. ✕
 //! closes a tab (an Agent Tab's while the pointer is on it), and so does a
 //! middle click on it; its Log Space
 //! stays in the sidebar. A tab is one of a kind by its Log Space, file and
@@ -18,6 +19,10 @@
 //! Nothing on the bar changes width on hover, when a group's agent starts
 //! or ends a call, or when a tab's sign comes or goes: the × of an Agent
 //! Tab, the chip's busy mark and the sign slot keep their room.
+//!
+//! Native Shell ends a drag when its source is taken out of the tree, so the
+//! user's tabs are drawn on their own (`user_tabs`): the status line, a
+//! loading percent or an agent at work never draws them again.
 
 use nsh_icon_lucide::Lucide;
 use crate::kit::colors;
@@ -30,7 +35,8 @@ use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use super::tab_strip::InSight;
+use super::tab_order;
+use super::tab_strip::{InSight, NoDrag};
 use std::rc::Rc;
 
 /// The widest a tab's name gets before it is cut: a long name truncates
@@ -59,6 +65,25 @@ struct AgentTab {
     /// The Agent Tab after it in its group: it slides into its place when it closes.
     next: Option<ViewId>,
 }
+
+/// One of the user's tabs as it is drawn.
+#[derive(Clone, PartialEq)]
+enum UserTab {
+    /// At this place in `Ws::tabs`, and its name.
+    Log(usize, TabRef, String),
+    Page(Page, String),
+}
+
+/// A user's tab dragged over the bar.
+#[derive(Clone, PartialEq)]
+struct Held {
+    from: StripTab,
+    /// The tab a drop goes before, or after (true); None: it would change nothing.
+    at: Option<(StripTab, bool)>,
+}
+
+/// The tab being dragged over the bar, if any.
+type Hand = Signal<Option<Held>>;
 
 pub fn tab_bar(w: Ws) -> View {
     let Ws { spaces, tabs, .. } = w;
@@ -95,8 +120,44 @@ pub fn tab_bar(w: Ws) -> View {
             sight.reveal_soon();
         }
     });
+    // A tab is current only while no page shows over it.
+    let shown = computed(move || if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) });
+    let users = computed(move || {
+        let names = names.get();
+        tabs.with(|ts| {
+            tab_order::user_strip(w)
+                .into_iter()
+                .filter_map(|s| match s {
+                    StripTab::Log(..) => ts.iter().position(|t| t.is_user() && tab_order::key_of(t) == s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default())),
+                    // A Compare tab is named by its two Runs.
+                    StripTab::Page(Page::Compare(id)) => Some(UserTab::Page(Page::Compare(id), crate::compare::label(w, id))),
+                    StripTab::Page(p) => {
+                        let name = p.label();
+                        Some(UserTab::Page(p, name))
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    // Of the user's tabs only: an agent that goes from one Agent Tab to another does not change it.
+    let user_shown = computed(move || shown.get().filter(|&i| tabs.with(|v| v.get(i).is_some_and(|t| t.is_user()))));
     let over: Over = signal(None);
-    view()
+    let hand: Hand = signal(None);
+    // The tabs scroll sideways when they are wider than the bar; the status and "Apply to my view" stay put.
+    // `Tabs` is the tab list (one stop of the keyboard, arrows/Home/End move between tabs, no indicator); the scroll view around it scrolls it.
+    // Sized to its tabs (`flex_none`): the scroll view clips them.
+    let (in_users, in_groups, on_width) = (sight.clone(), sight.clone(), sight);
+    let list = base_tabs()
+        .orientation(Some(nsh_core::geometry::Axis::Horizontal))
+        .accessibility_label("Tabs")
+        .flex_row()
+        .items_stretch()
+        .h_full()
+        .flex_none()
+        .child(dynamic(move || user_tabs(w, users, user_shown, &in_users, hand)))
+        .child(dynamic(move || agent_tabs(w, names, shown, &in_groups, over)));
+    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").on_layout(move |b: &Bounds<Points>| on_width.strip_width(b.size.width.0)).child(list);
+    let bar = view()
         .relative()
         // A tab under the pointer by a close may never hear it leave: leaving the bar does.
         .on_mouse_leave(move |_: &MouseEvent| over.set(None))
@@ -107,41 +168,69 @@ pub fn tab_bar(w: Ws) -> View {
         .bg(theme().muted)
         .border_b(px(1.0))
         .border_color(theme().border)
-        .test_id("tabbar")
-        .child(dynamic(move || tabs_row(w, names, &sight, over)))
+        .test_id("tabbar");
+    // Past the last of the user's tabs (the empty bar, an Agent Group): a drop goes after it.
+    drop_place(w, hand, bar, move |_| untracked(|| tab_order::user_strip(w)).pop().map(|last| (last, true)))
+        .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
             let Some(pct) = w.load_pct.get() else {
                 return view().absolute().pointer_events(PointerEvents::None);
             };
             crate::kit::loading_bar("loading-bar", pct, 6, false, "Loading")
         }))
+        // The closed hand, over the bar: a drop is found by the places' frames, so it takes nothing from the drag.
+        .child(when(
+            move || hand.with(|h| h.is_some()),
+            || view().absolute().left(px(0.0)).right(px(0.0)).top(px(0.0)).bottom(px(0.0)).cursor(Cursor::Grabbing).test_id("tab-grabbing"),
+        ))
 }
 
-/// The tabs, the chips, the pages' tabs and the status note, then (an
-/// Agent Tab showing) "Apply to my view" at the end. Tracked.
-fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> View {
-    let Ws { tabs, status, .. } = w;
-    // A tab is current only while no page shows over it.
-    let shown = if w.page.with(|p| p.is_some()) { None } else { crate::spaces::show::shown_tab_tracked(w) };
+/// The user's tabs, of Log Spaces and pages, in their order. `shown`: the one shown, None while an Agent Tab or a page is. Tracked.
+fn user_tabs(w: Ws, users: Memo<Vec<UserTab>>, shown: Memo<Option<usize>>, sight: &InSight, hand: Hand) -> View {
+    // Drawn again (a tab opened or closed), the tab dragged is gone, and the drag with it.
+    cleanup(move || {
+        if hand.with_untracked(|h| h.is_some()) {
+            hand.set(None);
+        }
+    });
+    let (at, page) = (shown.get(), w.page.get());
+    // While an Agent Tab shows, `agent_tabs` says where.
+    if page.is_some() || w.shown.with_untracked(|v| v.is_user()) {
+        sight.clear();
+    }
+    let mut row = view().flex_row().items_stretch().h_full().flex_none();
+    for t in users.get() {
+        row = row.child(match t {
+            UserTab::Log(i, t, name) => {
+                let on = at == Some(i);
+                log_tab(w, i, t, name, on, Kind::User(hand), on.then(|| sight.target()))
+            }
+            UserTab::Page(p, name) => {
+                let on = page.as_ref() == Some(&p);
+                page_tab(w, p, name, on, hand, on.then(|| sight.target()))
+            }
+        });
+    }
+    row
+}
+
+/// The chips of the Agent Groups and their Agent Tabs. Tracked.
+fn agent_tabs(w: Ws, names: Memo<Vec<String>>, shown: Memo<Option<usize>>, sight: &InSight, over: Over) -> View {
+    let shown = shown.get();
     let groups = w.groups.list().get();
     let colors = group_colors(&crate::kit::tokens::Palette::now());
-    let all: Vec<(usize, TabRef)> = tabs.get().into_iter().enumerate().collect();
+    let all: Vec<(usize, TabRef)> = w.tabs.get().into_iter().enumerate().filter(|(_, t)| !t.is_user()).collect();
     let names = names.get();
     let name_of = |i: usize| names.get(i).cloned().unwrap_or_default();
-    // The reveal target of the shown tab, when it is drawn (none while its chip folds it).
-    sight.clear();
-    let reveal_for = |i: usize| -> Option<nsh_core::element::ElementRef> {
-        if shown != Some(i) {
-            return None;
-        }
-        Some(sight.target())
-    };
-    // Sized to its tabs (`flex_none`): the scroll view around it clips and scrolls them.
-    let mut row = view().flex_row().items_stretch().h_full().flex_none();
-    // The user's tabs.
-    for (i, t) in all.iter().filter(|(_, t)| t.is_user()) {
-        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), None, reveal_for(*i)));
+    // The reveal target, when one of these shows and is drawn (none while its chip folds it).
+    if all.iter().any(|(i, _)| shown == Some(*i)) {
+        sight.clear();
     }
+    let tab = |i: usize, t: TabRef, agent: AgentTab| {
+        let on = shown == Some(i);
+        log_tab(w, i, t, name_of(i), on, Kind::Agent(agent), on.then(|| sight.target()))
+    };
+    let mut row = view().flex_row().items_stretch().h_full().flex_none();
     // Each Agent Group: its chip, then its Agent Tabs unless folded.
     for g in &groups {
         let color = colors[g.color % GROUPS_MAX];
@@ -151,101 +240,142 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> Vie
         row = row.child(group_chip(w, g, mine.len(), color, lit));
         if g.open {
             for (at, (i, t)) in mine.iter().enumerate() {
-                let agent = AgentTab { color: AdaptiveColor::from(rgb(color)), over, next: mine.get(at + 1).map(|(_, t)| t.view) };
-                row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(agent), reveal_for(*i)));
+                row = row.child(tab(*i, *t, AgentTab { color: AdaptiveColor::from(rgb(color)), over, next: mine.get(at + 1).map(|(_, t)| t.view) }));
             }
         }
     }
     // An Agent Tab whose group is not in the table (made without one, as a test does): no chip.
     for (i, t) in all.iter().filter(|(_, t)| t.group.is_some_and(|g| !groups.iter().any(|x| x.id == g))) {
-        row = row.child(log_tab(w, *i, *t, name_of(*i), shown == Some(*i), Some(AgentTab { color: theme().ghost(), over, next: None }), reveal_for(*i)));
+        row = row.child(tab(*i, *t, AgentTab { color: theme().ghost(), over, next: None }));
     }
-    // Then one tab per open page (Settings, a Log Format, a Device).
-    let current = w.page.get();
-    for p in w.pages.get() {
-        let on = current.as_ref() == Some(&p);
-        let (show, close) = (p.clone(), p.clone());
-        // A Compare tab is named by its two Runs, and carries the Compare sign.
-        let name = match &p {
-            Page::Compare(id) => crate::compare::label(w, *id),
-            other => other.label(),
-        };
-        let mut tab = view()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .pl_3()
-            .pr_2()
-            .flex_none()
-            .cursor_pointer()
-            .bg(if on { theme().background } else { theme().muted })
-            .border_r(px(1.0))
-            .border_color(theme().border)
-            .test_id(&format!("tab-{}", p.test_id()));
-        if on {
-            tab = tab.element_ref(&sight.target());
-        }
-        if matches!(p, Page::Compare(_)) {
-            tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(if on { theme().foreground } else { theme().muted_foreground }));
-        }
-        let middle = p.clone();
-        tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
-        // `Tab` carries the press and the selected state; the view inside, the look and test id.
-        row = row.child(
-            base_tab()
-                .selected(on)
-                .flex_row()
-                .items_stretch()
-                .flex_none()
-                .on_press(move |_: &()| {
-                    crate::spaces::agent_groups::follow_off(w);
-                    crate::ws::show_page(w, show.clone())
-                })
-                .child(
-                    tab.child(ui(name).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(if on { theme().foreground } else { theme().muted_foreground }))
-                        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{}", p.test_id()), move || crate::shell::page::close_page(w, &close)))),
-                ),
-        );
-    }
-    let msg = status.get();
+    row
+}
+
+/// The status line after the tabs, with a loading percent. Tracked.
+fn status_note(w: Ws) -> View {
+    let msg = w.status.get();
     let loading = w.load_pct.get();
-    // The tabs scroll sideways when they are wider than the bar; the status and "Apply to my view" stay put.
-    // `Tabs` is the tab list (one stop of the keyboard, arrows/Home/End move between tabs, no indicator); the scroll view around it scrolls it.
-    let list = base_tabs().orientation(Some(nsh_core::geometry::Axis::Horizontal)).accessibility_label("Tabs").flex_row().items_stretch().h_full().flex_none().child(row);
-    let on_width = sight.clone();
-    let strip = scroll().horizontal().scrollbar(false).flex_shrink(1.0).min_w(px(0.0)).h_full().test_id("tabbar-scroll").on_layout(move |b: &Bounds<Points>| on_width.strip_width(b.size.width.0)).child(list);
-    let mut bar = view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip);
-    if (!msg.is_empty() && msg != "No Log Space") || loading.is_some() {
-        let mut status_slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
-        if loading.is_some() {
-            status_slot = status_slot.child(
-                dot(theme().primary, size::DOT_SM),
-            );
-        }
-        if !msg.is_empty() && msg != "No Log Space" {
-            status_slot = status_slot.child(
-                ui(msg.clone())
-                    .text_xs()
-                    .text_color(if loading.is_some() { theme().muted_foreground } else { theme().faint() })
-                    .test_id("tabbar-status"),
-            );
-        }
-        if let Some(pct) = loading.filter(|&p| p > 0 && !msg.ends_with('%')) {
-            status_slot = status_slot.child(
-                mono(format!("{pct}%"))
-                    .text_xs()
-                    .text_color(theme().primary),
-            );
-        }
-        bar = bar.child(status_slot);
+    let says = !msg.is_empty() && msg != "No Log Space";
+    if !says && loading.is_none() {
+        return view().flex_none();
     }
-    // An Agent Tab shows: its view can go to the user's tab.
-    if let Some(view_id) = shown.and_then(|i| all.get(i)).filter(|(_, t)| !t.is_user()).map(|(_, t)| t.view) {
-        bar = bar.child(spacer()).child(
-            view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(link_btn("Apply to my view", "apply-to-my-view").on_press(move || crate::view::agent_groups::apply_to_my_view(w, view_id))),
+    let mut slot = view().flex_none().flex_row().items_center().gap_1p5().px_3();
+    if loading.is_some() {
+        slot = slot.child(dot(theme().primary, size::DOT_SM));
+    }
+    if says {
+        slot = slot.child(
+            ui(msg.clone())
+                .text_xs()
+                .text_color(if loading.is_some() { theme().muted_foreground } else { theme().faint() })
+                .test_id("tabbar-status"),
         );
     }
-    bar
+    if let Some(pct) = loading.filter(|&p| p > 0 && !msg.ends_with('%')) {
+        slot = slot.child(mono(format!("{pct}%")).text_xs().text_color(theme().primary));
+    }
+    slot
+}
+
+/// "Apply to my view" at the bar's end while an Agent Tab shows: its view can go to the user's tab. Tracked.
+fn apply_note(w: Ws, shown: Memo<Option<usize>>) -> View {
+    let Some(view_id) = shown.get().and_then(|i| w.tabs.with(|v| v.get(i).copied())).filter(|t| !t.is_user()).map(|t| t.view) else {
+        return view().flex_none();
+    };
+    view().flex_grow(1.0).flex_shrink_0().flex_row().justify_end().child(
+        view().flex_none().flex_row().items_center().px_2().tooltip(tip("Copy this Agent Tab's Filter, Time Range, Search and columns to your tab of this Log Space")).child(link_btn("Apply to my view", "apply-to-my-view").on_press(move || crate::view::agent_groups::apply_to_my_view(w, view_id))),
+    )
+}
+
+/// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
+fn page_tab(w: Ws, p: Page, name: String, on: bool, hand: Hand, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
+    let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
+    let ink = if on { theme().foreground } else { theme().muted_foreground };
+    let mut tab = view()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .pl_3()
+        .pr_2()
+        .flex_none()
+        .relative()
+        .cursor_pointer()
+        .bg(if on { theme().background } else { theme().muted })
+        .border_r(px(1.0))
+        .border_color(theme().border)
+        .test_id(&format!("tab-{key}"));
+    if let Some(r) = &reveal {
+        tab = tab.element_ref(r);
+    }
+    // A Compare tab carries the Compare sign.
+    if matches!(p, Page::Compare(_)) {
+        tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(ink));
+    }
+    tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
+    tab = tab
+        .child(ui(name.clone()).max_w(px(TAB_NAME_MAX_W)).truncate().text_color(ink))
+        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
+    // `Tab` carries the press and the selected state; the view inside, the look and test id.
+    base_tab()
+        .selected(on)
+        .flex_row()
+        .items_stretch()
+        .flex_none()
+        .on_press(move |_: &()| {
+            crate::spaces::agent_groups::follow_off(w);
+            crate::ws::show_page(w, show.clone())
+        })
+        .child(draggable(w, hand, tab, StripTab::Page(p), name, &key))
+}
+
+/// The user's tab `me`, dragged along the strip onto another of the user's: it goes before or after
+/// that one, by which half the pointer is over. Dimmed while it is dragged over the bar.
+fn draggable(w: Ws, hand: Hand, tab: View, me: StripTab, name: String, key: &str) -> View {
+    let drop_id = format!("tab-drop-{key}");
+    let (to, dim, line) = (me.clone(), me.clone(), me.clone());
+    let side = move || hand.with(|h| h.as_ref().and_then(|h| h.at.as_ref()).filter(|(t, _)| *t == line).map(|(_, after)| *after));
+    let shows = side.clone();
+    let tab = tab
+        .drag_value(DragValue::new(TabDrag(me)))
+        .drag_preview(drag_card(ui(name).text_color(theme().foreground)))
+        .opacity(move || if hand.with(|h| h.as_ref().is_some_and(|h| h.from == dim)) { alpha::DISABLED } else { 1.0 });
+    drop_place(w, hand, tab, move |ev| Some((to.clone(), after_half(ev)))).child(when(move || shows().is_some(), move || {
+        let (left, right) = (side.clone(), side.clone());
+        view()
+            .absolute()
+            .left(px(0.0))
+            .right(px(0.0))
+            .top(px(0.0))
+            .bottom(px(0.0))
+            .pointer_events(PointerEvents::None)
+            .child(when(move || left() == Some(false), || drop_edge(false)))
+            .child(when(move || right() == Some(true), || drop_edge(true)))
+            .test_id(&drop_id)
+    }))
+}
+
+/// Makes `v` take a user's tab dragged over it: `at` says which tab a drop there goes before or after.
+/// The line shows only where a drop would move the tab.
+fn drop_place(w: Ws, hand: Hand, v: View, at: impl Fn(&DragEvent) -> Option<(StripTab, bool)> + 'static) -> View {
+    let at = Rc::new(at);
+    let over = at.clone();
+    v.can_drop(|v: &DragValue| v.downcast_ref::<TabDrag>().is_some())
+        .on_drag_over(move |ev: &DragEvent| {
+            let Some(TabDrag(from)) = ev.value.downcast_ref::<TabDrag>() else { return };
+            let held = Some(Held { from: from.clone(), at: over(ev).filter(|(to, after)| tab_order::moves(w, from, to, *after)) });
+            // Set only when it changes: this runs at every move.
+            if hand.with_untracked(|h| *h != held) {
+                hand.set(held);
+            }
+        })
+        .on_drag_leave(move |_: &DragEvent| hand.set(None))
+        .on_drop(move |ev: &DragEvent| {
+            hand.set(None);
+            let Some(TabDrag(from)) = ev.value.downcast_ref::<TabDrag>() else { return };
+            if let Some((to, after)) = at(ev) {
+                tab_order::move_tab(w, from, &to, after);
+            }
+        })
 }
 
 /// The × of the tab of `p`, and what closing it asks: whether to cut the command a Device's Shell runs.
@@ -269,20 +399,26 @@ pub(super) fn middle_closes(tab: View, close: impl Fn() + 'static) -> View {
     })
 }
 
-/// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or
-/// not. `agent`: an Agent Tab (× only while the pointer is on it, its room
-/// kept); None: the user's tab.
-fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, agent: Option<AgentTab>, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
+/// Whose tab [`log_tab`] draws.
+enum Kind {
+    /// The user's: it can be dragged.
+    User(Hand),
+    /// An Agent Tab: × only while the pointer is on it, its room kept.
+    Agent(AgentTab),
+}
+
+/// The tab `t` (at `i` in `Ws::tabs`), named `name`, showing (`on`) or not.
+fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, kind: Kind, reveal: Option<nsh_core::element::ElementRef>) -> TabElement {
     let (id, part) = (t.space, t.part);
     let key = match (t.group, part) {
         (Some(_), _) => format!("v{}", t.view.0),
         (None, None) => id.to_string(),
         (None, Some(p)) => format!("{id}-{p}"),
     };
-    let mark = match &agent {
-        Some(a) => a.color,
-        None if on => theme().primary,
-        None => theme().ghost(),
+    let mark = match &kind {
+        Kind::Agent(a) => a.color,
+        Kind::User(_) if on => theme().primary,
+        Kind::User(_) => theme().ghost(),
     };
     let mut tab = view()
         .flex_row()
@@ -310,36 +446,11 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, agent: Option<Age
         let says = name.clone();
         tab = tab.label(move || SharedString::from(tab_says(&says, sign.get())));
     }
-    // A user's tab is dragged along the strip onto another user's tab: it
-    // goes before or after that one, by which half the pointer is over
-    // (`view::tabs::move_tab`). `over`: the side a drop would take, while a drag is over it.
-    let over = signal(None::<bool>);
-    if agent.is_none() {
-        let me = (t.space, t.part);
-        let drop_id = format!("tab-drop-{key}");
-        tab = tab
-            .drag_value(DragValue::new(TabDrag(t.space, t.part)))
-            .drag_preview(drag_card(ui(name.clone()).text_color(theme().foreground)))
-            .can_drop(|v: &DragValue| v.downcast_ref::<TabDrag>().is_some())
-            .on_drag_over(move |ev: &DragEvent| {
-                let after = after_half(ev);
-                if over.get_untracked() != Some(after) {
-                    over.set(Some(after));
-                }
-            })
-            .on_drag_leave(move |_: &DragEvent| over.set(None))
-            .on_drop(move |ev: &DragEvent| {
-                over.set(None);
-                let Some(&TabDrag(space, part)) = ev.value.downcast_ref::<TabDrag>() else { return };
-                crate::view::tabs::move_tab(w, (space, part), me, after_half(ev));
-            })
-            .child(when(move || over.get().is_some(), move || drop_edge(over.get_untracked() == Some(true)).test_id(&drop_id)));
-    }
     let close_id = format!("close-tab-{key}");
-    let close: Rc<dyn Fn()> = match &agent {
-        None => Rc::new(move || crate::view::tabs::close_tab(w, i)),
+    let close: Rc<dyn Fn()> = match &kind {
+        Kind::User(_) => Rc::new(move || crate::view::tabs::close_tab(w, i)),
         // The next tab shows its × at once, so tabs close one after another with the pointer at rest.
-        Some(a) => {
+        Kind::Agent(a) => {
             let (over, next) = (a.over, a.next);
             Rc::new(move || {
                 crate::view::tabs::close_tab(w, i);
@@ -348,9 +459,9 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, agent: Option<Age
         }
     };
     let middle = close.clone();
-    let inner = match agent {
-        None => tab.child(close_box("Close Tab", close_id, move || close())),
-        Some(AgentTab { color, over, .. }) => {
+    let inner = match kind {
+        Kind::User(hand) => draggable(w, hand, tab.child(close_box("Close Tab", close_id, move || close()).drag_value(DragValue::new(NoDrag))), tab_order::key_of(&t), name, &key),
+        Kind::Agent(AgentTab { color, over, .. }) => {
             let me = Some(t.view);
             tab = tab
                 .on_mouse_enter(move |_: &MouseEvent| over.set(me))
@@ -392,9 +503,9 @@ fn log_tab(w: Ws, i: usize, t: TabRef, name: String, on: bool, agent: Option<Age
         .child(inner)
 }
 
-/// What a dragged user's tab carries: its Log Space and file part (`TabRef` keys).
-#[derive(Clone, Copy, Debug)]
-struct TabDrag(u64, Option<usize>);
+/// What a dragged user's tab carries.
+#[derive(Clone, Debug)]
+struct TabDrag(StripTab);
 
 /// Whether the pointer of a drag over a tab is on its right half: the drop
 /// goes after the tab, else before it.
