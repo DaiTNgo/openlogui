@@ -201,3 +201,55 @@ fn selects_lines_bookmarks_them_and_undoes() {
     assert!(shows(&app, "bm-card-3"), "restored: {:?}", texts(&app));
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn the_note_at_a_line_goes_with_a_scroll_and_a_line_out_of_sight_is_said_in_the_status_bar() {
+    const SAID: &str = "Select some text in a line first, then press M";
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_line_note_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("api.log");
+    let log: String = (0..300).map(|i| format!("2026-12-08 10:{:02}:{:02}.000 INFO api step {i}\n", i / 60, i % 60)).collect();
+    std::fs::write(&path, log).unwrap();
+    // SAFETY: set before the engine starts, under the lock.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(Some(path));
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1300.0), height: Points(900.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 1500);
+    assert!(bar_says(&app, "300 lines"), "{:?}", texts(&app));
+
+    // Under line 5, and no row moves.
+    let top = |a: &Headless, id: &str| a.screen().layout(&format!("id:{id}")).unwrap().unwrap().bounds.origin.y.0;
+    app.press("id:gutter-5").unwrap();
+    settle(&mut app, 100);
+    let next = top(&app, "gutter-6");
+    app.press_key("m").unwrap();
+    settle(&mut app, 200);
+    assert!(shows(&app, "line-note"), "{:?}", texts(&app));
+    assert_eq!(texts(&app).iter().filter(|t| *t == SAID).count(), 1, "said once, not in the status bar too");
+    assert!((top(&app, "line-note") - next).abs() < 10.0, "under the line: {} {next}", top(&app, "line-note"));
+    assert_eq!(top(&app, "gutter-6"), next, "it floats");
+
+    // A short scroll leaves the line in sight, and takes the note away before its six seconds.
+    app.scroll("id:grid", Points(40.0)).unwrap();
+    settle(&mut app, 400);
+    assert!(shows(&app, "gutter-5") && !shows(&app, "line-note"), "{:?}", texts(&app));
+
+    // The line scrolled a little out of the list, then so far that its row is not built.
+    for by in [160.0, 3000.0] {
+        app.scroll("id:grid", Points(by)).unwrap();
+        settle(&mut app, 300);
+        app.press_key("m").unwrap();
+        settle(&mut app, 300);
+        assert!(shows(&app, "toast") && has(&app, SAID) && !shows(&app, "line-note"), "scrolled by {by}: {:?}", texts(&app));
+        settle(&mut app, 6500);
+        assert!(!shows(&app, "toast"), "gone after its time");
+    }
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

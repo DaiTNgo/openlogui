@@ -22,4 +22,4 @@
 
 ## Comments
 
-2026-12-25. Done. Several files at the Full Read Limit open a menu of them. "Changes … were not uploaded" stays until its button or × is pressed (`Ws::say_until`); a note said over it shows for its six seconds, then it is back. Tests cover the unsaved changes and both exports; the buttons of the Editor, Files per Live Glob, the Full Read Limit and the archive are not covered by a test. Not looked at in the running app.
+2026-12-25. Done. Several files at the Full Read Limit open a menu of them. "Changes … were not uploaded" stays until its button or × is pressed (`Ws::say_until`); a note said over it shows for its six seconds, then it is back. Tests cover the unsaved changes, both exports, and the buttons of the Editor (`device_files_edit`), Files per Live Glob, the Full Read Limit and the archive (`live_note_buttons`). Not looked at in the running app.

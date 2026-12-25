@@ -346,3 +346,41 @@ fn changes_not_uploaded_are_said_until_they_are_seen_to() {
     assert!(edit.join("app.yaml").exists(), "the copy is kept");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn an_editor_that_does_not_start_leads_to_its_setting() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_edit_no_editor_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    // SAFETY: set before the engine starts, under the lock.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    seed(&root);
+    // No fake opener: the program is started for real, and there is none.
+    let editor = root.join("no-such-editor").display().to_string();
+    std::fs::write(root.join("cfg/settings.tsv"), format!("editor\t{editor}\n")).unwrap();
+    device_edit::set_opener(None);
+    let fake = FakeRemote::new();
+    fake.put("/srv/app/config.yaml", "old: 1\n");
+    device::set_remote(fake as Arc<dyn device::Remote>);
+
+    log_nsh::set_open_path(None);
+    let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
+    config.environment.window = config.viewport;
+    let mut app = Headless::start(config).unwrap();
+    settle(&mut app, 600);
+    app.press("id:dock-devices").unwrap();
+    settle(&mut app, 200);
+    app.press("id:dev-prod-2").unwrap();
+    app.press("id:dev-prod-2").unwrap();
+    until(&mut app, "listed", |a| shows(a, "id:dev-file-config.yaml"));
+    app.right_click("id:dev-file-config.yaml").unwrap();
+    until(&mut app, "menu", |a| shows(a, "id:dev-m-edit"));
+    app.press("id:dev-m-edit").unwrap();
+    until(&mut app, "said", |a| has_part(a, "Could not open config.yaml") && has(a, "Open Settings"));
+    app.press("id:toast-action").unwrap();
+    until(&mut app, "its row in Settings", |a| shows(a, "id:row-editor"));
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

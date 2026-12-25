@@ -23,6 +23,7 @@ mod live_edit;
 mod live_keep_place;
 mod live_log_format;
 mod live_network_return;
+mod live_note_buttons;
 mod live_rotated_files;
 mod live_rule44;
 mod live_save_output;
