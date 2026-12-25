@@ -51,6 +51,14 @@ impl LogLevel {
         }
     }
 
+    /// The level the level text of a line stands for: a word, or a longer text that holds one.
+    pub(crate) fn of_text(text: &str) -> Self {
+        match LogLevel::from_token(text) {
+            LogLevel::Unknown if !text.is_empty() => LogLevel::from_str(text),
+            known => known,
+        }
+    }
+
     /// The level a longer level text holds (`[ERROR]`, `warning:`): the
     /// first level name found in it, case ignored. ASCII text is searched
     /// in place; other text is uppercased per Unicode first (`ı` is `I`).
@@ -503,10 +511,7 @@ impl LogEntry {
         let module_span = event.span_text("module");
         let level_text = level_span.or(event.level.as_deref()).unwrap_or("");
         let tag = module_span.or(event.module.as_deref()).unwrap_or("");
-        let level = match LogLevel::from_token(level_text) {
-            LogLevel::Unknown if !level_text.is_empty() => LogLevel::from_str(level_text),
-            known => known,
-        };
+        let level = LogLevel::of_text(level_text);
         // An event can have texts its spans do not give (a JSON level its
         // key could not be placed for): keep them. A parsed line rarely does.
         let own = (event.span_text("timestamp").unwrap_or("") != event.time_str

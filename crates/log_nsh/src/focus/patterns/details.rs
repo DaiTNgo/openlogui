@@ -280,11 +280,14 @@ pub(super) fn pane(w: Ws, tab: Tab) -> View {
 }
 
 /// The pattern's whole text, wrapped, never cut; each `∅` is a chip that marks its wildcard.
+///
+/// A long word (a JSON object, a path) goes on the next line too: a text wraps at spaces only, so it is drawn in
+/// [`pieces`].
 fn whole_text(tab: Tab, text: &str) -> View {
     let mut all = view().flex_row().flex_wrap().items_center().gap_1p5().test_id("patterns-details-text");
     let mut k = 0;
     for word in text.split(' ') {
-        let mut v = view().flex_row().flex_wrap().items_center().min_w(px(0.0));
+        let mut v = view().flex_row().flex_wrap().items_center().min_w(px(0.0)).max_w(relative(1.0));
         for (n, part) in word.split(WILD).enumerate() {
             if n > 0 {
                 let slot = k;
@@ -292,14 +295,34 @@ fn whole_text(tab: Tab, text: &str) -> View {
                 let marked = move || tab.marked.get().is_some_and(|(s, _)| s == slot);
                 v = v.child(wildcard_chip(format!("patterns-details-chip-{slot}"), marked, move || { mark(tab, slot); take_keys(tab); }));
             }
-            if !part.is_empty() {
-                v = v.child(mono(part.to_string()).whitespace_normal().min_w(px(0.0)).text_xs());
+            for piece in pieces(part) {
+                v = v.child(mono(piece.to_string()).text_xs());
             }
         }
         all = all.child(v);
     }
     all
 }
+
+/// `part` cut where a line may break: right after a punctuation mark when there is one, and no piece longer than
+/// [`PIECE`], which the narrowest details have room for.
+fn pieces(part: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = part;
+    while let Some((end, _)) = rest.char_indices().nth(PIECE) {
+        let mark = rest[..end].char_indices().rev().find(|(_, c)| c.is_ascii_punctuation() && !matches!(c, '"' | '{' | '[' | '('));
+        let (head, tail) = rest.split_at(mark.map_or(end, |(at, c)| at + c.len_utf8()));
+        out.push(head);
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        out.push(rest);
+    }
+    out
+}
+
+/// The most characters of a word drawn as one piece.
+const PIECE: usize = 24;
 
 /// Focus on pattern, Hide pattern, the line before and after, and "k of n".
 fn actions(w: Ws, tab: Tab, a: About) -> View {
@@ -497,4 +520,20 @@ pub(super) fn value_row(w: Ws, tab: Tab, template: &Template, (n, k): (usize, us
         None => row = row.label(value),
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_word_is_cut_after_its_marks_and_loses_nothing() {
+        assert_eq!(pieces(""), Vec::<&str>::new());
+        assert_eq!(pieces("connection"), ["connection"]);
+        assert_eq!(pieces(r#"{"service":"checkout","component":"payment"}"#), [r#"{"service":"checkout","#, r#""component":"payment"}"#]);
+        assert_eq!(pieces("/srv/checkout/component/payment"), ["/srv/checkout/component/", "payment"]);
+        let no_mark = "ệ".repeat(60);
+        let cut = pieces(&no_mark);
+        assert_eq!((cut.len(), cut.concat()), (3, no_mark.clone()));
+    }
 }
