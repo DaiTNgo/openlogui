@@ -613,6 +613,99 @@ fn paused_lines_the_scope_drops_do_not_wait_and_are_not_counted() {
     assert_eq!(held_text(&s.files[0]), vec![tagged(1, "net", "a"), tagged(3, "db", "b")]);
 }
 
+/// A source faster than the user (architecture-review 01): what waits while Paused is held to the
+/// Live Window, what left is counted, and Resume shows the newest lines under a Break that says so.
+#[test]
+fn what_waits_while_paused_is_held_to_the_live_window_and_what_left_is_counted() {
+    let (mut s, tx, tx_quiet, a, _) = received(10);
+    tail(&tx, lines(0, 10));
+    tail(&tx_quiet, lines(0, 2));
+    s.pump();
+    s.build(8, 2);
+    s.pause();
+    append(&tx_quiet, lines(2, 4));
+    for from in (10..210).step_by(4) {
+        append(&tx, lines(from, from + 4));
+        s.pump();
+        assert!(s.files[0].waiting <= 10, "{} lines wait", s.files[0].waiting);
+    }
+    // Each file has its own Live Window: the busy one pushes none of the quiet one's out.
+    assert_eq!((s.files[0].waiting, s.files[1].waiting, s.waiting(), s.left_waiting()), (10, 2, 12, 190));
+    assert_eq!(s.files[0].held(), 10);
+    assert!(s.build(8, 2).is_none(), "the view does not change while Paused");
+    s.resume();
+    // The source goes on: one more line is there already when the next pump runs.
+    append(&tx, lines(210, 211));
+    s.pump();
+    assert_eq!((s.files[0].held(), s.files[1].held(), s.left_waiting()), (11, 4, 0));
+    let newest: Vec<String> = (200..211).map(|i| format!("api line {i}")).collect();
+    let sp = s.build(8, 2).unwrap();
+    assert_eq!(msgs(&sp).into_iter().filter(|m| newest.contains(m)).collect::<Vec<_>>(), newest);
+    let breaks = s.break_rows(&sp);
+    assert_eq!(breaks.values().map(String::as_str).collect::<Vec<_>>(), ["prod-2:/var/log/app.log · 190 older lines left the Live Window"]);
+    let row = *breaks.keys().next().unwrap();
+    assert_eq!(msgs(&sp)[row], "api line 200", "above the oldest line that waited");
+    assert_eq!(s.files[0].top(&s.limits), Top::Left);
+    // Places only grow: line 0 of the ten that went is not line 200's.
+    assert!(arrived(&s).contains(&(a, 10)) && !arrived(&s).contains(&(a, 0)));
+    assert_eq!(arrived(&s).len(), 15);
+}
+
+/// With room in the Live Window the lines held before Pause stay, and the count stands between them
+/// and those that waited; a Break just below the lines that left joins it.
+#[test]
+fn the_count_of_lines_that_left_while_paused_stands_where_they_were() {
+    let (f, tx, _rx) = fake(10);
+    let mut s = LiveSpace::new("prod-2".into(), Limits { window: 10, step: 5, full: 100 });
+    s.add(f);
+    tail(&tx, lines(0, 1));
+    s.pump();
+    s.pause();
+    append(&tx, lines(1, 11));
+    tx.try_send(SourceEvent::Break { kind: BreakKind::Rotated }).unwrap();
+    append(&tx, lines(11, 21));
+    s.pump();
+    assert_eq!((s.waiting(), s.left_waiting()), (10, 10));
+    s.resume();
+    s.pump();
+    let sp = s.build(8, 2).unwrap();
+    assert_eq!(msgs(&sp), [0].into_iter().chain(11..21).map(|i| format!("api line {i}")).collect::<Vec<_>>());
+    let breaks = s.break_rows(&sp);
+    assert_eq!(breaks.keys().copied().collect::<Vec<_>>(), [1]);
+    assert!(breaks[&1].starts_with("prod-2:/var/log/app.log · 10 older lines left the Live Window · ") && breaks[&1].contains("rotated"), "{breaks:?}");
+    assert_eq!(s.files[0].top(&s.limits), Top::Start, "the first line is still held");
+}
+
+/// Lines that left between those held: the Remote Cache does not take them for lines next to each
+/// other, so a Dormant tab does not work out a wrong place for its oldest line.
+#[test]
+fn a_gap_after_a_pause_is_a_gap_in_the_remote_cache() {
+    let root = TempDir::new("pause-gap");
+    let (f, tx, _rx) = cached_fake(10, &root.0);
+    let mut s = LiveSpace::new("a".into(), Limits { window: 10, step: 5, full: 100 });
+    s.add(f);
+    let mut end = 0;
+    let mut batch = |s: &mut LiveSpace, from: usize, to: usize| {
+        let l = lines(from, to);
+        let bytes: Vec<u32> = l.iter().map(|x| x.len() as u32 + 1).collect();
+        end += bytes.iter().map(|&n| u64::from(n)).sum::<u64>();
+        tx.try_send(SourceEvent::Append { lines: l, bytes, streams: None, arrival_ms: None }).unwrap();
+        tx.try_send(SourceEvent::Checkpoint { generation: 0, inode: Some(3), server_end: end, head_hash: 1, tail_hash: 2 }).unwrap();
+        s.pump();
+        end
+    };
+    batch(&mut s, 0, 1);
+    assert_eq!(s.files[0].resume_point().unwrap().held_start(), Some(0));
+    s.pause();
+    batch(&mut s, 1, 9);
+    let end = batch(&mut s, 9, 31);
+    s.resume();
+    s.pump();
+    assert_eq!(held_text(&s.files[0]), [lines(0, 1), lines(21, 31)].concat());
+    let resume = s.files[0].resume_point().unwrap();
+    assert_eq!((resume.server_end(), resume.held_start()), (end, None), "it reads on from the newest line, and says no place for the oldest");
+}
+
 #[test]
 fn load_more_goes_on_into_rotated_files_and_breaks_name_their_own_file() {
     let (f, tx, rx) = fake(10);

@@ -21,7 +21,6 @@ use crate::scope::ScopeTest;
 use crate::scope::SourceKind;
 use crate::space_view::ParsedFile;
 use std::collections::BTreeMap;
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -37,6 +36,7 @@ use super::limits::Top;
 use super::limits::backoff;
 use super::limits::key_of_path;
 use super::limits::now;
+use super::pending::Pending;
 use super::reread::{REREAD_AT_ONCE, Stale};
 use super::text::Change;
 use super::text::Text;
@@ -117,10 +117,14 @@ pub struct LiveFile {
     /// Load more: the lines held when it started, and how many it reads.
     pub(super) loading: Option<(usize, usize)>,
     pub lost: Option<Lost>,
-    /// What came while Paused, applied on Resume.
-    pub(super) pending: VecDeque<(SourceEvent, Partly)>,
+    /// What came while Paused, applied on Resume: at most a Live Window of lines.
+    pub(super) pending: Pending,
     /// New lines in `pending`.
     pub waiting: usize,
+    /// The place ([`Self::next_seq`]) of the last Break that counts lines that
+    /// left the Live Window before they were taken in: one drawn at the same
+    /// place joins it.
+    pub(super) counted_at: Option<i64>,
     /// The lines of the Append and Tail events in `pending` were judged by the Scope
     /// when they came, so only the kept ones wait and are counted in `waiting`: set
     /// while one of them is applied, so the Scope does not judge it again.
@@ -278,8 +282,9 @@ impl LiveFile {
             cleared: None,
             loading: None,
             lost: None,
-            pending: VecDeque::new(),
+            pending: Pending::default(),
             waiting: 0,
+            counted_at: None,
             pre_kept: false,
             first: 0,
             asked: false,
@@ -1066,8 +1071,12 @@ impl LiveFile {
                 false
             }
             SourceEvent::Break { kind } => match kind {
-                BreakKind::LeftWindow | BreakKind::Skipped(_) => {
+                BreakKind::LeftWindow => {
                     self.older_left = true;
+                    false
+                }
+                BreakKind::Skipped(n) => {
+                    self.lines_left(n);
                     false
                 }
                 BreakKind::Disconnected | BreakKind::Reconnected | BreakKind::Resumed(_) | BreakKind::Cleared => false,
@@ -1077,7 +1086,7 @@ impl LiveFile {
                         k if k.starts_generation() => format!("{} · {} {} — this is line 1 of the new {}", self.shown_label(), k.label(), now(), self.name),
                         k => format!("{} · {} {}", self.shown_label(), k.label(), now()),
                     };
-                    self.breaks.insert(self.held(), text);
+                    self.break_here(text);
                     false
                 }
             },
@@ -1099,7 +1108,7 @@ impl LiveFile {
             }
             SourceEvent::Navigated { url } => {
                 let text = format!("{} · navigated to {url} {}", self.shown_label(), now());
-                self.breaks.insert(self.held(), text);
+                self.break_here(text);
                 false
             }
             SourceEvent::Status(s) => {
@@ -1158,6 +1167,37 @@ impl LiveFile {
             }
             _ => false,
         }
+    }
+
+    /// `n` lines that came after those held left the Live Window before they
+    /// were taken in (while Paused): a Break with their count, in place of one
+    /// that was about them.
+    fn lines_left(&mut self, n: u32) {
+        // Those above and below are not next to each other on the Device, so
+        // they are apart in the Remote Cache too: it tells by the lengths in
+        // one Generation where the oldest line starts.
+        if let Err(e) = self.text.begin_generation() {
+            self.cache_failed(&e);
+            return;
+        }
+        let at = self.held();
+        if at == 0 {
+            self.older_left = true;
+        }
+        let what = if n == 1 { "older line" } else { "older lines" };
+        self.breaks.insert(at, format!("{} · {n} {what} left the Live Window", self.shown_label()));
+        self.counted_at = Some(self.next_seq());
+    }
+
+    /// Draws a Break below the lines held, in place of one there but for a
+    /// count of lines that left ([`Self::lines_left`]), which stays before it.
+    fn break_here(&mut self, text: String) {
+        let at = self.held();
+        let text = match self.breaks.get(&at) {
+            Some(count) if self.counted_at == Some(self.next_seq()) => format!("{count} · {text}"),
+            _ => text,
+        };
+        self.breaks.insert(at, text);
     }
 
     /// What went wrong that the status does not say. While the connection is

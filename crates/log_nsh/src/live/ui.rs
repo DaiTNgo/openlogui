@@ -50,7 +50,7 @@ pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
                         if paused {
                             "Resume — show the lines that waited"
                         } else {
-                            "Pause — new lines wait, nothing is lost"
+                            "Pause — new lines wait, up to the Live Window"
                         },
                         "live-pause",
                     )
@@ -300,7 +300,7 @@ pub fn bottom_break(w: Ws) -> View {
         }
         if let Some(at) = &info.paused {
             v = v.child(strip(
-                format!("Paused {at} — {} new lines are waiting; the view, Filter and Bottom View do not change", grouped(info.waiting)),
+                format!("Paused {at} — {} new lines are waiting{}; the view, Filter and Bottom View do not change", grouped(info.waiting), left_text(&info, ", ", "older ones left the Live Window")),
                 Lucide::Pause,
                 false,
                 "live-paused",
@@ -309,6 +309,11 @@ pub fn bottom_break(w: Ws) -> View {
         }
         v
     }))
+}
+
+/// `sep`, how many lines left the Live Window while Paused, `what`; nothing while none did.
+fn left_text(info: &Info, sep: &str, what: &str) -> String {
+    if info.left > 0 { format!("{sep}{} {what}", grouped(info.left)) } else { String::new() }
 }
 
 /// What the Break above row `n` of the merged view says (a rotated file, a
@@ -520,7 +525,7 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
     }))
 }
 
-/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting", "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
+/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting" (and "· 310 left the window" once more came than the Live Window holds), "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
 pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     // Only the Devices that dropped: the files of the others read on.
     let lost = super::lost_devices(info);
@@ -542,7 +547,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     }
     if info.paused.is_some() {
         return (
-            format!("Paused · {} waiting", grouped(info.waiting)),
+            format!("Paused · {} waiting{}", grouped(info.waiting), left_text(info, " · ", "left the window")),
             theme().warn_dot(),
         );
     }
