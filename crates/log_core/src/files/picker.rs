@@ -33,8 +33,20 @@ pub fn downloads_dir_with(setting: &str) -> PathBuf {
     home().join("Downloads")
 }
 
+/// `q` without the one pair of quotes around all of it: Explorer's Copy as
+/// path gives `"C:\logs\app.log"`.
+pub fn unquoted(q: &str) -> &str {
+    q.strip_prefix('"').and_then(|r| r.strip_suffix('"')).filter(|r| !r.contains('"')).unwrap_or(q)
+}
+
+/// Whether the typed path `q` ends in a separator of `platform`: a folder.
+pub fn ends_in_sep(q: &str, platform: Platform) -> bool {
+    unquoted(q).ends_with(|c| c == '/' || (c == '\\' && platform == Platform::Windows))
+}
+
 /// `~/x` -> `/Users/me/x`.
 pub fn expand(q: &str) -> PathBuf {
+    let q = unquoted(q);
     match q.strip_prefix('~') {
         Some(rest) => home().join(rest.trim_start_matches(['/', '\\'])),
         None => PathBuf::from(q),
@@ -54,15 +66,22 @@ pub fn tilde(p: &Path) -> String {
 /// Whether the text typed in the picker is a path on this machine (as opposed
 /// to nothing yet, or a server, which comes later).
 pub fn is_local(q: &str) -> bool {
-    q.starts_with('/') || q.starts_with('~') || q.starts_with("./") || (q.len() > 1 && q.as_bytes()[1] == b':')
+    is_local_on(q, Platform::current())
+}
+
+fn is_local_on(q: &str, platform: Platform) -> bool {
+    let q = unquoted(q);
+    let windows = platform == Platform::Windows && (q.starts_with("\\\\") || q.starts_with(".\\"));
+    windows || q.starts_with('/') || q.starts_with('~') || q.starts_with("./") || (q.len() > 1 && q.as_bytes()[1] == b':')
 }
 
 /// The folder a typed path lists and the pattern its last part filters by:
 /// `~/logs/` -> (`~/logs`, ``), `~/logs/app` -> (`~/logs`, `app`),
 /// `~/logs/*.log` -> (`~/logs`, `*.log`).
 pub fn split_query(q: &str) -> (PathBuf, String) {
+    let q = unquoted(q);
     let p = expand(q);
-    if q.ends_with('/') || q.ends_with('\\') || q == "~" {
+    if ends_in_sep(q, Platform::current()) || q == "~" {
         return (p, String::new());
     }
     match (p.parent(), p.file_name()) {
@@ -444,6 +463,27 @@ mod tests {
         assert_eq!(split_query("/var/log/*.log"), (PathBuf::from("/var/log"), "*.log".to_string()));
         assert_eq!(split_query("~/"), (home(), String::new()));
         assert!(is_local("~/x") && is_local("/x") && !is_local("prod-2:/var/log") && !is_local(""));
+    }
+
+    #[test]
+    fn a_windows_path_is_local_on_windows() {
+        for q in ["\\\\server\\share\\logs", ".\\logs"] {
+            assert!(is_local_on(q, Platform::Windows), "{q}");
+            assert!(!is_local_on(q, Platform::MacOs) && !is_local_on(q, Platform::Linux), "{q}");
+        }
+        assert!(is_local_on("\"C:\\logs\\app.log\"", Platform::Windows) && is_local_on("C:\\logs", Platform::Windows));
+        assert!(!is_local_on("prod-2:/var/log", Platform::Windows));
+        assert!(ends_in_sep("C:\\logs\\", Platform::Windows) && !ends_in_sep("/a/b\\", Platform::MacOs) && ends_in_sep("/a/", Platform::Linux));
+    }
+
+    #[test]
+    fn one_pair_of_quotes_around_a_path_is_taken_off() {
+        assert_eq!(split_query("\"/var/my log/app\""), (PathBuf::from("/var/my log"), "app".to_string()));
+        assert_eq!(expand("\"/var/x.log\""), PathBuf::from("/var/x.log"));
+        assert!(is_local("\"/var/x.log\""));
+        for q in ["\"", "\"/a", "\"/a\" \"/b\""] {
+            assert_eq!(unquoted(q), q);
+        }
     }
 
     #[test]

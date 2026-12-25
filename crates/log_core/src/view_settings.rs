@@ -300,7 +300,7 @@ impl ViewSettings {
     /// SOURCE conditions are the caller's to leave out: they are never given.
     pub fn to_text(&self, only: &[Part]) -> String {
         let parts: Vec<Part> = Part::ALL.into_iter().filter(|p| only.contains(p) && self.has(*p)).collect();
-        let mut out = String::from("# log_gpui view settings · paste with ⌘V on a Log Space\n[view]\n");
+        let mut out = String::from("# log_gpui view settings · paste on a Log Space\n[view]\n");
         out.push_str(&format!("version = {}\n", self.version.max(1)));
         out.push_str(&format!("format = {}\n", toml_str(&self.format)));
         let names: Vec<String> = parts.iter().map(|p| toml_str(p.name())).collect();

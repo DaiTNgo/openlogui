@@ -73,7 +73,7 @@ pub fn pk_targets(w: Ws) -> Vec<PathBuf> {
     // Following, a file that is not there yet is taken when the folder is: the
     // source waits for it ("Waiting for <path>"), as for a log that is deleted
     // and made again.
-    if w.pk.opt.follow_local.get() && p.is_absolute() && !q.ends_with('/') && !picker::is_glob(&p.to_string_lossy()) && !p.exists() && p.parent().is_some_and(|d| d.is_dir()) {
+    if w.pk.opt.follow_local.get() && p.is_absolute() && !picker::ends_in_sep(q, picker::Platform::current()) && !picker::is_glob(&p.to_string_lossy()) && !p.exists() && p.parent().is_some_and(|d| d.is_dir()) {
         return vec![p];
     }
     let (dir, pat) = picker::split_query(q);

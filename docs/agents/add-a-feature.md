@@ -115,7 +115,7 @@ A page is built from `kit/` (ADR-0047). Do not draw a button, field, note, chip,
 | one of a few | `segments(name, vec![segment(value, label, id)])` + `.value` `.on_change` |
 | exactly one of a list that grows | the same with `.shape(Shape::Circular)`: pills that wrap; arrow keys choose each one they pass |
 | exactly one of many | `dropdown(name, id, vec![segment(..)])` + `.value` `.on_change` |
-| a key | `key_hint` beside a row's label, `key_cap` in a sentence |
+| a key | `key_caps(stroke)`, one cap per key: a row of the palette, a sentence, a legend. `key_hint` for a quiet list (Start page) |
 | a switch or a tick, with its text | `switch(name, id)`, `checkbox(name, id)` + `.checked` `.label` `.on_change` (one Tab stop) |
 | a text field | `field`, `field_sm`, `bare_field` + `.error_when` `.words` |
 | a dropdown, a menu's choice | `select_trigger`, `menu_choice_row` |

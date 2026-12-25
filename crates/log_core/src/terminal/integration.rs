@@ -124,7 +124,12 @@ pub fn launch(shell: &str, support_dir: &Path) -> io::Result<Launch> {
             let file = support_dir.join("pwsh").join("integration.ps1");
             write_if_changed(&file, PWSH)?;
             let quoted = file.to_string_lossy().replace('\'', "''");
-            launch.args = vec!["-NoLogo".into(), "-NoExit".into(), "-Command".into(), format!(". '{quoted}'")];
+            // The script is a file, which the default policy of Windows PowerShell 5.1 (Restricted)
+            // does not run: `Bypass` is for this process only. A Group Policy wins over it; then
+            // the shell says so (`P;blocked`), as no other mark will come.
+            let blocked = "if ($Error.Count -and $Error[0].Exception -is [System.Management.Automation.PSSecurityException]) { [Console]::Write([char]27 + ']133;P;blocked' + [char]7) }";
+            launch.args = ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command"].map(String::from).to_vec();
+            launch.args.push(format!(". '{quoted}'; {blocked}"));
         }
         ShellKind::Other => {
             launch.args = vec!["-i".into()];
@@ -201,6 +206,15 @@ mod tests {
         let l = launch("/bin/bash", dir.path()).unwrap();
         assert_eq!(l.args[0], "--rcfile");
         assert!(Path::new(&l.args[1]).is_file());
+    }
+
+    #[test]
+    fn powershell_runs_the_script_under_a_policy_of_its_own_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = launch("powershell.exe", dir.path()).unwrap();
+        assert_eq!(l.args[..5], ["-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command"]);
+        assert!(l.args[5].starts_with(". '") && l.args[5].contains("integration.ps1'; if (") && l.args[5].contains("]133;P;blocked"), "{}", l.args[5]);
+        assert!(!l.args[5].contains('"'), "no quote that the command line would have to escape");
     }
 
     #[test]

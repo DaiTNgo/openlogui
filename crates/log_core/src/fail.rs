@@ -88,15 +88,50 @@ pub fn read_text(path: &Path, what: &str) -> Option<String> {
     }
 }
 
-/// The JSON file at `path` as a `T`; `T::default()` when there is none.
-/// A file that cannot be read or does not parse is logged as a warning (the
-/// next save would replace it, so the line is what a bug report needs).
+/// The text of the app's own config file at `path`, as [`read_text`]. One that is there and
+/// cannot be read is kept by the next save ([`crate::damaged`]).
+pub fn read_config(path: &Path, what: &str) -> Option<String> {
+    let text = config_text(path, what);
+    if text.is_some() {
+        crate::damaged::reads(path);
+    }
+    text
+}
+
+/// [`read_config`], for a caller that says itself whether the text was good.
+fn config_text(path: &Path, what: &str) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            crate::damaged::reads(path);
+            None
+        }
+        Err(e) => {
+            if limited(&format!("read {what} {}", path.display())) {
+                log::warn!("read {what} failed: {} ({}): {}", file_name(path), path.display(), describe(&e));
+            }
+            crate::damaged::found(path, e.to_string());
+            None
+        }
+    }
+}
+
+/// The app's own JSON file at `path` as a `T`; `T::default()` when there is none.
+/// A file that cannot be read or does not parse is logged as a warning, and
+/// kept by the next save ([`crate::damaged`]).
 pub fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path, what: &str) -> T {
-    let Some(text) = read_text(path, what) else { return T::default() };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        log::warn!("read {what} failed: {} ({}): {}; using the defaults", file_name(path), path.display(), json(&e));
-        T::default()
-    })
+    let Some(text) = config_text(path, what) else { return T::default() };
+    match serde_json::from_str(&text) {
+        Ok(v) => {
+            crate::damaged::reads(path);
+            v
+        }
+        Err(e) => {
+            log::warn!("read {what} failed: {} ({}): {}; using the defaults", file_name(path), path.display(), json(&e));
+            crate::damaged::found(path, json(&e));
+            T::default()
+        }
+    }
 }
 
 /// The last part of `path`, for a line that also gives the whole path.

@@ -18,8 +18,13 @@ pub(crate) fn line_field(value: Signal<String>) -> nsh_core::element::Input {
     crate::kit::text_input().flex_1().font_family(mono_family()).text_xs().value(value).submit_behavior(nsh_core::SubmitBehavior::Submit)
 }
 
+/// Stop's words, with its key as this platform writes it.
+pub(crate) fn stop_tip() -> String {
+    format!("Stop what runs · {}", crate::kit::key_label("ctrl+c"))
+}
+
 /// Stop, while a command runs: no taller than the prompt row. Pressed, it
 /// leaves the keyboard focus where it is (⌃C still stops from the field).
 pub(crate) fn stop_button(id: &str, press: impl Fn() + 'static) -> View {
-    btn("Stop", id).size(BtnSize::Small).no_focus().name("Stop").tip("Stop what runs · ⌃C").on_press(press).ml_2()
+    btn("Stop", id).size(BtnSize::Small).no_focus().name("Stop").tip(stop_tip()).on_press(press).ml_2()
 }

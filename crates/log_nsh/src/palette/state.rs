@@ -160,6 +160,11 @@ impl Palette {
         self.keymap.with(|m| crate::kit::shortcut_in(m, k, log_core::files::picker::Platform::current()))
     }
 
+    /// [`Self::shortcut`] as nsh writes keystrokes, for [`crate::kit::key_caps`].
+    pub fn stroke(self, k: keymap::Command) -> String {
+        self.keymap.with(|m| m.shortcuts(k).first().map(stroke_of).unwrap_or_default())
+    }
+
     /// `name` and the shortcut of `k` after it, for a tooltip: `Bottom View  ⌘J`.
     pub fn named(self, name: &str, k: keymap::Command) -> String {
         crate::kit::with_key(name, &self.shortcut(k))
