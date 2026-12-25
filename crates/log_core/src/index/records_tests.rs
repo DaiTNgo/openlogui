@@ -93,6 +93,11 @@ fn assert_same_index(text: &str) {
 }
 
 #[test]
+fn a_record_row_is_called_by_its_line_and_its_place_in_it() {
+    assert_eq!(super::records::record_said(4, 2, 7), "Line 4, record 2 of 7");
+}
+
+#[test]
 fn each_record_of_two_resources_and_two_scopes_is_a_row() {
     let r = [log(1, "INFO", "one"), log(2, "ERROR", "two"), log(3, "WARN", "three"), log(0, "INFO", "four")];
     let line = request(&[resource("api", &[scope_logs("a", &r[..1]), scope_logs("b", &r[1..3])]), resource("db", &[scope_logs("c", &r[3..])])]);

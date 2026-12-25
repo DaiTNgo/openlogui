@@ -5,6 +5,7 @@
 # check_layout.sh, R10: suffix names (`file: <path relative to crates/log_nsh/src>`)
 
 # feature_graph.py, R11: no tangle of features is left (ticket 22, 2026-12-21); a new `cycle:` line is not allowed.
+# feature_graph.py, R11: no use against the order is left (solid-review-2026-12-25/09); `order: <file or folder>-><feature>  # ticket`.
 
 # feature_graph.py, R1: lower layers import upwards (none known: kit/, ws/ and command/ import no feature)
 # feature_graph.py, R1: state.rs / model.rs importing crate::ws (made visible by explicit imports, ticket 22 step c; they hold `w: Ws` fns that belong in actions.rs)

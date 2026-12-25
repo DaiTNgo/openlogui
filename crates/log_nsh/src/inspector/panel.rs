@@ -107,7 +107,7 @@ pub fn body(w: Ws) -> View {
         let numbered = sp.space.file_numbered();
         let number = |row: usize| if numbered { sp.space.numbering(row).map(|(line, _)| line) } else { None }.unwrap_or(row + 1);
         // A record says which of its line's it is (only the head of a block can be one).
-        let record = rows.first().and_then(|&r| sp.space.record_number(r).map(|(k, of)| super::record_said(number(r), k, of)));
+        let record = rows.first().and_then(|&r| sp.space.record_number(r).map(|(k, of)| log_core::index::records::record_said(number(r), k, of)));
         let mut text_col = view().flex_1().min_w(px(0.0));
         let mut hits_k = 0usize;
         for (i, (&row, line)) in rows.iter().zip(&lines).enumerate() {

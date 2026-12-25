@@ -25,7 +25,8 @@ entry fns; no logic):
 ```
 
 Declare it in `lib.rs` in the feature block (`mod compare;`, line 40). Dependencies go down only: `shell` →
-features → `ws` → `kit` → `log_core` (R1); two features that need each other: move the shared part down (R11).
+features → `ws` → `kit` → `log_core` (R1); two features that need each other: move the shared part down (R11). Give the folder its place in `ORDER` in
+`scripts/feature_graph.py` and in R11: it may use only the features after it.
 
 ## 3. `state.rs`: signals, private, a leaf (R3)
 
@@ -189,7 +190,7 @@ The state loads through it at start and actions call it to save.
 ## 10. The guards
 
 ```
-scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph (R1, R11), charters (R14)
+scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph and order (R1, R11), charters (R14)
 python3 scripts/check_charters.py
 ```
 

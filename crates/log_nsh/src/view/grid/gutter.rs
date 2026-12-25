@@ -176,7 +176,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let (wide, numbers) = w.widths.with(|wd| (wd.gutter, wd.numbers));
     let record = record_of(w, n);
     let said = match record {
-        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", crate::inspector::record_said(number, k, of)),
+        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", log_core::index::records::record_said(number, k, of)),
         None if numbers => "Click, drag or Shift-click to select lines".to_string(),
         None => format!("Line {number}. Click, drag or Shift-click to select lines"),
     };
