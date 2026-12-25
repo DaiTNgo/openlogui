@@ -4,6 +4,7 @@ use nsh_base::{progress as base_progress, theme};
 use nsh_core::element::{ComponentBuilder, ImageSrc, svg};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use crate::kit::focus_ring;
 use crate::kit::mono;
 use crate::kit::no_ground;
 use crate::kit::pressable;
@@ -159,7 +160,7 @@ pub(crate) fn panel_head_hinted(name: &'static str, hint: &'static str, id: &str
         .flex_none()
         .rounded_sm()
         .focusable(true)
-        .focus_visible(|s| s.bg(theme().accent))
+        .focus_visible(focus_ring)
         .label(name)
         .accessibility_description(hint)
         .tooltip(crate::kit::overlay::tip_wrapped(hint))

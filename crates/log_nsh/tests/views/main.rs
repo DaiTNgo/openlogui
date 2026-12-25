@@ -34,6 +34,8 @@ mod dock_saved_scopes;
 mod error_log;
 mod filter_highlights;
 mod filter_values;
+#[cfg(debug_assertions)]
+mod focus_and_press;
 mod focus_pane;
 mod go_to_time;
 mod gutter_drag;

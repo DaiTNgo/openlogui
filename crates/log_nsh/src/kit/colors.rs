@@ -41,6 +41,16 @@ pub(crate) fn hover_in_hover() -> AdaptiveColor {
     blend(theme().accent, theme().foreground, alpha::HOVER_STRONG)
 }
 
+/// A ground of its own (a chosen row, a segment that is on) while it is pressed.
+pub(crate) fn pressed(ground: AdaptiveColor) -> AdaptiveColor {
+    blend(ground, theme().foreground, alpha::PRESSED_OVERLAY)
+}
+
+/// [`hover_in_hover`] while it is pressed.
+pub(crate) fn press_in_hover() -> AdaptiveColor {
+    blend(hover_in_hover(), theme().foreground, alpha::PRESS_OVER_HOVER)
+}
+
 /// `foreground` at `a` laid over whatever ground is behind it (translucent). Unlike a solid ground it
 /// differs from every ground (background, sidebar, muted, a selected row) by the same step, so a hover never vanishes into one:
 /// `HoverBg` and `HoverSoft` use it where the ground is not known.
