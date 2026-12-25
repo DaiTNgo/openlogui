@@ -3,9 +3,11 @@
 use crate::command::ctx::Ctx;
 use crate::command::needs_terminal;
 use nsh_core::desktop::Shortcut;
-use nsh_core::keymap::{Key, Keystroke, When};
+use log_core::files::picker::Platform;
+use nsh_core::keymap::{Key, Keystroke, OverFocused, When};
+use nsh_core::platform::Os;
 use super::actions::close;
-use super::{Command, Palette};
+use super::{Command, Palette, stroke_of};
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -50,9 +52,49 @@ pub(crate) fn run_on_shown(w: Ws, c: &Command) {
     let _ = c.call(&Ctx::shown(w));
 }
 
+/// The system the window's keys follow.
+fn platform() -> Platform {
+    match os() {
+        _ if apple_keys() => Platform::MacOs,
+        Os::Windows => Platform::Windows,
+        _ => Platform::Linux,
+    }
+}
+
+/// While an nsh `Terminal` has the keyboard it binds Ctrl with every letter itself, over the keys of
+/// [`palette_keys`]. The few that skip the shell (`log_core::keymap::over_terminal`) are bound over it here.
+fn over_terminal_keys(w: Ws) {
+    let p = w.palette;
+    effect(move || {
+        let Some((_, place)) = p.terminal.get() else { return };
+        if p.held.get() {
+            return;
+        }
+        let keys = p.keymap.with(|m| log_core::keymap::over_terminal(m, place, platform()));
+        let on_page = w.page.with(|p| p.is_some());
+        for c in p.commands.get() {
+            // It would do nothing on a page (`run_on_shown`): the shell has the key.
+            if c.log_only && on_page {
+                continue;
+            }
+            for (_, s) in keys.iter().filter(|(k, _)| c.keymap == Some(*k)) {
+                let stroke = stroke_of(s);
+                if bindable(&stroke).is_none() {
+                    continue;
+                }
+                let c = c.clone();
+                let over = KeyOptions { when: When::Always, for_focus: true, over_focused: OverFocused::Always, ..KeyOptions::default() };
+                // Run as the window's: this binding ends as the keyboard leaves the terminal, what the Command makes does not.
+                on_key_with(&stroke, over, move |_| w.root.run(|| run_on_shown(w, &c)));
+            }
+        }
+    });
+}
+
 /// Binds every shortcut of every command of the registry (again whenever one changes).
 pub fn palette_keys(w: Ws) -> impl IntoElement {
     let p = w.palette;
+    over_terminal_keys(w);
     dynamic(move || {
         if p.held.get() {
             return view();

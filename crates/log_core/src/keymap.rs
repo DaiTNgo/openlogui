@@ -8,6 +8,7 @@
 //! Keys ([`Shortcut::is_fixed`]) cannot be taken: Escape, the arrow keys, the
 //! editing keys (copy, paste, undo…), the tab numbers and what the system keeps.
 
+use crate::files::picker::Platform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -342,6 +343,11 @@ impl Shortcut {
         }
     }
 
+    /// F1, F2, …: a key that types nothing.
+    fn is_function_key(&self) -> bool {
+        self.key.strip_prefix('f').is_some_and(|n| n.parse::<u8>().is_ok())
+    }
+
     /// A key on its own that only says which modifiers are held.
     pub fn is_modifier_only(&self) -> bool {
         matches!(
@@ -363,6 +369,60 @@ pub fn normalize_key(key: &str) -> String {
         "Escape" | "esc" => "escape".into(),
         other => other.to_lowercase(),
     }
+}
+
+/// Where a terminal that takes every key is, as VS Code tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalPlace {
+    /// It is what a tab shows, as a terminal in VS Code's editor area: the Device Shell.
+    Tab,
+    /// It lies beside or over what the tab shows, as VS Code's terminal panel: the Log Terminal.
+    Panel,
+}
+
+/// The default Shortcut `command` keeps from a terminal off macOS, if it keeps one: those whose
+/// action VS Code has in its default `terminal.integrated.commandsToSkipShell` with Ctrl and one
+/// letter as its key on Windows and Linux (the list and its source: docs/adr/0053, amendment
+/// 2026-12-25). Ctrl+O, B, G, I and K are not among them.
+fn skips_shell(command: Command, place: TerminalPlace) -> Option<&'static str> {
+    match (command, place) {
+        // workbench.action.quickOpen
+        (Command::NewLogSpace, _) => Some("cmd-p"),
+        // workbench.action.togglePanel
+        (Command::ToggleFocusPane, _) => Some("cmd-j"),
+        // workbench.action.terminal.focusFind
+        (Command::ToggleSearch, _) => Some("cmd-f"),
+        // workbench.action.terminal.killEditor: in the editor area only; in the panel Ctrl+W
+        // deletes a word.
+        (Command::CloseTab, TerminalPlace::Tab) => Some("cmd-w"),
+        _ => None,
+    }
+}
+
+/// The Shortcuts that run their Command while a terminal at `place` has the keyboard, instead of
+/// going to its shell. A Shortcut the user gave to one of these Commands is among them, and a
+/// default the user took away is not. None on macOS, where the app's keys are ⌘ and a terminal
+/// leaves those alone.
+pub fn over_terminal(keymap: &Keymap, place: TerminalPlace, platform: Platform) -> Vec<(Command, Shortcut)> {
+    if platform == Platform::MacOs {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for command in Command::ALL {
+        let Some(skips) = skips_shell(command, place).and_then(Shortcut::parse) else { continue };
+        let defaults = command.default_shortcuts();
+        out.extend(
+            keymap
+                .shortcuts(command)
+                .into_iter()
+                // Its other defaults (Ctrl+O) are the shell's, as in VS Code.
+                .filter(|s| *s == skips || !defaults.contains(s))
+                // A key that types a character stays what it types.
+                .filter(|s| s.cmd || s.ctrl || s.alt || s.is_function_key())
+                .map(|s| (command, s)),
+        );
+    }
+    out
 }
 
 /// Why a Shortcut was not given to a Command.
@@ -531,6 +591,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What [`over_terminal`] gives, as `keymap.json` writes it.
+    fn over(keymap: &Keymap, place: TerminalPlace, platform: Platform) -> Vec<(Command, String)> {
+        over_terminal(keymap, place, platform).into_iter().map(|(c, s)| (c, s.text())).collect()
+    }
+
+    #[test]
+    fn off_macos_the_keys_vs_code_keeps_from_the_shell_stay_the_apps() {
+        let keymap = Keymap::default();
+        for platform in [Platform::Windows, Platform::Linux] {
+            let panel = [(Command::NewLogSpace, "cmd-p"), (Command::ToggleFocusPane, "cmd-j"), (Command::ToggleSearch, "cmd-f")];
+            let tab = [panel[0], (Command::CloseTab, "cmd-w"), panel[1], panel[2]];
+            let texts = |v: &[(Command, &str)]| v.iter().map(|(c, s)| (*c, s.to_string())).collect::<Vec<_>>();
+            assert_eq!(over(&keymap, TerminalPlace::Panel, platform), texts(&panel), "{platform:?}");
+            assert_eq!(over(&keymap, TerminalPlace::Tab, platform), texts(&tab), "{platform:?}");
+        }
+    }
+
+    #[test]
+    fn on_macos_a_terminal_keeps_every_key_it_had() {
+        for place in [TerminalPlace::Tab, TerminalPlace::Panel] {
+            assert!(over_terminal(&Keymap::default(), place, Platform::MacOs).is_empty(), "{place:?}");
+        }
+    }
+
+    #[test]
+    fn the_key_kept_from_the_shell_is_the_one_the_user_gave_the_command() {
+        let mut keymap = Keymap::default();
+        let of = |keymap: &Keymap, c: Command| {
+            let all = over(keymap, TerminalPlace::Tab, Platform::Windows);
+            all.into_iter().filter(|(x, _)| *x == c).map(|(_, s)| s).collect::<Vec<_>>()
+        };
+        // One more key: both are the app's; Ctrl+O still goes to the shell.
+        keymap.add(Command::NewLogSpace, sc("cmd-y")).unwrap();
+        assert_eq!(of(&keymap, Command::NewLogSpace), ["cmd-p", "cmd-y"]);
+        // Another in place of all: the default goes to the shell again.
+        keymap.replace(Command::ToggleFocusPane, sc("cmd-alt-j")).unwrap();
+        assert_eq!(of(&keymap, Command::ToggleFocusPane), ["cmd-alt-j"]);
+        // The letter given to a Command that is not on the list goes to the shell.
+        keymap.replace(Command::GoToTime, sc("cmd-f")).unwrap();
+        assert!(of(&keymap, Command::ToggleSearch).is_empty() && of(&keymap, Command::GoToTime).is_empty());
+        // A key that types is typed; an F-key types nothing.
+        keymap.replace(Command::CloseTab, sc("shift-x")).unwrap();
+        assert!(of(&keymap, Command::CloseTab).is_empty());
+        keymap.replace(Command::CloseTab, sc("f4")).unwrap();
+        assert_eq!(of(&keymap, Command::CloseTab), ["f4"]);
     }
 
     #[test]
