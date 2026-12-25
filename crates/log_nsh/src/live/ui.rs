@@ -213,7 +213,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
     // A browser keeps no older lines: what left the Live Window is gone, so there is nothing to Load more or Open in full.
     let browser = f.what.is_browser();
     // A file followed over adb has no Rotated Files, Load more or Open in full (Open a copy and Download read it whole).
-    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
+    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind.newest_lines_only());
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
         btn("Open in full…", id).size(BtnSize::Small).primary(true).on_press(move || {

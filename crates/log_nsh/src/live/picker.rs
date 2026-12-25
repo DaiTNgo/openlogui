@@ -260,7 +260,7 @@ pub fn targets(w: Ws) -> Option<(String, Vec<Follow>, bool)> {
         Typed::Command(_, c) if !c.is_empty() => return Some((d.name, vec![Follow::Command(c.clone())], false)),
         Typed::Command(..) => return Some((d.name, Vec::new(), false)),
         // An ADB Device has no files yet: its Logcat, with its own buffers and app.
-        _ if d.kind == device::Kind::Adb => {
+        _ if d.kind.is_android() => {
             let spec = d.logcat();
             // Its defaults with apps and a layout that has no pid on its lines read nothing (the note says why).
             let go = crate::devices::logcat_advanced::blocked_by(&spec.advanced, "", &spec.packages).is_none();
@@ -693,7 +693,7 @@ pub fn body(w: Ws) -> View {
         return v;
     };
     // An ADB Device: its Logcat (Device Files come later), or a command.
-    if let Some(d) = Some(&device).filter(|d| d.kind == device::Kind::Adb && !matches!(t, Typed::Command(..))) {
+    if let Some(d) = Some(&device).filter(|d| d.kind.is_android() && !matches!(t, Typed::Command(..))) {
         let spec = d.logcat();
         // Its Default Logs are not followed from here; those it has can be taken out.
         let kept = pk.kept.with(|(n, l)| *n == name && !l.is_empty()).then(|| crate::live::kept::group(w, &name, false));
@@ -807,7 +807,7 @@ fn on_device(q: &str, name: &str) -> String {
 
 /// Devices whose files can be followed (SSH, for now).
 pub(crate) fn followable(w: Ws) -> Vec<Device> {
-    w.dev.list().get().into_iter().filter(|d| d.kind == device::Kind::Ssh).collect()
+    w.dev.list().get().into_iter().filter(|d| d.kind.has_files() && !d.kind.is_android()).collect()
 }
 
 fn into_text(w: Ws, device: &str) -> String {
@@ -1008,7 +1008,7 @@ fn folder_files(w: Ws) -> View {
 fn start_row(w: Ws) -> impl IntoElement {
     let o = w.pk.opt();
     // An ADB Device's files have no Starting Time and no Rotated Files (openspec adb-files): the row is not there.
-    let adb = computed(move || w.dev.get(&typed_parts(w).0).is_some_and(|d| d.kind == device::Kind::Adb));
+    let adb = computed(move || w.dev.get(&typed_parts(w).0).is_some_and(|d| d.kind.newest_lines_only()));
     dynamic(move || {
         if adb.get() {
             return view();

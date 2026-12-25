@@ -762,7 +762,7 @@ fn start_row(w: Ws) -> impl IntoElement {
     let e = w.live.edit;
     dynamic(move || {
         // A file of an ADB Device has no Starting Time (openspec adb-files): the row is not there.
-        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind == device::Kind::Adb) {
+        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind.newest_lines_only()) {
             return view();
         }
         let since = e.since.get();

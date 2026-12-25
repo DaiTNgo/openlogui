@@ -134,7 +134,7 @@ fn full_files(w: Ws, id: u64) -> Vec<(String, String, String)> {
         let files = m.get(&id).map(|i| i.files.as_slice()).unwrap_or_default();
         files
             .iter()
-            .filter(|f| f.top == super::held::Top::Limit && !w.dev.get(&f.device).is_some_and(|d| d.kind == device::Kind::Adb))
+            .filter(|f| f.top == super::held::Top::Limit && !w.dev.get(&f.device).is_some_and(|d| d.kind.newest_lines_only()))
             .filter_map(|f| match &f.what {
                 Follow::File(p) => Some((f.device.clone(), p.clone(), f.label.clone())),
                 _ => None,
