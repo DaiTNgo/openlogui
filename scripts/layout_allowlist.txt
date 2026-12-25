@@ -1,4 +1,4 @@
-# Known violations of the log_nsh layout guards (ADR 0048), each with the ticket that removes it.
+# Known violations of the log_nsh layout guards (ADR 0048) and of the module order of log_core, each with the ticket that removes it.
 # Format: `<kind>: <value>  # ticket`. Remove a line when its ticket lands; the guards fail on anything not listed.
 # Ticket numbers refer to .scratch/log-nsh-layout/issues/.
 
@@ -57,3 +57,20 @@ file: spaces/open.rs  # ticket 22: disk access to move into the feature's store.
 file: spaces/paint_probe.rs  # ticket 22: disk access to move into the feature's store.rs
 file: spaces/test_support.rs  # ticket 22: disk access to move into the feature's store.rs
 file: terminal/shell.rs  # ticket 22: disk access to move into the feature's store.rs
+
+# check_core_layers.py: pure modules of log_core that use one that does I/O (solid-review-2026-12-25/02 step 2, maintainability/05): `core-io: <file under crates/log_core/src>-><module>  # what for`
+core-io: agent_gate.rs->device  # maintainability/05
+core-io: archive.rs->remote  # maintainability/05
+core-io: formats/built_ins.rs->adb  # maintainability/05
+core-io: index/cache/mod.rs->live  # maintainability/05
+core-io: index/file.rs->live  # maintainability/05
+core-io: index/source.rs->live  # maintainability/05
+core-io: log_format.rs->adb  # maintainability/05
+core-io: model.rs->live  # maintainability/05
+core-io: parser/text.rs->adb  # maintainability/05
+core-io: space_view.rs->live  # maintainability/05
+core-io: unpack.rs->remote  # maintainability/05
+core-io: workspace/log_space.rs->remote  # maintainability/05
+
+# check_core_layers.py: the one cycle of log_core (solid-review-2026-12-25/02 step 3). A module that joins it is not allowed; take one out when it leaves.
+core-cycle: adb, archive, column, column_key, columns, compare, extract, files, filter, filter_index, formats, highlight, hl_rule, hl_template, hl_template_store, index, index_cache, line_test, live, log_format, model, parser, pattern, remote, row_text, rows, saved_scope_store, scope, space, space_view, syntax_color, telemetry, text_metrics, unpack, view_data, workspace  # solid-review-2026-12-25/02

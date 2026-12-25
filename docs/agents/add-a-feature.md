@@ -190,7 +190,7 @@ The state loads through it at start and actions call it to save.
 ## 10. The guards
 
 ```
-scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph and order (R1, R11), charters (R14)
+scripts/check_layout.sh      # top of src/, suffix names, depth, feature graph and order (R1, R11), charters (R14), module order of log_core
 python3 scripts/check_charters.py
 ```
 

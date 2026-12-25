@@ -2,7 +2,7 @@
 
 **Type:** task (moves, no behaviour change)
 
-**Status:** needs-triage
+**Status:** step 1 code done worktree-agent-aec74735c09e2f57b, tests not run; steps 2-4 open
 
 **Blocked by:** None. Includes `maintainability/05` as its step 2; unblocks `maintainability/06`.
 
@@ -31,7 +31,15 @@ Two causes:
 
 Target order, low to high: `model` and text helpers → `parser`, `log_format` → `index`, `filter_index` → `filter`, `search`, `scope`, `pattern` → `space_view`, `space` → I/O.
 
-- [ ] The guard fails on a new pure → I/O edge and on a bigger cycle
+- [x] The guard fails on a new pure → I/O edge and on a bigger cycle
 - [ ] No pure module imports an I/O module
 - [ ] `model` imports no module of `log_core` above it
 - [ ] Tests of the touched modules pass
+
+## Step 1 done (2026-12-25)
+
+`scripts/check_core_layers.py` (`--list` prints the graph), called by `check_layout.sh`. In the allowlist: 12 files of 10 pure modules that use I/O (`core-io:`), and one cycle (`core-cycle:`). A line no longer needed is said as a note, not a failure.
+
+The cycle is **36** modules, not 31: `core_deps.py` left out `line_test` for its name and stopped reading a file at its first tests, so it missed `scope` -> `hl_template` and `scope` -> `saved_scope_store` (`scope.rs`, `starting`). New in it: `hl_rule`, `hl_template`, `hl_template_store`, `line_test`, `saved_scope_store`. One more edge for step 3: `starting` could live in `saved_scope_store`.
+
+Proved by adding `model` -> `remote` (fails as I/O) and `units` -> `model` (fails, `units` joins the cycle); both taken out.
