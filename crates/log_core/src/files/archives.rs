@@ -251,6 +251,33 @@ fn unpacked_from_in(config: &Path, archives: &[PathBuf]) -> UnpackedFrom {
         .collect()
 }
 
+/// One Archive the register knows, and the Unpacked Files that came from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub archive: PathBuf,
+    /// The folder holding them.
+    pub folder: PathBuf,
+    pub files: Vec<PathBuf>,
+}
+
+/// Every Archive of the register, the one unpacked last first. A hint, as the
+/// register is: the files are the user's and may be gone. Blocking.
+pub fn known() -> Vec<Known> {
+    known_in(&crate::files::picker::config_dir())
+}
+
+fn known_in(config: &Path) -> Vec<Known> {
+    let lines = {
+        let _lock = LEDGER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        read_ledger(config)
+    };
+    lines
+        .into_iter()
+        .rev()
+        .map(|l| Known { files: l.entries.iter().map(|(_, rel)| l.folder.join(rel)).collect(), archive: l.archive, folder: l.folder })
+        .collect()
+}
+
 /// Unpacks `inner` of `archive` beside it, for an Archive Entry of an older
 /// version: its Unpacked File, or None when the Archive is gone, no longer
 /// holds the entry, or unpacking failed. Blocking.
@@ -700,6 +727,22 @@ mod tests {
         let kept = std::fs::canonicalize(&bundle).unwrap();
         std::fs::remove_file(&bundle).unwrap();
         assert_eq!(unpacked_from_in(&dir.join("config"), std::slice::from_ref(&kept))[&kept], opened.paths);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_register_lists_every_archive_the_last_unpacked_first() {
+        let dir = temp("known");
+        assert!(known_in(&dir.join("config")).is_empty());
+        let (bundle, other) = (dir.join("bundle.zip"), dir.join("other.zip"));
+        zip(&bundle, &[("a.log", "one\n"), ("b.log", "two\n")]);
+        zip(&other, &[("c.log", "three\n")]);
+        let first = open(&dir, &[&bundle]).unwrap();
+        let second = open(&dir, &[&other]).unwrap();
+        let known = known_in(&dir.join("config"));
+        assert_eq!(known.iter().map(|k| k.files.clone()).collect::<Vec<_>>(), [second.paths, first.paths]);
+        assert_eq!(known[1].archive, std::fs::canonicalize(&bundle).unwrap());
+        assert_eq!(known[1].folder, first.reports[0].folder);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
