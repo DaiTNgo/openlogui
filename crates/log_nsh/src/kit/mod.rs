@@ -54,7 +54,7 @@ mod bar_tier;
 mod status_frame;
 mod text;
 
-pub(crate) use buttons::{BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
+pub(crate) use buttons::{Btn, BtnSize, BtnTone, btn, chevron_btn, ibtn, more_btn};
 pub(crate) use buttons::{Appearance, Shape, link_btn, split_btn};
 pub(crate) use cards::{card, dialog_card, dialog_foot, floating_card, popover_card};
 pub(crate) use cards::{CardLook, accordion_card, compact_card, dialog_foot_bar};

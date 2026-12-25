@@ -241,7 +241,7 @@ pub fn title(w: Ws) -> TitleBarElement {
                 .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0))
             .child(dynamic(move || crumbs(w, shown.get(), c)))
             .child(spacer())
-            .child(super::title_transfers::item(w, width))
+            .child(crate::devices::title_item(w, width))
             .child(
                 btn(Some(w.palette.shortcut(log_core::keymap::Command::CommandPalette)).filter(|s| !s.is_empty()).unwrap_or_else(|| "Commands".into()), "palette-button")
                     .appearance(crate::kit::Appearance::Subtle)

@@ -4,8 +4,9 @@
 //!
 //! Devices in the UI: the Devices panel of the left dock ([`dock`]), and the
 //! Device tab ([`tab`]): its Shell in the middle, its right dock with Files
-//! and Transfers ([`files`]), its own status bar ([`status_bar`]) and
-//! Device Settings ([`settings`]).
+//! and Transfers ([`files`]), its own status bar ([`status_bar`]),
+//! Device Settings ([`settings`]) and, in the title bar, the Transfers of the
+//! Devices whose tab is not shown (`title_item`).
 //!
 //! [`Devs`] holds the signals (one field of `Ws`); [`Rt`] is what each open
 //! Device is doing (connection, folder, ticks, transfers). What cannot sit
@@ -34,6 +35,10 @@ pub(crate) use settings::questions as test_questions;
 pub(crate) mod sign_in_ask;
 mod ssh_fill;
 pub(crate) mod status_bar;
+mod progress;
+mod title_item;
+pub(crate) use title_item::title_item;
+mod transfers_chip;
 pub(crate) mod tab;
 mod xfer;
 

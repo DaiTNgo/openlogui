@@ -46,6 +46,10 @@ fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> bool) {
     panic!("never: {what}\n{:?}", texts(app));
 }
 
+fn starts(app: &Headless, t: &str) -> bool {
+    texts(app).iter().any(|x| x.starts_with(t))
+}
+
 /// The left and right edge of `id` on screen.
 fn span(app: &Headless, id: &str) -> (f32, f32) {
     let b = app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
@@ -190,6 +194,61 @@ fn two_devices_are_one_item_and_a_press_opens_the_one_that_failed() {
     until(&mut app, "db-1's Transfers", |a| shows(a, "id:dev-transfers") && has_part(a, "db-1:"));
     // The panel lists db-1's, not prod-2's (the status bar's note may still name prod-2).
     assert!(has(&app, "bad.bin → db-1:/srv/app/") && !has(&app, "big.bin → prod-2:/srv/app/"), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn leaving_the_device_tab_after_the_first_file_does_not_start_the_percentage_over() {
+    let _serial = crate::serial();
+    let (mut app, fake, root) = start("over", "app.log", &["prod-2"]);
+    fake.set_upload_ms(4000);
+    drop_files(&mut app, &root, &["one.bin", "two.bin"]);
+    // Past the half: the first has ended.
+    until(&mut app, "the first ended", |a| starts(a, "75%"));
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "said", |a| shows(a, "id:title-xchip"));
+    assert!(has(&app, "75% · 2 files"), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_visit_to_the_device_tab_does_not_lower_the_percentage() {
+    let _serial = crate::serial();
+    let (mut app, fake, root) = start("visit", "app.log", &["prod-2"]);
+    fake.set_upload_ms(4000);
+    drop_files(&mut app, &root, &["one.bin", "two.bin"]);
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "a quarter", |a| has(a, "25% · 2 files"));
+    app.press("id:tab-page-device-prod-2").unwrap();
+    until(&mut app, "the first ended", |a| starts(a, "75%"));
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "said", |a| shows(a, "id:title-xchip"));
+    assert!(has(&app, "75% · 2 files"), "{:?}", texts(&app));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_failure_is_said_while_another_runs_and_then_the_running_one() {
+    let _serial = crate::serial();
+    let (mut app, fake, root) = start("first", "app.log", &["prod-2", "db-1"]);
+    fake.cut_uploads(true);
+    drop_files(&mut app, &root, &["bad.bin"]);
+    until(&mut app, "failed", |a| has(a, "1 transfer failed"));
+    fake.cut_uploads(false);
+    fake.set_upload_ms(8000);
+    app.press("id:tab-page-device-prod-2").unwrap();
+    until(&mut app, "its Files", |a| shows(a, "id:dev-drop-target"));
+    drop_files(&mut app, &root, &["big.bin"]);
+    until(&mut app, "under way", |a| shows(a, "id:dev-xchip"));
+
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "the failure", |a| shows(a, "id:title-xchip") && has(a, "1 transfer failed"));
+    let name = app.screen().accessibility(Some("id:title-xchip")).unwrap().unwrap().name;
+    assert_eq!(name, "1 transfer failed on db-1 — show Transfers");
+    app.press("id:title-xchip").unwrap();
+    until(&mut app, "db-1's Transfers", |a| shows(a, "id:dev-transfers") && has_part(a, "db-1:"));
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "seen: the running one", |a| has(a, "50% · big.bin"));
     let _ = std::fs::remove_dir_all(root);
 }
 
