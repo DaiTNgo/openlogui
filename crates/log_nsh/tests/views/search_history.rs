@@ -111,7 +111,7 @@ fn search_and_find_keep_their_histories() {
     let auth = root.join("auth.log");
     std::fs::write(&payment, PAYMENT).unwrap();
     std::fs::write(&auth, "2026-12-08 11:00:01.000 INFO auth login user=42\n2026-12-08 11:00:02.000 WARN auth timeout\n").unwrap();
-    // What an earlier run kept (a broken line among them is passed over).
+    // What an earlier run kept (a line that is none of this version's is passed over, and stays).
     std::fs::write(cfg.join("history.tsv"), "search\t0\tseeded\nnot a line\nfind\t0\tseed-find\n").unwrap();
     // SAFETY: set before the engine starts, in this test binary's only test.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", &cfg) };
@@ -320,7 +320,7 @@ fn search_and_find_keep_their_histories() {
     // What the next run reads.
     log_core::files::config_file::flush();
     let kept = std::fs::read_to_string(cfg.join("history.tsv")).unwrap();
-    assert_eq!(kept, "search\t0\ttimeout\nfind\t0\tuser=42\nfind\t0\tcheckout\nfind\t0\tseed-find\n", "history.tsv");
+    assert_eq!(kept, "search\t0\ttimeout\nfind\t0\tuser=42\nfind\t0\tcheckout\nfind\t0\tseed-find\nnot a line\n", "history.tsv");
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -2,6 +2,7 @@
 //! the files of a folder on this machine, and the Recent list, kept between
 //! runs. No nsh in here.
 
+use crate::files::config_file::ConfigFile;
 use crate::glob::Glob;
 use std::path::{Path, PathBuf};
 
@@ -374,10 +375,13 @@ fn write_line(r: &Recent) -> String {
     format!("{}\n", f.join("\t"))
 }
 
+fn recent_file() -> ConfigFile {
+    ConfigFile::named("recent.tsv", "recent files").lines(|line| read_line(line).is_some())
+}
+
 /// The Recent list, newest first.
 pub fn load_recent() -> Vec<Recent> {
-    let Some(text) = crate::files::config_file::read("recent.tsv") else { return Vec::new() };
-    text.lines().filter_map(read_line).take(RECENT_MAX).collect()
+    recent_file().text().lines().filter_map(read_line).take(RECENT_MAX).collect()
 }
 
 /// Puts `r` first (dropping an older entry of the same files, on the same
@@ -387,7 +391,7 @@ pub fn remember(list: &mut Vec<Recent>, r: Recent) {
     list.insert(0, r);
     list.truncate(RECENT_MAX);
     let text: String = list.iter().map(write_line).collect();
-    crate::files::config_file::write("recent.tsv", &text);
+    recent_file().save(&text);
 }
 
 #[cfg(test)]
