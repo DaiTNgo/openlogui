@@ -29,6 +29,7 @@ use nsh_core::prelude::*;
 use crate::ws::{Page, ToastAction};
 use crate::ws::Ws;
 use log_core::device::Kind;
+use log_core::files::config_file::{ConfigFile, esc, unesc};
 use log_core::device;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -220,26 +221,31 @@ struct Pending {
     server: Option<FileStat>,
 }
 
-fn pending_file() -> PathBuf {
-    edit_root().join("pending.tsv")
+const PENDING: &str = "pending.tsv";
+
+fn pending_file() -> ConfigFile {
+    pending_in(&edit_root())
+}
+
+/// The list of the edit folder `root`.
+fn pending_in(root: &Path) -> ConfigFile {
+    ConfigFile::at(root.join(PENDING), "edits not uploaded").lines(|line| pending_line(line).is_some())
+}
+
+fn pending_line(line: &str) -> Option<Pending> {
+    let mut f = line.split('\t');
+    let (device, remote, local) = (unesc(f.next()?), unesc(f.next()?), PathBuf::from(unesc(f.next()?)));
+    let size: Option<u64> = f.next().and_then(|s| s.parse().ok());
+    let at: Option<u64> = f.next().and_then(|s| s.parse().ok());
+    Some(Pending { device, remote, local, server: size.map(|n| (n, at)) })
 }
 
 fn pending_load() -> Vec<Pending> {
-    use log_core::files::config_file::unesc;
-    let Ok(text) = std::fs::read_to_string(pending_file()) else { return Vec::new() };
-    text.lines()
-        .filter_map(|l| {
-            let mut f = l.split('\t');
-            let (device, remote, local) = (unesc(f.next()?), unesc(f.next()?), PathBuf::from(unesc(f.next()?)));
-            let size: Option<u64> = f.next().and_then(|s| s.parse().ok());
-            let at: Option<u64> = f.next().and_then(|s| s.parse().ok());
-            Some(Pending { device, remote, local, server: size.map(|n| (n, at)) })
-        })
-        .collect()
+    pending_file().text().lines().filter_map(pending_line).collect()
 }
 
 fn pending_save(v: &[Pending]) {
-    use log_core::files::config_file::esc;
+    let file = pending_file();
     let text: String = v
         .iter()
         .map(|p| {
@@ -250,10 +256,10 @@ fn pending_save(v: &[Pending]) {
             format!("{}\t{}\t{}\t{size}\t{at}\n", esc(&p.device), esc(&p.remote), esc(&p.local.display().to_string()))
         })
         .collect();
-    if v.is_empty() {
-        let _ = std::fs::remove_file(pending_file());
+    if v.is_empty() && !file.holds_unknown() {
+        let _ = std::fs::remove_file(file.path());
     } else {
-        log_core::files::config_file::write_to(&pending_file(), &text);
+        file.save(&text);
     }
 }
 
@@ -274,7 +280,8 @@ fn pending_remove(key: &Key) {
 }
 
 /// At start: the copies with changes not uploaded stay (and are said), every
-/// other file of the edit folder goes. The files go on a thread of their own.
+/// other file of the edit folder goes, unless the list may not name every copy
+/// to keep ([`list_in_doubt`]). The files go on a thread of their own.
 pub fn sweep(w: Ws) {
     let kept: Vec<Pending> = pending_load().into_iter().filter(|p| p.local.is_file()).collect();
     if kept.len() != pending_load().len() {
@@ -282,7 +289,10 @@ pub fn sweep(w: Ws) {
     }
     let keep: HashSet<PathBuf> = kept.iter().map(|p| p.local.clone()).collect();
     std::thread::spawn(move || {
-        sweep_dir(&edit_root(), &edit_root(), &keep);
+        let root = edit_root();
+        if !list_in_doubt(&root) {
+            sweep_dir(&root, &root, &keep);
+        }
     });
     if !kept.is_empty() {
         let what = kept.iter().map(|p| base(&p.remote)).collect::<Vec<_>>().join(", ");
@@ -297,6 +307,13 @@ fn say_kept(w: Ws, text: String, at: PathBuf) {
     w.say_until(text, ToastAction::Reveal { folder: at });
 }
 
+/// Whether the edit folder `root` may hold a copy with changes not uploaded that its list does not
+/// say: the list did not read (now, or before: it was kept as `.bad`), or has a line not understood.
+fn list_in_doubt(root: &Path) -> bool {
+    let kept_bad = |e: std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(&format!("{PENDING}.bad"));
+    pending_in(root).holds_unknown() || std::fs::read_dir(root).is_ok_and(|rd| rd.flatten().any(kept_bad))
+}
+
 /// Deletes the files under `dir` that are not in `keep` (and the folders left empty); `pending.tsv` stays.
 fn sweep_dir(root: &Path, dir: &Path, keep: &HashSet<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -306,7 +323,7 @@ fn sweep_dir(root: &Path, dir: &Path, keep: &HashSet<PathBuf>) {
         if ft.is_dir() {
             sweep_dir(root, &path, keep);
             let _ = std::fs::remove_dir(&path);
-        } else if !(dir == root && e.file_name() == "pending.tsv") && !keep.contains(&path) {
+        } else if !(dir == root && e.file_name() == PENDING) && !keep.contains(&path) {
             let _ = std::fs::remove_file(&path);
         }
     }
@@ -958,6 +975,28 @@ mod tests {
         assert_eq!(windows_program("code", &dirs, ""), Some(b.join("code.cmd")), "no PATHEXT");
         let full = b.join("code").display().to_string();
         assert_eq!(find(&full), Some(b.join("code.cmd")), "a full path");
+    }
+
+    #[test]
+    fn copies_are_not_swept_while_the_list_may_not_name_them_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, list) = (dir.path(), dir.path().join(PENDING));
+        assert!(!list_in_doubt(&root.join("none")) && !list_in_doubt(root), "no list: nothing waits");
+        let line = "prod-2\t/srv/app.yaml\t/e/app.yaml\t\t\n";
+        std::fs::write(&list, line).unwrap();
+        assert!(!list_in_doubt(root));
+        // A line of a newer version: kept by a save, and what it names is not known.
+        std::fs::write(&list, format!("{line}v2 app.yaml\n")).unwrap();
+        assert!(list_in_doubt(root));
+        pending_in(root).save("");
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "v2 app.yaml\n");
+        // One that does not read, then set aside by the next save.
+        std::fs::write(&list, b"prod-2\t/caf\xe9").unwrap();
+        assert_eq!(pending_in(root).text(), "");
+        assert!(list_in_doubt(root));
+        pending_in(root).save(line);
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), line);
+        assert!(root.join("pending.tsv.bad").exists() && list_in_doubt(root));
     }
 
     #[test]

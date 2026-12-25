@@ -1,7 +1,8 @@
 //! Helpers for the app's own log (`log_nsh::mcp::logbuf`) when something
 //! fails: the text of an error with its kind and its causes, a once-a-while
 //! gate for a failure that can repeat, and reading a small file without
-//! dropping its failure silently.
+//! dropping its failure silently (the app's own config files are read
+//! through `files::config_file`).
 //!
 //! The wording of a failure line is `<operation> failed: <what> (<path or
 //! name>): <error>`, for example `read settings failed: devices.json
@@ -88,52 +89,6 @@ pub fn read_text(path: &Path, what: &str) -> Option<String> {
     }
 }
 
-/// The text of the app's own config file at `path`, as [`read_text`]. One that is there and
-/// cannot be read is kept by the next save ([`crate::damaged`]).
-pub fn read_config(path: &Path, what: &str) -> Option<String> {
-    let text = config_text(path, what);
-    if text.is_some() {
-        crate::damaged::reads(path);
-    }
-    text
-}
-
-/// [`read_config`], for a caller that says itself whether the text was good.
-fn config_text(path: &Path, what: &str) -> Option<String> {
-    match std::fs::read_to_string(path) {
-        Ok(t) => Some(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            crate::damaged::reads(path);
-            None
-        }
-        Err(e) => {
-            if limited(&format!("read {what} {}", path.display())) {
-                log::warn!("read {what} failed: {} ({}): {}", file_name(path), path.display(), describe(&e));
-            }
-            crate::damaged::found(path, e.to_string());
-            None
-        }
-    }
-}
-
-/// The app's own JSON file at `path` as a `T`; `T::default()` when there is none.
-/// A file that cannot be read or does not parse is logged as a warning, and
-/// kept by the next save ([`crate::damaged`]).
-pub fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path, what: &str) -> T {
-    let Some(text) = config_text(path, what) else { return T::default() };
-    match serde_json::from_str(&text) {
-        Ok(v) => {
-            crate::damaged::reads(path);
-            v
-        }
-        Err(e) => {
-            log::warn!("read {what} failed: {} ({}): {}; using the defaults", file_name(path), path.display(), json(&e));
-            crate::damaged::found(path, json(&e));
-            T::default()
-        }
-    }
-}
-
 /// The last part of `path`, for a line that also gives the whole path.
 pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
@@ -165,15 +120,5 @@ mod tests {
         assert!(limited("fail-test-key-a"));
         assert!(!limited("fail-test-key-a"));
         assert!(limited("fail-test-key-b"));
-    }
-
-    #[test]
-    fn a_bad_json_file_is_read_as_the_default() {
-        let dir = tempfile::tempdir().unwrap();
-        let f = dir.path().join("x.json");
-        std::fs::write(&f, "{not json").unwrap();
-        let v: Vec<u8> = read_json(&f, "test");
-        assert!(v.is_empty());
-        assert!(read_json::<Vec<u8>>(&dir.path().join("none.json"), "test").is_empty());
     }
 }

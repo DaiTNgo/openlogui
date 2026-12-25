@@ -1,7 +1,7 @@
 //! Every saved Device: `servers.json` and `devices.json`.
 
 use super::*;
-use crate::files::picker::config_dir;
+use crate::files::config_file::{self, ConfigFile};
 use crate::remote::server::{AuthMethod, Origin, Server, ServerStore};
 use crate::remote::ssh_config::{self, Env, RealFs};
 use std::path::PathBuf;
@@ -75,11 +75,11 @@ pub fn free_name_sep(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> Str
 }
 
 fn servers_file() -> PathBuf {
-    config_dir().join("servers.json")
+    config_file::path("servers.json")
 }
 
-fn extras_file() -> PathBuf {
-    config_dir().join("devices.json")
+fn extras_file() -> ConfigFile {
+    ConfigFile::named("devices.json", "devices")
 }
 
 /// The user an SSH Device signs in as: `user`, or when it is empty the login name of this
@@ -94,31 +94,17 @@ pub(super) fn user_or_login(user: &str) -> String {
 
 impl Store {
     pub fn load() -> Self {
-        let extras = crate::fail::read_json(&extras_file(), "devices");
-        Store { servers: ServerStore::load(&servers_file()), extras }
+        Store { servers: ServerStore::load(&servers_file()), extras: extras_file().read_json().unwrap_or_default() }
     }
 
     pub fn save(&self) -> Result<(), String> {
-        if let Err(e) = std::fs::create_dir_all(config_dir()) {
-            log::warn!("save devices failed: config folder could not be made ({}): {}", config_dir().display(), crate::fail::describe(&e));
-        }
-        self.servers.save_to(&servers_file()).map_err(|e| {
-            log::warn!("save devices failed: servers.json ({}): {}", servers_file().display(), crate::fail::describe(&e));
-            e.to_string()
-        })?;
+        self.servers.save_to(&servers_file()).map_err(|e| e.to_string())?;
         self.save_extras()
     }
 
     /// `devices.json` alone.
     fn save_extras(&self) -> Result<(), String> {
-        if let Err(e) = std::fs::create_dir_all(config_dir()) {
-            log::warn!("save devices failed: config folder could not be made ({}): {}", config_dir().display(), crate::fail::describe(&e));
-        }
-        let text = serde_json::to_string_pretty(&self.extras).map_err(|e| e.to_string())?;
-        crate::fs_util::write_atomic(&extras_file(), text.as_bytes()).map_err(|e| {
-            log::warn!("save devices failed: devices.json ({}): {}", extras_file().display(), crate::fail::describe(&e));
-            e.to_string()
-        })
+        extras_file().save_json(&self.extras).map_err(|e| e.to_string())
     }
 
     /// Every Device, sorted by name.

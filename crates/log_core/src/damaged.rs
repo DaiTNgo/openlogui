@@ -79,8 +79,12 @@ pub fn set_aside(path: &Path) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fail::{read_config, read_json};
+    use crate::files::config_file::{ConfigFile, Read};
     use crate::fs_util::write_atomic;
+
+    fn numbers(p: &Path) -> Vec<u8> {
+        ConfigFile::at(p, "test").read_json().unwrap_or_default()
+    }
 
     fn read(p: &Path) -> String {
         std::fs::read_to_string(p).unwrap()
@@ -93,7 +97,7 @@ mod tests {
         for (n, bad) in [(1, "x.json.bad"), (2, "x.json.bad2")] {
             let text = format!("{{not json {n}");
             std::fs::write(&f, &text).unwrap();
-            assert!(read_json::<Vec<u8>>(&f, "test").is_empty());
+            assert!(numbers(&f).is_empty());
             // Reading alone moves nothing.
             assert_eq!(read(&f), text);
             write_atomic(&f, b"[1]").unwrap();
@@ -111,7 +115,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("x.tsv");
         std::fs::write(&f, b"caf\xe9").unwrap();
-        assert_eq!(read_config(&f, "test"), None);
+        assert!(matches!(ConfigFile::at(&f, "test").read(), Read::Damaged(_)));
         write_atomic(&f, b"new").unwrap();
         assert_eq!(std::fs::read(dir.path().join("x.tsv.bad")).unwrap(), b"caf\xe9");
     }
@@ -121,9 +125,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("x.json");
         std::fs::write(&f, "[1").unwrap();
-        read_json::<Vec<u8>>(&f, "test");
+        numbers(&f);
         std::fs::write(&f, "[1]").unwrap();
-        assert_eq!(read_json::<Vec<u8>>(&f, "test"), [1]);
+        assert_eq!(numbers(&f), [1]);
         write_atomic(&f, b"[2]").unwrap();
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
@@ -135,7 +139,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("x.json");
         std::fs::write(&f, "[1").unwrap();
-        read_json::<Vec<u8>>(&f, "test");
+        numbers(&f);
         let may = |mode| std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode)).unwrap();
         may(0o500);
         let failed = write_atomic(&f, b"[]");
@@ -152,11 +156,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("told-once.json");
         std::fs::write(&f, "[1").unwrap();
-        read_json::<Vec<u8>>(&f, "test");
-        read_json::<Vec<u8>>(&f, "test");
+        numbers(&f);
+        numbers(&f);
         // (Other tests of this process may have found theirs.)
         assert_eq!(take().iter().filter(|d| d.file == f).count(), 1);
-        read_json::<Vec<u8>>(&f, "test");
+        numbers(&f);
         assert_eq!(take().iter().filter(|d| d.file == f).count(), 0);
     }
 }

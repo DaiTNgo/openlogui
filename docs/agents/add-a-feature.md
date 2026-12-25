@@ -174,7 +174,7 @@ only the user may do it (`tests/terminal_commands/menu_parity.rs` fails without)
 
 ## 8. `store.rs` (R7), if it keeps a file
 
-Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models.
+Disk only in `store.rs` (or `log_core`): `commands/store.rs`, `log_core/src/formats/store.rs`, `spaces/store.rs` are the models. A config file is read and written through `log_core::files::config_file::ConfigFile`, never with `std::fs`: a damaged one is kept, a line of a `.tsv` it does not know stays (`.lines`), a newer version's is not written over (`.version`).
 The state loads through it at start and actions call it to save.
 
 ## 9. Tests (R9)

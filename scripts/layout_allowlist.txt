@@ -17,14 +17,12 @@ file: kit/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diag
 file: mcp/mod.rs  # ticket 22 step c: tests/ reach the sub-modules by path (diagnostics::{probe,activity,logbuf}, kit::{tokens,themes}, mcp::{bridge,rows,status,view_testing,tools})
 
 # check_layout.sh, R7: `std::fs` outside store.rs (ticket 22: disk access not yet moved into store.rs files)
-file: bottom/layout.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/actions.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/android.rs  # ticket 22: disk access to move into the feature's store.rs
 file: commands/model.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/edit.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/files/dialogs.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/files/toolbar.rs  # ticket 22: disk access to move into the feature's store.rs
-file: devices/files_view.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/transfers.rs  # ticket 22: disk access to move into the feature's store.rs
 file: devices/agent_files.rs  # ticket 22: disk access to move into the feature's store.rs (mcp-parity)
 file: devices/xfer.rs  # ticket 22: disk access to move into the feature's store.rs

@@ -14,15 +14,16 @@ use super::state::Saving;
 use crate::commands::model;
 use crate::commands::store;
 use log_core::device::Kind;
+use log_core::files::config_file::ConfigFile;
 
 // ----- pins ------------------------------------------------------------------
 
-fn pins_file() -> PathBuf {
-    log_core::files::config_file::path("pinned-commands.txt")
+fn pins_file() -> ConfigFile {
+    ConfigFile::named("pinned-commands.txt", "pinned commands")
 }
 
 pub(crate) fn load_pins() -> Vec<String> {
-    log_core::fail::read_config(&pins_file(), "pinned commands").map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    pins_file().text().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
 }
 
 pub fn pinned(w: Ws, name: &str) -> bool {
@@ -39,7 +40,7 @@ pub fn toggle_pin(w: Ws, name: &str) {
         }
     });
     let text: String = w.cmds.pins.get_untracked().iter().map(|n| format!("{n}\n")).collect();
-    log_core::files::config_file::write_to(&pins_file(), &text);
+    pins_file().save(&text);
 }
 
 /// The pinned commands usable here, in the order pinned.
@@ -68,7 +69,7 @@ pub fn restore(w: Ws, files: Files) {
             continue;
         }
         match text {
-            Some(t) => log_core::files::config_file::write_to(&f, &t),
+            Some(t) => ConfigFile::at(&f, "commands").save(&t),
             None => {
                 if let Err(e) = std::fs::remove_file(&f) {
                     if e.kind() != std::io::ErrorKind::NotFound {
