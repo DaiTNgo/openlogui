@@ -167,6 +167,9 @@ fn selects_lines_bookmarks_them_and_undoes() {
     // The gutter's + on hover bookmarks that one line.
     app.hover("id:gutter-11").unwrap();
     settle(&mut app, 100);
+    let (plus, gutter) = (at(&app, "id:bm-add-11"), at(&app, "id:gutter-11"));
+    let middle = |b: &nsh_core::geometry::Bounds<Points>| b.origin.y.0 + b.size.height.0 / 2.0;
+    assert!((middle(&plus) - middle(&gutter)).abs() <= 0.5, "the + is in the middle of its row: {plus:?} {gutter:?}");
     app.press("id:bm-add-11").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "bm-card-2") && has(&app, ": 11"), "+: {:?}", texts(&app));
