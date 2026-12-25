@@ -351,7 +351,7 @@ fn texts() -> Group {
         title: "Text",
         about: "Words by role. A color is a tone, not chosen where it is used.",
         items: vec![
-            item(&["ui", "mono"], "A label on one line; data and code.", "", || line().child(ui("Log Space")).child(mono("2026-12-22 10:07:10 INFO"))),
+            item(&["ui", "mono", "log_mono"], "A label on one line; data and code; a log line.", "", || line().child(ui("Log Space")).child(mono("cargo test")).child(log_mono("2026-12-22 10:07:10 INFO"))),
             item(&["note"], "Small text that wraps, in five tones.", "", || {
                 wide().gap_1().child(note("Hint", NoteTone::Hint)).child(note("Muted", NoteTone::Muted)).child(note("Warn", NoteTone::Warn)).child(note("Error", NoteTone::Error)).child(note("Ok", NoteTone::Ok))
             }),

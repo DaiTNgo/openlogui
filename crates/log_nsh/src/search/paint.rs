@@ -60,7 +60,7 @@ fn painted_spans(p: &Palette, s: &str, syn: &[Span], marks: &[Span], color: u32,
     let found = finds.find.map(|c| hit_spans(&c.ranges(s), |i| c.color(i))).unwrap_or_default();
     let id = (!(hits.is_empty() && found.is_empty()) && crate::diagnostics::probe::row_ids()).then(id);
     let mut paint = painter(p, id, current, finds);
-    render_layers(s, mono("").text_color(rgb(color)), 0..s.len(), &[syn, &hits, &found, marks], &mut paint)
+    render_layers(s, log_mono("").text_color(rgb(color)), 0..s.len(), &[syn, &hits, &found, marks], &mut paint)
 }
 
 /// How each stretch of a cell is drawn from its layers (Syntax Color, a
@@ -120,7 +120,7 @@ pub fn painted_pieces(p: &Palette, s: &str, size: f32, syn: &[Span], hl: Option<
     pieces_of(s, PIECE)
         .into_iter()
         .map(|r| {
-            let t = render_layers(s, mono("").text_color(theme().syn_text()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
+            let t = render_layers(s, log_mono("").text_color(theme().syn_text()), r.clone(), &[syn, &hits, &found, marks], &mut paint).text_size(px(size));
             (r, t)
         })
         .collect()

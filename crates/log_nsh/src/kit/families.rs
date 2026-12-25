@@ -117,6 +117,11 @@ pub(crate) mod data_font {
         drawn_size() * crate::kit::font::MONO_ADVANCE
     }
 
+    /// [`char_w`] for the interface's monospace text (`mono()`, 12 pt): the Data Font Size is not in it.
+    pub fn ui_char_w() -> f32 {
+        crate::kit::font::MONO_CHAR_W * scale()
+    }
+
     /// `size` as a multiple of the default one, never below 1: what the rows'
     /// height grows by, so a larger font keeps its room.
     pub fn row_scale(size: f32) -> f32 {

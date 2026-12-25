@@ -210,7 +210,7 @@ pub(super) fn head(w: Ws, tab: Tab, fresh: Memo<Rc<Vec<usize>>>) -> View {
         .on_change(move |s: &str| tab.find.set(s.to_string()))
         .test_id("patterns-find")
         // At its narrowest it shows its placeholder whole: the row stays one with both docks open.
-        .width(FIND.len() as f32 * crate::kit::data_font::char_w() + 2.0 * sp::MD)
+        .width(FIND.len() as f32 * crate::kit::data_font::ui_char_w() + 2.0 * sp::MD)
         .flex_grow(1.0);
     let summary = mono(move || SharedString::from(summary_text(w, tab, fresh)))
         .text_xs()

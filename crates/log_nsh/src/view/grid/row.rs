@@ -141,7 +141,7 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
     // `bold`: the weight of the text, when the column sets one (LEVEL).
     let one = |width: f32, name: Cow<'static, str>, text: CellText, at: CellAt, color: u32, bold: Option<bool>| -> Text {
         if cont {
-            return cell(mono("_").text_color(theme().ghost()), width);
+            return cell(log_mono("_").text_color(theme().ghost()), width);
         }
         let shown = text.text();
         let body = painted_marked(&pal, shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
