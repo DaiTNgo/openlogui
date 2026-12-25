@@ -14,4 +14,4 @@
 
 ## Comments
 
-2026-12-25. Done, on branch `claude/next-step-in-place`. A key with no Command of its own leaves the note, which then goes after six seconds: nsh has no way to hear any key. Tests cover the note, the next Command's key and Esc; the scroll and the line out of sight are not covered by a test. Not looked at in the running app.
+2026-12-25. Done. A key with no Command of its own leaves the note, which then goes after six seconds: nsh has no way to hear any key. Tests cover the note, the next Command's key and Esc; the scroll and the line out of sight are not covered by a test. Not looked at in the running app.

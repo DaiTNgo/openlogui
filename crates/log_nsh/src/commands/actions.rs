@@ -8,6 +8,7 @@ use super::run::Run;
 use super::store::CmdText;
 use crate::commands::Draft;
 use crate::commands::Undo;
+use super::state::Saving;
 use crate::commands::model;
 use crate::commands::store;
 use log_core::device::Kind;
@@ -686,38 +687,77 @@ pub fn show_dock(w: Ws) {
 
 // ----- Save this line as a command ---------------------------------------------
 
-/// The name a typed `!` line is saved as: its first word.
+/// The name a typed `!` line is saved as: its first word, without its folder and extension.
 pub fn name_for(line: &str) -> String {
     let first = line.trim_start_matches('!').split_whitespace().next().unwrap_or("cmd");
-    let base: String = first.rsplit('/').next().unwrap_or(first).chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
+    let file = first.rsplit('/').next().unwrap_or(first);
+    // `python3.11` has no extension.
+    let stem = file.rsplit_once('.').filter(|(stem, ext)| !stem.is_empty() && !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphabetic())).map_or(file, |(stem, _)| stem);
+    let base: String = stem.chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').collect();
     if base.is_empty() { "cmd".to_string() } else { base }
 }
 
-/// Save: the `!` line becomes a command of My commands. `false`: refused, and the form says why.
-pub fn save_line(w: Ws, line: &str, name: &str) -> bool {
-    let name = match check_name(w, name) {
-        Ok(n) => n,
-        Err(why) => {
-            let typed = name.trim().trim_start_matches('/');
-            // A good name is refused only when it is taken: a free one is offered.
-            let free = model::name_ok(typed).then(|| free_name(w, typed));
-            w.cmds.save_refused.set(Some((why, free)));
-            return false;
-        }
-    };
+/// "Save as command" on the Terminal's line `line`, typed as `text`: its row opens with a free name.
+pub fn name_line(w: Ws, line: u64, text: &str) {
+    let name = untracked(|| free_name(w, &name_for(text)));
+    batch(|| {
+        w.cmds.saving_name.set(name);
+        w.cmds.saving_bad.set(None);
+        w.cmds.saving.set(Some(Saving { line, saved: None }));
+    });
+}
+
+/// Save: the line named in the open row becomes a command of My commands whose one step is `run`.
+/// Its name; `None` when it was refused, which the row says.
+pub fn save_line(w: Ws, run: &str) -> Option<String> {
+    let c = w.cmds;
+    let line = c.saving.with_untracked(|s| s.as_ref().filter(|s| s.saved.is_none()).map(|s| s.line))?;
     let f = mine(w);
-    let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![line.trim_start_matches('!').trim().to_string()], ..CmdText::default() };
-    let f2 = f.clone();
-    match try_change(w, &[&f], format!("Saved /{name}: type it here, or double-click it in the Commands dock"), || store::put(&f2, None, &text)) {
-        Ok(()) => {
-            w.cmds.save_line(None);
-            true
+    let made = untracked(|| check_name(w, &c.saving_name.get())).and_then(|name| {
+        let text = CmdText { name: name.clone(), about: "Saved from the Terminal".into(), run: vec![run.to_string()], ..CmdText::default() };
+        written(w, &[&f], || store::put(&f, None, &text))?;
+        Ok(name)
+    });
+    match made {
+        Ok(name) => {
+            // What an earlier command of this name left in a tab is not this one's.
+            forget(w, &name);
+            w.did_in_place(Undo::Saved { file: f.clone(), name: name.clone() });
+            c.saving.set(Some(Saving { line, saved: Some((f, name.clone())) }));
+            Some(name)
         }
         Err(e) => {
-            w.cmds.save_refused.set(Some((e, None)));
-            false
+            c.saving_bad.set(Some(e));
+            None
         }
     }
+}
+
+/// Undo of the Terminal's saved row: the command goes, whatever was done since.
+pub fn unsave(w: Ws, file: &Path, name: &str) {
+    let step = Undo::Saved { file: file.to_path_buf(), name: name.to_string() };
+    let as_kept: crate::ws::Undo = step.clone().into();
+    w.undo_stack.update(|v| v.retain(|u| *u != as_kept));
+    step.put_back(w);
+}
+
+/// Takes a saved line's command out of `file` again; the file's other commands stay as they are now.
+pub(super) fn take_out(w: Ws, file: &Path, name: &str) -> Result<(), String> {
+    written(w, &[file], || store::remove(file, name).map(|_| ()))?;
+    close_tab(w, file, name);
+    Ok(())
+}
+
+/// Edit of the Terminal's saved row: opens the command's tab.
+pub fn edit_at(w: Ws, file: &Path, name: &str) {
+    if let Some(c) = untracked(|| command_at(w, Some(file), name)) {
+        edit(w, &c);
+    }
+}
+
+/// Whether the newest change ⌘Z takes back is a line saved in the Terminal.
+pub fn saved_last(w: Ws) -> bool {
+    w.undo_stack.with(|v| matches!(v.last(), Some(crate::ws::Undo::Commands(Undo::Saved { .. }))))
 }
 
 #[cfg(test)]
@@ -734,6 +774,9 @@ mod tests {
     fn a_line_is_saved_as_its_first_word() {
         assert_eq!(name_for("!tail -n 50 /srv/api/logs/worker.log"), "tail");
         assert_eq!(name_for("!/usr/bin/journalctl -u api"), "journalctl");
+        assert_eq!(name_for("!./deploy.sh staging"), "deploy");
+        assert_eq!(name_for("!python3.11 x.py"), "python311");
+        assert_eq!(name_for("!~/.profile"), "profile");
         assert_eq!(name_for("!"), "cmd");
     }
 

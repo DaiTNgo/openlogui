@@ -124,6 +124,15 @@ impl Draft {
     }
 }
 
+/// The row "Save as command" opened under a line of the Terminal.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Saving {
+    /// The line's number, which stays while older lines go.
+    pub line: u64,
+    /// The command it was saved as: its Set file and name. `None`: it is being named.
+    pub saved: Option<(PathBuf, String)>,
+}
+
 /// The Commands dock's state, one field of `Ws`.
 #[derive(Clone, Copy)]
 pub struct Cmds {
@@ -146,10 +155,10 @@ pub struct Cmds {
     pub(in crate::commands) pins: Signal<Vec<String>>,
     /// The Commands tabs, by the name in their page.
     pub(in crate::commands) drafts: Signal<BTreeMap<String, Draft>>,
-    /// The Terminal line being saved as a command: its place and the name typed.
-    pub(in crate::commands) saving: Signal<Option<(usize, String)>>,
-    /// Why that form's name is refused, and a free name when it is taken.
-    pub(in crate::commands) save_refused: Signal<Option<(String, Option<String>)>>,
+    /// The Terminal line whose row "Save as command" is open, the name typed there and why it was refused.
+    pub(in crate::commands) saving: Signal<Option<Saving>>,
+    pub(in crate::commands) saving_name: Signal<String>,
+    pub(in crate::commands) saving_bad: Signal<Option<String>>,
     /// What each Commands tab printed when it last ran, by the name in its page.
     pub(in crate::commands) runs: Signal<BTreeMap<String, Run>>,
     /// The Terminal Commands read from the files now (`loaded::refresh` writes it, the Terminal and the dock read it).
@@ -166,18 +175,25 @@ pub struct Cmds {
 }
 
 impl Cmds {
-    /// Opens (`Some((line, name))`) or closes the "Save this line as a command" form of the Terminal.
-    pub fn save_line(self, v: Option<(usize, String)>) {
-        self.save_refused.set(None);
-        self.saving.set(v);
+    /// The row "Save as command" opened, naming its line or saying what it was saved as. The saved one
+    /// goes with its command (Undo, Delete, Rename).
+    pub fn saving(self) -> Option<Saving> {
+        self.saving.get().filter(|s| s.saved.as_ref().is_none_or(|(f, n)| self.loaded.with(|l| l.command_at(Some(f.as_path()), n).is_some())))
     }
 
-    pub fn save_refused(self) -> Signal<Option<(String, Option<String>)>> {
-        self.save_refused
+    /// The name typed in that row, and why it was refused.
+    pub fn saving_name(self) -> Signal<String> {
+        self.saving_name
     }
 
-    pub fn saving(self) -> ReadSignal<Option<(usize, String)>> {
-        self.saving.read_only()
+    pub fn saving_bad(self) -> Signal<Option<String>> {
+        self.saving_bad
+    }
+
+    /// Closes that row: nothing is written.
+    pub fn close_saving(self) {
+        self.saving.set(None);
+        self.saving_bad.set(None);
     }
 
     pub fn loaded(self) -> ReadSignal<Loaded> {
@@ -203,7 +219,8 @@ impl Cmds {
             pins: signal(load_pins()),
             drafts: signal(BTreeMap::new()),
             saving: signal(None),
-            save_refused: signal(None),
+            saving_name: signal(String::new()),
+            saving_bad: signal(None),
             runs: signal(BTreeMap::new()),
             loaded: signal(Loaded::default()),
             pressed_on: signal(None),

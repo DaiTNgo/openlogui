@@ -132,6 +132,15 @@ impl Ws {
         self.toast_for(text, Some(ToastButton::Undo));
     }
 
+    /// A change that ⌘Z takes back and that is said where it was made, not in a note. A note's Undo
+    /// takes back the newest change, which is now this one: such a note goes.
+    pub fn did_in_place(self, undo: impl Into<Undo>) {
+        self.undo_stack.update(|v| v.push(undo.into()));
+        if self.toast.with_untracked(|t| t.as_ref().is_some_and(|t| matches!(t.button, Some(ToastButton::Undo | ToastButton::UndoAnd(_))))) {
+            self.toast_gone();
+        }
+    }
+
     /// [`Ws::did`] with a second button, `action`, next to Undo.
     pub fn did_and(self, text: String, undo: impl Into<Undo>, action: ToastAction) {
         let mut v = self.undo_stack.get();

@@ -18,8 +18,6 @@ use super::{Line, arrow, asks, builtin, cancelled, cancelled_which, chose_device
 
 /// The prompt row under the console: one of a kind (the field and its inset).
 const PROMPT_H: f32 = crate::terminal::input::PROMPT_H;
-/// The "Save as" field: one of a kind, room for a command's name.
-const SAVE_NAME_W: f32 = 130.0;
 /// The `/` list: its width, how far above the field's row it opens (the
 /// prompt row and a gap), and its tallest before it scrolls. One of a kind.
 pub(super) const SLASH_LIST_W: f32 = 560.0;
@@ -31,92 +29,7 @@ pub(super) const SLASH_LIST_MAX_H: f32 = 300.0;
 /// A command's name (`/bookmark`, a pinned chip): it can be pressed.
 /// The prompt while the line starts with `!`: a shell command, not one of the app's.
 
-/// A line typed with `!` offers "Save as command"; while saving, the name field and Save under it.
-fn line_with_save(w: Ws, i: usize, l: &Line) -> View {
-    let row = line_view(w, i, l);
-    if l.kind != Kind::You || !l.text.starts_with('!') || l.text.trim() == "!" {
-        return row;
-    }
-    let cs = w.cmds;
-    let saving = cs.saving().with(|s| s.as_ref().filter(|(at, _)| *at == i).map(|(_, n)| n.clone()));
-    let text = l.text.clone();
-    let row = row.child(
-        link_btn("Save as command", format!("term-save-{i}"))
-            .on_press(move || cs.save_line(Some((i, crate::commands::name_for(&text)))))
-            .ml_2p5()
-            .tooltip(crate::kit::overlay::tip("Save this line as a command")),
-    );
-    let Some(name) = saving else { return row };
-    let typed = signal(name);
-    let line = l.text.clone();
-    let refused = cs.save_refused();
-    let name_field = element_ref();
-    let save = move |name: &str| {
-        // Refused, the focus is in the name, wherever the press was.
-        if !crate::commands::save_line(w, &line, name) {
-            name_field.focus();
-        }
-    };
-    let (press, free_save) = (save.clone(), save.clone());
-    let free = dynamic(move || match refused.get().and_then(|(_, free)| free) {
-        None => view(),
-        Some(free) => {
-            let save = free_save.clone();
-            link_btn(format!("Use {free}"), "term-save-free").on_press(move || {
-                typed.set(free.clone());
-                save(&free)
-            })
-        }
-    });
-    let form = view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .child(note_line("Save as", NoteTone::Muted))
-        .child(
-            field()
-                .width(SAVE_NAME_W)
-                .label("Command name")
-                .value(typed)
-                .on_change(move |s: &str| {
-                    typed.set(s.to_string());
-                    refused.set(None);
-                })
-                .error_when(move || refused.with(|r| r.is_some()))
-                .submit_behavior(nsh_core::SubmitBehavior::Submit)
-                .on_submit(move |s: &str| save(s))
-                .element_ref(&name_field)
-                .test_id("term-save-name"),
-        )
-        .child(note_line("My commands, every Project", NoteTone::Muted).flex_1().min_w(px(0.0)))
-        .child(btn("Save", "term-save-do").primary(true).on_press(move || press(&typed.get_untracked())))
-        .child(ibtn(Lucide::X, "Cancel", "term-save-x").icon_color(theme().hint()).no_tip().on_press(move || cs.save_line(None)));
-    // The line for a refusal is always there, as high as its button: it moves nothing.
-    let says = view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .h(px(size::BTN_SM))
-        .child(view().flex_shrink(1.0).min_w(px(0.0)).child(message_slot("term-save", move || refused.with(|r| r.as_ref().map(|(why, _)| why.clone())), || None)))
-        .child(view().flex_none().child(free));
-    let form = view()
-        .ml_4()
-        .mt_1()
-        .mb_0p5()
-        .px_2()
-        .py_1p5()
-        .gap_1()
-        .rounded_md()
-        .border_1()
-        .border_color(theme().primary_wash_edge())
-        .bg(theme().primary_wash())
-        .test_id("term-save-form")
-        .child(form)
-        .child(says);
-    view().child(row).child(form)
-}
-
-fn line_view(w: Ws, i: usize, l: &Line) -> View {
+pub(super) fn line_view(w: Ws, i: usize, l: &Line) -> View {
     // What the command printed reads darkest; what the app says about it is quieter. `ansi_text` takes the
     // Palette and `0xRRGGBB` (its spans are made like the Lit emulator's).
     let pal = Palette::now();
@@ -511,13 +424,14 @@ pub fn body(w: Ws) -> View {
     let lines = nsh_core::element::list(move || t.lines.with(Vec::len), move |at| {
         let line = computed(move || t.lines.with(|v| v.get(at.index()).cloned()));
         view().child(dynamic(move || match line.get() {
-            Some(l) => line_with_save(w, at.index(), &l),
+            Some(l) => super::save_row::line_with_save(w, at.index(), &l),
             None => view(),
         }))
     })
     .estimated_item_size(px(LINE_H))
-    // At its end, it stays there as lines come (`say` scrolls there too).
-    .follow_end(px(LINE_H))
+    // At its end, it stays there as lines come (`say` scrolls there too), but not while a line is
+    // being named: its field stays in sight.
+    .follow_end(move || if t.save_focused.get() { None } else { Some(px(LINE_H)) })
     .content_padding_x(px(sp::XL2))
     .content_padding_top(px(sp::MD))
     .content_padding_bottom(px(sp::XS))
@@ -587,5 +501,5 @@ pub fn body(w: Ws) -> View {
         on_key_with("escape", KeyOptions::default(), move |_| cancelled(w));
         view()
     });
-    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("terminal").child(keys).child(comp_keys).child(stop_keys).child(ask_keys).child(body).child(field)
+    view().flex_1().min_h(px(0.0)).bg(theme().background).test_id("terminal").child(keys).child(super::save_row::keys(w)).child(comp_keys).child(stop_keys).child(ask_keys).child(body).child(field)
 }

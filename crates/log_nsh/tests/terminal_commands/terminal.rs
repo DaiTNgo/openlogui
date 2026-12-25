@@ -289,25 +289,10 @@ fn terminal_commands_shell_and_shortcuts() {
     settle(&mut app, 150);
     assert!(shows(&app, "id:term-save-form"), "{:?}", texts(&app));
     assert_eq!(app.screen().input_text("id:term-save-name"), Ok(Some("echo")));
-    // A bad name, then a taken one: said in the form, which keeps its height and what was typed.
-    let tall = |app: &Headless| app.screen().layout("id:term-save-form").unwrap().unwrap().bounds.size.height.0;
-    let height = tall(&app);
-    for (typed, why) in [("a b", "A name is letters, digits, - and _"), ("help", "/help is already a command")] {
-        app.clear("id:term-save-name").unwrap();
-        app.type_text("id:term-save-name", typed).unwrap();
-        app.press("id:term-save-do").unwrap();
-        settle(&mut app, 150);
-        assert!(shows(&app, "id:term-save-error") && has(&app, why), "{typed}: {:?}", texts(&app));
-        assert_eq!((tall(&app), app.screen().input_text("id:term-save-name")), (height, Ok(Some(typed))));
-    }
-    assert!(has(&app, "Use help-2"), "a free name is offered: {:?}", texts(&app));
-    app.clear("id:term-save-name").unwrap();
-    app.type_text("id:term-save-name", "echo").unwrap();
-    settle(&mut app, 100);
-    assert!(!shows(&app, "id:term-save-error") && !shows(&app, "id:term-save-free"), "{:?}", texts(&app));
     app.press("id:term-save-do").unwrap();
     settle(&mut app, 200);
     assert!(!shows(&app, "id:term-save-form"));
+    assert!(has(&app, "Saved. Type /echo to run it."), "{:?}", texts(&app));
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("name = \"echo\"") && mine.contains("run = \"echo saved\""), "{mine}");
     std::fs::write(cfg.join("commands.toml"), MINE).unwrap();

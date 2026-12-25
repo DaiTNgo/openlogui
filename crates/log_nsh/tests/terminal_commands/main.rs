@@ -31,6 +31,7 @@ mod terminal_flood;
 mod terminal_live_batch;
 mod terminal_log_space;
 mod terminal_log_space_lifecycle;
+mod terminal_save_line;
 mod terminal_shell;
 mod terminal_shell_close;
 mod terminal_shell_retry;

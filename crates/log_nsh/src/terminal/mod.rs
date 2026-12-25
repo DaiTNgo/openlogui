@@ -20,4 +20,4 @@ mod state;
 
 pub(crate) use ansi::ansi_text;
 pub(crate) use lines::{Said, keep};
-pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, prompt_dir, prompt_name, shell_device};
+pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, prompt_dir, prompt_name, shell_device, step_in};
