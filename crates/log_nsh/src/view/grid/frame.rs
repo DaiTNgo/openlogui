@@ -150,7 +150,7 @@ pub(crate) fn content_width(w: Ws) -> f32 {
 /// on it, then fades; its thumb is dragged, its track pressed. The vertical
 /// one lies over the overview ruler (under the Column Header), its thumb as
 /// wide as the ruler and see-through, so the marks stay in view, as Zed's
-/// editor does; the horizontal one is a thin pill over the rows' bottom.
+/// editor does; the horizontal one is a pill (8 pt thick) over the rows' bottom.
 pub(crate) fn bar(target: ElementRef, axis: nsh_core::geometry::Axis, id: &str, label: &'static str) -> View {
     use crate::kit::bars;
     use nsh_core::geometry::Axis;
@@ -173,7 +173,7 @@ pub(crate) fn bar(target: ElementRef, axis: nsh_core::geometry::Axis, id: &str, 
     let v = if vertical {
         v.top(px(0.0)).bottom(px(0.0)).left(px(1.0)).right(px(0.0)).py(px(1.0)).px(px(1.0))
     } else {
-        v.left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(HBAR_H)).p_1()
+        v.left(px(0.0)).right(px(0.0)).bottom(px(0.0)).h(px(HBAR_H)).px(px(sp::XS)).py(px(sp::XXS))
     };
     v.child(bar)
 }
