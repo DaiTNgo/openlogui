@@ -145,7 +145,7 @@ fn footer(w: Ws, name: String) -> nsh_base::ToolbarElement {
 
 /// A `file:` URL of a drop, as a path of this computer.
 fn path_of_uri(uri: &str) -> PathBuf {
-    PathBuf::from(super::files_view::path_of_file_url(uri, cfg!(windows)))
+    PathBuf::from(log_core::space_text::path_of_file_url(uri, cfg!(windows)))
 }
 
 fn tool(path: nsh_icon::Icon, tip: String, id: &'static str, enabled: bool, on: bool, go: impl Fn() + 'static) -> View {

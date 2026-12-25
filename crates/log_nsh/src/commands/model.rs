@@ -24,7 +24,7 @@
 //! args = "<order>"                      # what it takes (shown in the list)
 //! about = "Place a test order on staging"
 //! run = "curl -s -X POST https://stg-api.internal/checkout -d order={1}"
-//! key = "ctrl+1"                        # its shortcut, as nsh writes keys
+//! key = "ctrl+1"                        # its shortcut, as nsh writes keys (`cmd` or ⌘: Ctrl off macOS)
 //! types = ["ssh"]                       # the Connection Types it runs on (none: every type)
 //! ask = true                            # asks "Run /checkout on prod-2?" before it runs
 //!
@@ -51,7 +51,7 @@
 //! answer that question, so it never runs one that asks.
 
 use log_core::device::{Device, Kind};
-use crate::files::paths::config_dir;
+use crate::files::paths::{Platform, config_dir};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -398,20 +398,44 @@ fn parse_set(text: &str, from: Source) -> Result<(Vec<TermCmd>, Option<String>, 
     Ok((out, def.launch, projects, devices))
 }
 
-/// `⌃⇧1` or `ctrl+shift+1` -> `ctrl+shift+1`.
+/// What is said of two commands whose keys differ in their files and are one
+/// key on `platform`: `⌘1` and `⌃1` are both Ctrl+1 off macOS.
+fn key_clashes(cmds: &[TermCmd], platform: Platform) -> Vec<String> {
+    let pressed = |key: &str| {
+        let mut parts: Vec<&str> = key.split('+').map(|p| if p == "mod" && platform != Platform::MacOs { "ctrl" } else { p }).collect();
+        parts.sort_unstable();
+        parts.dedup();
+        parts.join("+")
+    };
+    let mut out = Vec::new();
+    for (i, c) in cmds.iter().enumerate().filter(|(_, c)| !c.key.is_empty()) {
+        if let Some(first) = cmds[..i].iter().find(|x| x.key != c.key && !x.key.is_empty() && pressed(&x.key) == pressed(&c.key)) {
+            out.push(format!("/{} and /{} have the same key here: {}", first.name, c.name, crate::kit::shortcut_label(&c.key, platform)));
+        }
+    }
+    out
+}
+
+/// `⌃⇧1` or `ctrl+shift+1` -> `ctrl+shift+1`. ⌘, as a sign or a word, is
+/// `mod` (⌘ on macOS, Ctrl elsewhere), as in the Keymap: nsh reads `cmd` as
+/// the Windows key off macOS.
 fn to_stroke(k: &str) -> String {
     let k = k.trim();
     if k.is_empty() || k.contains('+') {
-        return k.to_lowercase();
+        let part = |p: &str| match p.trim() {
+            "cmd" | "command" | "super" => "mod".to_string(),
+            p => p.to_string(),
+        };
+        return k.to_lowercase().split('+').map(part).collect::<Vec<_>>().join("+");
     }
     let mut parts = Vec::new();
     let mut key = String::new();
     for ch in k.chars() {
         match ch {
-            '⌃' => parts.push("ctrl".to_string()),
-            '⇧' => parts.push("shift".to_string()),
-            '⌥' => parts.push("alt".to_string()),
-            '⌘' => parts.push("cmd".to_string()),
+            '⌃' => parts.push("ctrl".to_string()), // key-sign-ok: reads the signs a file has
+            '⇧' => parts.push("shift".to_string()), // key-sign-ok: as above
+            '⌥' => parts.push("alt".to_string()), // key-sign-ok: as above
+            '⌘' => parts.push("mod".to_string()), // key-sign-ok: as above
             c => key.push(c),
         }
     }
@@ -512,6 +536,8 @@ pub fn load(root: Option<PathBuf>, project: Option<PathBuf>) -> Loaded {
         out.sets.push(set);
     }
     out.launch = out.launch.or(user_launch);
+    let clashes = key_clashes(&out.cmds, Platform::current());
+    out.errors.extend(clashes);
     out
 }
 
@@ -628,6 +654,20 @@ run = ["/launch home", "!systemctl is-active api"]
         assert_eq!(cmds[1].run, vec!["/launch home", "!systemctl is-active api"]);
         assert!(parse("[[command]]\nname = \"a b\"\nrun = \"x\"", Source::Built).is_err());
         assert!(parse("[[command]]\nname = \"a\"\nrun = \"x\"\nwat = 1", Source::Built).is_err());
+    }
+
+    #[test]
+    fn the_command_key_is_ctrl_off_macos() {
+        for (written, stroke) in [("⌘1", "mod+1"), ("cmd+1", "mod+1"), ("Shift+Command+K", "shift+mod+k"), ("mod+1", "mod+1"), ("⌃1", "ctrl+1"), ("⌥⇧x", "alt+shift+x"), ("", "")] {
+            assert_eq!(to_stroke(written), stroke, "{written}");
+        }
+        let label = |k: &str, p| crate::kit::shortcut_label(&to_stroke(k), p);
+        assert_eq!((label("⌘1", Platform::MacOs), label("⌘1", Platform::Windows)), ("⌘1".to_string(), "Ctrl+1".to_string()));
+        assert_eq!((label("⌃1", Platform::MacOs), label("⌃1", Platform::Windows)), ("⌃1".to_string(), "Ctrl+1".to_string()));
+        let text = "[[command]]\nname = \"a\"\nrun = \"x\"\nkey = \"⌘1\"\n[[command]]\nname = \"b\"\nrun = \"x\"\nkey = \"⌃1\"\n[[command]]\nname = \"c\"\nrun = \"x\"\nkey = \"⌃2\"\n";
+        let (cmds, _) = parse(text, Source::Built).unwrap();
+        assert!(key_clashes(&cmds, Platform::MacOs).is_empty());
+        assert_eq!(key_clashes(&cmds, Platform::Windows), ["/a and /b have the same key here: Ctrl+1"]);
     }
 
     #[test]
