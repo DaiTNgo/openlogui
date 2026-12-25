@@ -164,8 +164,6 @@ devices.follow_logcat <- live/open_picker/menu.rs: "Android devices…"
 user: the Log Terminal is the user's (ADR-0039) <- live/open_picker/menu.rs: "Terminal…"
 workspace.follow_browser <- live/open_picker/menu.rs: "Follow a browser…"
 
-live.sources live.set_source <- live/sources.rs: "Sources…"
-live.follow_other <- live/sources.rs: "Add source…"
 
 log_space.set_row_order <- live/space_ops.rs: label
 log_space.rotated_numbering <- live/space_ops.rs: label
@@ -189,7 +187,7 @@ log_space.open_file_alone <- live/ui.rs: "Open in new Log Space"
 user: the clipboard is the user's; get_state gives the sources <- live/ui.rs: if is_cmd { "Copy command" } else if is_browser { "Copy URL" } else { "Copy path" }
 live.copy_as_one_file <- live/ui.rs: "Copy as one file"
 log_space.rename <- live/ui.rs: "Rename…"
-gap: mcp-parity 21 <- live/ui.rs: "Remove from Log Space"
+log_space.remove_file <- live/ui.rs: "Remove from Log Space"
 workspace.remove_log_space <- live/ui.rs: "Remove Log Space"
 live.edit_glob <- live/ui.rs: "Edit glob…"
 live.watch_glob <- live/ui.rs: if stopped { "Resume watching" } else { "Stop watching" }
@@ -212,9 +210,9 @@ bookmark.add_rows <- marks/selection.rs: label
 live.reconnect <- marks/selection.rs: "Reconnect"
 
 settings.set_shortcut <- settings/keymap_page.rs: "Add Shortcut…"
-gap: mcp-parity 20 <- settings/keymap_page.rs: if keys.len() == 1 { "Replace Shortcut…" } else { "Replace All Shortcuts…" }
-gap: mcp-parity 20 <- settings/keymap_page.rs: format!("Remove {}", glyphs(&sc))
-gap: mcp-parity 20 <- settings/keymap_page.rs: "Reset to Default"
+settings.set_shortcut <- settings/keymap_page.rs: if keys.len() == 1 { "Replace Shortcut…" } else { "Replace All Shortcuts…" }
+settings.reset_shortcut <- settings/keymap_page.rs: format!("Remove {}", glyphs(&sc))
+settings.reset_shortcut <- settings/keymap_page.rs: "Reset to Default"
 user: the clipboard is the user's; list_commands gives the ids <- settings/keymap_page.rs: "Copy Command ID"
 
 bookmark.rename_list <- shell/bottom_tabs.rs: "Rename…"
