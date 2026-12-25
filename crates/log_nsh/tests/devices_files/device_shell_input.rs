@@ -186,6 +186,11 @@ pub(crate) fn until(app: &mut Headless, what: &str, f: impl Fn(&Headless) -> boo
 /// The app with SSH Devices, prod-2, other and one that asks questions (coded), and prod-2
 /// connecting in its tab.
 pub(crate) fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
+    start_on(root, asks, Os::MacOs)
+}
+
+/// [`start`] on `os`.
+fn start_on(root: &Path, asks: bool, os: Os) -> (Headless, Arc<Played>) {
     // SAFETY: under `serial()`, before the engine starts.
     unsafe {
         std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg"));
@@ -210,7 +215,7 @@ pub(crate) fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
 
     log_nsh::set_open_path(None);
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -224,7 +229,12 @@ pub(crate) fn start(root: &Path, asks: bool) -> (Headless, Arc<Played>) {
 
 /// [`start`], with the first Shell at its prompt.
 pub(crate) fn start_shell(root: &Path) -> (Headless, Arc<Played>) {
-    let (mut app, played) = start(root, false);
+    start_shell_on(root, Os::MacOs)
+}
+
+/// [`start_shell`] on `os`.
+pub(crate) fn start_shell_on(root: &Path, os: Os) -> (Headless, Arc<Played>) {
+    let (mut app, played) = start_on(root, false, os);
     until(&mut app, "a Shell", |_| played.shells() == 1);
     played.print(0, "ready$ ");
     until(&mut app, "the prompt", |a| has_part(a, "ready$"));

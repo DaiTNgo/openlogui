@@ -6,6 +6,7 @@ pub mod cache;
 pub mod command;
 pub mod compress;
 pub mod copy;
+pub mod copy_place;
 pub mod download;
 pub mod estimate;
 pub mod forward;

@@ -50,6 +50,7 @@ mod device_shell_end;
 mod device_shell_ending;
 mod device_shell_folder;
 mod device_shell_input;
+mod device_shell_keys;
 mod device_shell_menu;
 mod device_shell_scroll;
 mod device_shell_sshd;

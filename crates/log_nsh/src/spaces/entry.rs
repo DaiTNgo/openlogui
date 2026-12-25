@@ -122,18 +122,11 @@ impl SourceSpec {
     /// (under the Device copies folder), or a local file (an Unpacked File
     /// is one).
     pub fn of_path(path: &Path) -> Self {
-        let copies = crate::files::paths::copies_root();
-        if let Ok(rest) = path.strip_prefix(&copies) {
-            let mut parts = rest.components();
-            if let Some(device) = parts.next() {
-                let device = device.as_os_str().to_string_lossy().into_owned();
-                let on = format!("/{}", parts.as_path().to_string_lossy());
-                if on.len() > 1 && crate::devices::copies_dir(&device).join(on.trim_start_matches('/')) == path {
-                    return SourceSpec::RemoteCopy { device, path: on, data_path: path.to_path_buf() };
-                }
-            }
+        let data_path = path.to_path_buf();
+        match log_core::remote::copy_place::copy_origin(&crate::files::paths::copies_root(), path, log_core::unpack::Platform::current()) {
+            Some((device, path)) => SourceSpec::RemoteCopy { device, path, data_path },
+            None => SourceSpec::Local(data_path),
         }
-        SourceSpec::Local(path.to_path_buf())
     }
 
     /// The file on this computer it is read from (None: a Live source, or an
@@ -1149,8 +1142,8 @@ mod tests {
             assert_eq!(SourceSpec::of_path(Path::new(p)), SourceSpec::Local(p.into()));
         }
         // A file in the Device copies folder is still a Remote Copy.
-        let copy = crate::devices::copies_dir("web1").join("app/app.log");
-        assert!(matches!(SourceSpec::of_path(&copy), SourceSpec::RemoteCopy { .. }), "{copy:?}");
+        let copy = crate::devices::copy_targets("web1", &["/app/App.log".to_string()]).0.remove(0);
+        assert_eq!(SourceSpec::of_path(&copy), SourceSpec::RemoteCopy { device: "web1".into(), path: "/app/App.log".into(), data_path: copy });
     }
 
     #[test]
