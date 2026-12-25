@@ -1,6 +1,7 @@
 //! No text lies over another, runs out of its box or is cut without "…", on the
 //! main screens at the least window width, at 960 and at 1280 pt
-//! (`.scratch/responsive-and-hints`, ticket 06). It reads every text's laid-out
+//! (`.scratch/responsive-and-hints`, ticket 06), at the default Data Font Size and
+//! at a large one (`.scratch/data-font-size`, ticket 05). It reads every text's laid-out
 //! box, so a new row that does not give way fails here.
 //!
 //! With larger text (coding-guides-review 02, WCAG 1.4.4) the same walk also asks that no text is
@@ -31,7 +32,9 @@ const SLACK_H: f32 = 3.0;
 /// The largest text size at which every main screen must be whole: that of the systems' own sliders.
 const LARGE: f32 = 1.5;
 /// The kinds of [`faults`] about the height.
-const HEIGHTS: [&str; 2] = ["cut below", "taller than its box"];
+const HEIGHTS: [&str; 2] = ["cut below", "far taller than its box"];
+/// A height too, to the point: asked at the usual text size only, whatever the Data Font Size.
+const TALLER: &str = "taller than its box";
 
 type Rect = (f32, f32, f32, f32);
 
@@ -65,13 +68,17 @@ fn faults(app: &Headless) -> Vec<(&'static str, f32, String, String)> {
         }
         let me = rect(n);
         let place = ids(n);
-        let (mut left, mut scrolls, mut cut_by) = (me, false, 0.0_f32);
+        let (mut left, mut scrolls, mut cut_by, mut tall_by) = (me, false, 0.0_f32, 0.0_f32);
         let (mut low, mut tall) = (0.0_f32, 0.0_f32);
         let mut p = by_id.get(&n.parent).copied();
         while let Some(x) = p {
             let b = rect(x);
             // What a scroll view hides can be scrolled to.
             scrolls |= x.scroll.is_some();
+            // Heights only: a row half scrolled out of sight is not too tall for its box.
+            if !scrolls {
+                tall_by = tall_by.max((me.3 - me.1) - (b.3 - b.1));
+            }
             if x.clips && !scrolls && me.0 < b.2 && me.3 > b.1 && me.1 < b.3 {
                 cut_by = cut_by.max(me.2 - b.2);
                 low = low.max(me.3 - b.3).max(b.1 - me.1);
@@ -96,6 +103,10 @@ fn faults(app: &Headless) -> Vec<(&'static str, f32, String, String)> {
         }
         if tall > 2.0 * SLACK_H {
             out.push((HEIGHTS[1], tall, words(n), at.clone()));
+        }
+        // A Time Gap's label lies on the line between two rows.
+        if tall_by > SLACK && !place.iter().any(|t| t.contains("gap-label")) {
+            out.push((TALLER, tall_by, words(n), at.clone()));
         }
         if let Some(x) = by_id.get(&n.parent).filter(|x| !x.clips && x.scroll.is_none()) {
             let past = me.2 - rect(x).2;
@@ -153,8 +164,16 @@ impl Walk {
 
 #[test]
 fn texts_fit_on_the_main_screens_at_every_width() {
-    let mut found = walk(1.0, &WIDTHS);
-    // At the usual size only the width is asked: a small count may stand a point out of its pill.
+    whole_at_the_usual_size(None);
+}
+
+#[test]
+fn texts_fit_with_a_large_data_font() {
+    whole_at_the_usual_size(Some(24));
+}
+
+fn whole_at_the_usual_size(data_font_size: Option<u32>) {
+    let mut found = walk(1.0, &WIDTHS, data_font_size);
     found.retain(|(kind, _), _| !HEIGHTS.contains(kind));
     let known = |kind: &str, place: &str| KNOWN.iter().position(|(k, p, _)| *k == kind && place.contains(p));
     let new: Vec<String> = found.iter().filter(|((k, p), _)| known(k, p).is_none()).map(|((k, p), said)| format!("{k} [{p}] {said}")).collect();
@@ -165,22 +184,23 @@ fn texts_fit_on_the_main_screens_at_every_width() {
 
 #[test]
 fn texts_fit_at_the_largest_text_size() {
-    let found = walk(LARGE, &[1280.0, 1600.0]);
-    let new: Vec<String> = found.iter().map(|((k, p), said)| format!("{k} [{p}] {said}")).collect();
+    let found = walk(LARGE, &[1280.0, 1600.0], None);
+    let new: Vec<String> = found.iter().filter(|((k, _), _)| *k != TALLER).map(|((k, p), said)| format!("{k} [{p}] {said}")).collect();
     assert!(new.is_empty(), "{} texts do not fit at {LARGE}; a height that holds text goes through `size::text_h`:\n{}", new.len(), new.join("\n"));
 }
 
 #[test]
 fn no_text_is_cut_in_height_at_twice_the_size() {
-    let found = walk(2.0, &[1600.0]);
+    let found = walk(2.0, &[1600.0], None);
     let new: Vec<String> = found.iter().filter(|((k, _), _)| HEIGHTS.contains(k)).map(|((k, p), said)| format!("{k} [{p}] {said}")).collect();
     assert!(new.is_empty(), "{} texts are cut at 2.0; a height that holds text goes through `size::text_h`:\n{}", new.len(), new.join("\n"));
 }
 
-/// The main screens at each of `widths` with the system's text size `scale`: what does not fit.
-fn walk(scale: f32, widths: &[f32]) -> BTreeMap<(&'static str, String), String> {
+/// The main screens at each of `widths` with the system's text size `scale` and the Data Font Size: what does not fit.
+fn walk(scale: f32, widths: &[f32], data_font_size: Option<u32>) -> BTreeMap<(&'static str, String), String> {
     let _serial = crate::serial();
-    let root = std::env::temp_dir().join(format!("log_nsh_text_fits_{}_{scale}", std::process::id()));
+    let name = data_font_size.unwrap_or(12);
+    let root = std::env::temp_dir().join(format!("log_nsh_text_fits_{}_{scale}_{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("cfg")).unwrap();
     // A long name, and lines with a Time Gap, a stack trace and a long MODULE.
@@ -190,6 +210,9 @@ fn walk(scale: f32, widths: &[f32]) -> BTreeMap<(&'static str, String), String> 
         text += &format!("2026-12-08 10:{:02}:01.000 {} com.example.payments.gateway.Checkout request {i} took {} ms\n", i, ["INFO", "WARN", "ERROR"][i % 3], i * 37);
     }
     std::fs::write(&log, text).unwrap();
+    if let Some(size) = data_font_size {
+        std::fs::write(root.join("cfg/settings.tsv"), format!("dataFontSize\t{size}\n")).unwrap();
+    }
     // SAFETY: set before the engine starts, behind `serial`.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(log));
@@ -201,10 +224,19 @@ fn walk(scale: f32, widths: &[f32]) -> BTreeMap<(&'static str, String), String> 
     s.settle(1500);
     s.app.type_text("id:search", "took").unwrap();
     s.press("cell-level-1");
+    // A Bookmark, so that its card and lines are looked at.
+    s.press("gutter-2");
+    s.app.press_key("b").unwrap();
+    s.settle(300);
     s.press("bottom-view");
 
     for &width in widths {
         s.resize(width);
+        // The Bottom View on its Bookmarks tab: without it the tabs below are not there to look at.
+        s.app.press_key("mod+shift+b").unwrap();
+        s.settle(300);
+        assert!(s.shows("bm-1-line-2"), "no Bookmark line to look at, at {width}");
+        s.look("bookmarks");
         for tab in ["bv-tab-insp", "bv-tab-bm", "bv-tab-fp", "bv-tab-term", "bv-tab-pat"] {
             if s.shows(tab) {
                 s.press(tab);

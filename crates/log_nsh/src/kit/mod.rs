@@ -14,6 +14,7 @@
 //! take a color (`dot`, `tick_box`, `chip`, `row_hover_ground`) take `impl Into<AdaptiveColor>`.
 
 pub(crate) mod overlay;
+pub(crate) mod read_at;
 pub(crate) mod row_focus;
 pub(crate) mod text_layers;
 pub(crate) mod ansi;
@@ -86,7 +87,7 @@ pub(crate) use bar_tier::BarTier;
 pub(crate) use status_frame::status_frame;
 pub(crate) use sizes::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, alpha, font, no_ground, size, soft_ground, sp};
 pub use text::{Span, level_color, spans_of};
-pub(crate) use text::{cap, colored, cut_middle, keyed, mono, on_count, shortcut_in, shortcut_label, stroke_keys, stroke_of, token_color, ui, with_key};
+pub(crate) use text::{cap, colored, cut_middle, keyed, log_mono, mono, on_count, shortcut_in, shortcut_label, stroke_keys, stroke_of, token_color, ui, with_key};
 // Explicit: nsh_core's prelude has a `key_label` of its own.
 pub use text::key_label;
 

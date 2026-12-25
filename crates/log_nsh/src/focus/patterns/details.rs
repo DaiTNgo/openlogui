@@ -321,7 +321,7 @@ pub(super) fn long_text(text: &str, ink: AdaptiveColor) -> View {
         let last = cut.len() - 1;
         for (k, piece) in cut.into_iter().enumerate() {
             let piece = mono(piece.to_string()).text_xs().text_color(ink);
-            row = row.child(if k == last && i + 1 < words { piece.mr(px(crate::kit::data_font::char_w())) } else { piece });
+            row = row.child(if k == last && i + 1 < words { piece.mr(px(crate::kit::data_font::ui_char_w())) } else { piece });
         }
     }
     row

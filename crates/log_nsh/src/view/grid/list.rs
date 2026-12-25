@@ -216,6 +216,14 @@ impl ListKind {
         }
     }
 
+    /// Where the list is read.
+    fn read_at(self, w: Ws) -> crate::kit::read_at::ReadAt {
+        match self {
+            ListKind::Main => w.live.read_at(),
+            ListKind::Bottom => w.fp.read_at(),
+        }
+    }
+
     pub(crate) fn test_id(self) -> &'static str {
         match self {
             ListKind::Main => "grid",
@@ -330,11 +338,16 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     .element_ref(&kind.element(w))
     // A drag that started in a row's gutter: heard here, as that row may scroll away.
     .on_touch(move |e: &nsh_core::TouchEvent| super::drag::touch(w, kind, row_h, e))
+    .on_scroll(move |e: &nsh_core::element::ScrollEvent| {
+        // A row under a Break is as tall as both.
+        let height = move |n| row_h + if main && crate::live::ui::has_break(w, n) { crate::kit::size::SMALL_BAR_H } else { 0.0 };
+        kind.read_at(w).scrolled(kind.element(w), e, row_h, height, move || file.with_untracked(|f| f.as_ref().map(|f| (f.key(), f.space.lineage()))));
+    })
     .test_id(kind.test_id());
     let list = super::fast_wheel::fast_wheel(list);
     if !main {
         // Its rows keyed by their lines as the Main View's (below), so the line read stays when
-        // older ones leave (`Fp::rows_trimmed`). Room for the horizontal bar under the last row (`hbar_room`).
+        // older ones leave (`Fp::rows_moved`). Room for the horizontal bar under the last row (`hbar_room`).
         return list
             .key_at(move |at| {
                 let line = fp.shown().with(|v| v.get(at).copied());

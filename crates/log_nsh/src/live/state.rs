@@ -234,7 +234,9 @@ pub struct Live {
     /// The first and last row the Main View shows (as it last said): what a
     /// build keeps in place while Follow is off (live-keep-place). Read untracked.
     pub(in crate::live) view_rows: Signal<Option<(usize, usize)>>,
-    /// After a trim, for one frame: how many rows of the build of this lineage the Main View's
+    /// Where the Main View's list is read ([`crate::kit::read_at`]).
+    pub(in crate::live) read_at: crate::kit::read_at::ReadAt,
+    /// After rows moved, for one frame: how many rows of the build of this lineage the Main View's
     /// list has ([`super::pump::hold_list`]).
     pub(in crate::live) held_list: Signal<Option<(u64, usize)>>,
     /// The Live Log Space the keys moved up in while it followed: it does not follow again
@@ -288,6 +290,11 @@ impl Live {
         self.view_rows.get_untracked()
     }
 
+    /// Where the Main View's list is read.
+    pub(crate) fn read_at(self) -> crate::kit::read_at::ReadAt {
+        self.read_at
+    }
+
     /// How many of the `len` rows of the build `lineage` the Main View's list has now (tracked):
     /// all, but for the frame after a trim.
     pub(crate) fn list_rows(self, lineage: u64, len: usize) -> usize {
@@ -324,7 +331,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), left_end: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), held_list: signal(None), read_at: crate::kit::read_at::ReadAt::new(), left_end: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
     }
 }
 

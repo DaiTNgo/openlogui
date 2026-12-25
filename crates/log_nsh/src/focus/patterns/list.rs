@@ -18,13 +18,13 @@ const CHIP_PAD: f32 = 3.0;
 /// The width a pattern's text takes in one line, chips included.
 fn text_w(text: &str) -> f32 {
     let cells = log_core::text_metrics::text_cells(text) as f32;
-    cells * crate::kit::data_font::char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
+    cells * crate::kit::data_font::ui_char_w() + text.matches(WILD).count() as f32 * 2.0 * CHIP_PAD + 8.0
 }
 
 /// The width "k of n" takes after the text of a pattern of `count` lines, whatever k is, with the gap before it.
 fn place_w(count: usize) -> f32 {
     let n = grouped(count).chars().count();
-    (2 * n + " of ".len()) as f32 * crate::kit::data_font::char_w() + sp::SM
+    (2 * n + " of ".len()) as f32 * crate::kit::data_font::ui_char_w() + sp::SM
 }
 
 /// What the widest pattern and what a row says after it take. Tracked.
@@ -209,7 +209,7 @@ fn chip_text(w: Ws, tab: Tab, id: PatternId, text: &str, row: usize, open: impl 
         if !part.is_empty() {
             // A space at the end of a text takes no width: before a chip the next view stands off by it.
             let text = mono(part.to_string()).text_xs();
-            v = v.child(if part.ends_with(' ') { text.mr(px(crate::kit::data_font::char_w())) } else { text });
+            v = v.child(if part.ends_with(' ') { text.mr(px(crate::kit::data_font::ui_char_w())) } else { text });
         }
     }
     v
