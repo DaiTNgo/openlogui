@@ -7,20 +7,18 @@
 //! dot, its name, its short address. A click opens its tab on Device
 //! Settings; a double click opens it connecting. Closing the tab disconnects.
 //! A right click opens its menu: Duplicate, Copy address, Delete Device…
-//! (which asks on the row itself).
+//! (which asks in a popover under the row).
 
 use nsh_icon_lucide::Lucide;
 use super::{Conn, Retry, open, open_settings};
 use log_core::device::{Device, Kind};
 use crate::kit::*;
-use crate::kit::Appearance;
 use crate::kit::overlay::{MENU_CARD_W, menu_list, menu_popup_style, menu_row_with};
 use nsh_base::{MenuEvent, menu};
 use nsh_base::theme;
 use crate::ws::*;
-use nsh_core::element::{ElementRef, overlay};
+use nsh_core::element::ElementRef;
 use nsh_core::overlay::{Align, Placement};
-use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 
@@ -148,21 +146,18 @@ pub fn add_menu(w: Ws, anchor: ElementRef, trigger: View) -> View {
 
 /// One Device: its kind's icon with the connection's dot, its name (one
 /// weight whether its tab shows or not: ticket 25), its short address. Click: its Settings. Double click: connect. Right click:
-/// its menu ([`super::row_menu`]); while it asks "Delete …?", the question.
+/// its menu ([`super::row_menu`]).
 fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
     let name = d.name.clone();
     let n = d.name.clone();
+    let d_name = d.name.clone();
     // What the row shows of the Device's runtime state: the connection, what a lost one does next,
     // and why it failed while it is off. A memo, so a transfer chunk or another Device's write does not make the row again.
-    // Read after the Delete? branch below, which therefore keeps its own overlay while one runs.
     let state = {
         let n = n.clone();
         computed(move || w.dev.rt.with(|m| m.get(&n).map(|r| (r.conn, r.retry, if r.conn == Conn::Off { r.error.clone() } else { String::new() }))).unwrap_or_default())
     };
     let look = dynamic(move || {
-        if w.dev.deleting.with(|x| x.as_deref() == Some(n.as_str())) {
-            return ask_delete(w, n.clone());
-        }
         let shown = super::shown(w).as_deref() == Some(n.as_str());
         // Just added (the dialog's Add): the accent of a shown row for a moment, with no tab.
         let fresh = w.dev.just_added.with(|j| j.as_deref() == Some(n.as_str()));
@@ -195,57 +190,21 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
             .child(text(d.short()).max_w(percentage(0.5)).truncate().font_family(sans()).text_xs().whitespace_nowrap().text_color(theme().faint()));
         if fresh { row.test_id("dev-just-added") } else { row }
     });
-    let (m, asking) = (name.clone(), name.clone());
-    view()
+    let (m, asked, at) = (name.clone(), name.clone(), rf.item(&name));
+    let line = view()
         .cursor_pointer()
         .test_id(&format!("dev-{name}"))
-        .element_ref(&rf.item(&name))
+        .element_ref(&at)
         .on_focus(rf.on_focus(&name))
         .on_blur(rf.on_blur(&name))
         .on_press(move |e: &PressEvent| {
-            if w.dev.deleting.with_untracked(|x| x.as_deref() == Some(asking.as_str())) {
-                return;
-            }
             if e.clicks >= 2 { open(w, &name) } else { open_settings(w, &name) }
         })
         .on_context_menu(move |e: &ContextMenuEvent| super::row_menu(w, &m, e.page_position))
-        .child(look)
-}
-
-/// Delete Device… asks on the row: the same question as Device Settings'
-/// Remove, with Delete and Cancel. Esc or a press anywhere else is Cancel.
-/// The name is cut in its middle when the dock is narrow; the buttons always show.
-fn ask_delete(w: Ws, name: String) -> View {
-    let cancel = move || w.dev.deleting.set(None);
-    let always = KeyOptions { when: When::Always, ..KeyOptions::default() };
-    on_key_with("escape", always, move |_| cancel());
-    let me = element_ref();
-    let n = name.clone();
-    view()
-        .px_2p5()
-        .py_1p5()
-        .gap_1p5()
-        .bg(theme().background)
-        .border_l_1()
-        .border_color(theme().destructive)
-        .element_ref(&me)
-        .test_id(&format!("dev-ask-delete-{name}"))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .child(ui("Delete ").flex_none().text_color(theme().destructive))
-                .child(ui(name.clone()).flex_shrink(1.0).min_w(px(0.0)).number_of_lines(1u32).text_overflow(nsh_core::EllipsizeMode::Middle).text_color(theme().destructive).font_weight(FontWeight::MEDIUM))
-                .child(ui("?").flex_none().text_color(theme().destructive)),
-        )
-        .child(note_line("This cannot be undone.", NoteTone::Muted))
-        .child(
-            view()
-                .flex_row()
-                .gap_1p5()
-                .justify_end()
-                .child(btn("Cancel", "dev-delete-cancel").on_press(cancel))
-                .child(btn("Delete", "dev-delete-go").appearance(Appearance::Primary).tone(BtnTone::Danger).on_press(move || super::remove(w, &n))),
-        )
-        .child(overlay().anchor(&me).on_press_outside(move |_: &Point<Points>| cancel()))
+        .child(look);
+    // Beside the row, not in it: a press in the popover is not a press on the row.
+    view().child(line).child(when(move || w.dev.deleting.with(|x| x.as_deref() == Some(asked.as_str())), {
+        let name = d_name;
+        move || super::delete_popover(w, &name, &at, move || w.dev.deleting.set(None))
+    }))
 }
