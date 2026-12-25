@@ -3,7 +3,6 @@
 #![warn(unreachable_pub)]
 
 pub mod adb;
-pub mod agent_gate;
 pub mod archive;
 pub mod pretty_json;
 pub mod archive_cache;
@@ -20,6 +19,7 @@ pub mod count;
 pub mod damaged;
 pub mod density;
 pub mod device;
+mod device_path;
 pub mod duration_fmt;
 pub mod bookmarks;
 pub mod breaks;

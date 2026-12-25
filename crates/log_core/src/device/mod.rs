@@ -14,6 +14,7 @@
 
 pub mod adb;
 pub mod adb_server;
+pub mod agent_gate;
 pub mod browser_launch;
 pub mod browser_url;
 mod output;

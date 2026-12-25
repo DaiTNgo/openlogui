@@ -392,7 +392,7 @@ pub struct LiveGlob {
 
 impl LiveGlob {
     pub(crate) fn path_of(&self, name: &str) -> String {
-        crate::remote::browse::join(&self.dir, name)
+        crate::device_path::join(&self.dir, name)
     }
 }
 

@@ -7,7 +7,7 @@ mod guard;
 mod tests;
 
 use crate::follow::Follower;
-use log_core::agent_gate;
+use log_core::device::agent_gate;
 use log_core::device::{ConnEvent, Device, FileEntry, Follow, Kind, LogcatSpec, Remote, Router, Store, glob_picks, is_glob};
 use log_core::live::{SourceCommand, SourceStatus};
 use log_core::live_space::{LiveFile, LiveSpace, Limits};
