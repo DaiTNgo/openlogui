@@ -137,9 +137,33 @@ pub(crate) fn gutter_number(w: Ws, n: usize, in_pane: bool) -> (usize, u64) {
     })
 }
 
+/// Which record of its line row `n` is, and of how many (none: a whole line).
+fn record_of(w: Ws, n: usize) -> Option<(u32, u32)> {
+    w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.record_number(n)))
+}
+
+/// Whether the row shown above the one at place `at` of the list (row `n`, of
+/// line `number`) is a record of the same line: then the number is not said
+/// again. Tracks the pane's list, which can change above a row that stays.
+fn line_said_above(w: Ws, g: Gutter, at: usize, n: usize, number: usize) -> bool {
+    let Some(place) = at.checked_sub(1) else { return false };
+    let above = match g.shown {
+        Some(s) => s.with(|v| v.get(place).copied()),
+        None => Some(place),
+    };
+    let Some(above) = above else { return false };
+    w.file.with_untracked(|f| {
+        let Some(s) = f.as_ref().map(|f| &f.space) else { return false };
+        s.record_number(above).is_some()
+            && s.at(above).map(|(file, _)| file) == s.at(n).map(|(file, _)| file)
+            && s.numbering(above).map(|(line, _)| line) == Some(number)
+    })
+}
+
 /// The gutter of the line at `at` in the list (row `n`, shown as `number`):
 /// the Error / Warn triangle, then the number, right-aligned (none while line
-/// numbers are off: its label says it). A click or a
+/// numbers are off: its label says it). A record shows none when the row shown
+/// above it is of its line, and its label says which record it is. A click or a
 /// drag selects whole lines (Shift-click a range, ⌘-click one more);
 /// hovering shows a + that bookmarks the line.
 #[allow(clippy::too_many_arguments)]
@@ -150,6 +174,12 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
     let pre = if g.pane { "fp-" } else { "" };
     // The row reads the widths too, so it is built again when either changes.
     let (wide, numbers) = w.widths.with(|wd| (wd.gutter, wd.numbers));
+    let record = record_of(w, n);
+    let said = match record {
+        Some((k, of)) => format!("{}. Click, drag or Shift-click to select lines", crate::inspector::record_said(number, k, of)),
+        None if numbers => "Click, drag or Shift-click to select lines".to_string(),
+        None => format!("Line {number}. Click, drag or Shift-click to select lines"),
+    };
     let g_view = view()
         .w(px(wide))
         .h_full()
@@ -169,7 +199,7 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
         .border_r_1()
         .border_color(if s.current { theme().primary } else { theme().line_faint() })
         .cursor_pointer()
-        .label(if numbers { "Click, drag or Shift-click to select lines".to_string() } else { format!("Line {number}. Click, drag or Shift-click to select lines") })
+        .label(said)
         .row_id(|| format!("{pre}gutter-{}", n + 1))
         .on_press(move |e: &PressEvent| {
             let (m, p) = (e.modifiers, crate::files::paths::Platform::current());
@@ -232,5 +262,11 @@ pub(crate) fn gutter(w: Ws, g: Gutter, at: usize, n: usize, number: usize, gap: 
                 .on_press(move || g.bookmark(w, n))
                 .child(icon(Lucide::Plus, PLUS_ICON).text_color(theme().background))
         }))
-        .when(numbers, move |v| v.child(mono(format!("{number}")).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { theme().faint() })))
+        .when(numbers, move |v| {
+            // Empty, not left out, on the rows after a line's first: the gutter keeps its layout.
+            let digits = move || SharedString::from(if record.is_some() && line_said_above(w, g, at, n, number) { String::new() } else { format!("{number}") });
+            // Followed only for a record of a Focus Tab, whose row above can change while it stays.
+            let shown = if record.is_some() && g.shown.is_some() { mono(digits) } else { mono(digits()) };
+            v.child(shown.row_id(|| format!("{pre}number-{}", n + 1)).flex_1().text_right().text_xs().text_color(move || if s.current || picked() { theme().primary } else { theme().faint() }))
+        })
 }

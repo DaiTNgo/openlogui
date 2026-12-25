@@ -11,13 +11,16 @@
 //! (`time_delta`); it is not part of the text, so selecting all and copying
 //! copies the lines only. Pretty (`pretty`) lays out the JSON of a line one
 //! key a row; it only shows it so: a copy, a Marker and a Match still count
-//! in bytes of the stored lines.
+//! in bytes of the stored lines. Under a Record Row's text come the resource
+//! and scope its line says for all its records (`around`, ADR-0055).
 
 
+mod around;
 mod band;
 pub(crate) mod cmds;
 mod panel;
 pub(crate) use log_core::pretty_json as pretty;
 pub(crate) use crate::spaces::timeline::time_band;
+pub(crate) use around::record_said;
 
 pub use panel::{body, pretty_on, pretty_switch, toggle_pretty};
