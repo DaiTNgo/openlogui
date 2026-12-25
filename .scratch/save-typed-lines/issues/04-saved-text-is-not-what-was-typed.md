@@ -4,7 +4,7 @@
 
 **Type:** bug. **Severity:** high. **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** done
 
 | Typed | What happens | Where |
 |---|---|---|
@@ -15,11 +15,13 @@
 
 The first and the last came with ticket 03. The second and third are older than this folder; a folder before the line hides the second.
 
-- [ ] An escaped `\;` or `\&` at the end is part of the line, alone, joined and in `{ …; }`
-- [ ] A step that starts with `/` or `!` is written with a `!` before it, as the engine wants a path
-- [ ] Only the `!` that makes it a shell line is taken off
-- [ ] Unit tests for each row in `step.rs`; headless tests that save **and run** the first two from the home folder and from `~/app`
+- [x] An escaped `\;` or `\&` at the end is part of the line, alone, joined and in `{ …; }`
+- [x] A step that starts with `/` or `!` is written with a `!` before it, as the engine wants a path
+- [x] Only the `!` that makes it a shell line is taken off
+- [x] Unit tests for each row in `step.rs`; headless tests that save **and run** the first two from the home folder and from `~/app`
 
 ## Comments
 
 2026-12-25, review of `main` at dd1f6b5c. Rows 1 and 4 were run in real shells, rows 2 and 3 read through. 21 other shapes of line gave the same output as typed, in bash and zsh.
+
+2026-12-25: Fixed on `claude/save-typed-lines-fixes`. `scan` tells where the last `;` or `&` is instead of the text being trimmed; `model::shell_step` writes the `!` before a path or a `!`.

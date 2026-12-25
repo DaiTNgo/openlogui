@@ -37,7 +37,8 @@
 //! `run` is one step or a list of steps run in order: a step starting with
 //! `/` is another Terminal Command, any other is a shell command on the
 //! Device (a leading `!` is allowed). `{args}` is all that was typed after
-//! the name, `{1}` … `{9}` its words. A shortcut is bound through the Command
+//! the name, `{1}` … `{9}` its words; `\{1}` is the text `{1}` itself, and
+//! the shell's `${NAME}` is never a value. A shortcut is bound through the Command
 //! Palette's registry (id `terminal./<name>`), so the Keymap lists it; a
 //! command that takes args opens the Terminal with its name typed instead of
 //! running.
@@ -276,18 +277,84 @@ pub fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// A part of a step.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Piece<'a> {
+    Text(&'a str),
+    /// `{name}`: a value goes there, if there is one of that name.
+    Value(&'a str),
+    /// `\{name}`: the text `{name}` itself.
+    Literal(&'a str),
+}
+
+/// Whether `{name}` can be a value of a script: a name, or `1` … `9`.
+fn value_name(name: &str) -> bool {
+    let digits = name.chars().all(|c| c.is_ascii_digit());
+    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') && (!digits || (name.len() == 1 && name != "0"))
+}
+
+/// The parts of `step`. The shell's `${NAME}`, the `{{…}}` of a template and a `{` with a space after it
+/// (a group of commands) are text.
+pub(crate) fn pieces(step: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    // Where the text not given yet starts, and where to look on.
+    let (mut from, mut i) = (0, 0);
+    while let Some(at) = step[i..].find('{').map(|n| i + n) {
+        let Some(end) = step[at + 1..].find(['{', '}']).map(|n| at + 1 + n) else { break };
+        if step[end..].starts_with('{') {
+            i = end;
+            continue;
+        }
+        i = end + 1;
+        let name = &step[at + 1..end];
+        let before = &step[..at];
+        if name.is_empty() || name.contains(char::is_whitespace) || before.ends_with('$') || (before.ends_with('{') && step[i..].starts_with('}')) {
+            continue;
+        }
+        let literal = before.ends_with('\\') && value_name(name);
+        let text = &step[from..if literal { at - 1 } else { at }];
+        if !text.is_empty() {
+            out.push(Piece::Text(text));
+        }
+        out.push(if literal { Piece::Literal(name) } else { Piece::Value(name) });
+        from = i;
+    }
+    if from < step.len() {
+        out.push(Piece::Text(&step[from..]));
+    }
+    out
+}
+
+/// Whether the value `name` goes in `step`.
+pub(crate) fn has_value(step: &str, name: &str) -> bool {
+    pieces(step).contains(&Piece::Value(name))
+}
+
+/// The step that runs exactly the shell line `line`: what would be a value in it is written `\{name}`,
+/// and a line that starts as a `/command` or with the shell's `!` gets a `!` before it.
+pub fn shell_step(line: &str) -> String {
+    let line = line.trim();
+    let mut out = if line.starts_with(['/', '!']) { "!".to_string() } else { String::new() };
+    for p in pieces(line) {
+        match p {
+            Piece::Text(t) => out.push_str(t),
+            Piece::Value(n) if value_name(n) => out.push_str(&format!("\\{{{n}}}")),
+            Piece::Value(n) => out.push_str(&format!("{{{n}}}")),
+            // Its own `\` is text too.
+            Piece::Literal(n) => out.push_str(&format!("\\\\{{{n}}}")),
+        }
+    }
+    out
+}
+
 /// The values a script takes, in order: `{service}`, not `{args}` / `{1}` / `{device}`.
 pub fn vars_of(script: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut rest = script;
-    while let Some(i) = rest.find('{') {
-        rest = &rest[i + 1..];
-        let Some(j) = rest.find('}') else { break };
-        let v = &rest[..j];
-        if !v.is_empty() && v.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') && v != "args" && v != "device" && v != "user" && !v.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|x| x == v) {
+    for p in pieces(script) {
+        let Piece::Value(v) = p else { continue };
+        if value_name(v) && !["args", "device", "user"].contains(&v) && !v.chars().all(|c| c.is_ascii_digit()) && !out.iter().any(|x| x == v) {
             out.push(v.to_string());
         }
-        rest = &rest[j + 1..];
     }
     out
 }
@@ -295,7 +362,7 @@ pub fn vars_of(script: &str) -> Vec<String> {
 /// What the command takes, from its script; a script of `{1}` / `{args}` keeps what it had.
 pub fn args_for(script: &str, had: &str) -> String {
     let v = vars_of(script);
-    if v.is_empty() { if script.contains("{1}") || script.contains("{args}") { had.to_string() } else { String::new() } } else { v.iter().map(|x| format!("<{x}>")).collect::<Vec<_>>().join(" ") }
+    if v.is_empty() { if has_value(script, "1") || has_value(script, "args") { had.to_string() } else { String::new() } } else { v.iter().map(|x| format!("<{x}>")).collect::<Vec<_>>().join(" ") }
 }
 
 /// Parses one `commands.toml`.
@@ -507,6 +574,9 @@ mod tests {
     fn a_script_takes_its_named_values() {
         assert_eq!(vars_of("sudo systemctl restart {service}\nsystemctl status {service} | head -{n}"), vec!["service", "n"]);
         assert!(vars_of("echo {1} {args} {device}").is_empty());
+        // Text: written so, the shell's own, a template's. A group of commands hides no value.
+        assert!(vars_of("awk '\\{print}' ${TAG} --format '{{end}}{{.Name}}' {a,b} {}").is_empty());
+        assert_eq!(vars_of("cd ~/app && { ./deploy.sh {env} || echo failed; }"), vec!["env"]);
         // `{user}` is the Device's, as `{device}`: never asked.
         assert!(vars_of("ssh {user}@{device} uptime").is_empty());
         assert_eq!(args_for("chown {user} {path}", ""), "<path>");
@@ -519,6 +589,21 @@ mod tests {
     fn a_name_is_letters_digits_dash_and_underscore() {
         assert!(name_ok("restart-api_2"));
         assert!(!name_ok("") && !name_ok("a b") && !name_ok("a/b"));
+    }
+
+    #[test]
+    fn a_shell_line_as_a_step() {
+        for (line, step) in [
+            ("ls {} \\;", "ls {} \\;"),
+            ("stash@{1}", "stash@\\{1}"),
+            ("grep -E '^[0-9]{3} {10} {1,2}'", "grep -E '^[0-9]\\{3} {10} {1,2}'"),
+            ("a ${1} {{end}} \\{print}", "a ${1} {{end}} \\\\{print}"),
+            ("/usr/bin/tool", "!/usr/bin/tool"),
+            ("! grep x", "!! grep x"),
+        ] {
+            assert_eq!(shell_step(line), step);
+        }
+        assert_eq!(pieces("a{b}\\{c}$"), [Piece::Text("a"), Piece::Value("b"), Piece::Literal("c"), Piece::Text("$")]);
     }
 
     #[test]

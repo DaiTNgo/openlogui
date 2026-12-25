@@ -160,7 +160,7 @@ pub(crate) fn takes_app(cmds: &[TermCmd], c: &TermCmd, depth: usize) -> bool {
         return false;
     }
     c.run.iter().map(|s| s.trim()).any(|step| {
-        if step.contains("{package}") {
+        if super::model::has_value(step, "package") {
             return true;
         }
         let Some(name) = step.strip_prefix('/').and_then(|r| r.split_whitespace().next()) else { return false };

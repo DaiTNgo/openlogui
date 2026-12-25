@@ -3,7 +3,7 @@
 //! with `toml_edit`, so what the user wrote by hand (comments, order, other
 //! keys) stays.
 
-use super::model::TermCmd;
+use super::model::{Source, TermCmd, file_name, parse};
 use log_core::device::Kind;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
@@ -108,6 +108,26 @@ pub fn put(f: &Path, old: Option<&str>, c: &CmdText) -> Result<(), String> {
         }
     }
     write_doc(f, &doc)
+}
+
+/// Puts the new command `c` in `f`: refused when one of its name is there, or when the app cannot read the
+/// file's commands (it would show none of them, nor this one).
+pub fn add(f: &Path, c: &CmdText) -> Result<(), String> {
+    let text = std::fs::read_to_string(f).unwrap_or_default();
+    parse(&text, Source::User(f.to_path_buf())).map_err(|e| format!("{}: {e}", file_name(f)))?;
+    if commands(&mut read_doc(f)?).iter().any(|t| name_of(t) == c.name) {
+        return Err(format!("/{} is already a command", c.name));
+    }
+    put(f, None, c)
+}
+
+/// The text of a Set file without the command `name` (as it is, when it has none).
+pub fn without(text: &str, name: &str) -> String {
+    let Ok(mut doc) = text.parse::<DocumentMut>() else { return text.to_string() };
+    let list = commands(&mut doc);
+    let Some(i) = list.iter().position(|t| name_of(t) == name) else { return text.to_string() };
+    list.remove(i);
+    doc.to_string()
 }
 
 /// Takes the command `name` out of `f`; what it was, to put back.

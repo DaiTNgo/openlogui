@@ -6,7 +6,7 @@
 //! up) is ended on the Device, not only hidden: no thread or remote
 //! process is left behind.
 
-use crate::commands::model::{BUILT, CmdSet, TermCmd};
+use crate::commands::model::{BUILT, CmdSet, Piece, TermCmd, has_value, pieces};
 use log_core::device::Device;
 use crate::ws::Ws;
 use crate::terminal::exec::{Sink, shell};
@@ -32,18 +32,52 @@ pub fn arg_names(spec: &str) -> Vec<String> {
     spec.split_whitespace().map(|w| w.trim_matches(|c| c == '<' || c == '>' || c == '[' || c == ']').to_string()).filter(|w| !w.is_empty()).collect()
 }
 
-/// The words after a command's name put into a step: `{args}` all of them,
-/// `{1}` … `{9}` one each, and `{service}` the word typed for `<service>`.
-fn fill(step: &str, spec: &str, args: &str) -> String {
-    let words: Vec<&str> = args.split_whitespace().collect();
-    let mut s = step.replace("{args}", args);
-    for (i, n) in arg_names(spec).iter().enumerate() {
-        s = s.replace(&format!("{{{n}}}"), words.get(i).copied().unwrap_or(""));
+/// `step` with its values put in: what `value` gives for each name (`None`: it stays as written). `\{name}`
+/// becomes `{name}`, unless the step is `kept` to be filled later. What is put in is not looked at again.
+fn put_in(step: &str, kept: bool, value: &dyn Fn(&str) -> Option<String>) -> String {
+    pieces(step)
+        .into_iter()
+        .map(|p| match p {
+            Piece::Text(t) => t.to_string(),
+            Piece::Value(n) => value(n).unwrap_or_else(|| format!("{{{n}}}")),
+            Piece::Literal(n) => format!("{}{{{n}}}", if kept { "\\" } else { "" }),
+        })
+        .collect()
+}
+
+/// The word typed for the value `name`: `args` all of them, `1` … `9` one each, and `service` the one for
+/// `<service>` (nothing, when it was not typed). `None`: nothing of that name is typed.
+fn typed_value(name: &str, spec: &str, args: &str) -> Option<String> {
+    if name == "args" {
+        return Some(args.to_string());
     }
-    for i in 1..=9 {
-        s = s.replace(&format!("{{{i}}}"), words.get(i - 1).copied().unwrap_or(""));
+    let at = arg_names(spec).iter().position(|n| n == name).or_else(|| (1..=9).position(|i: u8| i.to_string() == name))?;
+    Some(args.split_whitespace().nth(at).unwrap_or("").to_string())
+}
+
+/// What `d` itself has for the value `name`: `device`, `user`, or its Device Variable.
+fn device_value(name: &str, d: &Device) -> Option<String> {
+    match name {
+        "device" => Some(d.name.clone()),
+        "user" => Some(d.user.clone()),
+        _ => {
+            let (_, v) = d.variables.iter().find(|(n, _)| n == name)?;
+            // `{package}` is one app: the first of the several a Device may hold; with none it stays, and the
+            // step says it has no package.
+            if name == log_core::device::APP_VAR { d.first_app() } else { Some(v.clone()) }
+        }
     }
-    s
+}
+
+/// The values of a step put in: the Device's own, then the words typed after the command's name. A Device
+/// Variable may name other values.
+fn fill(step: &str, dev: Option<&Device>, spec: &str, args: &str) -> String {
+    let typed = |n: &str| typed_value(n, spec, args);
+    let own = |n: &str| dev.and_then(|d| device_value(n, d));
+    put_in(step, false, &|n| match own(n) {
+        Some(v) => Some(put_in(&v, true, &|m| own(m).or_else(|| typed(m)))),
+        None => typed(n),
+    })
 }
 
 /// Whether a command takes a value it cannot run without: a `<name>` in its
@@ -72,8 +106,8 @@ pub fn missing_value(name: &str, spec: &str, args: &str) -> Option<String> {
 pub fn extra_words(name: &str, full: &str, dev: Option<&Device>, args: &str, run: &[String]) -> Option<String> {
     let spec = spec_on(full, dev);
     let given = args.split_whitespace().count();
-    let room = arg_names(&spec).len().max((1..=9).rev().find(|i| run.iter().any(|s| s.contains(&format!("{{{i}}}")))).unwrap_or(0));
-    if given <= room || run.iter().any(|s| s.contains("{args}")) {
+    let room = arg_names(&spec).len().max((1..=9).rev().find(|i| run.iter().any(|s| has_value(s, &i.to_string()))).unwrap_or(0));
+    if given <= room || run.iter().any(|s| has_value(s, "args")) {
         return None;
     }
     let typed = if spec.trim().is_empty() { format!("/{name}") } else { format!("/{name} {}", spec.trim()) };
@@ -117,6 +151,14 @@ pub(crate) fn not_on(set: Option<&CmdSet>, c: &TermCmd, dev: Option<&Device>) ->
 /// the command is the word after them.
 const LEAD: [&str; 16] = ["!", "{", "if", "then", "do", "else", "elif", "while", "until", "time", "exec", "command", "env", "sudo", "nohup", "nice"];
 
+/// The first value in `word` that what is typed after the command's name goes to: `{service}`, `{1}`, `{args}`.
+fn typed_in(word: &str, spec: &str) -> Option<String> {
+    pieces(word).into_iter().find_map(|p| match p {
+        Piece::Value(n) => typed_value(n, spec, "").map(|_| format!("{{{n}}}")),
+        _ => None,
+    })
+}
+
 /// Whether a step as written lets the words typed after a command's name
 /// pick what the shell runs: one of `{args}`, `{1}` … `{9}` or a value of
 /// `spec` stands where the command is (at the step's start, or after `;`
@@ -125,10 +167,7 @@ const LEAD: [&str; 16] = ["!", "{", "if", "then", "do", "else", "elif", "while",
 /// words) stands in one of the `NAME=value`s or words before the command.
 /// A `/` step is looked at in the same way: its command's name is its first word.
 pub(crate) fn value_at_head(step: &str, spec: &str) -> bool {
-    let mut holes: Vec<String> = arg_names(spec).iter().map(|n| format!("{{{n}}}")).collect();
-    holes.extend((1..=9).map(|i| format!("{{{i}}}")));
-    holes.push("{args}".to_string());
-    let filled = |word: &str| holes.iter().any(|h| word.contains(h.as_str()));
+    let filled = |word: &str| typed_in(word, spec).is_some();
     let step = step.trim_start();
     let step = step.strip_prefix('!').or_else(|| step.strip_prefix('/')).unwrap_or(step);
     step.split(|c: char| ";&|()`\n".contains(c)).any(|part| {
@@ -136,7 +175,7 @@ pub(crate) fn value_at_head(step: &str, spec: &str) -> bool {
         for word in part.split_whitespace() {
             let assigns = word.split_once('=').is_some_and(|(n, _)| !n.is_empty() && !n.starts_with(|c: char| c.is_ascii_digit()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
             if assigns || LEAD.contains(&word) || (lead && word.starts_with('-')) {
-                if word.contains("{args}") {
+                if has_value(word, "args") {
                     return true;
                 }
                 lead |= LEAD.contains(&word);
@@ -284,10 +323,7 @@ fn runs_value(words: &[String], hole_in: &dyn Fn(&str) -> Option<String>) -> Opt
 /// `None`: no value is there. A `/` step is another command's: its words
 /// are that command's values.
 pub fn shell_runs_value(step: &str, spec: &str) -> Option<String> {
-    let mut holes: Vec<String> = arg_names(spec).iter().map(|n| format!("{{{n}}}")).collect();
-    holes.extend((1..=9).map(|i| format!("{{{i}}}")));
-    holes.push("{args}".to_string());
-    let hole_in = |word: &str| holes.iter().find(|h| word.contains(h.as_str())).cloned();
+    let hole_in = |word: &str| typed_in(word, spec);
     let step = step.trim_start();
     if step.starts_with('/') {
         return None;
@@ -297,23 +333,10 @@ pub fn shell_runs_value(step: &str, spec: &str) -> Option<String> {
     Some(format!("{hole} goes after `{runner}`: a value typed there runs as a command"))
 }
 
-/// `{device}` and `{user}` of the Device a step runs on, then each of its
-/// Device Variables (`{log_dir}`).
+/// `step` with only the Device's own values put in ([`device_value`]).
 fn fill_device(step: &str, dev: Option<&Device>) -> String {
     let Some(d) = dev else { return step.to_string() };
-    let mut s = step.replace("{device}", &d.name).replace("{user}", &d.user);
-    for (n, v) in &d.variables {
-        if n == log_core::device::APP_VAR {
-            // `{package}` is one app: the first of the several a Device may
-            // hold; with none it stays, and the step says it has no package.
-            if let Some(first) = d.first_app() {
-                s = s.replace(&format!("{{{n}}}"), &first);
-            }
-            continue;
-        }
-        s = s.replace(&format!("{{{n}}}"), v);
-    }
-    s
+    put_in(step, true, &|n| device_value(n, d))
 }
 
 /// What a command takes (`<service> <log_dir>`) when it runs on `dev`:
@@ -395,7 +418,7 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
             super::android::give_open_app(d, &open_apps(w, &d.name));
         }
         let cmd = fill_device(&tpl.replace("{screen}", args), own.as_ref());
-        if let Some(d) = dev.filter(|_| cmd.contains("{package}")) {
+        if let Some(d) = dev.filter(|_| has_value(&cmd, "package")) {
             return Err(super::android::no_package(&d.name));
         }
         return Ok(vec![Step::Shell(cmd), Step::Note(format!("▸ Opened {args} on the test device"))]);
@@ -427,9 +450,9 @@ fn expand(w: Ws, line: &str, dev: Option<&Device>, depth: usize, agent: bool) ->
             return Err(at_head(name, step));
         }
         // The Device's own values go in first; what is typed fills what is left.
-        let s = fill(&fill_device(raw, call.on.as_ref()), &call.spec, &call.args);
+        let s = fill(raw, call.on.as_ref(), &call.spec, &call.args);
         // The Android commands take the app from the Device (stored, of its open Logcat, or typed).
-        if let Some(d) = dev.filter(|_| s.contains("{package}")) {
+        if let Some(d) = dev.filter(|_| has_value(&fill_device(raw, call.on.as_ref()), "package") && typed_value("package", &call.spec, "").is_none()) {
             return Err(super::android::no_package(&d.name));
         }
         if raw.starts_with('/') {
@@ -495,9 +518,9 @@ mod tests {
 
     #[test]
     fn fills_args() {
-        assert_eq!(fill("curl -d order={1} {2}", "", "8816 eu"), "curl -d order=8816 eu");
-        assert_eq!(fill("say {args}", "", "a b"), "say a b");
-        assert_eq!(fill("systemctl restart {service} {n}", "<service> [n]", "api 5"), "systemctl restart api 5");
+        assert_eq!(fill("curl -d order={1} {2}", None, "", "8816 eu"), "curl -d order=8816 eu");
+        assert_eq!(fill("say {args}", None, "", "a b"), "say a b");
+        assert_eq!(fill("systemctl restart {service} {n}", None, "<service> [n]", "api 5"), "systemctl restart api 5");
     }
 
     #[test]
@@ -601,6 +624,20 @@ mod tests {
     }
 
     #[test]
+    fn text_in_braces_is_not_a_value() {
+        let d = prod();
+        assert_eq!(fill("git stash show stash@\\{1}", None, "", ""), "git stash show stash@{1}");
+        assert_eq!(fill("echo \\{user} ${user} {user} {{user}} \\\\{1}", Some(&d), "", ""), "echo {user} ${user} deploy {{user}} \\{1}");
+        // What is typed is not filled again, and a Device's own value ending in `\\` makes no text of the next.
+        assert_eq!(fill("say {args}", Some(&d), "", "{1} {user}"), "say {1} {user}");
+        let mut win = prod();
+        win.variables = vec![("logs".into(), "C:\\logs\\".into()), ("api".into(), "{logs}{1}".into())];
+        assert_eq!(fill("type {logs}{1} {api}", Some(&win), "", "a.log"), "type C:\\logs\\a.log C:\\logs\\a.log");
+        assert!(!value_at_head("\\{1} x", "") && !value_at_head("${1} x", "") && value_at_head("{1} x", ""));
+        assert_eq!(shell_runs_value("sh -c 'echo \\{1}'", ""), None);
+    }
+
+    #[test]
     fn fills_device_variables() {
         let d = prod();
         assert_eq!(fill_device("tail {log_dir}/app.log on {device} as {user}", Some(&d)), "tail /srv/api/logs/app.log on prod-2 as deploy");
@@ -626,7 +663,7 @@ mod tests {
         // `<log_dir>` comes first in the spec, yet the words typed go to `<service>` and `[n]`.
         let spec = spec_on("<log_dir> <service> [n]", Some(&d));
         assert_eq!(spec, "<service> [n]");
-        assert_eq!(fill(&fill_device("grep {service} {log_dir}/*.log | tail -{n}", Some(&d)), &spec, "api 5"), "grep api /srv/api/logs/*.log | tail -5");
+        assert_eq!(fill("grep {service} {log_dir}/*.log | tail -{n}", Some(&d), &spec, "api 5"), "grep api /srv/api/logs/*.log | tail -5");
         // Only what is left is needed: one word is enough here.
         assert_eq!(missing_value("tail", &spec, "api"), None);
         assert!(!needs_value(&spec_on("<log_dir>", Some(&d))));
@@ -642,7 +679,7 @@ mod tests {
     fn a_typed_value_does_not_take_a_variables_place() {
         let d = prod();
         let spec = spec_on("<log_dir>", Some(&d));
-        assert_eq!(fill(&fill_device("ls {log_dir}", Some(&d)), &spec, "/tmp"), "ls /srv/api/logs");
+        assert_eq!(fill("ls {log_dir}", Some(&d), &spec, "/tmp"), "ls /srv/api/logs");
     }
 
     #[test]
