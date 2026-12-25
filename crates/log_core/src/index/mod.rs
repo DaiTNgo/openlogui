@@ -170,7 +170,8 @@ impl FileIndex {
         };
         let (head, lens) = records::stretches(&text, &records, bytes.len() as u64);
         let count = records.len() as u32;
-        self.records.push(records::SplitLine::new(self.len(), self.lines.end(), bytes.len() as u64, count, (0..count).collect()));
+        let runs = records::runs(&text, &records);
+        self.records.push(records::SplitLine::new(self.len(), self.lines.end(), bytes.len() as u64, count, (0..count).collect(), runs));
         self.lines.skip(head);
         for (record, len) in records.iter().zip(lens) {
             self.lines.push(len);

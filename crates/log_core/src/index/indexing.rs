@@ -349,7 +349,7 @@ impl<'a> Collector<'a> {
     /// The records of a line `start` bytes into the block, `len` bytes long: a
     /// row each. The Scope judges each of them (of `only`, when just those were
     /// kept as the line came); the line is dropped when it keeps none.
-    fn take_records<'r>(&mut self, start: u64, len: u64, head: u64, only: Option<Places>, rows: impl Iterator<Item = (u64, RawMeta, LineFacts<'r>, &'r str)>) {
+    fn take_records<'r>(&mut self, start: u64, len: u64, head: u64, only: Option<Places>, runs: Vec<records::RecordRun>, rows: impl Iterator<Item = (u64, RawMeta, LineFacts<'r>, &'r str)>) {
         self.skip(head);
         let (first, mut count, mut kept) = (self.out.lens.len(), 0, Vec::new());
         for (bytes, raw, facts, message) in rows {
@@ -363,7 +363,7 @@ impl<'a> Collector<'a> {
         if kept.is_empty() {
             self.dropped += 1;
         } else {
-            self.out.splits.push(SplitLine::new(first, start, len, count, kept));
+            self.out.splits.push(SplitLine::new(first, start, len, count, kept, runs));
         }
     }
 
@@ -463,7 +463,7 @@ fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: O
             let (head, lens) = records::stretches(&text, &found, len);
             let rows = lens.into_iter().zip(&entries).map(|(len, (raw, entry))| (len, *raw, LineFacts::of_entry(entry), entry.payload()));
             let only = options.kept_records.as_ref().and_then(|k| k.of(block.first_line + i));
-            collect.take_records(start - len, len, head, only, rows);
+            collect.take_records(start - len, len, head, only, records::runs(&text, &found), rows);
             continue;
         }
         read_line(&text, options, locked, &mut |raw, facts, message| match at {

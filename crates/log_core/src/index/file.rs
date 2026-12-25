@@ -220,6 +220,16 @@ impl IndexedFile {
         Ok(super::records::RecordLine::of(text, place))
     }
 
+    /// Whether row `row` is a record `search` finds by its resource or scope only: its own text holds
+    /// nothing of it (blocking).
+    pub fn found_by_resource(&self, row: usize, search: &crate::search::Compiled) -> bool {
+        let under = self.indexed.data.read().file.records.under(row, row + 1);
+        let around = under.iter().flat_map(|u| u.texts.iter().flatten()).any(|t| {
+            self.source.read_range(t.start, (t.end - t.start) as usize).is_ok_and(|b| search.around(&String::from_utf8_lossy(&b)).any())
+        });
+        around && self.line(row).is_some_and(|t| !search.is_match(&t) && search.ranges(&t).is_empty())
+    }
+
     /// Row `n`'s number in its file (1-based, the lines the Scope dropped
     /// counted) and how many lines it dropped just above the row.
     pub fn numbering(&self, n: usize) -> Option<(usize, u64)> {
@@ -526,11 +536,13 @@ impl IndexedFile {
                 (part.start < part_end)
                     .then(|| data.file.row_spans(part.start, part_end))
                     .flatten()
+                    .map(|rows| (rows, data.file.records.under(part.start, part_end)))
             };
-            let Some(rows) = got else { return };
+            let Some((rows, under)) = got else { return };
             let Ok(want) = rows.bytes() else { return };
             let Ok(bytes) = self.source.read_range(rows.offset, want) else { return };
-            test.block(&bytes, &rows, |i| out.push(part.start + i));
+            let near = test.near(&under, rows.offset, &bytes, &*self.source);
+            test.block_near(&bytes, &rows, &near, |i| out.push(part.start + i));
             on_lines(rows.lens.len());
         })
     }
@@ -538,12 +550,12 @@ impl IndexedFile {
     /// Scans sorted line numbers `lines` directly from `source` using `LineIndex`,
     /// without touching `RowCache` or `LineParser`. Returns matching line numbers in
     /// order, or `None` if `cancel` is set.
-    pub fn scan_selected_raw(
+    pub(crate) fn scan_selected_raw(
         &self,
         lines: &[usize],
         cancel: &std::sync::atomic::AtomicBool,
         on_lines: &(dyn Fn(usize) + Sync),
-        pred: &(dyn Fn(&str) -> bool + Sync),
+        test: &crate::line_test::LineTest,
     ) -> Option<Vec<usize>> {
         if lines.is_empty() {
             return Some(Vec::new());
@@ -571,12 +583,13 @@ impl IndexedFile {
                         None
                     } else {
                         let clamped = last.min(file_len - 1);
-                        data.file.row_spans(first, clamped + 1)
+                        data.file.row_spans(first, clamped + 1).map(|rows| (rows, data.file.records.under(first, clamped + 1)))
                     }
                 };
-                if let Some(rows) = got {
+                if let Some((rows, under)) = got {
                     if let Ok(want) = rows.bytes() {
                         if let Ok(bytes) = self.source.read_range(rows.offset, want) {
+                            let near = test.near(&under, rows.offset, &bytes, &*self.source);
                             let mut cur_line = first;
                             let mut at = 0usize;
                             let mut target_i = start_idx;
@@ -585,11 +598,7 @@ impl IndexedFile {
                                 while target_i < end_idx && sub[target_i] == cur_line {
                                     if let Some(slice) = bytes.get(at..at + len) {
                                         let raw = rows.text(i, slice);
-                                        let hit = match std::str::from_utf8(raw) {
-                                            Ok(s) => pred(s),
-                                            Err(_) => pred(&String::from_utf8_lossy(raw)),
-                                        };
-                                        if hit {
+                                        if test.row(raw, &near, i) {
                                             out.push(cur_line);
                                         }
                                     }
@@ -1015,6 +1024,6 @@ mod tests {
 
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(indexed.scan_raw(0..indexed.len(), &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
-        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &|_| true).is_none());
+        assert!(indexed.scan_selected_raw(&selected, &cancel, &|_| {}, &crate::line_test::LineTest::each(&|_| true)).is_none());
     }
 }

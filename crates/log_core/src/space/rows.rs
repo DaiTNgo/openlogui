@@ -117,6 +117,13 @@ impl Space {
         indexed.0.record_line(indexed.1)
     }
 
+    /// Whether row `n` is a record `search` finds by its resource or scope only
+    /// ([`crate::index::file::IndexedFile::found_by_resource`]; blocking).
+    pub fn found_by_resource(&self, n: usize, search: &crate::search::Compiled) -> bool {
+        let found = self.at(n).and_then(|(f, pos)| Some(self.files.get(f)?.parsed.indexed.as_ref()?.found_by_resource(pos, search)));
+        found.unwrap_or(false)
+    }
+
     /// The largest number the Gutter can show: the row count, or, when the
     /// Scope dropped lines ([`Self::file_numbered`]), a file's last line
     /// number if that is larger. Asks each file for its last line only.

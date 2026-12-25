@@ -1,7 +1,12 @@
 //! Testing the lines of a block of bytes read from a file.
 
-use crate::index::RowSpans;
+use crate::index::records::Under;
+use crate::index::{ByteSource, RowSpans};
+use crate::search::{Around, Compiled};
 use crate::search_candidates::Candidates;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::ops::Range;
 
 /// Candidates looked at before a block may be given up on.
 const TRIED: usize = 64;
@@ -14,17 +19,31 @@ pub(crate) struct LineTest<'a> {
     line: &'a (dyn Fn(&str) -> bool + Sync),
     /// `None`: every line is tested.
     candidates: Option<&'a Candidates>,
+    /// The Search `line` asks, which also reads the resource and scope of a record row.
+    search: Option<&'a Compiled>,
+}
+
+/// Rows of a block whose resource or scope holds something of the Search.
+pub(crate) struct Near {
+    rows: Range<usize>,
+    around: Around,
 }
 
 impl<'a> LineTest<'a> {
     /// Tests every line.
     pub(crate) fn each(line: &'a (dyn Fn(&str) -> bool + Sync)) -> Self {
-        Self { line, candidates: None }
+        Self { line, candidates: None, search: None }
     }
 
     /// Tests the lines `candidates` finds; it must find every line `line` holds for.
+    #[cfg(test)]
     pub(crate) fn at(line: &'a (dyn Fn(&str) -> bool + Sync), candidates: Option<&'a Candidates>) -> Self {
-        Self { line, candidates }
+        Self { line, candidates, search: None }
+    }
+
+    /// The rows `search` matches; `line` is its `is_match`.
+    pub(crate) fn search(line: &'a (dyn Fn(&str) -> bool + Sync), search: &'a Compiled) -> Self {
+        Self { line, candidates: search.candidates(), search: Some(search) }
     }
 
     pub(crate) fn text(&self, line: &str) -> bool {
@@ -39,24 +58,98 @@ impl<'a> LineTest<'a> {
         }
     }
 
+    /// The runs of `under` whose resource or scope holds something of the Search, for the block of bytes
+    /// `block` at `offset` in `source`. A text is tested once, however many rows and runs have it.
+    pub(crate) fn near(&self, under: &[Under], offset: u64, block: &[u8], source: &dyn ByteSource) -> Vec<Near> {
+        let Some(search) = self.search else { return Vec::new() };
+        let mut tested: HashMap<Cow<[u8]>, Around> = HashMap::new();
+        let mut out = Vec::new();
+        for u in under {
+            let mut around = Around::default();
+            for text in u.texts.iter().flatten() {
+                let len = (text.end - text.start) as usize;
+                // A text above the block (a block may start inside a line) is read on its own.
+                let held = text.start.checked_sub(offset).and_then(|at| block.get(at as usize..at as usize + len));
+                let bytes = match held {
+                    Some(bytes) => Cow::Borrowed(bytes),
+                    None => match source.read_range(text.start, len) {
+                        Ok(bytes) => Cow::Owned(bytes),
+                        Err(_) => continue,
+                    },
+                };
+                match tested.get(&*bytes) {
+                    Some(found) => around.add(found),
+                    None => {
+                        let found = search.around(&String::from_utf8_lossy(&bytes));
+                        around.add(&found);
+                        tested.insert(bytes, found);
+                    }
+                }
+            }
+            if around.any() {
+                out.push(Near { rows: u.rows.clone(), around });
+            }
+        }
+        out
+    }
+
+    /// Whether row `i` of a block, whose text is `raw`, is wanted; `near` is the block's ([`Self::near`]).
+    pub(crate) fn row(&self, raw: &[u8], near: &[Near], i: usize) -> bool {
+        let run = near.get(near.partition_point(|r| r.rows.end <= i)).filter(|r| r.rows.contains(&i));
+        match (run, self.search) {
+            (Some(run), Some(search)) => search.is_match_around(&String::from_utf8_lossy(raw), &run.around),
+            _ => self.bytes(raw),
+        }
+    }
+
     /// Gives `hit` the place in `rows` of each wanted row of `block`: the
     /// bytes of `rows`, one after the other.
-    pub(crate) fn block(&self, block: &[u8], rows: &RowSpans, mut hit: impl FnMut(usize)) {
-        let lens = &rows.lens;
-        let (mut n, mut at) = (0, 0);
+    pub(crate) fn block(&self, block: &[u8], rows: &RowSpans, hit: impl FnMut(usize)) {
+        self.block_near(block, rows, &[], hit)
+    }
+
+    /// `block`, the rows `near` names tested with what is around them.
+    pub(crate) fn block_near(&self, block: &[u8], rows: &RowSpans, near: &[Near], mut hit: impl FnMut(usize)) {
         // Bytes that are no UTF-8 are read as U+FFFD, which a Search may match
         // and the block does not hold: such a block is tested line by line.
-        if let Some((candidates, text)) = self.candidates.zip(std::str::from_utf8(block).ok()) {
+        let found_in = self.candidates.zip(std::str::from_utf8(block).ok());
+        let mut from = (0, 0);
+        for run in near {
+            from = self.stretch(block, rows, found_in, from, run.rows.start, &mut hit);
+            // Every row of the run is tested: what the Search asks may be around it, so no candidate is in it.
+            let (mut n, mut at) = from;
+            while n < run.rows.end {
+                let Some(line) = rows.lens.get(n).and_then(|&len| block.get(at..at + len as usize)) else { return };
+                if self.row(rows.text(n, line), near, n) {
+                    hit(n);
+                }
+                at += line.len();
+                n += 1;
+            }
+            from = (n, at);
+        }
+        self.stretch(block, rows, found_in, from, rows.lens.len(), &mut hit);
+    }
+
+    /// The rows from `from` (a row and where its bytes start) up to row `end`, none of them near; the row
+    /// and place it stops at.
+    fn stretch(&self, block: &[u8], rows: &RowSpans, found_in: Option<(&Candidates, &str)>, from: (usize, usize), end: usize, hit: &mut impl FnMut(usize)) -> (usize, usize) {
+        let lens = &rows.lens;
+        let end = end.min(lens.len());
+        let (first, mut n, mut at) = (from.0, from.0, from.1);
+        let stop = at + lens.get(n..end).map_or(0, |l| l.iter().sum::<u64>() as usize);
+        if let Some((candidates, text)) = found_in {
+            let text = text.get(..stop).unwrap_or(text);
             let mut tried = 0;
-            while tried < TRIED || tried * DENSE <= n {
-                let Some(found) = (at < text.len()).then(|| candidates.find(text, at)).flatten() else { return };
+            while tried < TRIED || tried * DENSE <= n - first {
+                let Some(found) = (at < text.len()).then(|| candidates.find(text, at)).flatten() else { return (end, stop) };
                 // The line it is in.
                 while let Some(&len) = lens.get(n).filter(|&&len| at + len as usize <= found) {
                     at += len as usize;
                     n += 1;
                 }
-                let Some(&len) = lens.get(n) else { return };
-                let Some(line) = block.get(at..at + len as usize) else { return };
+                let Some(&len) = lens.get(n).filter(|_| n < end) else { return (end, stop) };
+                let Some(line) = block.get(at..at + len as usize) else { return (end, stop) };
                 if self.bytes(rows.text(n, line)) {
                     hit(n);
                 }
@@ -65,13 +158,15 @@ impl<'a> LineTest<'a> {
                 n += 1;
             }
         }
-        for (n, &len) in lens.iter().enumerate().skip(n) {
-            let Some(line) = block.get(at..at + len as usize) else { break };
+        while n < end {
+            let Some(line) = block.get(at..at + lens[n] as usize) else { break };
             if self.bytes(rows.text(n, line)) {
                 hit(n);
             }
-            at += len as usize;
+            at += line.len();
+            n += 1;
         }
+        (n, at)
     }
 }
 
