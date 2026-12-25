@@ -169,7 +169,7 @@ pub fn install(w: Ws) {
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
-                    let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
+                    let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
                     // Still only the Device typed: typing on (`prod-2:/var/log/c/c.log`)
                     // passes through `prod-2`, and its Default Logs must not win over
                     // the path typed meanwhile.
@@ -394,7 +394,7 @@ pub fn reopen_glob(w: Ws, id: u64, device: String, dir: String, pattern: String,
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            match blocking(move || device::remote().list(&d2, &dir2)).await {
+            match blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await {
                 Ok(Ok(v)) => {
                     let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
                     let (picks, waiting) = super::edit::reopen_picks(&pat, &v, cap, stopped, had.as_deref());
@@ -540,7 +540,7 @@ fn scan_glob(w: Ws, id: u64, device: String, pat: String, again: Option<(u64, u6
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            if let Ok(Ok(v)) = blocking(move || device::remote().list(&d2, &dir2)).await {
+            if let Ok(Ok(v)) = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await {
                 let cap = w.set.prefs().with_untracked(|p| p.number("globFiles")).max(1) as usize;
                 let (picks, waiting) = device::glob_newest(&pat, &v, cap);
                 // Files per Live Glob counts the files of this Device: another Device's files are not this glob's.

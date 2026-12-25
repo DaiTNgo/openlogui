@@ -19,7 +19,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
-/// How long asking the sizes of a Device's files ([`Remote::stat_many`])
+/// How long asking the sizes of a Device's files ([`Files::stat_many`])
 /// may take before the batch counts as failed.
 const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -557,7 +557,9 @@ impl Remote for SshRemote {
     fn latency(&self, d: &Device) -> Option<u64> {
         self.hub.health().get(d.server_id.as_deref()?).latency.map(|l| l.as_millis() as u64)
     }
+}
 
+impl Files for SshRemote {
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         let v = self.with_sftp(d, |sftp| {
             let dir = dir.to_string();

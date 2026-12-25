@@ -213,9 +213,9 @@ fn start(w: Ws, name: &str, j: Job) {
                     // The word it ends with ("Installed") is the row's own: only a refusal is kept.
                     remote.need_android(&d, "cannot install apps")?.install(&d, &l2, &progress, &stop).map(|_| false)
                 } else if up {
-                    remote.upload(&d, &l2, &r2, &progress, &stop).map(|w| w == device::Wrote::InPlace)
+                    remote.need_files(&d)?.upload(&d, &l2, &r2, &progress, &stop).map(|w| w == device::Wrote::InPlace)
                 } else {
-                    device::download_until(&*remote, &d, &r2, &l2, &progress, &stop).map(|()| false)
+                    device::download_until(remote.need_files(&d)?, &d, &r2, &l2, &progress, &stop).map(|()| false)
                 }
             })
             .await
@@ -543,7 +543,7 @@ pub fn answer_clash(w: Ws, name: &str, choice: Choice, all: bool) {
                             if it.up {
                                 let dir = device::dir_of(&it.remote);
                                 let r = device::remote();
-                                let free = keep_both_name(&base(&it.remote), |c| r.exists(&d, &format!("{dir}{c}")).unwrap_or(true));
+                                let free = keep_both_name(&base(&it.remote), |c| r.need_files(&d).and_then(|r| r.exists(&d, &format!("{dir}{c}"))).unwrap_or(true));
                                 it.remote = format!("{dir}{free}");
                             } else if let (Some(dir), Some(fname)) = (it.local.parent(), it.local.file_name()) {
                                 it.local = dir.join(keep_both_name(&fname.to_string_lossy(), |c| dir.join(c).exists()));
@@ -623,7 +623,9 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
             let d2 = dir.clone();
             // Planned off the UI thread: listing the Device and making folders take round trips.
             let plan = blocking(move || {
-                let r = device::remote();
+                let on = device::remote();
+                // The caller has a connected Device with files.
+                let Some(r) = on.files(&d) else { return Default::default() };
                 let mut singles = Vec::new();
                 let mut folders = Vec::new();
                 let mut clashes = Vec::new();
@@ -699,7 +701,7 @@ pub fn upload(w: Ws, name: &str, paths: Vec<PathBuf>, dir: String) {
                             let _ = blocking(move || {
                                 let remote = device::remote();
                                 for (path, t) in times {
-                                    if let Err(e) = remote.set_mtime(&d, &path, t) {
+                                    if let Err(e) = remote.need_files(&d).and_then(|r| r.set_mtime(&d, &path, t)) {
                                         log::debug!("could not set the time of {path}: {e}");
                                     }
                                 }
@@ -780,7 +782,7 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
                     .zip(own_dirs)
                     .map(|(top, own)| {
                         let root = if ask { to2.join(&own) } else { free_local(&to2, &own.to_string_lossy()) };
-                        let tree = r.walk(&d, &top);
+                        let tree = r.need_files(&d).and_then(|r| r.walk(&d, &top));
                         let mut go = Vec::new();
                         let mut clashes = Vec::new();
                         let mut times: Vec<(PathBuf, u64)> = Vec::new();
@@ -849,7 +851,7 @@ pub fn count(w: Ws, name: &str, dirs: Vec<String>, into: Signal<Option<(usize, u
                 let (mut files, mut folders) = (0, 0);
                 for top in dirs {
                     folders += 1;
-                    for (_, e) in r.walk(&d, &top)? {
+                    for (_, e) in r.need_files(&d)?.walk(&d, &top)? {
                         if e.is_dir && e.link.is_none() { folders += 1 } else { files += 1 }
                     }
                 }
@@ -892,7 +894,7 @@ pub fn delete(w: Ws, name: &str, items: Vec<(String, bool)>) {
                 for (p, is_dir) in items {
                     if is_dir {
                         let top = format!("{}/", p.trim_end_matches('/'));
-                        let tree = match r.walk(&d, &top) {
+                        let tree = match r.need_files(&d).and_then(|r| r.walk(&d, &top)) {
                             Ok(t) => t,
                             Err(e) => return (0, 1, Some(e), false),
                         };
@@ -911,7 +913,7 @@ pub fn delete(w: Ws, name: &str, items: Vec<(String, bool)>) {
                     if stop.load(Ordering::SeqCst) {
                         return (failed, total, first, true);
                     }
-                    if let Err(e) = r.delete(&d, p, *is_dir) {
+                    if let Err(e) = r.need_files(&d).and_then(|r| r.delete(&d, p, *is_dir)) {
                         // A folder left because something in it stayed is not counted again.
                         if !(*is_dir && failed > 0) {
                             failed += 1;

@@ -258,48 +258,14 @@ pub trait Exec: Send + Sync {
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String>;
 }
 
-/// Everything the Device tab does over the network. The calls other than
-/// `connect` block: call them from `blocking`.
-pub trait Remote: Send + Sync {
-    /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
-    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
-    fn disconnect(&self, d: &Device);
-    /// The settings of the connection to `d` that a connect now would use again (a Live Log Space
-    /// or a forward kept it); `None`: it makes a new one. Does not block.
-    fn live_settings(&self, _d: &Device) -> Option<Device> {
-        None
-    }
-    /// The last round trip measured on the connection to `d`, in ms (SSH: its keepalive's). `None`:
-    /// none yet, or this type does not go on measuring. Does not block.
-    fn latency(&self, _d: &Device) -> Option<u64> {
-        None
-    }
-    /// Test, for a Device as the form holds it (saved or not): reaches it and
-    /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
-    /// nothing and leaves nothing open or saved. Its questions (a host key, a
-    /// password or passphrase, never kept) come on `events` as in
-    /// [`Remote::connect`], which gets no `Ready` or `Failed` here. Ok: what
-    /// it found ("Signed in as pi", "Pixel 7 · device"); Err: the step that
-    /// failed ("No answer from 10.0.0.5:22"). Blocks: call it from `blocking`.
-    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
-        let _ = events;
-        Err(format!("{} cannot be tested", d.name))
-    }
-    /// Keeps the password or passphrase of the saved Device `name` in the Keychain: the user
-    /// ticked "Keep it in the Keychain".
-    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
-        let _ = secret;
-        Err(format!("{name} keeps no password"))
-    }
+/// Device Files: the folders and files of a Device. The calls block: call them from `blocking`.
+pub trait Files: Send + Sync {
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String>;
     fn mkdir(&self, d: &Device, path: &str) -> Result<(), String>;
     fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String>;
     /// Renames the file or folder `from` to `to` (full paths on the Device).
     /// A `to` already there is an error: nothing is ever overwritten.
-    fn rename(&self, d: &Device, from: &str, to: &str) -> Result<(), String> {
-        let _ = (from, to);
-        Err(format!("{} cannot rename files", d.name))
-    }
+    fn rename(&self, d: &Device, from: &str, to: &str) -> Result<(), String>;
     /// Writes the file `local` of this computer to `remote` on the Device,
     /// whole or not at all (openspec device-files-transfer, "Upload không
     /// làm hỏng file đang có"): the bytes go to a hidden `.part` file next
@@ -334,41 +300,19 @@ pub trait Remote: Send + Sync {
     /// over the connection the Device already has, for the New Lines Sign
     /// (`live::new_lines`). Err: the Device could not be asked (each file
     /// then counts as not known, not as gone).
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        let _ = paths;
-        Err(format!("{} cannot tell the sizes of its files", d.name))
-    }
-
-    /// Resolves when the connection of `d` is lost, for a Device whose
-    /// connection is lost on its own (ADB: the device left adb's list).
-    /// None: lost is seen another way (SSH: its Shell ends).
-    fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
-        let _ = d;
-        None
-    }
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String>;
 
     /// Sets the permission bits (`0o7777`) of the file or folder `path`.
-    fn chmod(&self, d: &Device, path: &str, mode: u32) -> Result<(), String> {
-        let _ = (path, mode);
-        Err(format!("{} cannot change permissions", d.name))
-    }
+    fn chmod(&self, d: &Device, path: &str, mode: u32) -> Result<(), String>;
 
     /// Sets when the file or folder `path` last changed (seconds since the epoch).
-    fn set_mtime(&self, d: &Device, path: &str, secs: u64) -> Result<(), String> {
-        let _ = (path, secs);
-        Err(format!("{} cannot set file times", d.name))
-    }
+    fn set_mtime(&self, d: &Device, path: &str, secs: u64) -> Result<(), String>;
 
     /// The signed-in user's home folder on the Device (ending in `/`).
-    fn home_dir(&self, d: &Device) -> Result<String, String> {
-        Err(format!("{} does not say where home is", d.name))
-    }
+    fn home_dir(&self, d: &Device) -> Result<String, String>;
 
     /// Makes an empty file at `path`; one already there is an error, never emptied.
-    fn create_file(&self, d: &Device, path: &str) -> Result<(), String> {
-        let _ = path;
-        Err(format!("{} cannot make files", d.name))
-    }
+    fn create_file(&self, d: &Device, path: &str) -> Result<(), String>;
 
     /// Whether something (a file, a folder, a link) is at `path`.
     fn exists(&self, d: &Device, path: &str) -> Result<bool, String> {
@@ -402,6 +346,49 @@ pub trait Remote: Send + Sync {
         }
         Ok(out)
     }
+}
+
+/// Everything the Device tab does over the network. The calls other than
+/// `connect` block: call them from `blocking`.
+pub trait Remote: Send + Sync {
+    /// Starts connecting; what happens comes on `events`, ending with `Ready` or `Failed`.
+    fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>);
+    fn disconnect(&self, d: &Device);
+    /// The settings of the connection to `d` that a connect now would use again (a Live Log Space
+    /// or a forward kept it); `None`: it makes a new one. Does not block.
+    fn live_settings(&self, _d: &Device) -> Option<Device> {
+        None
+    }
+    /// The last round trip measured on the connection to `d`, in ms (SSH: its keepalive's). `None`:
+    /// none yet, or this type does not go on measuring. Does not block.
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
+    /// Test, for a Device as the form holds it (saved or not): reaches it and
+    /// signs in (SSH, through its Jump Servers) or reads its state (ADB), runs
+    /// nothing and leaves nothing open or saved. Its questions (a host key, a
+    /// password or passphrase, never kept) come on `events` as in
+    /// [`Remote::connect`], which gets no `Ready` or `Failed` here. Ok: what
+    /// it found ("Signed in as pi", "Pixel 7 · device"); Err: the step that
+    /// failed ("No answer from 10.0.0.5:22"). Blocks: call it from `blocking`.
+    fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
+        let _ = events;
+        Err(format!("{} cannot be tested", d.name))
+    }
+    /// Keeps the password or passphrase of the saved Device `name` in the Keychain: the user
+    /// ticked "Keep it in the Keychain".
+    fn remember_secret(&self, name: &str, secret: &str) -> Result<(), String> {
+        let _ = secret;
+        Err(format!("{name} keeps no password"))
+    }
+
+    /// Resolves when the connection of `d` is lost, for a Device whose
+    /// connection is lost on its own (ADB: the device left adb's list).
+    /// None: lost is seen another way (SSH: its Shell ends).
+    fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
+        let _ = d;
+        None
+    }
     /// The adb servers. None: this Remote has no ADB.
     fn adb_servers(&self) -> Option<&dyn AdbServers> {
         None
@@ -421,6 +408,10 @@ pub trait Remote: Send + Sync {
     }
     /// What runs commands and shells on `d`. None: its type runs none.
     fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        None
+    }
+    /// The files of `d`. None: its type has none.
+    fn files(&self, _d: &Device) -> Option<&dyn Files> {
         None
     }
 }
@@ -450,11 +441,15 @@ impl dyn Remote + '_ {
     pub fn need_commands(&self, d: &Device) -> Result<&dyn Exec, String> {
         self.commands(d).ok_or_else(|| no_commands(d))
     }
+
+    pub fn need_files(&self, d: &Device) -> Result<&dyn Files, String> {
+        self.files(d).ok_or_else(|| unreached(d))
+    }
 }
 
-/// [`Remote::download`] that ends with "Cancelled" soon after `stop` is
+/// [`Files::download`] that ends with "Cancelled" soon after `stop` is
 /// turned on, leaving `local` as it was (the `.part` file goes).
-pub fn download_until(r: &dyn Remote, d: &Device, remote: &str, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<(), String> {
+pub fn download_until(r: &dyn Files, d: &Device, remote: &str, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<(), String> {
     struct StopWriter<'a> {
         out: &'a mut dyn std::io::Write,
         stop: &'a AtomicBool,
@@ -490,7 +485,7 @@ pub fn download_until(r: &dyn Remote, d: &Device, remote: &str, local: &Path, pr
 /// What a transfer stopped by Cancel ends with.
 pub const CANCELLED: &str = "Cancelled";
 
-/// How [`Remote::upload`] wrote a file.
+/// How [`Files::upload`] wrote a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wrote {
     /// Through a `.part` file renamed when whole.
@@ -559,7 +554,7 @@ pub fn set_local_mtime(path: &Path, secs: u64) {
 }
 
 /// A file's size in bytes and when it last changed (seconds since the
-/// epoch, when known): [`Remote::stat_many`].
+/// epoch, when known): [`Files::stat_many`].
 pub type FileStat = (u64, Option<u64>);
 
 /// A piece of what a command run with [`Exec::exec`] prints.
@@ -680,27 +675,20 @@ fn not_built(d: &Device) -> String {
     format!("{} is a {} Device: reading it is not built yet", d.name, d.kind.label())
 }
 
+/// What is said of a Device whose type has no files, or no connection, here.
+fn unreached(d: &Device) -> String {
+    match d.kind {
+        Kind::Browser => "Not an SSH Device".to_string(),
+        Kind::Ssh | Kind::Adb | Kind::Serial | Kind::Telnet => not_built(d),
+    }
+}
+
 impl Remote for NotBuilt {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let _ = events.send(ConnEvent::Failed(not_built(d)));
     }
     fn disconnect(&self, _d: &Device) {}
     fn probe(&self, d: &Device, _events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
-        Err(not_built(d))
-    }
-    fn list(&self, d: &Device, _dir: &str) -> Result<Vec<FileEntry>, String> {
-        Err(not_built(d))
-    }
-    fn mkdir(&self, d: &Device, _path: &str) -> Result<(), String> {
-        Err(not_built(d))
-    }
-    fn delete(&self, d: &Device, _path: &str, _is_dir: bool) -> Result<(), String> {
-        Err(not_built(d))
-    }
-    fn upload(&self, d: &Device, _local: &Path, _remote: &str, _progress: &(dyn Fn(u64, u64) + Sync), _stop: &AtomicBool) -> Result<Wrote, String> {
-        Err(not_built(d))
-    }
-    fn read_file(&self, d: &Device, _remote: &str, _out: &mut dyn std::io::Write, _progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
         Err(not_built(d))
     }
 }
@@ -723,48 +711,6 @@ impl Remote for Router {
     }
     fn probe(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) -> Result<String, String> {
         self.of(d).probe(d, events)
-    }
-    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
-        self.of(d).list(d, dir)
-    }
-    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.of(d).mkdir(d, path)
-    }
-    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
-        self.of(d).delete(d, path, is_dir)
-    }
-    fn rename(&self, d: &Device, from: &str, to: &str) -> Result<(), String> {
-        self.of(d).rename(d, from, to)
-    }
-    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
-        self.of(d).upload(d, local, remote, progress, stop)
-    }
-    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        self.of(d).read_file(d, remote, out, progress)
-    }
-    fn download(&self, d: &Device, remote: &str, local: &Path, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        self.of(d).download(d, remote, local, progress)
-    }
-    fn home_dir(&self, d: &Device) -> Result<String, String> {
-        self.of(d).home_dir(d)
-    }
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        self.of(d).stat_many(d, paths)
-    }
-    fn chmod(&self, d: &Device, path: &str, mode: u32) -> Result<(), String> {
-        self.of(d).chmod(d, path, mode)
-    }
-    fn create_file(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.of(d).create_file(d, path)
-    }
-    fn set_mtime(&self, d: &Device, path: &str, secs: u64) -> Result<(), String> {
-        self.of(d).set_mtime(d, path, secs)
-    }
-    fn exists(&self, d: &Device, path: &str) -> Result<bool, String> {
-        self.of(d).exists(d, path)
-    }
-    fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
-        self.of(d).walk(d, dir)
     }
     fn lost_signal(&self, d: &Device) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
         self.of(d).lost_signal(d)
@@ -792,6 +738,13 @@ impl Remote for Router {
         }
     }
     fn commands(&self, d: &Device) -> Option<&dyn Exec> {
+        match d.kind {
+            Kind::Ssh => Some(&*self.ssh),
+            Kind::Adb => Some(&self.adb),
+            Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
             Kind::Adb => Some(&self.adb),

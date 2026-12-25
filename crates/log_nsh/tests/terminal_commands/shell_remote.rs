@@ -2,7 +2,7 @@
 //! `FakeRemote` that notes what each of those shells is sent, and the steps
 //! they take in the app (follow a file of prod-2, open its Terminal, type a line).
 
-use log_core::device::{self, ConnEvent, Device, Exec, ExecOut, FakeRemote, FileEntry, FileStat, Follows, Foreground, Pipe, Remote, Shell, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, Exec, ExecOut, FakeRemote, Files, Follows, Foreground, Pipe, Remote, Shell, ShellIn, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -64,32 +64,14 @@ impl Remote for ShellRemote {
     fn disconnect(&self, d: &Device) {
         self.fake.disconnect(d)
     }
-    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
-        self.fake.list(d, dir)
-    }
-    fn home_dir(&self, d: &Device) -> Result<String, String> {
-        self.fake.home_dir(d)
-    }
-    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.fake.mkdir(d, path)
-    }
-    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
-        self.fake.delete(d, path, is_dir)
-    }
-    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
-        self.fake.upload(d, local, remote, progress, stop)
-    }
-    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        self.fake.read_file(d, remote, out, progress)
-    }
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        self.fake.stat_many(d, paths)
-    }
     fn follows(&self, d: &Device) -> Option<&dyn Follows> {
         self.fake.follows(d)
     }
     fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
         Some(self)
+    }
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        self.fake.files(d)
     }
 }
 

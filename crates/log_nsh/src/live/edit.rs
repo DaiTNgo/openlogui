@@ -357,7 +357,7 @@ pub fn install(w: Ws) {
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
-                    let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+                    let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
                     // Only while this folder is still the one asked for.
                     if e.listing.with_untracked(|l| l.as_ref().is_some_and(|(n, p, r)| *n == d.name && *p == dir && r.is_none())) {
                         e.listing.set(Some((d.name.clone(), dir, Some(r))));
@@ -703,7 +703,7 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+            let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
             let entries = match r {
                 Ok(v) => v,
                 Err(err) => return w.say(format!("Can't list {dir} on {}: {err}", new.device)),

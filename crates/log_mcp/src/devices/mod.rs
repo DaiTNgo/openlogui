@@ -234,7 +234,7 @@ fn files(conn: &Conn, paths: &[String]) -> Result<(Vec<String>, usize), String> 
             return Err(format!("\"{}\": a glob may only be in the file's name", clean(path)));
         }
         permit(&conn.device.name)?;
-        let mut entries = conn.remote().list(&conn.device, dir).map_err(|e| failed(&conn.device.name, &e))?;
+        let mut entries = conn.remote().need_files(&conn.device).and_then(|r| r.list(&conn.device, dir)).map_err(|e| failed(&conn.device.name, &e))?;
         by_time(&mut entries);
         // A file of exactly this name is itself, `[` and `*` and all.
         let picked = if entries.iter().any(|e| !e.is_dir && e.name == name) { vec![name.to_string()] } else { glob_picks(path, &entries) };
@@ -443,7 +443,7 @@ impl Devices {
         let conn = self.conn(d, &gate);
         conn.connect(stop)?;
         gate.check()?;
-        let entries = conn.remote().list(&conn.device, &dir).map_err(|e| failed(&conn.device.name, &e))?;
+        let entries = conn.remote().need_files(&conn.device).and_then(|r| r.list(&conn.device, &dir)).map_err(|e| failed(&conn.device.name, &e))?;
         Ok(table(entries, &format!("{} on {}", clean(&dir), conn.device.name), limit))
     }
 }

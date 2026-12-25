@@ -479,7 +479,7 @@ pub fn edit(w: Ws, name: &str, remote_path: &str) {
             }
             // Asked before it is read: a change made meanwhile is then a conflict, not lost.
             let (d2, p2) = (d.clone(), key.1.clone());
-            let server = blocking(move || device::remote().stat_many(&d2, &[p2]).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
+            let server = blocking(move || device::remote().need_files(&d2).and_then(|r| r.stat_many(&d2, &[p2])).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
             let (n, path) = key.clone();
             xfer::file(w, &n, false, local.clone(), path, move |r| {
                 STARTING.with(|s| s.borrow_mut().remove(&key));
@@ -594,7 +594,7 @@ fn upload_now(w: Ws, key: Key, tid: u64, force: bool) {
             let step = blocking(move || {
                 let remote = device::remote();
                 if let (false, Some(known)) = (force, server) {
-                    match remote.stat_many(&d, std::slice::from_ref(&path)) {
+                    match remote.need_files(&d).and_then(|r| r.stat_many(&d, std::slice::from_ref(&path))) {
                         Ok(v) => {
                             if v.into_iter().next().flatten() != Some(known) {
                                 return Step::Changed;
@@ -603,11 +603,11 @@ fn upload_now(w: Ws, key: Key, tid: u64, force: bool) {
                         Err(e) => return Step::Failed(e),
                     }
                 }
-                // Never stopped; written whole or not at all (Remote::upload).
-                if let Err(e) = remote.upload(&d, &local, &path, &|_, _| {}, &AtomicBool::new(false)) {
+                // Never stopped; written whole or not at all (Files::upload).
+                if let Err(e) = remote.need_files(&d).and_then(|r| r.upload(&d, &local, &path, &|_, _| {}, &AtomicBool::new(false))) {
                     return Step::Failed(e);
                 }
-                Step::Saved(remote.stat_many(&d, &[path]).ok().and_then(|v| v.into_iter().next().flatten()))
+                Step::Saved(remote.need_files(&d).and_then(|r| r.stat_many(&d, &[path])).ok().and_then(|v| v.into_iter().next().flatten()))
             })
             .await
             .unwrap_or_else(|e| Step::Failed(e.to_string()));
@@ -873,7 +873,7 @@ fn keep_servers(w: Ws, key: Key, tid: u64) {
     w.root.run(|| {
         spawn(async move {
             let (d2, p2) = (d, path.clone());
-            let server = blocking(move || device::remote().stat_many(&d2, &[p2]).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
+            let server = blocking(move || device::remote().need_files(&d2).and_then(|r| r.stat_many(&d2, &[p2])).ok().and_then(|v| v.into_iter().next().flatten())).await.ok().flatten();
             xfer::file(w, &name, false, local, path, move |r| match r {
                 Ok(_) => resynced(w, &key, tid, server),
                 Err(e) => answer_failed(w, &key, tid, "Reading the Device's file", e),
@@ -894,8 +894,8 @@ fn save_as(w: Ws, key: Key, tid: u64) {
             let planned = blocking(move || {
                 let r = device::remote();
                 let dir = device::dir_of(&p2);
-                let free = keep_both_name(&base(&p2), |c| r.exists(&d2, &format!("{dir}{c}")).unwrap_or(true));
-                let server = r.stat_many(&d2, std::slice::from_ref(&p2)).ok().and_then(|v| v.into_iter().next().flatten());
+                let free = keep_both_name(&base(&p2), |c| r.need_files(&d2).and_then(|r| r.exists(&d2, &format!("{dir}{c}"))).unwrap_or(true));
+                let server = r.need_files(&d2).and_then(|r| r.stat_many(&d2, std::slice::from_ref(&p2))).ok().and_then(|v| v.into_iter().next().flatten());
                 (format!("{dir}{free}"), server)
             })
             .await;

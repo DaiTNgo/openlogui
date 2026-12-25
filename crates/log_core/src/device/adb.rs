@@ -593,29 +593,6 @@ impl Remote for AdbRemote {
         self.chosen.lock().unwrap().remove(&d.name);
     }
 
-    /// `sync:` LIST (LIS2 where the device has `ls_v2`).
-    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
-        let s = self.session(d)?;
-        let features = self.features(d);
-        let entries = self.rt.block_on(adb::sync::list(&s.server, &s.serial, &features, dir)).map_err(|e| list_error(&d.name, dir, e))?;
-        Ok(entries.iter().map(file_entry).collect())
-    }
-    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
-        self.run_checked(d, &mkdir_command(path))
-    }
-    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
-        self.run_checked(d, &delete_command(path, is_dir))
-    }
-    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<super::Wrote, String> {
-        let s = self.session(d)?;
-        // adb push writes straight to the path: no `.part` file beside it.
-        self.rt.block_on(adb::sync::push(&s.server, &s.serial, local, remote, progress, stop)).map(|()| super::Wrote::InPlace)
-    }
-    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
-        let s = self.session(d)?;
-        self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
-    }
-
     /// The device left adb's list or stopped being ready (its session's
     /// watcher on `track-devices-l` closed it); at once when not connected.
     /// Watched on the adb runtime; the future handed back only waits for
@@ -643,6 +620,51 @@ impl Remote for AdbRemote {
                 std::future::pending::<()>().await;
             }
         }))
+    }
+}
+
+impl Files for AdbRemote {
+    /// `sync:` LIST (LIS2 where the device has `ls_v2`).
+    fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
+        let s = self.session(d)?;
+        let features = self.features(d);
+        let entries = self.rt.block_on(adb::sync::list(&s.server, &s.serial, &features, dir)).map_err(|e| list_error(&d.name, dir, e))?;
+        Ok(entries.iter().map(file_entry).collect())
+    }
+    fn mkdir(&self, d: &Device, path: &str) -> Result<(), String> {
+        self.run_checked(d, &mkdir_command(path))
+    }
+    fn delete(&self, d: &Device, path: &str, is_dir: bool) -> Result<(), String> {
+        self.run_checked(d, &delete_command(path, is_dir))
+    }
+    fn upload(&self, d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<super::Wrote, String> {
+        let s = self.session(d)?;
+        // adb push writes straight to the path: no `.part` file beside it.
+        self.rt.block_on(adb::sync::push(&s.server, &s.serial, local, remote, progress, stop)).map(|()| super::Wrote::InPlace)
+    }
+    fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
+        let s = self.session(d)?;
+        self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
+    }
+
+    // What the app does not do over adb: its own words, said by `Files` of an ADB Device only.
+    fn rename(&self, d: &Device, _from: &str, _to: &str) -> Result<(), String> {
+        Err(format!("{} cannot rename files", d.name))
+    }
+    fn stat_many(&self, d: &Device, _paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        Err(format!("{} cannot tell the sizes of its files", d.name))
+    }
+    fn chmod(&self, d: &Device, _path: &str, _mode: u32) -> Result<(), String> {
+        Err(format!("{} cannot change permissions", d.name))
+    }
+    fn set_mtime(&self, d: &Device, _path: &str, _secs: u64) -> Result<(), String> {
+        Err(format!("{} cannot set file times", d.name))
+    }
+    fn create_file(&self, d: &Device, _path: &str) -> Result<(), String> {
+        Err(format!("{} cannot make files", d.name))
+    }
+    fn home_dir(&self, d: &Device) -> Result<String, String> {
+        Err(format!("{} does not say where home is", d.name))
     }
 }
 

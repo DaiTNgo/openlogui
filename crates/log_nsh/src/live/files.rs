@@ -232,7 +232,7 @@ pub fn download(w: Ws, device: String, path: String) {
     w.root.run(|| {
         spawn(async move {
             let l2 = local.clone();
-            let r = blocking(move || device::remote().download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || device::remote().need_files(&d)?.download(&d, &path, &l2, &|_, _| {})).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::devices::download_ended(&local);
             match r {
                 Ok(()) => crate::spaces::open::open_space(w, vec![local], None),

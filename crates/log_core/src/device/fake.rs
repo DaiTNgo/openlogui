@@ -71,18 +71,18 @@ pub struct FakeRemote {
     /// ([`FakeRemote::put`], [`FakeRemote::grow`], [`FakeRemote::rotate`]).
     mtimes: Mutex<HashMap<String, u64>>,
     clock: std::sync::atomic::AtomicU64,
-    /// Every [`Remote::stat_many`] asked: its Device and the paths, oldest first.
+    /// Every [`Files::stat_many`] asked: its Device and the paths, oldest first.
     pub stats: Mutex<Vec<(String, Vec<String>)>>,
     /// A file followed from now on reads on into its Rotated Files on Load
     /// more ([`FakeRemote::read_rotated`]).
     rotated: AtomicBool,
-    /// Permission bits set by [`Remote::chmod`] (others: 644 files, 755 folders).
+    /// Permission bits set by [`Files::chmod`] (others: 644 files, 755 folders).
     perms: Mutex<HashMap<String, u32>>,
     /// Symlinks, by their path (no `/` at the end), to what they point at.
     links: Mutex<HashMap<String, String>>,
-    /// Files and folders [`Remote::delete`], [`Remote::chmod`] and [`Remote::upload`] refuse ("Permission denied").
+    /// Files and folders [`Files::delete`], [`Files::chmod`] and [`Files::upload`] refuse ("Permission denied").
     refused: Mutex<std::collections::HashSet<String>>,
-    /// Files [`Remote::upload`] writes in place ([`Wrote::InPlace`]), as when
+    /// Files [`Files::upload`] writes in place ([`Wrote::InPlace`]), as when
     /// no `.part` file can be made next to them.
     in_place: Mutex<std::collections::HashSet<String>>,
     /// Upload fails ("Connection lost") once this many bytes are written.
@@ -240,14 +240,14 @@ impl FakeRemote {
         self.files.lock().unwrap().get(path).map(|b| String::from_utf8_lossy(b).into_owned())
     }
 
-    /// The permission bits of `path` as [`Remote::list`] gives them.
+    /// The permission bits of `path` as [`Files::list`] gives them.
     pub fn perm_of(&self, path: &str) -> u32 {
         let p = path.trim_end_matches('/');
         let dir = self.dirs.lock().unwrap().contains(&format!("{p}/"));
         self.perms.lock().unwrap().get(p).copied().unwrap_or(if dir { 0o755 } else { 0o644 })
     }
 
-    /// [`Remote::delete`], [`Remote::chmod`] and [`Remote::upload`] of `path` fail from now on.
+    /// [`Files::delete`], [`Files::chmod`] and [`Files::upload`] of `path` fail from now on.
     pub fn refuse(&self, path: &str) {
         self.refused.lock().unwrap().insert(path.trim_end_matches('/').to_string());
     }
@@ -284,7 +284,7 @@ impl FakeRemote {
         self.mtimes.lock().unwrap().insert(path.to_string(), now);
     }
 
-    /// How many times [`Remote::stat_many`] asked the Device `device`.
+    /// How many times [`Files::stat_many`] asked the Device `device`.
     pub fn stat_calls(&self, device: &str) -> usize {
         self.stats.lock().unwrap().iter().filter(|(d, _)| d == device).count()
     }
@@ -849,7 +849,7 @@ impl FakeRemote {
         self.adb.installs.lock().unwrap().clone()
     }
 
-    /// [`Remote::list`] of the folder `dir` fails from now on: on an ADB
+    /// [`Files::list`] of the folder `dir` fails from now on: on an ADB
     /// Device with "<device> does not let adb read <dir>" (the folder need
     /// not exist), on another with "Permission denied".
     pub fn unreadable(&self, dir: &str) {
@@ -1062,6 +1062,32 @@ impl Remote for FakeRemote {
         self.sessions.lock().unwrap().get(&d.name).cloned()
     }
 
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(self)
+    }
+
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        (d.kind == Kind::Adb).then_some(self as &dyn Android)
+    }
+
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
+    }
+
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
+    }
+
+    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
+        d.kind.runs_commands().then_some(self as &dyn Exec)
+    }
+
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        d.kind.has_files().then_some(self as &dyn Files)
+    }
+}
+
+impl Files for FakeRemote {
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("Connection lost".into());
@@ -1214,7 +1240,7 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
-    /// As [`Remote::upload`] on SSH: a file there is replaced only once the
+    /// As [`Files::upload`] on SSH: a file there is replaced only once the
     /// new one is whole (a Cancel or a cut leaves it as it was), the local
     /// file's time is kept, and a new file gets the local file's mode.
     fn upload(&self, _d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
@@ -1284,26 +1310,6 @@ impl Remote for FakeRemote {
         self.stats.lock().unwrap().push((d.name.clone(), paths.to_vec()));
         let (files, mtimes) = (self.files.lock().unwrap(), self.mtimes.lock().unwrap());
         Ok(paths.iter().map(|p| files.get(p).map(|b| (b.len() as u64, mtimes.get(p).copied()))).collect())
-    }
-
-    fn adb_servers(&self) -> Option<&dyn AdbServers> {
-        Some(self)
-    }
-
-    fn android(&self, d: &Device) -> Option<&dyn Android> {
-        (d.kind == Kind::Adb).then_some(self as &dyn Android)
-    }
-
-    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
-        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
-    }
-
-    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
-        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
-    }
-
-    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
-        d.kind.runs_commands().then_some(self as &dyn Exec)
     }
 }
 

@@ -66,7 +66,8 @@ fn run(w: Ws, d: &Device, parent: String, op: Op, done: impl FnOnce(Result<(), S
         spawn(async move {
             let name = d.name.clone();
             let r = blocking(move || {
-                let r = log_core::device::remote();
+                let on = log_core::device::remote();
+                let r = on.need_files(&d)?;
                 match &op {
                     Op::Rename(from, to) => r.rename(&d, from, to),
                     Op::Folder(p) => r.mkdir(&d, p),

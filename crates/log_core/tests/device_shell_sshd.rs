@@ -6,7 +6,7 @@
 //! `--success-output immediate` to see it.
 #![cfg(unix)]
 
-use log_core::device::{Device, Exec, ExecOut, Follow, Follows, Foreground, Remote, Shell, ShellEnd, ShellIn, SshRemote};
+use log_core::device::{Device, Exec, ExecOut, Files, Follow, Follows, Foreground, Remote, Shell, ShellEnd, ShellIn, SshRemote};
 use log_core::live::SourceEvent;
 use std::io::{Read, Write};
 use std::net::TcpStream;

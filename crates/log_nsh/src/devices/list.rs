@@ -167,7 +167,7 @@ pub(super) fn look_for_logs(w: Ws, name: &str, dir: String, first: bool) {
                 return;
             }
             let dir2 = dir.clone();
-            let listed = blocking(move || device::remote().list(&d, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let listed = blocking(move || device::remote().need_files(&d)?.list(&d, &dir2)).await.unwrap_or_else(|e| Err(e.to_string()));
             if !first && !w.dev.rt_with(&n, |rt| rt.waiting_logs.contains(&dir)) {
                 return;
             }

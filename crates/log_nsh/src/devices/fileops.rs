@@ -133,7 +133,8 @@ pub fn edit_commit(w: Ws, name: &str, typed: &str) {
         spawn(async move {
             let (k2, t2) = (kind.clone(), target.clone());
             let r = blocking(move || {
-                let r = device::remote();
+                let on = device::remote();
+                let r = on.need_files(&d)?;
                 match &k2 {
                     EditKind::Rename(from) => r.rename(&d, from, &t2),
                     EditKind::NewFolder => r.mkdir(&d, &t2),
@@ -184,7 +185,7 @@ pub fn go_home(w: Ws, name: &str) {
         spawn(async move {
             let d2 = d.clone();
             // An ADB Device's home is where Files starts: `/sdcard/` (the phone has no home folder to ask for).
-            let home = if d.kind == Kind::Adb { d.home() } else { blocking(move || device::remote().home_dir(&d2)).await.ok().and_then(Result::ok).unwrap_or_else(|| d.home()) };
+            let home = if d.kind == Kind::Adb { d.home() } else { blocking(move || device::remote().need_files(&d2)?.home_dir(&d2)).await.ok().and_then(Result::ok).unwrap_or_else(|| d.home()) };
             list(w, &n, &home);
         })
     });

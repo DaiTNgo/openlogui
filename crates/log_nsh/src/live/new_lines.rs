@@ -7,7 +7,7 @@
 //! last change of each of its files are noted. Every [`CHECK`], for each
 //! Log Space with a tab open that reads nothing, they are asked again, off
 //! the UI thread: one batch per Device for its Remote Files
-//! (`device::Remote::stat_many`), the disk for Local Live Files, and the
+//! (`device::Files::stat_many`), the disk for Local Live Files, and the
 //! folder of each Live Glob listed in the same round (a new file that
 //! matches counts). A file whose size differs from then, or that changed
 //! later, or that is new, gives its Log Space the sign: so a rotated or
@@ -264,7 +264,7 @@ fn look_on(d: &Device, files: &[String], dirs: &[String]) -> Option<Found> {
     let remote = device::remote();
     let mut found = Found::default();
     if !files.is_empty() {
-        match remote.stat_many(d, files) {
+        match remote.need_files(d).and_then(|r| r.stat_many(d, files)) {
             Ok(v) if v.len() == files.len() => found.files = files.iter().cloned().zip(v).collect(),
             Ok(_) => return None,
             Err(e) => {
@@ -274,7 +274,7 @@ fn look_on(d: &Device, files: &[String], dirs: &[String]) -> Option<Found> {
         }
     }
     for dir in dirs {
-        found.dirs.insert(dir.clone(), remote.list(d, dir).ok());
+        found.dirs.insert(dir.clone(), remote.need_files(d).and_then(|r| r.list(d, dir)).ok());
     }
     Some(found)
 }
