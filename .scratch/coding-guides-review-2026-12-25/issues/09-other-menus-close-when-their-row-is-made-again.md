@@ -1,6 +1,6 @@
 # 09: Other menus close when their row is made again
 
-Status: fixed on `claude/menus-stay-open`, not merged; not looked at in the app
+Status: done, in local main (`98bab2a4`, 2026-12-25); not looked at in the app
 
 **Type:** bug. **Blocked by:** none
 

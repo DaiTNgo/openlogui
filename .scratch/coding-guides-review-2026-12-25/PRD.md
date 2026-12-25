@@ -34,7 +34,7 @@ The code follows the guides in most places. The one gap with a visible effect is
 | 06 | The pointing hand is on every control | low | done, in local main |
 | 07 | Keys after a press on a file row go to the Shell | high on macOS | done, in local main |
 | 08 | A sidebar menu closes when its row is made again | med | done, in local main |
-| 09 | Other menus close when their row is made again | med | fixed on `claude/menus-stay-open`, not merged |
+| 09 | Other menus close when their row is made again | med | done, in local main |
 
 Order: 01, 03, then the rest. 02 after 01.
 
