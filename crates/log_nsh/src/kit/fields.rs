@@ -173,7 +173,7 @@ pub(crate) fn select_trigger(size: FieldSize, value: impl IntoElement, id: impl 
         .focus_visible(move |s| s.border_color(move || if focused() { theme().error_edge() } else { theme().primary }))
         .bg(theme().background)
         .test_id(id.as_ref())
-        .child(view().flex_grow(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(value))
+        .child(view().flex_grow(1.0).flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1p5().child(value))
         .child(icon(Lucide::ChevronDown, size::ICON_SM).text_color(theme().faint()));
     match width {
         Some(w) => v.w(px(w)),
@@ -188,7 +188,7 @@ pub(crate) fn head_picker(title: impl Fn() -> SharedString + 'static, label: &'s
     use crate::kit::buttons::Says;
     let title = Rc::new(title);
     let shown = title.clone();
-    select_trigger(FieldSize::Small, crate::kit::ui(move || shown()).truncate().text_color(theme().foreground).test_id(&format!("{id}-title")), id, None, || false)
+    select_trigger(FieldSize::Small, crate::kit::ui(move || shown()).flex_shrink(1.0).min_w(px(0.0)).truncate().text_color(theme().foreground).test_id(&format!("{id}-title")), id, None, || false)
         .flex_shrink(100.0)
         .min_w(px(HEAD_PICKER_MIN_W))
         .max_w(px(HEAD_PICKER_W))

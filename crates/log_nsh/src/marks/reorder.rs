@@ -4,7 +4,6 @@
 //! drag (`move_bookmark`), the ⋮⋮ keeps focus, the new place is announced.
 
 use crate::ws::*;
-use nsh_core::prelude::*;
 
 /// Which way a key press moves a card: -1 up, +1 down; None for any other key.
 pub(crate) fn step_of(key: &str, alt: bool, ctrl: bool, shift: bool, cmd: bool) -> Option<isize> {

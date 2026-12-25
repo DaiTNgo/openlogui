@@ -105,6 +105,11 @@ fn open(tag: &str) -> (Headless, Arc<FakeRemote>, PathBuf) {
     app.press("id:dev-prod-2").unwrap();
     until(&mut app, "listed", |a| shows(a, "id:dev-file-d000"));
     settle(&mut app, 300);
+    // The Shell has the keyboard once connected, and on macOS a press on a row leaves it there: a field takes it.
+    app.press("id:dev-files-filter-toggle").unwrap();
+    settle(&mut app, 200);
+    app.press("id:dev-files-filter-close").unwrap();
+    settle(&mut app, 200);
     (app, fake, root)
 }
 
@@ -160,7 +165,8 @@ fn a_folder_of_thousands_makes_a_screen_of_rows_and_a_key_draws_two() {
     until(&mut app, "the Filter", |a| shows(a, "id:dev-files-filter"));
     probe::take();
     app.type_text("id:dev-files-filter", "f4").unwrap();
-    until(&mut app, "filtered", |a| shows(a, "id:dev-file-f4000.log") && !shows(a, "id:dev-file-d250"));
+    // The list stays where it was scrolled to, over the rows kept.
+    until(&mut app, "filtered", |a| has_part(a, "f4") && !shows(a, "id:dev-file-d250"));
     settle(&mut app, 200);
     let made = probe::take().file_rows;
     assert!(names(&made).len() <= 2 * ROWS_MADE_MAX, "rows made: {}", names(&made).len());

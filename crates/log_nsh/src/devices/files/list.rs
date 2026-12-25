@@ -96,7 +96,7 @@ fn column_head(w: Ws, cols_open: Signal<bool>) -> View {
 
 /// What the list says in place of rows.
 #[derive(Clone, PartialEq)]
-enum Says {
+enum Instead {
     Nothing,
     Listing,
     Failed(String),
@@ -107,16 +107,16 @@ enum Says {
     NoMatch(String),
 }
 
-fn says(rt: &Rt, no_rows: bool, hidden: bool) -> Says {
+fn says(rt: &Rt, no_rows: bool, hidden: bool) -> Instead {
     match &rt.entries {
-        None if rt.edit.is_some() => Says::Nothing,
-        None => Says::Listing,
-        Some(Err(e)) => Says::Failed(format!("Could not list {}: {e}", rt.dir)),
-        Some(Ok(entries)) if entries.is_empty() => Says::Empty,
-        Some(Ok(_)) if !no_rows => Says::Nothing,
+        None if rt.edit.is_some() => Instead::Nothing,
+        None => Instead::Listing,
+        Some(Err(e)) => Instead::Failed(format!("Could not list {}: {e}", rt.dir)),
+        Some(Ok(entries)) if entries.is_empty() => Instead::Empty,
+        Some(Ok(_)) if !no_rows => Instead::Nothing,
         Some(Ok(_)) => match rt.filter.as_deref().unwrap_or_default().trim() {
-            "" if !hidden => Says::OnlyHidden,
-            filter => Says::NoMatch(filter.to_string()),
+            "" if !hidden => Instead::OnlyHidden,
+            filter => Instead::NoMatch(filter.to_string()),
         },
     }
 }
@@ -210,12 +210,12 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> List {
     });
     let quiet = |t: String, id: &'static str| view().child(empty_state(t, NoteTone::Hint, id, Vec::new()));
     top = top.child(dynamic(move || match said.get() {
-        Says::Nothing => view(),
-        Says::Listing => view().child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
-        Says::Failed(why) => view().child(note(why, NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
-        Says::Empty => view().child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()))),
-        Says::OnlyHidden => quiet("Only hidden files here. Press the eye in the toolbar to show them.".to_string(), "dev-files-only-hidden"),
-        Says::NoMatch(filter) => quiet(format!("No names contain “{filter}”"), "dev-files-filter-none"),
+        Instead::Nothing => view(),
+        Instead::Listing => view().child(note("Listing…", NoteTone::Hint).mx_3().my_1p5()),
+        Instead::Failed(why) => view().child(note(why, NoteTone::Error).mx_3().my_1p5().test_id("dev-list-error")),
+        Instead::Empty => view().child(when(move || temps.with(|t| t.is_empty()), || empty_state("This folder is empty.", NoteTone::Hint, "dev-files-empty", Vec::new()))),
+        Instead::OnlyHidden => quiet("Only hidden files here. Press the eye in the toolbar to show them.".to_string(), "dev-files-only-hidden"),
+        Instead::NoMatch(filter) => quiet(format!("No names contain “{filter}”"), "dev-files-filter-none"),
     }));
     let is_listed = |rt: &Rt| matches!(rt.entries, Some(Ok(_)));
     let new_name = computed(move || files.with(|rt| rt.edit.clone().filter(|e| is_listed(rt) && !matches!(e.kind, EditKind::Rename(_)))));

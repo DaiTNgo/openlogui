@@ -187,7 +187,7 @@ mod tests {
             .child(when(move || never.get(), move || field("never", never_ref)))
     }
 
-    fn late() -> Headless {
+    fn start_late() -> Headless {
         let mut config = EngineConfig::new(windowed_root::<Late>());
         config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
         config.viewport = Size { width: Points(400.0), height: Points(400.0) };
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_field_made_by_the_press_takes_the_focus() {
-        let mut app = late();
+        let mut app = start_late();
         app.press("id:make").unwrap();
         app.press_key("q").unwrap();
         assert_eq!(typed(&app, "made"), Some("q"), "though the button that asked is gone");
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_field_already_there_takes_the_focus() {
-        let mut app = late();
+        let mut app = start_late();
         app.press("id:ask-here").unwrap();
         app.press_key("q").unwrap();
         assert_eq!(typed(&app, "here"), Some("q"));
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn an_element_that_did_not_come_is_not_focused_later() {
-        let mut app = late();
+        let mut app = start_late();
         app.press("id:ask-never").unwrap();
         app.press("id:show-never").unwrap();
         app.press_key("q").unwrap();

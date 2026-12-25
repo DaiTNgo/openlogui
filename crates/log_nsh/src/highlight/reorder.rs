@@ -6,7 +6,6 @@
 use crate::highlight::Highlights;
 use crate::highlight::of_view::Put;
 use crate::ws::*;
-use nsh_core::prelude::*;
 
 /// Which way a key press moves a rule: -1 up (toward the top, where a rule
 /// wins), +1 down; None for any other key.
