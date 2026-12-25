@@ -4,7 +4,8 @@
 
 use crate::spaces::actions::{Item, Target};
 use crate::ws::*;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
+use nsh_core::geometry::{Point, Points};
 use nsh_core::prelude::*;
 
 /// The menu of `t`, in the order it shows: Compare… first on a Log
@@ -162,8 +163,8 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     out
 }
 
-/// Shows the menu of `t` at the pointer.
-pub fn popup_actions(w: Ws, t: Target) {
+/// [`menu_items`] as the items of a native menu.
+fn popup_items(w: Ws, t: Target) -> Vec<MenuItem> {
     let mut items = Vec::new();
     for it in menu_items(w, t) {
         if it.sep {
@@ -176,7 +177,21 @@ pub fn popup_actions(w: Ws, t: Target) {
         let run = it.run;
         items.push(MenuItem::new(it.label).on_select(move || run()));
     }
+    items
+}
+
+/// Shows the menu of `t` at the pointer.
+pub fn popup_actions(w: Ws, t: Target) {
+    let items = popup_items(w, t);
     if !items.is_empty() {
         let _ = popup_menu(items);
+    }
+}
+
+/// Shows the menu of `t` at `at` (the window's coordinates); ends once it closes.
+pub async fn popup_actions_at(w: Ws, t: Target, at: Point<Points>) {
+    let items = popup_items(w, t);
+    if !items.is_empty() {
+        popup_menu_at(items, at).await;
     }
 }

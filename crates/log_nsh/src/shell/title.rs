@@ -1,8 +1,10 @@
 //! The title bar (the system's is hidden; its window controls sit inside
 //! it, the traffic lights on the left on macOS, the caption buttons on the
 //! right on Windows). It names what the tab shows: the Project and the Log
-//! Space, or the page.
+//! Space, or the page. The Log Space's name (in a File View the file's) opens
+//! the menu of its row in the Log Spaces dock.
 
+use crate::spaces::actions::Target;
 use crate::spaces::entry::{SpaceEntry, SpaceKind};
 use nsh_base::{theme, title_bar, TitleBarElement};
 use nsh_icon_lucide::Lucide;
@@ -42,7 +44,7 @@ enum Shown {
     Log(u64, Option<usize>),
 }
 
-/// The texts of the title.
+/// The texts of the title, and what its button needs.
 #[derive(Clone, Copy)]
 struct Crumbs {
     project: Memo<Option<String>>,
@@ -51,6 +53,9 @@ struct Crumbs {
     file: Memo<String>,
     /// Where what is named comes from, for the tooltip.
     path: Memo<String>,
+    /// The name's menu is up.
+    open: Signal<bool>,
+    button: ElementRef,
 }
 
 /// Where the lines of `e` (or of its file `part`) come from: the path of one
@@ -103,18 +108,46 @@ fn project_crumb(project: Memo<Option<String>>) -> View {
         .child(ui(move || SharedString::from(name())).min_w(px(0.0)).truncate().text_sm().font_weight(FontWeight::SEMIBOLD))
 }
 
-/// The name of what the tab reads, with where it comes from in the tooltip.
-fn named(name: Memo<String>, path: Memo<String>, id: &str) -> View {
+/// Opens the menu of `t` under the name (not at the pointer: the keyboard has none).
+fn open_menu(w: Ws, t: Target, c: Crumbs) {
+    w.root.run(|| {
+        spawn(async move {
+            let Some(m) = c.button.measure().await else { return };
+            c.open.set(true);
+            crate::shell::space_menu::popup_actions_at(w, t, point(m.page.x, m.page.y + m.frame.size.height)).await;
+            c.open.set(false);
+        })
+    });
+}
+
+/// The name as a button with ▾: a press or a right click opens the menu of `t`.
+/// The name gives way when room is short; the ▾ is never cut.
+fn name_button(w: Ws, t: Target, name: Memo<String>, c: Crumbs) -> View {
+    let Crumbs { path, open, button, .. } = c;
     let tip = move || match path.get() {
         p if p.is_empty() => name.get(),
         p => format!("{}\n{p}", name.get()),
     };
-    crumb(move || name.get(), tip, id)
+    btn(move || SharedString::from(name.get()), "title-space")
+        .appearance(Appearance::Subtle)
+        .size(BtnSize::Medium)
+        .icon(Lucide::ChevronDown)
+        .icon_position(IconPosition::After)
+        .icon_size(size::ICON_SM)
+        .cut()
+        .min_w(size::BTN * 2.0)
+        .popup(move || open.get())
+        .name(move || SharedString::from(format!("{}, Log Space actions", name.get())))
+        .on_press(move || open_menu(w, t, c))
+        .element_ref(&button)
+        .on_context_menu(move |_: &ContextMenuEvent| open_menu(w, t, c))
+        .tooltip(tip_wrapped(move || SharedString::from(tip())))
 }
 
-/// The breadcrumb of what `shown` names. Made again only when another tab shows.
+/// The breadcrumb of what `shown` names. Made again only when another tab shows,
+/// so the button keeps the keyboard focus through a rename.
 fn crumbs(w: Ws, shown: Shown, c: Crumbs) -> View {
-    let Crumbs { project, space, file, path } = c;
+    let Crumbs { project, space, file, .. } = c;
     let row = view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1();
     let has_project = move || project.with(|p| p.is_some());
     match shown {
@@ -124,12 +157,17 @@ fn crumbs(w: Ws, shown: Shown, c: Crumbs) -> View {
             row.child(crumb(name.clone(), name, "title-page"))
         }
         Shown::Nothing => row.child(when(has_project, move || project_crumb(project))),
-        Shown::Log(_, part) => {
+        Shown::Log(id, part) => {
             let row = row.child(when(has_project, move || view().flex_shrink(1.0).min_w(px(0.0)).flex_row().items_center().gap_1().child(project_crumb(project)).child(slash())));
             let name = move || space.get();
+            // Wraps the name's part, which a test finds as `space`.
+            let slot = || view().flex_shrink(1.0).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).flex_row().test_id("space");
             match part {
-                None => row.child(named(space, path, "space")),
-                Some(_) => row.child(crumb(name, name, "space")).child(slash()).child(named(file, path, "title-file")),
+                None => row.child(slot().child(name_button(w, Target::Space(id), space, c))),
+                Some(i) => row
+                    .child(crumb(name, name, "space"))
+                    .child(slash())
+                    .child(view().flex_shrink(1.0).min_w(px(0.0)).max_w(px(CRUMB_MAX_W)).flex_row().test_id("title-file").child(name_button(w, Target::File(id, i), file, c))),
             }
         }
     }
@@ -168,7 +206,8 @@ pub fn title(w: Ws) -> TitleBarElement {
         let live = w.live.info().with_untracked(|m| m.get(&id).map(|i| i.files.iter().map(|f| f.label.clone()).collect::<Vec<_>>()));
         w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| source_path(e, live, part)).unwrap_or_default())
     });
-    let c = Crumbs { project, space, file, path };
+    // Kept here, not with the crumbs: a menu item can change the tab while its menu is up.
+    let c = Crumbs { project, space, file, path, open: signal(false), button: element_ref() };
     // `nsh_base::TitleBar` owns the room for the system's window controls (macOS traffic lights, also
     // when they come into full screen; Windows caption buttons; GNOME buttons), the minimum height of the
     // system's title bar area and the window drag. The look (height, ground, line) is ours; our own
