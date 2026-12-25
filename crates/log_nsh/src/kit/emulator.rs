@@ -34,6 +34,12 @@ impl Alacritty {
         let term = Term::new(config, &Cells::of(size), events.clone());
         Self { parser: Processor::new(), screen: Screen { term, events, set: CharsetIndex::G0, saved_set: [CharsetIndex::G0; 2] } }
     }
+
+    /// The wheel goes to the program as arrow keys: the alternate screen shows, and the program did
+    /// not turn that off (mode 1007, on at the start).
+    pub fn wheel_is_keys(&self) -> bool {
+        self.screen.term.mode().contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL)
+    }
 }
 
 impl TerminalEmulator for Alacritty {
@@ -731,6 +737,44 @@ mod tests {
         assert_eq!(t.line(0).text(), "ab");
         t.feed(b"c\x1b[?2026ld");
         assert_eq!(t.line(0).text(), "abcd");
+    }
+
+    #[test]
+    fn the_wheel_is_keys_on_the_alternate_screen_unless_turned_off() {
+        let mut t = Alacritty::new(TerminalSize::new(20, 3), 10);
+        let mut after = |bytes: &str| {
+            t.feed(bytes.as_bytes());
+            t.wheel_is_keys()
+        };
+        assert!(!after("text"));
+        for (on, off) in [("\x1b[?1049h", "\x1b[?1049l"), ("\x1b[?47h", "\x1b[?47l")] {
+            assert!(after(on) && !after(off), "{on:?}");
+        }
+        assert!(!after("\x1b[?1007l\x1b[?1049h"), "the program turned it off");
+        assert!(after("\x1b[?1007h"));
+        assert!(!after("\x1bc"), "a reset leaves the alternate screen");
+        assert!(after("\x1b[?1049h"));
+    }
+
+    /// What a full Shell costs (10,000 lines, 200 columns): memory, and the time to draw it again from
+    /// 1.25 MB. Run: `cargo nextest run --lib --run-ignored only --no-capture a_full_shell_costs`.
+    #[test]
+    #[ignore = "a measurement"]
+    fn a_full_shell_costs() {
+        let rss = || {
+            let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().parse::<f32>().unwrap() / 1024.0
+        };
+        for (name, scrollback) in [("1,000 full lines", 1_000), ("10,000 full lines", 10_000)] {
+            let bytes = format!("{}\r\n", "x".repeat(199)).repeat(12_500).into_bytes();
+            let bytes = &bytes[..bytes.len().min(1_250_000)];
+            let (before, start) = (rss(), std::time::Instant::now());
+            let mut t = Alacritty::new(TerminalSize::new(200, 50), scrollback);
+            t.feed(bytes);
+            let took = start.elapsed();
+            t.feed(bytes);
+            eprintln!("{name}: {took:?} for 1.25 MB, {} lines, {:.0} MB", t.line_count(), rss() - before);
+        }
     }
 
     /// How long each engine takes for 50 MB, plain and colored. Only the shipped build tells: the

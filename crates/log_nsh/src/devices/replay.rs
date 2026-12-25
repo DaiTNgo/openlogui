@@ -133,4 +133,14 @@ mod tests {
             assert_eq!(replayed(text), text);
         }
     }
+
+    /// Run: `cargo nextest run --lib --run-ignored only --no-capture leaving_out_the_questions_takes`.
+    #[test]
+    #[ignore = "a measurement"]
+    fn leaving_out_the_questions_takes() {
+        let bytes = "\x1b[32m12:34:56.789\x1b[0m INFO request completed in 12 ms, 200 OK, 4312 bytes sent to the client\r\n".repeat(12_500);
+        let start = std::time::Instant::now();
+        let out = without_questions(bytes.as_bytes());
+        eprintln!("{} bytes: {:?}", out.len(), start.elapsed());
+    }
 }

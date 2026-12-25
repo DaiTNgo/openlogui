@@ -419,16 +419,43 @@ impl Carry {
 /// leaves to the theme takes `FG` (the theme's follows a dark
 /// appearance, the page here is always light), the 16 and every other
 /// color as `Palette::ansi` and `readable` give them.
-pub struct Lit(Alacritty, Shared, Option<PasteMode>);
+pub struct Lit(Alacritty, Shared, Option<ProgramModes>);
 
-/// Whether the program in a Terminal asked for bracketed paste. nsh's `Terminal` keeps its modes to
-/// itself: given with `provide_context` above it, this follows what its emulator reads.
+/// What the program in a Terminal asked of it. nsh's `Terminal` keeps its modes to itself: given with
+/// `provide_context` above it, this follows what its emulator reads.
 #[derive(Clone, Default)]
-pub struct PasteMode(Rc<Cell<bool>>);
+pub struct ProgramModes(Rc<Cell<Modes>>);
 
-impl PasteMode {
+#[derive(Clone, Copy, Default)]
+struct Modes {
+    bracketed: bool,
+    app_cursor: bool,
+    wheel_is_keys: bool,
+}
+
+impl ProgramModes {
+    pub fn set(&self, bracketed: bool, app_cursor: bool, wheel_is_keys: bool) {
+        self.0.set(Modes { bracketed, app_cursor, wheel_is_keys });
+    }
+
+    /// Bracketed paste.
     pub fn bracketed(&self) -> bool {
-        self.0.get()
+        self.0.get().bracketed
+    }
+
+    /// A full-screen program shows, and takes the wheel as arrow keys.
+    pub fn wheel_is_keys(&self) -> bool {
+        self.0.get().wheel_is_keys
+    }
+
+    /// The Down or Up key, as the program asked for it.
+    pub fn arrow(&self, down: bool) -> &'static str {
+        match (self.0.get().app_cursor, down) {
+            (false, false) => "\x1b[A",
+            (false, true) => "\x1b[B",
+            (true, false) => "\x1bOA",
+            (true, true) => "\x1bOB",
+        }
     }
 }
 
@@ -451,7 +478,7 @@ impl Shared {
 impl Lit {
     pub fn new(size: TerminalSize, scrollback: usize, palette: Shared) -> Self {
         // Made while the Terminal is: what is provided above it is seen here.
-        Self(Alacritty::new(size, scrollback), palette, nsh_core::prelude::use_context::<PasteMode>())
+        Self(Alacritty::new(size, scrollback), palette, nsh_core::prelude::use_context::<ProgramModes>())
     }
 }
 
@@ -459,7 +486,8 @@ impl TerminalEmulator for Lit {
     fn feed(&mut self, bytes: &[u8]) {
         self.0.feed(bytes);
         if let Some(mode) = &self.2 {
-            mode.0.set(self.0.modes().bracketed_paste);
+            let asked = self.0.modes();
+            mode.set(asked.bracketed_paste, asked.application_cursor, self.0.wheel_is_keys());
         }
     }
     fn resize(&mut self, size: TerminalSize) {

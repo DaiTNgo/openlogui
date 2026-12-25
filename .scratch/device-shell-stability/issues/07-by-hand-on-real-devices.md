@@ -17,6 +17,7 @@
 - [ ] Close the tab while a build runs, inside `docker exec`, and at the prompt: only the first two ask.
 - [ ] Paste three lines into `sh` and into zsh: only `sh` asks. Copy and Paste from the menu, on macOS and on the Cloud PC.
 - [ ] Once 12 and 13 are in: `ls` of a file name with decomposed accents; a box of `dialog` or `mc`.
+- [ ] Once 18–21 are in: the wheel in `less` and `vim`; copy a wrapped URL and paste it back; select a line while output goes on.
 
 ## Known limits, not faults
 
