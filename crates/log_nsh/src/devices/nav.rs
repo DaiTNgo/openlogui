@@ -3,6 +3,7 @@
 use nsh_core::prelude::*;
 use crate::ws::Ws;
 use log_core::device;
+use std::sync::Arc;
 
 /// The most folders Back remembers.
 pub(super) const HISTORY_MAX: usize = 50;
@@ -124,7 +125,7 @@ pub(super) fn go(w: Ws, name: &str, path: &str, hist: Hist) {
                         rt.anchor = Some(left);
                     }
                 }
-                rt.entries = Some(r);
+                rt.entries = Some(r.map(Arc::new));
             });
         })
     });

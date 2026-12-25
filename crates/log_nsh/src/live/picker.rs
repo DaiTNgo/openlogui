@@ -747,7 +747,9 @@ pub fn body(w: Ws) -> View {
     let picks = if glob { device::glob_picks(&typed_path, &entries) } else { Vec::new() };
     let ticks = pk.ticks.get();
     let copy = w.pk.opt().copy().get();
-    for e in entries {
+    // As the list of this Mac: a folder of thousands is not drawn whole. `picks` and `ticks` count every entry.
+    let more = entries.len().saturating_sub(crate::live::open_picker::LIST_ROWS_MAX);
+    for e in entries.into_iter().take(crate::live::open_picker::LIST_ROWS_MAX) {
         let full = format!("{dir}{}", e.name);
         if e.is_dir {
             let (n2, into) = (name.clone(), format!("{full}/"));
@@ -793,6 +795,10 @@ pub fn body(w: Ws) -> View {
         // No tag on the row: a dimmed archive says why when the pointer is on it.
         let row = if archive { row.tooltip(crate::kit::overlay::tip("An archive: Copy whole reads it, Follow cannot")) } else { row };
         v = v.child(crate::live::kept::with_pin(row, crate::live::kept::file_pin(w, &name, &dir, &e.name)));
+    }
+    if more > 0 {
+        // What is typed picks here, it does not narrow the list.
+        v = v.child(crate::live::open_picker::more_line(more, "type a file's name, or a pattern such as *.log, to pick it"));
     }
     v
 }

@@ -19,15 +19,15 @@ use super::super::adb_app;
 /// what it reads (the Device's buffers), its ⋯ menu, and under it the App
 /// field. Ticking it and pressing Follow adds a Logcat to the Live Log Space,
 /// as a file is added; there is no Open a copy of it.
-pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: Signal<Vec<String>>) -> View {
+pub(super) fn logcat_row(w: Ws, name: &str, files: Memo<Rt>, app: Signal<String>, apps: Memo<Vec<String>>) -> View {
     let devs = w.dev;
-    let on = rt.logcat_tick;
-    let menu_open = rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY);
+    let on = computed(move || files.with(|rt| rt.logcat_tick));
+    let menu_open = computed(move || files.with(|rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)));
     let buffers = devs.get(name).map(|d| adb_app::buffers_text(&d)).unwrap_or_default();
     let (n1, n2, n4) = (name.to_string(), name.to_string(), name.to_string());
     let dots = more_btn("More for logcat", "dev-more-logcat")
         .in_row()
-        .popup(move || menu_open)
+        .popup(move || menu_open.get())
         .on_press(move || {
             if devs.rt_with(&n2, |rt| rt.menu.as_deref() == Some(crate::devices::LOGCAT_KEY)) {
                 devs.update(&n2, |rt| rt.menu = None);
@@ -60,7 +60,7 @@ pub(super) fn logcat_row(w: Ws, name: &str, rt: &Rt, app: Signal<String>, apps: 
     let (na, nb, nc) = (name.to_string(), name.to_string(), name.to_string());
     let line = ctx_menu(
         line,
-        move || menu_open,
+        move || menu_open.get(),
         move || crate::devices::logcat_context(w, &na, None),
         move || devs.update(&nb, |rt| rt.menu = None),
         move || logcat_menu(w, &nc),

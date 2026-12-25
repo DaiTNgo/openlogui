@@ -21,8 +21,11 @@ use crate::devices::side;
 use crate::devices::start_rename;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
+use log_core::device::FileEntry;
 use log_core::device::Kind;
 use log_core::device;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 use super::edit;
 use super::files_view;
@@ -33,19 +36,59 @@ use crate::files::paths::now_ms;
 
 // ----- picking rows and the list's keys ------------------------------------------
 
+/// A row of Files: the file or folder, its full path, and the path it is ticked by (a folder's ends in `/`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct FileLine {
+    pub entry: FileEntry,
+    pub full: String,
+    pub key: String,
+}
+
+/// The rows of Files, in their order.
+pub(crate) type Lines = Rc<Vec<Rc<FileLine>>>;
+
+/// What [`Lines`] are made from.
+#[derive(PartialEq)]
+pub(super) struct LinesOf {
+    entries: Arc<Vec<FileEntry>>,
+    dir: String,
+    filter: String,
+    /// The sort and the hidden files only: a column turned on makes no row again.
+    view: files_view::FilesView,
+}
+
+/// The rows Files shows of `rt`, the Device `name`: sorted, the Filter applied. Made again only when the
+/// listing, the sort, the hidden files or the Filter changed: the list and each of its keys ask for them.
+pub(crate) fn lines(name: &str, rt: &Rt, v: files_view::FilesView) -> Lines {
+    let Some(Ok(entries)) = &rt.entries else { return Lines::default() };
+    let of = LinesOf {
+        entries: entries.clone(),
+        dir: rt.dir.clone(),
+        filter: rt.filter.clone().unwrap_or_default(),
+        view: files_view::FilesView { perm: false, owner: false, ..v },
+    };
+    if let Some(made) = side(name, |s| s.lines.as_ref().filter(|(o, _)| *o == of).map(|(_, l)| l.clone())) {
+        return made;
+    }
+    let made: Lines = Rc::new(
+        files_view::sorted(entries, v)
+            .into_iter()
+            .filter(|e| files_view::kept(&e.name, &of.filter))
+            .map(|e| {
+                let full = format!("{}{}", of.dir, e.name);
+                Rc::new(FileLine { key: if e.is_dir { format!("{full}/") } else { full.clone() }, full, entry: e.clone() })
+            })
+            .collect(),
+    );
+    side(name, |s| s.lines = Some((of, made.clone())));
+    made
+}
+
 /// The rows Files shows, in their order (sorted, the Filter applied): the
 /// path each is ticked by (a folder's ends in `/`).
 pub fn shown_paths(w: Ws, name: &str) -> Vec<String> {
     let v = w.dev.fview.get_untracked();
-    w.dev.rt_with(name, |rt| {
-        let Some(Ok(entries)) = &rt.entries else { return Vec::new() };
-        let filter = rt.filter.clone().unwrap_or_default();
-        files_view::sorted(entries, v)
-            .into_iter()
-            .filter(|e| files_view::kept(&e.name, &filter))
-            .map(|e| if e.is_dir { format!("{}{}/", rt.dir, e.name) } else { format!("{}{}", rt.dir, e.name) })
-            .collect()
-    })
+    w.dev.rt_with(name, |rt| lines(name, rt, v)).iter().map(|l| l.key.clone()).collect()
 }
 
 pub(super) fn toggle(rt: &mut Rt, key: &str) {

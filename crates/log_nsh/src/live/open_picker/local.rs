@@ -27,7 +27,7 @@ use crate::files::picker::{ENTRY_NOTE_INDENT, Opt, ROW_NAME_MAX_W, TRAIL_W, foot
 pub(crate) const INTO_SEG_CHARS: usize = 20;
 
 /// The most entries of one folder the list draws.
-const LIST_ROWS_MAX: usize = 200;
+pub(crate) const LIST_ROWS_MAX: usize = 200;
 
 /// The name of what Open or Follow reads now, for the sentence.
 fn local_what(w: Ws, targets: &[PathBuf], entries: &[(PathBuf, String)]) -> String {
@@ -216,6 +216,11 @@ pub fn head(t: String) -> View {
     view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
 }
 
+/// The last line of a folder cut at [`LIST_ROWS_MAX`]: how many entries it does not draw, and `how` to reach them.
+pub(crate) fn more_line(more: usize, how: &str) -> View {
+    view().px_3p5().py_2().child(note(format!("{more} more here: {how}."), NoteTone::Hint))
+}
+
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
 /// A file of the list: tick, glyph, name, size; no tag. `tip`, when not
 /// empty, says what is special about it (an archive) on hover.
@@ -357,7 +362,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 }
             }
             if more > 0 {
-                v = v.child(view().px_3p5().py_2().child(note(format!("{} more here: type part of a name to narrow.", more), NoteTone::Hint)));
+                v = v.child(more_line(more, "type part of a name to narrow"));
             }
             v
         }

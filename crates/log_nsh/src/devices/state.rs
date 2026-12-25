@@ -245,7 +245,7 @@ pub struct Rt {
     pub path: String,
     /// The folder listed, and what it holds (or why not).
     pub dir: String,
-    pub entries: Option<Result<Vec<FileEntry>, String>>,
+    pub entries: Option<Result<Arc<Vec<FileEntry>>, String>>,
     /// Full paths ticked.
     pub ticks: Vec<String>,
     /// The Logcat row of an ADB Device's Files is ticked (it has no path: it is not in `ticks`).
@@ -363,6 +363,8 @@ pub(super) struct Side {
     pub(super) row_press_ms: u64,
     /// The height of the Files list's viewport, as last laid out: a page of PageUp and PageDown.
     pub(super) list_h: f32,
+    /// The rows of Files as last made, and what from ([`super::list::lines`]).
+    pub(super) lines: Option<(super::list::LinesOf, super::list::Lines)>,
 }
 
 /// The Files list of `name` was laid out `h` high.
