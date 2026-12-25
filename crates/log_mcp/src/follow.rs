@@ -65,7 +65,7 @@ struct Snap {
 
 impl Snap {
     fn view(&self) -> View {
-        View { space: self.space.clone(), fields: logs::detected_fields(&self.space), notes: self.notes.clone() }
+        View { space: self.space.clone(), fields: self.space.field_names(), notes: self.notes.clone() }
     }
 }
 
