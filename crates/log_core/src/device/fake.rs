@@ -107,12 +107,12 @@ pub struct FakeRemote {
     pub resumed: Mutex<Vec<(String, bool)>>,
     /// Every Device [`Remote::probe`] tested, as the form held it, oldest first.
     pub probed: Mutex<Vec<Device>>,
-    /// Every `address` and `code` [`Remote::pair`] was asked to pair with, oldest first.
+    /// Every `address` and `code` [`AdbServers::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
-    /// Every adb server [`Remote::restart_adb_server`] restarted, with whether it was the verbose
+    /// Every adb server [`AdbServers::restart_adb_server`] restarted, with whether it was the verbose
     /// restart, oldest first. Cancel in the question leaves it empty.
     pub restarted: Mutex<Vec<(AdbHost, bool)>>,
-    /// Every adb server [`Remote::discover`] was asked about, oldest first.
+    /// Every adb server [`AdbServers::discover`] was asked about, oldest first.
     pub discovered: Mutex<Vec<AdbHost>>,
     /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
     /// by [`FakeRemote::probe_says`]; the others are told as `host` and `serial` words say.
@@ -930,55 +930,6 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn adb_status_line(&self, on: &AdbHost) -> String {
-        match on.name() {
-            Some(n) => format!("fake adb server on {n}"),
-            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
-        }
-    }
-
-    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
-        self.restarted.lock().unwrap().push((on.clone(), verbose));
-        Ok(())
-    }
-
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<crate::adb::Found>, String>>> {
-        self.discovered.lock().unwrap().push(on.clone());
-        let (tx, rx) = mpsc::unbounded_channel();
-        if let Some(now) = self.adb.found.lock().unwrap().clone() {
-            let _ = tx.send(now);
-        }
-        self.adb.finders.lock().unwrap().push(tx);
-        Some(rx)
-    }
-
-    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
-        self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
-        let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
-        match self.adb.pairing.lock().unwrap().get(&host) {
-            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone(), mdns_off: connect.is_none() && *self.adb.mdns_off.lock().unwrap() }),
-            None => Err(PairError::Failed(format!("Failed to pair to {addr}: no such device"))),
-        }
-    }
-
-    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
-        self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
-        let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
-        let start = std::time::Instant::now();
-        loop {
-            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(PairError::Failed(crate::adb::pair::CANCELLED.to_string()));
-            }
-            if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
-                return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
-            }
-            if start.elapsed() >= waits {
-                return Err(PairError::Failed(format!("{} {}.", crate::adb::pair::NOT_SCANNED, crate::adb::pair::HOW_TO_SCAN)));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-    }
-
     fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
         step(format!("Reading the Wi-Fi address of {}", d.name));
         let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
@@ -1613,5 +1564,64 @@ impl Remote for FakeRemote {
         }
         out(ExecOut::Stdout(format!("ran: {c}\n").into_bytes()));
         Ok(Some(0))
+    }
+
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(self)
+    }
+}
+
+impl AdbServers for FakeRemote {
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        match on.name() {
+            Some(n) => format!("fake adb server on {n}"),
+            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
+        }
+    }
+
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.restarted.lock().unwrap().push((on.clone(), verbose));
+        Ok(())
+    }
+
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<crate::adb::Found>, String>> {
+        self.discovered.lock().unwrap().push(on.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        if let Some(now) = self.adb.found.lock().unwrap().clone() {
+            let _ = tx.send(now);
+        }
+        self.adb.finders.lock().unwrap().push(tx);
+        rx
+    }
+
+    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
+        self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
+        let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
+        match self.adb.pairing.lock().unwrap().get(&host) {
+            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone(), mdns_off: connect.is_none() && *self.adb.mdns_off.lock().unwrap() }),
+            None => Err(PairError::Failed(format!("Failed to pair to {addr}: no such device"))),
+        }
+    }
+
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
+        let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
+        let start = std::time::Instant::now();
+        loop {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(PairError::Failed(crate::adb::pair::CANCELLED.to_string()));
+            }
+            if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
+                return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
+            }
+            if start.elapsed() >= waits {
+                return Err(PairError::Failed(format!("{} {}.", crate::adb::pair::NOT_SCANNED, crate::adb::pair::HOW_TO_SCAN)));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn adb_log_copy(&self, _on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        Err("This has no adb log".into())
     }
 }

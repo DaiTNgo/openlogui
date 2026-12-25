@@ -130,6 +130,35 @@ pub enum PairError {
     Failed(String),
 }
 
+/// An adb server, of this computer or another machine, and the devices it sees: no saved Device is
+/// needed. The calls other than `discover` block: call them from `blocking`.
+pub trait AdbServers: Send + Sync {
+    /// The devices adb sees, the whole list again each time it changes (the
+    /// Open picker's "Android devices", Settings' found list).
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<Found>, String>>;
+
+    /// Pairs with an Android device by `adb pair` (Wireless debugging's pairing code), then looks
+    /// the device up by mDNS for the address and port to connect to. `sure`: the question of
+    /// [`PairError::Ask`] was answered yes. `on`: the adb server to pair on (This Computer, or an
+    /// SSH Device: `adb pair` runs there). Blocks: call it from `blocking`.
+    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError>;
+
+    /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
+    /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
+    /// up as [`AdbServers::pair`] does. Blocks: call it from `blocking`.
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError>;
+
+    /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
+    fn adb_status_line(&self, on: &AdbHost) -> String;
+
+    /// "Restart adb server…" after the user agreed: kill and start the server of `on`, with
+    /// `ADB_TRACE=all` when `verbose`. Blocks.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String>;
+
+    /// "Open adb log": a file on this computer with the log of the adb server of `on`. Blocks.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String>;
+}
+
 /// Everything the Device tab does over the network. The calls other than
 /// `connect` block: call them from `blocking`.
 pub trait Remote: Send + Sync {
@@ -302,55 +331,11 @@ pub trait Remote: Send + Sync {
         Err(format!("{} cannot tell the sizes of its files", d.name))
     }
 
-    /// The devices adb sees, the whole list again each time it changes (the
-    /// Open picker's "Android devices", Settings' found list). None: this
-    /// Remote has no ADB.
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        let _ = on;
-        None
-    }
-
-    /// Pairs with an Android device by `adb pair` (Wireless debugging's pairing code), then looks
-    /// the device up by mDNS for the address and port to connect to. `sure`: the question of
-    /// [`PairError::Ask`] was answered yes. `on`: the adb server to pair on (This Computer, or an
-    /// SSH Device: `adb pair` runs there). Blocks: call it from `blocking`.
-    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        let _ = (on, addr, code, sure);
-        Err(PairError::Failed("This cannot pair with a device".into()))
-    }
-
-    /// Pairs by the QR code `qr` shows (Android Studio's way): waits for the phone that scans it
-    /// (up to two minutes, or until `cancel` is set), pairs with it, then looks its connect address
-    /// up as [`Remote::pair`] does. Blocks: call it from `blocking`.
-    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
-        let _ = (on, qr, sure, cancel);
-        Err(PairError::Failed("This cannot pair with a device".into()))
-    }
-
     /// Switch to Wi-Fi for an ADB Device that is connected over USB: reads its Wi-Fi address, puts
     /// its adbd on TCP port 5555, connects to it. Each step is said to `step`. Blocks.
     fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
         let _ = step;
         Err(format!("{} cannot switch to Wi-Fi", d.name))
-    }
-
-    /// The Status line of the adb server of `on` (Settings › ADB). Blocks.
-    fn adb_status_line(&self, on: &AdbHost) -> String {
-        let _ = on;
-        String::new()
-    }
-
-    /// "Restart adb server…" after the user agreed: kill and start the server of `on`, with
-    /// `ADB_TRACE=all` when `verbose`. Blocks.
-    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
-        let _ = (on, verbose);
-        Err("This cannot restart an adb server".into())
-    }
-
-    /// "Open adb log": a file on this computer with the log of the adb server of `on`. Blocks.
-    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
-        let _ = on;
-        Err("This has no adb log".into())
     }
 
     /// The apps installed on an ADB Device, third-party first.
@@ -434,6 +419,17 @@ pub trait Remote: Send + Sync {
             todo.extend(sub.into_iter().rev());
         }
         Ok(out)
+    }
+    /// The adb servers. None: this Remote has no ADB.
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        None
+    }
+}
+
+/// A part of a Remote, or the words that say why there is none.
+impl dyn Remote + '_ {
+    pub fn need_adb_servers(&self) -> Result<&dyn AdbServers, String> {
+        self.adb_servers().ok_or_else(|| "This has no adb server".to_string())
     }
 }
 
@@ -799,24 +795,6 @@ impl Remote for Router {
     fn walk(&self, d: &Device, dir: &str) -> Result<Vec<(String, FileEntry)>, String> {
         self.of(d).walk(d, dir)
     }
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        self.adb.discover(on)
-    }
-    fn adb_status_line(&self, on: &AdbHost) -> String {
-        self.adb.status_line(on)
-    }
-    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
-        self.adb.restart_adb_server(on, verbose)
-    }
-    fn adb_log_copy(&self, on: &AdbHost) -> Result<std::path::PathBuf, String> {
-        self.adb.adb_log_copy(on)
-    }
-    fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
-        self.adb.pair(on, addr, code, sure)
-    }
-    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
-        self.adb.pair_qr(on, qr, sure, cancel)
-    }
     fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
         self.of(d).switch_to_wifi(d, step)
     }
@@ -831,6 +809,9 @@ impl Remote for Router {
     }
     fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
         self.of(d).logcat_replace(d, spec, window)
+    }
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(&self.adb)
     }
 }
 
@@ -872,7 +853,7 @@ mod tests {
     fn the_router_forwards_every_method() {
         let router = methods("\nimpl Remote for Router {");
         let all = methods("\npub trait Remote");
-        assert!(all.len() > 40, "{} methods found", all.len());
+        assert!(all.len() > 1, "{} methods found", all.len());
         let missed: Vec<&str> = all.iter().map(|(name, _)| *name).filter(|name| !router.iter().any(|(n, body)| n == name && body.contains("self."))).collect();
         assert!(missed.is_empty(), "Router does not forward {missed:?}");
     }

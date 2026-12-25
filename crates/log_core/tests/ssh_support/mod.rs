@@ -3,7 +3,7 @@
 //! between the app and the sshd that can break.
 #![allow(dead_code)]
 
-use log_core::device::{ConnEvent, Device, Remote, SshRemote, Store};
+use log_core::device::{ConnEvent, Device, Remote, Router, SshRemote, Store};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::remote::{Gate, MemorySecrets};
 use std::io::{Read, Write};
@@ -79,6 +79,11 @@ impl Sshd {
 
 pub fn remote() -> SshRemote {
     SshRemote::guarded(Arc::new(MemorySecrets::default()), Gate::default())
+}
+
+/// What the app connects with, as `remote`.
+pub fn router() -> Router {
+    Router::guarded(Arc::new(MemorySecrets::default()), Gate::default())
 }
 
 pub fn connect(remote: &SshRemote, d: &Device) -> Result<(), String> {

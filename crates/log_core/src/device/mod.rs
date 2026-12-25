@@ -27,7 +27,7 @@ mod fake_shell;
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
 pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
-    CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
+    CANCELLED, AdbServers, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
 pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;

@@ -723,48 +723,6 @@ impl Remote for AdbRemote {
         })
     }
 
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
-        let (tx, rx) = mpsc::unbounded_channel();
-        let server = self.server_of(on);
-        let program = program_setting();
-        let watch_only = !on.is_local();
-        self.rt.spawn(async move {
-            // This Computer's server is started when none runs; another server is only watched:
-            // the picker never starts adb on a machine, nor connects an SSH Device by itself.
-            if !watch_only {
-                if let Err(e) = adb::live::ensure_server(&server, program).await {
-                    let _ = tx.send(Err(e.message()));
-                    return;
-                }
-            }
-            loop {
-                match adb::Tracker::start(&server).await {
-                    Ok(mut t) => loop {
-                        match t.next().await {
-                            Ok(list) => {
-                                if tx.send(Ok(list)).is_err() {
-                                    return;
-                                }
-                            }
-                            Err(_) => break,
-                        }
-                    },
-                    Err(e) => {
-                        if tx.send(Err(e.to_string())).is_err() {
-                            return;
-                        }
-                    }
-                }
-                // The server went away: look again in a second.
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                if tx.is_closed() {
-                    return;
-                }
-            }
-        });
-        Some(rx)
-    }
-
     /// The device left adb's list or stopped being ready (its session's
     /// watcher on `track-devices-l` closed it); at once when not connected.
     /// Watched on the adb runtime; the future handed back only waits for
@@ -803,6 +761,65 @@ impl Remote for AdbRemote {
         // fails there ("<pkg> is not installed on <device>").
         self.session(d)?;
         Ok(replace_with(d, spec, window))
+    }
+
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let s = self.session(d)?;
+        if s.found.reach != adb::Reach::Usb {
+            return Err(format!("{} is not connected over USB", d.name));
+        }
+        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
+        let said = adb::tcpip::result_words(&d.name, &done);
+        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    }
+
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
+        let s = self.session(d)?;
+        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    }
+}
+
+impl AdbServers for AdbRemote {
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<Found>, String>> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let server = self.server_of(on);
+        let program = program_setting();
+        let watch_only = !on.is_local();
+        self.rt.spawn(async move {
+            // This Computer's server is started when none runs; another server is only watched:
+            // the picker never starts adb on a machine, nor connects an SSH Device by itself.
+            if !watch_only {
+                if let Err(e) = adb::live::ensure_server(&server, program).await {
+                    let _ = tx.send(Err(e.message()));
+                    return;
+                }
+            }
+            loop {
+                match adb::Tracker::start(&server).await {
+                    Ok(mut t) => loop {
+                        match t.next().await {
+                            Ok(list) => {
+                                if tx.send(Ok(list)).is_err() {
+                                    return;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    },
+                    Err(e) => {
+                        if tx.send(Err(e.to_string())).is_err() {
+                            return;
+                        }
+                    }
+                }
+                // The server went away: look again in a second.
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if tx.is_closed() {
+                    return;
+                }
+            }
+        });
+        rx
     }
 
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
@@ -863,19 +880,18 @@ impl Remote for AdbRemote {
         self.pair(on, &format!("{host}:{port}"), qr.password(), true)
     }
 
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        let s = self.session(d)?;
-        if s.found.reach != adb::Reach::Usb {
-            return Err(format!("{} is not connected over USB", d.name));
-        }
-        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
-        let said = adb::tcpip::result_words(&d.name, &done);
-        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.status_line(on)
     }
 
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        let s = self.session(d)?;
-        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    /// The method of the same name in `adb_server.rs`.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        AdbRemote::restart_adb_server(self, on, verbose)
+    }
+
+    /// The method of the same name in `adb_server.rs`.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<PathBuf, String> {
+        AdbRemote::adb_log_copy(self, on)
     }
 }
 

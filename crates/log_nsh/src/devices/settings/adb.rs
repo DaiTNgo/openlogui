@@ -118,7 +118,7 @@ pub(super) fn adb_section(v: View, w: Ws, n: &str) -> View {
         std::rc::Rc::new(move || {
             found.set(None);
             let on = draft(w, &name).map(|d| d.adb_server).unwrap_or_default();
-            if let Some(mut rx) = log_core::device::remote().discover(&on) {
+            if let Some(mut rx) = log_core::device::remote().adb_servers().map(|a| a.discover(&on)) {
                 let name = name.clone();
                 w.root.run(|| {
                     spawn(async move {

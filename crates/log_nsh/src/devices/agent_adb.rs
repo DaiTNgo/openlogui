@@ -107,7 +107,7 @@ pub(super) fn pair(cx: &Ctx) -> Result<Value, String> {
     w.root.run(|| {
         spawn(async move {
             use log_core::device::PairError;
-            let r = blocking(move || log_core::device::remote().pair(&on, &addr, &code, false)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
+            let r = blocking(move || log_core::device::remote().need_adb_servers().map_err(PairError::Failed)?.pair(&on, &addr, &code, false)).await.unwrap_or_else(|e| Err(PairError::Failed(e.to_string())));
             answer(
                 slot,
                 match r {
@@ -143,7 +143,7 @@ pub(super) fn restart_server(cx: &Ctx) -> Result<Value, String> {
     let (w, name, on) = (cx.w, d.name.clone(), d.adb_server.clone());
     w.root.run(|| {
         spawn(async move {
-            let r = blocking(move || log_core::device::remote().restart_adb_server(&on, verbose)).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = blocking(move || log_core::device::remote().need_adb_servers()?.restart_adb_server(&on, verbose)).await.unwrap_or_else(|e| Err(e.to_string()));
             answer(slot, r.map(|()| json!({ "device": name, "restarted": true, "verbose": verbose, "note": "devices are found again in a moment" })));
         })
     });

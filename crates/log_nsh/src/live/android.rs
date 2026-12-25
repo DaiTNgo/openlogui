@@ -75,7 +75,7 @@ pub fn install(w: Ws) {
         if !w.pk.open().get() || a.tracking.get_untracked() {
             return;
         }
-        let Some(mut rx) = log_core::device::remote().discover(&log_core::device::AdbHost::Local) else { return };
+        let Some(mut rx) = log_core::device::remote().adb_servers().map(|a| a.discover(&log_core::device::AdbHost::Local)) else { return };
         a.tracking.set(true);
         spawn(async move {
             while let Some(list) = rx.recv().await {
@@ -98,7 +98,7 @@ pub fn install(w: Ws) {
             if a.tracking_others.with_untracked(|t| t.contains(&key)) {
                 continue;
             }
-            let Some(mut rx) = log_core::device::remote().discover(&on) else { continue };
+            let Some(mut rx) = log_core::device::remote().adb_servers().map(|a| a.discover(&on)) else { continue };
             a.tracking_others.update(|t| {
                 t.insert(key.clone());
             });
