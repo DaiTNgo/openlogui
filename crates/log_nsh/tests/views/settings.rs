@@ -894,6 +894,42 @@ fn the_palettes_keyboard_button_waits_for_the_commands_new_shortcut() {
     assert!(texts(&app).iter().any(|t| t.contains("now runs Workspace: Keymap")), "{:?}", texts(&app));
     std::fs::remove_file(dir().join("config/keymap.json")).unwrap();
 
+    // A key another command has is heard, and does not run it (Ctrl+P would open Open Files).
+    app.press("id:set-page-keys").unwrap();
+    settle(&mut app, 300);
+    retype(&mut app, "id:keys-search", "keymap");
+    app.press("id:key-app.keymap").unwrap();
+    settle(&mut app, 300);
+    app.press_key("mod+p").unwrap();
+    settle(&mut app, 300);
+    assert!(texts(&app).iter().any(|t| t.contains("now runs Workspace: Keymap — Workspace: Open Files… no longer has it")), "{:?}", texts(&app));
+    assert!(has(&app, "User"), "{:?}", texts(&app));
+
+    // ↺ puts it back, and does not start a recording of its row.
+    app.press("id:key-app.keymap-reset").unwrap();
+    settle(&mut app, 300);
+    assert!(has(&app, "Workspace: Keymap is back to its default."), "{:?}", texts(&app));
+    assert!(!there(&app, "id:key-app.keymap-reset") && !has(&app, "Press keys…  Esc cancels"));
+
+    // The page writes keys as the computer the test runs on does.
+    let ctrl_o = if cfg!(target_os = "macos") { "⌘O" } else { "Ctrl+O" };
+    // Search by pressing keys: the whole Shortcut, in quotes; Esc gives the keys back to the app.
+    app.press("id:keys-find").unwrap();
+    settle(&mut app, 300);
+    app.press_key("mod+o").unwrap();
+    settle(&mut app, 300);
+    assert_eq!(app.screen().input_text("id:keys-search"), Ok(Some(format!("\"{ctrl_o}\"").as_str())));
+    assert!(there(&app, "id:key-log_space.new") && !there(&app, "id:key-workspace.quick_connect"), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 300);
+    app.clear("id:keys-search").unwrap();
+    app.press("id:key-log_space.new-more").unwrap();
+    settle(&mut app, 200);
+    app.choose_menu_item(&format!("Remove {ctrl_o}")).unwrap();
+    settle(&mut app, 300);
+    assert!(texts(&app).iter().any(|t| *t == format!("{ctrl_o} no longer runs Workspace: Open Files….")), "{:?}", texts(&app));
+    std::fs::remove_file(dir().join("config/keymap.json")).unwrap();
+
     // A command the Keymap does not have says so, and nothing waits.
     from_palette(&mut app, "theme", "id:pal-rebind-theme-select");
     assert!(has(&app, "That command has no shortcut to change here."), "{:?}", texts(&app));
@@ -1001,11 +1037,10 @@ fn the_keymap_columns_never_lie_over_each_other() {
     for width in [1400.0, 960.0, 720.0] {
         narrow(&mut app, width);
         for id in ["app.settings", "search.prev_match"] {
-            let [name, cmd, keys, source] = ["name", "id", "keys", "source"].map(|part| format!("key-{id}-{part}"));
-            assert!(right(&app, &name) <= left(&app, &cmd) + 0.5, "{width} {id}: the id is over the name");
+            let [name, keys, source] = ["name", "keys", "source"].map(|part| format!("key-{id}-{part}"));
             let side_by_side = width > 1000.0;
             if side_by_side {
-                assert!(right(&app, &cmd) <= left(&app, &keys) + 0.5, "{width} {id}: the shortcut is over the id");
+                assert!(right(&app, &name) <= left(&app, &keys) + 0.5, "{width} {id}: the shortcut is over the name");
             } else {
                 assert!(top(&app, &keys) >= bottom(&app, &name) - 0.5, "{width} {id}: the shortcut is under the name");
             }
@@ -1075,8 +1110,7 @@ fn the_pages_say_little_about_themselves() {
     }
     app.press("id:set-page-keys").unwrap();
     settle(&mut app, 300);
-    assert!(has(&app, "Terminal Commands keep their key in commands.toml."), "{:?}", texts(&app));
-    assert!(has(&app, "Click a row, then press the new shortcut."), "{:?}", texts(&app));
+    assert!(has(&app, "Click a command, then press its new shortcut. Terminal Commands keep theirs in commands.toml."), "{:?}", texts(&app));
     retype(&mut app, "id:settings-search", "window");
     assert!(!says(&app, "Settings of every page"), "{:?}", texts(&app));
 }

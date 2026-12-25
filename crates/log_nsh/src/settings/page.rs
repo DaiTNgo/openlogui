@@ -44,9 +44,11 @@ const HEAD_H: f32 = TITLE_H + sp::SM + 2.0 * ABOUT_LINE_H;
 /// A number field, and the unit after it (wide enough for "lines").
 pub(crate) const NUMBER_W: f32 = 110.0;
 pub(crate) const UNIT_W: f32 = 38.0;
-/// The Keymap table's Shortcut and Source columns.
-pub(crate) const KEYS_W: f32 = 150.0;
-pub(crate) const SOURCE_W: f32 = 70.0;
+/// The Keymap table's Shortcut and Source columns; the Source has ↺ and ⋯ at its end.
+pub(crate) const KEYS_W: f32 = 200.0;
+/// The Shortcuts under the name: they and the Source fit one line of the narrowest page.
+pub(crate) const KEYS_STACKED_W: f32 = 150.0;
+pub(crate) const SOURCE_W: f32 = 112.0;
 
 fn compact_at(width: f32) -> bool {
     width < COMPACT_W

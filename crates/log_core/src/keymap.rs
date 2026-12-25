@@ -149,6 +149,11 @@ impl Command {
         self.meta(MAC).1
     }
 
+    /// The Shortcuts it has on this system until the user changes them.
+    pub fn default_shortcuts(self) -> Vec<Shortcut> {
+        self.defaults(MAC)
+    }
+
     /// The Shortcuts it has until the user changes them, the one shown in menus and tooltips first.
     fn defaults(self, mac: bool) -> Vec<Shortcut> {
         self.meta(mac).2.iter().filter_map(|s| Shortcut::parse_on(s, mac)).collect()
@@ -453,6 +458,24 @@ impl Keymap {
         self.set(command, list);
         Ok(previous)
     }
+
+    /// Give `command` `shortcut` in place of all it had; else as [`Keymap::add`].
+    pub fn replace(&mut self, command: Command, shortcut: Shortcut) -> Result<Option<Command>, AssignError> {
+        let previous = self.add(command, shortcut.clone())?;
+        self.set(command, vec![shortcut]);
+        Ok(previous)
+    }
+
+    /// Take `shortcut` from `command`.
+    pub fn remove(&mut self, command: Command, shortcut: &Shortcut) {
+        let rest = self.shortcuts(command).into_iter().filter(|s| s != shortcut).collect();
+        self.set(command, rest);
+    }
+
+    /// Put `command` back to its defaults. One the user gave to another Command stays there.
+    pub fn reset(&mut self, command: Command) {
+        self.changed.remove(command.id());
+    }
 }
 
 #[cfg(test)]
@@ -567,6 +590,26 @@ mod tests {
         assert_eq!(keymap.shortcuts(Command::GoNextWarning), vec![sc("w")]);
         assert_eq!(keymap.command_for(&sc("u")), Some(Command::ZoomIn));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_command_loses_one_shortcut_or_gets_one_in_place_of_all_and_goes_back() {
+        let mut keymap = Keymap::default();
+        keymap.remove(Command::GoNextError, &sc("e"));
+        assert_eq!(keymap.shortcuts(Command::GoNextError), vec![sc("f8")]);
+        assert!(!keymap.is_default(Command::GoNextError));
+
+        assert_eq!(keymap.replace(Command::GoNextError, sc("r")), Ok(Some(Command::GoNextBreak)));
+        assert_eq!(keymap.shortcuts(Command::GoNextError), vec![sc("r")]);
+        assert_eq!(keymap.replace(Command::GoNextError, sc("escape")), Err(AssignError::Fixed));
+        assert_eq!(keymap.shortcuts(Command::GoNextError), vec![sc("r")], "a refused key changes nothing");
+
+        // `r` stays with the Command the user gave it to until that one goes back too.
+        keymap.reset(Command::GoNextBreak);
+        assert!(keymap.shortcuts(Command::GoNextBreak).is_empty());
+        keymap.reset(Command::GoNextError);
+        assert_eq!(keymap, Keymap::default());
+        assert_eq!(keymap.shortcuts(Command::GoNextBreak), vec![sc("r")]);
     }
 
     #[test]
