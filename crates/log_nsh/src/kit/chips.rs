@@ -14,7 +14,7 @@ use crate::size;
 /// A compact status or tag chip (`rounded_md`, `px_1p5()`, `text_xs()`) in `fg` on `bg`.
 pub(crate) fn chip(text_: impl IntoReactive<SharedString>, fg: impl Into<AdaptiveColor>, bg: impl Into<AdaptiveColor>) -> View {
     view()
-        .h(px(size::BADGE_H))
+        .h(px(size::text_h(size::BADGE_H)))
         .flex_none()
         .flex_row()
         .items_center()
@@ -33,8 +33,8 @@ pub(crate) fn count_badge(count: impl Fn() -> usize + 'static, id: &'static str)
         move || n.get() > 0,
         move || {
             view()
-                .h(px(size::COUNT_BADGE_H))
-                .min_w(px(size::COUNT_BADGE_H))
+                .h(px(size::text_h(size::COUNT_BADGE_H)))
+                .min_w(px(size::text_h(size::COUNT_BADGE_H)))
                 .flex_row()
                 .items_center()
                 .justify_center()
@@ -49,7 +49,7 @@ pub(crate) fn count_badge(count: impl Fn() -> usize + 'static, id: &'static str)
 
 /// The muted pill alone (a tag, a chosen value).
 fn pill(content: impl IntoElement) -> View {
-    view().flex_row().items_center().gap_1().h(px(size::BTN_SM)).px_2().rounded_full().bg(theme().muted).child(content)
+    view().flex_row().items_center().gap_1().h(px(size::text_h(size::BTN_SM))).px_2().rounded_full().bg(theme().muted).child(content)
 }
 
 /// A [`pill`] with a × after `content`; `remove_label` is what screen readers say of the ×.

@@ -26,11 +26,11 @@ pub(crate) enum FieldSize {
 
 impl FieldSize {
     fn height(self) -> f32 {
-        match self {
+        size::text_h(match self {
             FieldSize::Small => size::BTN_SM,
             FieldSize::Medium => size::ROW_H,
             FieldSize::Large => size::FIELD_H,
-        }
+        })
     }
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn dock_filter(id: impl AsRef<str>, label: &'static str, typed: Signa
 /// A field of several lines, `rows` high at first; it grows with its text.
 pub(crate) fn text_area(rows: u32) -> Input {
     // Padding and both edges around the lines.
-    let min = rows as f32 * size::LINE_MONO + 2.0 * sp::SM + 2.0;
+    let min = rows as f32 * size::text_h(size::LINE_MONO) + 2.0 * sp::SM + 2.0;
     framed(text_input()).multiline(true).min_h(px(min)).py_1p5().line_height(px(size::LINE_MONO))
 }
 

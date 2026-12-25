@@ -222,7 +222,7 @@ pub(crate) fn guide_line(id: &str, x: impl Fn() -> f32 + 'static, label_top: f32
         .absolute()
         .left_1p5()
         .top(px(label_top))
-        .h(px(size::BADGE_H))
+        .h(px(size::text_h(size::BADGE_H)))
         .px_1p5()
         .flex_row()
         .items_center()

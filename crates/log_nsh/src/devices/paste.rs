@@ -164,14 +164,14 @@ fn preview(data: &str) -> View {
     let list = nsh_core::element::list(move || count, move |at| {
         let text = text.clone();
         let line = mono(move || SharedString::from(text.get(at.index()).cloned().unwrap_or_default()));
-        view().min_h(px(size::LINE_MONO)).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
+        view().min_h(px(size::text_h(size::LINE_MONO))).child(line.text_xs().whitespace_normal().text_color(theme().fg_2()))
     })
-    .estimated_item_size(px(size::LINE_MONO))
+    .estimated_item_size(px(size::text_h(size::LINE_MONO)))
     .content_padding_x(px(sp::MD))
     .content_padding_top(px(sp::SM))
     .content_padding_bottom(px(sp::SM))
     .size_full();
-    let high = rows.min(ROWS as f32) * size::LINE_MONO + 2.0 * sp::SM;
+    let high = rows.min(ROWS as f32) * size::text_h(size::LINE_MONO) + 2.0 * sp::SM;
     view().h(px(high)).child(compact_card().flex_1().label("Text to paste").test_id("dev-paste-text").child(list))
 }
 

@@ -119,7 +119,7 @@ pub(super) fn trace_list(w: Ws, tab: Tab) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::ROW_H * 2.0))
+    .estimated_item_size(px(size::text_h(size::ROW_H * 2.0)))
     .empty(
         empty_state("No trace matches the filter.", NoteTone::Hint, "otel-no-match", vec![link_btn("Clear the filter", "otel-no-match-clear").on_press(move || tab.filter.set(ListFilter::default()))]),
     )

@@ -176,7 +176,7 @@ impl AccordionCard {
             let (said, said_shown, why) = (said.clone(), said.clone(), why.clone());
             let count_id = format!("{head_id}-on");
             let trigger = accordion_trigger()
-                .h(px(size::ROW_H))
+                .h(px(size::text_h(size::ROW_H)))
                 .relative()
                 .flex_row()
                 .items_center()
@@ -217,7 +217,7 @@ impl AccordionCard {
                 // Over the whole head, inside the trigger, so a press still reaches it.
                 .child(when(move || locked_tip(), move || view().absolute().inset_0().tooltip(tip_wrapped(why.clone()))));
             let mut head = view()
-                .h(px(size::ROW_H))
+                .h(px(size::text_h(size::ROW_H)))
                 .flex_row()
                 .items_center()
                 .gap_1()

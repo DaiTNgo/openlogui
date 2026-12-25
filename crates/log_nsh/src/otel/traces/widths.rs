@@ -84,6 +84,6 @@ pub(super) fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'sta
 pub(super) fn guide(tab: Tab) -> impl IntoElement {
     when(move || tab.held.with(|h| h.is_some()), move || {
         let s = tab.held.with_untracked(|h| h.map_or(Split::List, |h| h.split));
-        guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::ROW_H + sp::SM, move || tab.guide.get())
+        guide_line("otel-split-guide", move || split_x(tab, s, tab.guide.get()), size::text_h(size::ROW_H) + sp::SM, move || tab.guide.get())
     })
 }

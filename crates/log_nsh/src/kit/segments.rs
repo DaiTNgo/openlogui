@@ -168,7 +168,7 @@ fn cell(
             r = ComponentBuilder::tooltip(r, crate::kit::overlay::tip_wrapped(help));
         }
     }
-    let mut cell = view().h(px(height)).flex_none().flex_row().child(r);
+    let mut cell = view().h(px(size::text_h(height))).flex_none().flex_row().child(r);
     if let Some(why) = why_off {
         cell = cell.tooltip(crate::kit::overlay::tip(why));
     }
@@ -228,7 +228,7 @@ fn pill(label: SharedString, id: String, on: Rc<dyn Fn() -> bool>, pick: Option<
         }
     }
     let mut pill = view()
-        .h(px(size::BTN_SM))
+        .h(px(size::text_h(size::BTN_SM)))
         .flex_row()
         .flex_shrink(1.0)
         .min_w(px(0.0))

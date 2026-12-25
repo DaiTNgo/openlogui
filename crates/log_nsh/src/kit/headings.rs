@@ -39,7 +39,7 @@ pub(crate) fn labelled_row(label: impl IntoReactive<SharedString>, label_w: f32,
     view()
         .flex_row()
         .items_center()
-        .min_h(px(size::SMALL_BAR_H))
+        .min_h(px(size::text_h(size::SMALL_BAR_H)))
         .child(ui(label).w(px(label_w)).flex_none().text_xs().text_color(theme().muted_foreground))
         .child(view().flex_1().min_w(px(0.0)).child(control))
 }

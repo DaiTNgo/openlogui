@@ -125,6 +125,18 @@ pub(crate) mod size {
     pub const DIALOG_PAD: f32 = 18.0;
     /// From the window's top to a dialog.
     pub const DIALOG_TOP: f32 = 120.0;
+
+    /// The height of a box that holds text, `h` at the usual text size: it grows with the text above that
+    /// (WCAG 1.4.4), and never gets smaller. Every fixed height of a bar, row, field, button or chip with text
+    /// goes through it, and so does what is worked out from one (`estimated_item_size`, a page of rows, a drop
+    /// target). Not for a box with no text (an icon's slot, a dot, a rule), nor for `line_height`: nsh grows that.
+    ///
+    /// Reactive and engine thread only, as `data_font::scale`. A window builds its content again when the text
+    /// size changes (`lib.rs`), so a height may be read once, where the box is built.
+    pub fn text_h(h: f32) -> f32 {
+        let scale = crate::kit::data_font::scale();
+        if scale <= 1.0 { h } else { (h * scale).round() }
+    }
 }
 
 /// Font facts the text builders (`text_xs()`, `text_sm()`) cannot say: widths

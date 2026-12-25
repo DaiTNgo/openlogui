@@ -47,8 +47,8 @@ fn dragged(start: f32, dx: f32, (lo, hi): (f32, f32)) -> f32 {
 pub(super) fn list_min_h(under: bool, hidden: bool) -> f32 {
     match (under, hidden) {
         (false, _) => 0.0,
-        (true, false) => (ROWS_KEPT + 1.0) * size::ROW_H + sp::XXS,
-        (true, true) => (ROWS_KEPT + 2.0) * size::ROW_H + sp::SM,
+        (true, false) => (ROWS_KEPT + 1.0) * size::text_h(size::ROW_H) + sp::XXS,
+        (true, true) => (ROWS_KEPT + 2.0) * size::text_h(size::ROW_H) + sp::SM,
     }
 }
 
@@ -90,7 +90,7 @@ pub(super) fn splitter(tab: Tab) -> View {
 /// While the splitter is held: the line where the details would start, with the width it stands for.
 pub(super) fn guide(tab: Tab) -> impl IntoElement {
     when(move || tab.split.get().is_some(), move || {
-        guide_line("patterns-split-guide", move || tab.width.get() - tab.guide.get(), size::ROW_H + sp::SM, move || tab.guide.get())
+        guide_line("patterns-split-guide", move || tab.width.get() - tab.guide.get(), size::text_h(size::ROW_H) + sp::SM, move || tab.guide.get())
     })
 }
 

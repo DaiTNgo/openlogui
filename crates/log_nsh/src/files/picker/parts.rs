@@ -135,7 +135,7 @@ pub fn options_button(w: Ws) -> View {
 /// The foot of the picker: the sentence, then its buttons, over its menus.
 pub fn foot(sentence: View, buttons: Vec<View>) -> View {
     let mut row = view()
-        .h(px(FOOT_H))
+        .h(px(size::text_h(FOOT_H)))
         .flex_none()
         .flex_row()
         .items_center()

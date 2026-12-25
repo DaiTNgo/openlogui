@@ -99,14 +99,14 @@ pub(super) fn time_band(w: Ws) -> View {
         let (plain, with_break) = wide.get();
         let strip = view().flex_none().px_2().py_1().bg(theme().muted).border_b(px(1.0)).border_color(theme().border).test_id("time-band");
         if if live { with_break } else { plain } {
-            return rows.into_iter().fold(strip.flex_row().items_center().gap_x_3().h(px(ROW_H + 9.0)), |v, s| v.child(band_item(w, s, false)));
+            return rows.into_iter().fold(strip.flex_row().items_center().gap_x_3().h(px(size::text_h(ROW_H) + 9.0)), |v, s| v.child(band_item(w, s, false)));
         }
         let slots: &[&[Kind]] = &[&[Kind::Prev], &[Kind::Module, Kind::Process], &[Kind::Next], &[Kind::First], &[Kind::Break]];
         slots.iter().take(if live { 5 } else { 4 }).fold(strip.gap(px(1.0)), |v, kinds| {
             let item = rows.iter().position(|s| kinds.contains(&s.kind)).map(|i| rows.remove(i));
             v.child(match item {
                 Some(s) => band_item(w, s, true),
-                None => view().h(px(ROW_H)),
+                None => view().h(px(size::text_h(ROW_H))),
             })
         })
     }))
@@ -177,7 +177,7 @@ fn band_item(w: Ws, s: Since, stacked: bool) -> View {
     let row = view()
         .flex_row()
         .items_center()
-        .h(px(ROW_H))
+        .h(px(size::text_h(ROW_H)))
         .min_w(px(0.0))
         .gap_x_1p5()
         .px_1p5()

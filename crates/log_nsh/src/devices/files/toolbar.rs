@@ -31,7 +31,7 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         let adb = is_adb(devs, &n);
         let nin = n.clone();
         view()
-            .h(px(size::TITLE_BAR_H))
+            .h(px(size::text_h(size::TITLE_BAR_H)))
             .flex_none()
             .flex_row()
             .items_center()

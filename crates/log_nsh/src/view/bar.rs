@@ -34,7 +34,7 @@ const HISTORY_W: f32 = 420.0;
 fn field_frame() -> View {
     view()
         .relative()
-        .h(px(size::FIELD_H))
+        .h(px(size::text_h(size::FIELD_H)))
         .flex_row()
         .items_center()
         .gap_1()
@@ -206,7 +206,7 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
                 // A `BTN_SM`-high slot, the key cap in its middle: its edge as far
                 // from the border as the clock's stroke at the other end.
                 let slot = view()
-                    .h(px(size::BTN_SM))
+                    .h(px(size::text_h(size::BTN_SM)))
                     .flex_none()
                     .flex_row()
                     .items_center()
@@ -238,7 +238,7 @@ fn go_to_field(w: Ws, compact: Memo<bool>, bar_w: Signal<f32>) -> View {
         .relative()
         .flex_row()
         .items_center()
-        .h(px(size::FIELD_H))
+        .h(px(size::text_h(size::FIELD_H)))
         .w(move || Length::from(px(if compact.get() { size::BTN } else { GO_TO_W })))
         .min_w(move || Length::from(px(if compact.get() { size::BTN } else { GO_TO_MIN_W })))
         .flex_shrink(1.0)
@@ -517,7 +517,7 @@ pub fn view_bar(w: Ws) -> ToolbarElement {
     let gap = move || Length::from(px(if tight.get() { sp::XS } else { sp::LG }));
     let bar = toolbar()
         .accessibility_label("View Bar")
-        .h(px(size::BAR_H))
+        .h(px(size::text_h(size::BAR_H)))
         .flex_none()
         .flex_row()
         .items_center()

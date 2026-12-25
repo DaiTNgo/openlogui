@@ -173,11 +173,11 @@ fn move_to(f: FontState, w: Ws, i: usize) {
         if group != Some(r.group) {
             group = Some(r.group);
             if r.group != Group::Default && r.group != Group::Typed {
-                y += OVERLAY_HEAD_H;
+                y += size::text_h(OVERLAY_HEAD_H);
             }
         }
         if k < i {
-            y += size::FIELD_H;
+            y += size::text_h(size::FIELD_H);
         }
     }
     f.scroll.scroll_to_offset(Points((y - LIST_H / 2.0).max(0.0)), false);

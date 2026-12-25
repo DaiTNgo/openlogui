@@ -250,7 +250,7 @@ pub fn App() -> impl IntoElement {
                                 view()
                                     .h_full()
                                     .flex_none()
-                                    .child(view().h(px(size::COL_HEADER_H)).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
+                                    .child(view().h(px(size::text_h(size::COL_HEADER_H))).flex_none().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border))
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
@@ -360,12 +360,16 @@ pub fn App() -> impl IntoElement {
         effect(move || window.opened(this.clone()));
         dynamic(move || if ready.get() { untracked(content_ready) } else { view() })
     };
-    let mut bar = TitleBarOptions::default();
-    bar.style = TitleBarStyle::Hidden;
-    bar.height = Some(px(size::TITLE_BAR_H));
-    let mut attrs = WindowAttributes::default();
-    attrs.title_bar = Some(bar);
-    attrs.min_size = Some(Some(size(px(size::WINDOW_MIN_W), px(size::WINDOW_MIN_H))));
+    // Read again when the text size changes: the system's controls keep the middle of the title bar.
+    let attrs = move || {
+        let mut bar = TitleBarOptions::default();
+        bar.style = TitleBarStyle::Hidden;
+        bar.height = Some(px(size::text_h(size::TITLE_BAR_H)));
+        let mut attrs = WindowAttributes::default();
+        attrs.title_bar = Some(bar);
+        attrs.min_size = Some(Some(size(px(size::WINDOW_MIN_W), px(size::WINDOW_MIN_H))));
+        attrs
+    };
     app_window()
         .id("main")
         .attributes(attrs)

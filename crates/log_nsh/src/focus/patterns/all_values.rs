@@ -185,7 +185,7 @@ pub(super) fn list_view(w: Ws, tab: Tab) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(size::BTN_SM))
+    .estimated_item_size(px(size::text_h(size::BTN_SM)))
     .empty(dynamic(move || {
         let text = if tab.all_read.with(Option::is_none) {
             "Reading the lines…"

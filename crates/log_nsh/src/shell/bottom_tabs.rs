@@ -39,7 +39,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .left(px(-sp::XS))
                 .right(px(-sp::XS))
                 .top(px(-sp::XXS))
-                .h(px(size::BTN_XS))
+                .h(px(size::text_h(size::BTN_XS)))
                 .px_1()
                 .rounded_sm()
                 .border_1()
@@ -185,7 +185,7 @@ const ROW_GAP: f32 = sp::SM;
 
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn ground() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
+    view().h(px(size::text_h(ROW_H))).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
 }
 
 /// The room the "All tabs" button takes in a box.
@@ -197,7 +197,7 @@ fn box_frame(w: Ws, k: FpTab) -> View {
         .flex_row()
         .items_stretch()
         .relative()
-        .h(px(TAB_H))
+        .h(px(size::text_h(TAB_H)))
         .border_t(px(1.0))
         .border_l(px(1.0))
         .border_r(px(1.0))

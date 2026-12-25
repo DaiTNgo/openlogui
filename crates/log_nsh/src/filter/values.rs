@@ -206,7 +206,7 @@ pub(crate) fn value_list(w: Ws, key: String, state: ListState) -> View {
         )
         .child(
             scroll()
-                .max_h(px(COLUMN_VALUES_MAX_H))
+                .max_h(px(size::text_h(COLUMN_VALUES_MAX_H)))
                 .test_id(&format!("{prefix}list-{key}"))
                 .child(view().px_1p5().pb_1().child(add_row).child(label).child(top_rows).child(line).child(rest_rows)),
         )

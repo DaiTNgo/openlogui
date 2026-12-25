@@ -113,7 +113,7 @@ fn card(w: Ws) -> View {
         .flex_row()
         .items_center()
         .gap_2()
-        .h(px(size::BTN_SM))
+        .h(px(size::text_h(size::BTN_SM)))
         .child(view().flex_1().min_w(px(0.0)).child(message_slot("name-dialog", move || w.dev.name_error.with(|e| e.as_ref().map(|(why, _)| why.clone())), || None)))
         .child(view().flex_none().child(free));
     dialog_card(size::DIALOG_SM)

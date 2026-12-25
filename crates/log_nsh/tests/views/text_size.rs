@@ -55,6 +55,7 @@ fn measures_follow_the_system_s_text_size_and_the_setting_multiplies_it() {
     let mut app = start(1.0);
     let usual = measures(&app);
     assert_eq!(usual[0], 22.0, "a row at the usual size");
+    assert_eq!(frame(&app, "titlebar").2, 34.0, "a bar at the usual size");
 
     // A change while the app runs is followed, there and back.
     system(&mut app, 1.5);
@@ -62,6 +63,7 @@ fn measures_follow_the_system_s_text_size_and_the_setting_multiplies_it() {
     assert_eq!(large[0], 33.0, "a row holds text half as large again");
     assert!(large[1] > usual[1] + 10.0, "the Gutter: {usual:?} -> {large:?}");
     assert!(large[2] > usual[2], "a column: {usual:?} -> {large:?}");
+    assert_eq!(frame(&app, "titlebar").2, 51.0, "a bar with text grows with it (`size::text_h`)");
     // The number is drawn inside its Gutter.
     let (x, wide, _) = frame(&app, "gutter-1");
     let (nx, nw, _) = frame(&app, "number-1");

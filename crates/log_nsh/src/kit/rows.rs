@@ -20,11 +20,11 @@ pub(crate) enum RowSize {
 
 impl RowSize {
     pub(crate) fn height(self) -> f32 {
-        match self {
+        size::text_h(match self {
             RowSize::Small => size::BTN_SM,
             RowSize::Medium => size::ROW_H,
             RowSize::Large => size::FIELD_H,
-        }
+        })
     }
 }
 
@@ -271,7 +271,7 @@ pub(crate) fn row_end(hot: impl Fn() -> bool + Clone + 'static, rest: View, acti
         .flex_row()
         .items_center()
         .justify_end()
-        .h(px(size::BTN_XS))
+        .h(px(size::text_h(size::BTN_XS)))
         .min_w(px(size::BTN_XS * 2.0))
         .child(rest.opacity(move || if resting() { 0.0_f32 } else { 1.0_f32 }))
         .child(actions.absolute().top(px(0.0)).right(px(0.0)).opacity(move || if hot() { 1.0_f32 } else { 0.0_f32 }))
@@ -296,7 +296,7 @@ pub(crate) fn share_row(id: impl AsRef<str>, share: f32, on: impl Fn() -> bool +
         .flex_row()
         .items_center()
         .gap_2()
-        .min_h(px(size::BTN_SM))
+        .min_h(px(size::text_h(size::BTN_SM)))
         .px_1p5()
         .rounded_sm()
         .border_1()

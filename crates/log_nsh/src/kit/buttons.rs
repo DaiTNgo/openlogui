@@ -153,7 +153,7 @@ pub(crate) enum BtnTone {
     Danger,
 }
 
-/// The height of a button: `BTN_XS`, `BTN_SM`, `BTN`, `ROW_H`, `SMALL_BAR_H`.
+/// The height of a button: `BTN_XS`, `BTN_SM`, `BTN`, `ROW_H`, `SMALL_BAR_H`. One with text grows with it ([`Btn::side`]).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum BtnSize {
     Xs,
@@ -620,6 +620,13 @@ impl Btn {
         self.content(v, &paint)
     }
 
+    /// How high it is, and how wide when it is square: with text in it, it grows with the text; an icon alone does not.
+    fn side(&self) -> f32 {
+        let side = self.box_size.unwrap_or(self.size.height());
+        let has_text = self.label.is_some() || self.badge.is_some() || self.secondary.is_some() || self.key.is_some();
+        if has_text { size::text_h(side) } else { side }
+    }
+
     /// Whether it has an edge and its own ground.
     fn solid(&self) -> bool {
         matches!(self.appearance, Appearance::Primary | Appearance::Secondary)
@@ -726,7 +733,7 @@ impl Btn {
     /// The box that keeps the look: size, ground, edge, hover, the tooltip and the dimmed state.
     fn outer(&self, paint: &BtnPaint) -> View {
         let (bg, hover_bg, hover_edge, on_bg, on_edge) = (paint.bg, paint.hover_bg, paint.hover_edge, paint.on_bg, paint.on_edge);
-        let side = self.box_size.unwrap_or(self.size.height());
+        let side = self.side();
         let mut v = if self.joined { view().h_full() } else { view().h(px(side)) }.flex_none().flex_row();
         if self.cut {
             // Never less than a square, with room for the "…".
@@ -1012,7 +1019,7 @@ impl SplitBtn {
         (action.joined, arrow.joined) = (true, true);
         let paint = action.paint();
         let filled = action.appearance == Appearance::Primary;
-        let v = view().h(px(action.size.height())).flex_none().flex_row().rounded_md().overflow_hidden();
+        let v = view().h(px(action.side())).flex_none().flex_row().rounded_md().overflow_hidden();
         let (v, line) = match paint.edge.filter(|_| !filled) {
             Some(edge) => (v.border_1().border_color(edge), edge),
             None => (v, theme().background),

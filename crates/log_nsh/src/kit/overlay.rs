@@ -178,7 +178,7 @@ fn menu_item_base(label: SharedString, id: &str, go: impl Fn() + 'static) -> Men
     menu_item()
         .flex_row()
         .items_center()
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .gap_2()
         .px_2p5()
         .cursor_pointer()
@@ -217,7 +217,7 @@ pub(crate) fn menu_row_with(label: impl Into<SharedString>, description: impl In
         l = l.font_weight(FontWeight::SEMIBOLD);
     }
     menu_item_base(label, id, go)
-        .h(px(size::LINE_SM + size::LINE_XS + sp::XS))
+        .h(px(size::text_h(size::LINE_SM + size::LINE_XS + sp::XS)))
         .destructive(danger)
         .disabled_style(|s| s.opacity(alpha::DISABLED))
         .accessibility_description(description.clone())

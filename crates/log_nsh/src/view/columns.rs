@@ -244,7 +244,7 @@ pub(crate) fn guide(pane: Pane) -> impl IntoElement {
         guide_line(
             id,
             move || s.resize.with(|r| r.as_ref().map_or(0.0, |r| r.left)) + s.guide_w.get(),
-            size::COL_HEADER_H + sp::SM,
+            size::text_h(size::COL_HEADER_H) + sp::SM,
             move || s.guide_w.get(),
         )
     })

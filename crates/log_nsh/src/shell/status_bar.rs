@@ -105,7 +105,7 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
             mono(move || SharedString::from(crate::search::position(w).unwrap_or_default())).mr_3().text_xs().text_color(theme().primary).test_id("match-pos")
         }))
         // The selected line or lines. It and the Δt grow leftwards, into the gap, so nothing after them moves.
-        .child(view().flex_none().min_w(px(1.0)).h(px(size::BTN_SM)).flex_row().items_center().label(said).test_id("info").child(when(move || chosen(false).is_some(), move || {
+        .child(view().flex_none().min_w(px(1.0)).h(px(size::text_h(size::BTN_SM))).flex_row().items_center().label(said).test_id("info").child(when(move || chosen(false).is_some(), move || {
             mono(move || SharedString::from(chosen(short_info.get()).unwrap_or_default())).text_xs().text_color(theme().muted_foreground).test_id("info-text")
         })))
         // The Δt between the lines of a Line Selection: its own item, the first to go.

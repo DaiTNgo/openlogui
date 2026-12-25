@@ -42,7 +42,7 @@ pub(super) fn sort_head(w: Ws, label: &'static str, key: SortKey, width: Option<
     let on = v.key == key;
     let arrow = if !on { "" } else if v.desc { " ↓" } else { " ↑" };
     let mut h = pressable()
-        .h(px(size::BTN))
+        .h(px(size::text_h(size::BTN)))
         .flex_row()
         .items_center()
         .rounded_sm()
@@ -118,7 +118,7 @@ pub(super) fn listing(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         let fv = devs.fview.get();
         let mut v = view().pb_1p5().test_id("dev-files");
         let mut head = view()
-            .h(px(size::BTN))
+            .h(px(size::text_h(size::BTN)))
             .flex_row()
             .items_center()
             .gap_1p5()

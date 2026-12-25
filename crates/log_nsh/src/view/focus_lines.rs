@@ -76,7 +76,7 @@ const NOTICE_TOP: f32 = 34.0;
 fn find_bar(w: Ws) -> View {
     let fp = w.fp;
     view()
-        .min_h(px(FIND_BAR_H))
+        .min_h(px(size::text_h(FIND_BAR_H)))
         .flex_none()
         .flex_row()
         .flex_wrap()
@@ -177,7 +177,7 @@ fn empty_notice(w: Ws) -> View {
     }));
     view()
         .absolute()
-        .top(px(NOTICE_TOP))
+        .top(px(size::text_h(NOTICE_TOP)))
         .left(px(0.0))
         .right(px(0.0))
         .child(empty_state(move || SharedString::from(empty_text(w).unwrap_or_default()), NoteTone::Hint, "fp-notice", vec![off]))

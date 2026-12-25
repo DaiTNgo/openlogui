@@ -213,7 +213,7 @@ pub(crate) fn row(list: ListRow, glyph: nsh_icon::Icon, glyph_c: AdaptiveColor, 
 
 /// A heading of the list (the folder listed, Recent, Devices).
 pub fn head(t: String) -> View {
-    view().h(px(size::ROW_H)).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
+    view().h(px(size::text_h(size::ROW_H))).flex_none().justify_end().pb_1().px_3p5().child(cap(t))
 }
 
 /// A file of this Mac in the list: ticked by a press; off (dimmed) when it cannot be followed.
@@ -304,7 +304,7 @@ pub(crate) fn local_list(w: Ws) -> View {
                 let (zp, is_open) = (e.path.clone(), opened.is_some());
                 v = v.child(
                     view().flex_row().items_center().child(file.flex_1()).child(
-                        view().w(px(TRAIL_W)).h(px(size::FIELD_H)).flex_none().items_center().justify_center().child(
+                        view().w(px(TRAIL_W)).h(px(size::text_h(size::FIELD_H))).flex_none().items_center().justify_center().child(
                             ibtn(if is_open { Lucide::ChevronDown } else { Lucide::ChevronRight }, if is_open { "Close the archive" } else { "Pick files inside" }, format!("pk-zip-{}", e.name))
                                 .icon_size(size::ICON_SM)
                                 .icon_color(theme().hint())

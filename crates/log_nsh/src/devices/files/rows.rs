@@ -80,7 +80,7 @@ pub(super) fn list_box(w: Ws, name: &str, files: Memo<Rt>) -> View {
                 .flex_1()
                 .min_h(px(0.0))
                 .on_layout(move |b: &Bounds<Points>| {
-                    let rows = (b.size.height.0 / crate::kit::size::ROW_H).floor();
+                    let rows = (b.size.height.0 / crate::kit::size::text_h(crate::kit::size::ROW_H)).floor();
                     if page.replace(rows) != rows {
                         crate::devices::set_list_height(&nh, b.size.height.0);
                     }

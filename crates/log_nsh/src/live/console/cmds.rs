@@ -260,7 +260,7 @@ pub(super) fn comp_list(w: Ws, v: Vec<String>) -> View {
     popover_card(SLASH_LIST_W)
         .absolute()
         .left_2()
-        .bottom(px(SLASH_LIST_BOTTOM))
+        .bottom(px(size::text_h(SLASH_LIST_BOTTOM)))
         .test_id("term-comp")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
 }

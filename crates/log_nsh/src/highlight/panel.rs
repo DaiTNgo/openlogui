@@ -714,7 +714,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
         view()
             .flex_1()
             .min_w(px(0.0))
-            .h(px(size::BTN_XS))
+            .h(px(size::text_h(size::BTN_XS)))
             .justify_center()
             .label("Double-click to edit")
             .test_id(&format!("hl-text-{id}"))

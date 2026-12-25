@@ -319,7 +319,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
     let path_box = view()
         .flex_1()
         .min_w(px(0.0))
-        .h(px(size::ROW_H))
+        .h(px(size::text_h(size::ROW_H)))
         .relative()
         .on_layout(move |b: &Bounds<Points>| box_w.set(b.size.width.0))
         // Tab puts the picked suggestion (else the first) in the field, while the path is edited.
@@ -356,7 +356,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                                 None => len - 1,
                             };
                             at.set(Some(i));
-                            let above = (i + 1).saturating_sub(SUGGEST_ROWS) as f32 * size::ROW_H;
+                            let above = (i + 1).saturating_sub(SUGGEST_ROWS) as f32 * size::text_h(size::ROW_H);
                             scroller.scroll_to(nsh_core::geometry::point(Points(0.0), Points(above)), false);
                         });
                     }
@@ -455,7 +455,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 }
             });
             let list = if long {
-                view().child(scroll().h(px(SUGGEST_ROWS as f32 * size::ROW_H)).element_ref(&scroller).child(view().children(rows)))
+                view().child(scroll().h(px(SUGGEST_ROWS as f32 * size::text_h(size::ROW_H))).element_ref(&scroller).child(view().children(rows)))
             } else {
                 view().children(rows)
             };
@@ -505,7 +505,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
             let nd = n.clone();
             let status = computed(move || devs.rt_with(&nd, |rt| (rt.deleting, rt.waiting_logs.clone())));
             let nn = n.clone();
-            view().flex_none().h(px(size::NOTE_LINE_H)).flex_row().items_center().child(dynamic(move || {
+            view().flex_none().h(px(size::text_h(size::NOTE_LINE_H))).flex_row().items_center().child(dynamic(move || {
                 let (deleting, waiting) = status.get();
                 if let Some((done, of)) = deleting {
                     let n = nn.clone();

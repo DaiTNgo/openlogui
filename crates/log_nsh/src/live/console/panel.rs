@@ -188,7 +188,7 @@ fn slash_list(w: Ws, v: Vec<TermCmd>) -> View {
     popover_card(SLASH_LIST_W)
         .absolute()
         .left_2()
-        .bottom(px(SLASH_LIST_BOTTOM))
+        .bottom(px(size::text_h(SLASH_LIST_BOTTOM)))
         .test_id("term-slash")
         .child(scroll().max_h(px(SLASH_LIST_MAX_H)).child(list))
         .child(slash_foot(w, server(w).map_or("no Device".to_string(), |d| d.name)))
@@ -266,7 +266,7 @@ fn pins_row(w: Ws) -> View {
 fn prompt_row(w: Ws) -> View {
     let t = w.term;
     view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -352,7 +352,7 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
     };
     let why = crate::commands::run::why_asked(w, &line, untracked(|| server(w)).as_ref());
     view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -391,7 +391,7 @@ pub(super) fn confirm_row(w: Ws, line: String) -> View {
 pub(super) fn which_row(w: Ws, line: String) -> View {
     let devices = w.term.shell.get_untracked();
     let mut row = view()
-        .h(px(PROMPT_H))
+        .h(px(size::text_h(PROMPT_H)))
         .flex_row()
         .items_center()
         .gap_2()
@@ -428,10 +428,10 @@ pub fn body(w: Ws) -> View {
             None => view(),
         }))
     })
-    .estimated_item_size(px(LINE_H))
+    .estimated_item_size(px(size::text_h(LINE_H)))
     // At its end, it stays there as lines come (`say` scrolls there too), but not while a line is
     // being named: its field stays in sight.
-    .follow_end(move || if t.save_focused.get() { None } else { Some(px(LINE_H)) })
+    .follow_end(move || if t.save_focused.get() { None } else { Some(px(size::text_h(LINE_H))) })
     .content_padding_x(px(sp::XL2))
     .content_padding_top(px(sp::MD))
     .content_padding_bottom(px(sp::XS))
