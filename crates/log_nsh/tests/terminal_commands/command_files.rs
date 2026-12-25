@@ -215,10 +215,14 @@ fn text_in_braces_stays_text_as_the_form_is_edited() {
     press(&mut app, "cmds-row-deploy");
     type_in(&mut app, "cmd-script", "cd ~/app && { ./deploy.sh ${TAG} stash@\\{1} \\{print} || true; }");
     type_in(&mut app, "cmd-about", "ships it");
+    // Written a moment after the last key.
+    settle(&mut app, 400);
     assert!(read(&mine).contains("ships it") && !read(&mine).contains("args"), "{}", read(&mine));
     assert!(!shows(&app, "id:cmd-vars"), "{:?}", texts(&app));
     // A value added in the group is asked.
     type_in(&mut app, "cmd-script", "cd ~/app && { ./deploy.sh {env} || true; }");
+    // Written a moment after the last key.
+    settle(&mut app, 400);
     assert!(read(&mine).contains("args = \"<env>\"") && shows(&app, "id:cmd-var-env"), "{}", read(&mine));
 
     let _ = std::fs::remove_dir_all(&root);
