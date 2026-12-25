@@ -11,6 +11,8 @@ use crate::ws::Ws;
 use log_core::device::FileEntry;
 use log_core::device::Kind;
 use log_core::device;
+use log_core::remote::download::local_paths;
+use log_core::unpack::Platform;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -734,7 +736,11 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
     let to = to.unwrap_or_else(|| crate::files::paths::downloads_dir().join(super::files_view::folder_name(name)));
     let (files, dirs): (Vec<String>, Vec<String>) = items.into_iter().partition(|p| !p.ends_with('/'));
     // Files: one row each, as before.
-    let targets = if ask { files.iter().map(|f| to.join(base(f))).collect() } else { super::targets_numbered(&to, &files) };
+    // Each picked item's name here, those Windows cannot write changed.
+    let own: Vec<String> = files.iter().chain(&dirs).map(|p| base(p)).collect();
+    let mut own = local_paths(&own, Platform::current());
+    let own_dirs = own.split_off(files.len());
+    let targets = if ask { own.iter().map(|n| to.join(n)).collect() } else { super::targets_numbered(&to, &files) };
     let mut clashes = Vec::new();
     for (f, local) in files.into_iter().zip(targets) {
         if ask && local.exists() {
@@ -771,17 +777,18 @@ pub fn download(w: Ws, name: &str, items: Vec<String>, to: Option<PathBuf>) {
             let plan = blocking(move || {
                 let r = device::remote();
                 dirs.into_iter()
-                    .map(|top| {
-                        let b = base(&top);
-                        let root = if ask { to2.join(&b) } else { free_local(&to2, &b) };
+                    .zip(own_dirs)
+                    .map(|(top, own)| {
+                        let root = if ask { to2.join(&own) } else { free_local(&to2, &own.to_string_lossy()) };
                         let tree = r.walk(&d, &top);
                         let mut go = Vec::new();
                         let mut clashes = Vec::new();
                         let mut times: Vec<(PathBuf, u64)> = Vec::new();
                         let made = std::fs::create_dir_all(&root);
                         if let Ok(tree) = &tree {
-                            for (rel, e) in tree {
-                                let local = root.join(rel.trim_end_matches('/'));
+                            let rels: Vec<String> = tree.iter().map(|(rel, _)| rel.clone()).collect();
+                            for ((rel, e), here) in tree.iter().zip(local_paths(&rels, Platform::current())) {
+                                let local = root.join(here);
                                 if e.is_dir {
                                     let _ = std::fs::create_dir_all(&local);
                                     if let Some(t) = e.modified {

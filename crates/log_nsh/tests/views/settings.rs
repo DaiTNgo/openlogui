@@ -114,7 +114,8 @@ fn the_gear_opens_settings_and_search_finds_across_pages() {
     let all = texts(&app);
     println!("KEYMAP {all:?}");
     assert!(all.iter().any(|x| x == "Workspace: Settings"), "{all:?}");
-    assert!(all.iter().any(|x| x == "⌘,"), "{all:?}");
+    // One cap per key; the caps together are named as the whole Shortcut.
+    assert!(there(&app, "label:⌘,") && all.iter().any(|x| x == "⌘") && !all.iter().any(|x| x == "⌘,"), "{all:?}");
     assert!(all.iter().any(|x| x == "Default"), "{all:?}");
 
     // Log Formats lists the built-ins, Spring Boot used by the open space.

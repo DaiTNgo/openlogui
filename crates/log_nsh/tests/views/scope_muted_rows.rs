@@ -103,12 +103,12 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.choose_menu_item("Hide level “INFO”").unwrap();
     settle(&mut app, 600);
     settle(&mut app, 600);
-    // The chip gives way: ⋯ stays in the bar, not under the right dock.
+    // The chip gives way: Copy as file stays in the bar, not under the right dock.
     let right = |id: &str| app.screen().layout(id).unwrap().map(|l| l.bounds.origin.x.0 + l.bounds.size.width.0).unwrap_or(f32::MAX);
     let dock = app.screen().layout("id:right-dock").unwrap().unwrap().bounds.origin.x.0;
-    assert!(right("id:live-more") <= dock, "⋯ ends at {} under the dock at {dock}", right("id:live-more"));
-    // The row is filled: ⋯ ends at the bar's padding.
-    assert!(right("id:viewbar") - right("id:live-more") <= 12.0, "room is left after ⋯: {} of {}", right("id:live-more"), right("id:viewbar"));
+    assert!(right("id:live-copy") <= dock, "Copy as file ends at {} under the dock at {dock}", right("id:live-copy"));
+    // The row is filled: Copy as file ends at the bar's padding.
+    assert!(right("id:viewbar") - right("id:live-copy") <= 12.0, "room is left after Copy as file: {} of {}", right("id:live-copy"), right("id:viewbar"));
     let c = log_nsh::diagnostics::probe::take();
     // Three of four lines are INFO: the rows shown are all drawn again, muted or not.
     assert!(c.main_rows.len() >= 15, "the rows shown are drawn again: built {:?}", c.main_rows);
@@ -137,8 +137,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
 
     // A source unticked is said in the panel, which opens Sources; "Clear all" leaves it alone, so it does not show for it alone.
     assert!(shows(&app, "scope-clear-all") && !shows(&app, "scope-sources") && has(&app, "1 on"), "{:?}", texts(&app));
-    app.press("id:live-more").unwrap();
-    app.choose_menu_item("Sources…").unwrap();
+    app.press("id:live-state").unwrap();
     until(&mut app, "Sources", |a| shows(a, "live-source-app.log"));
     app.press("id:live-source-app.log").unwrap();
     app.press_key("escape").unwrap();
@@ -149,5 +148,18 @@ fn a_scope_change_draws_the_rows_shown_again() {
     until(&mut app, "off", |a| has(a, "1 on · off") && has(a, "1 source unticked"));
     app.press("id:scope-sources").unwrap();
     until(&mut app, "Sources from the panel", |a| shows(a, "live-source-app.log"));
+    // The row closes it too.
+    app.hover("id:scope-sources").unwrap();
+    app.press("id:scope-sources").unwrap();
+    until(&mut app, "closed by its row", |a| !shows(a, "live-sources-panel"));
+    app.press("id:scope-sources").unwrap();
+    until(&mut app, "Sources again", |a| shows(a, "live-source-app.log"));
+    // It hangs from the row that opened it, and stays when a tick takes that row away.
+    let (row, card) = (app.screen().layout("id:scope-sources").unwrap().unwrap().bounds, app.screen().layout("id:live-sources-panel").unwrap().unwrap().bounds);
+    let below = card.origin.y.0 - (row.origin.y.0 + row.size.height.0);
+    assert!((0.0..=12.0).contains(&below), "the panel is {below} under its row: {row:?} {card:?}");
+    app.press("id:live-source-app.log").unwrap();
+    until(&mut app, "the row goes", |a| !shows(a, "scope-sources"));
+    assert!(shows(&app, "live-source-app.log"), "the panel stays open: {:?}", texts(&app));
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -162,10 +162,11 @@ pub(crate) fn keymap_page(w: Ws) -> View {
             let mut n = 0;
             for c in Command::ALL {
                 let keys: Vec<String> = km.shortcuts(c).iter().map(glyphs).collect();
+                let strokes: Vec<String> = km.shortcuts(c).iter().map(crate::kit::stroke_of).collect();
                 let user = !km.is_default(c);
                 let Some(found) = finds(&q, c.name(), c.id(), &keys).filter(|_| user || !only) else { continue };
                 n += 1;
-                list = list.child(row(w, c, keys, user, found, stacked));
+                list = list.child(row(w, c, strokes, user, found, stacked));
             }
             if n == 0 {
                 list = list.child(empty_state("No command matches.", NoteTone::Hint, "keys-empty", vec![]));
@@ -175,7 +176,7 @@ pub(crate) fn keymap_page(w: Ws) -> View {
 }
 
 /// One Command: its name, its Shortcuts, whose they are, ↺ and ⋯. A press waits for one more Shortcut.
-fn row(w: Ws, c: Command, keys: Vec<String>, user: bool, found: Found, stacked: Memo<bool>) -> View {
+fn row(w: Ws, c: Command, strokes: Vec<String>, user: bool, found: Found, stacked: Memo<bool>) -> View {
     let s = w.set;
     let editing = move || s.listening.with(|l| l.and_then(Listen::command) == Some(c));
     let mut name = view()
@@ -194,10 +195,10 @@ fn row(w: Ws, c: Command, keys: Vec<String>, user: bool, found: Found, stacked: 
         if editing() {
             return view().child(ui("Press keys…  Esc cancels").truncate().text_xs().text_color(theme().primary));
         }
-        if keys.is_empty() {
+        if strokes.is_empty() {
             return view().child(ui("—").text_xs().text_color(theme().ghost()));
         }
-        keys.iter().fold(view().flex_row().flex_wrap().gap_1(), |v, k| v.child(key_cap(k.clone())))
+        strokes.iter().fold(view().flex_row().flex_wrap().gap_x_3().gap_y_1(), |v, s| v.child(key_caps(s)))
     }));
     let mut source = view()
         .w(px(SOURCE_W))

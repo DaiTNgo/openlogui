@@ -180,7 +180,11 @@ fn a_terminal_log_space_ends_with_its_tab_and_runs_while_a_command_runs() {
     press(&mut app, "pk-open");
     until(&mut app, "the file's line is in the Terminal Log Space", |a| mentions(a, "from-the-file"));
     assert!(has(&app, "marker-one"), "the Runs' lines are still there: {:?}", texts(&app));
-    assert!(shows(&app, "id:live-more") && shows(&app, "id:live-terminal"), "⋯ (Sources) shows beside the Terminal button now");
+    assert!(shows(&app, "id:live-terminal"));
+    press(&mut app, "live-state");
+    until(&mut app, "the state opens Sources now", |a| shows(a, "id:live-sources-panel"));
+    app.press_key("escape").unwrap();
+    until(&mut app, "Escape closes it", |a| !shows(a, "id:live-sources-panel"));
     press(&mut app, "live-terminal");
     until(&mut app, "the panel opens again", |a| shows(a, "id:log-terminal-screen"));
 
