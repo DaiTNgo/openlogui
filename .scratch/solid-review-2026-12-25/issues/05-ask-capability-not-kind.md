@@ -31,7 +31,7 @@ New on `Kind`, next to `has_shell`, each a `match` that names every type (the fo
 
 - `live/android.rs` (4) and `live/follow_browser.rs` (1): find the saved Device of a phone, or of the Chrome of this computer.
 - `devices/conn.rs`, `retry_later`: whether adb reaches it over USB.
-- `settings/adb_server.rs` and `settings/form.rs` (3 of its 4 `==`: the ADB form's shape and its SSH Devices): `AdbHost::Ssh` names an SSH Device.
+- `settings/adb_server.rs` (1) and `settings/form.rs`, `sections` (2): which adb server an ADB Device goes through; `AdbHost::Ssh` names an SSH Device.
 - `settings/form.rs`, `split_host`, and `settings/fields.rs` (2): a typed `ssh …` line, and the serial error shown at an ADB Device's Address.
 - `settings/test_foot.rs`: the words of an SSH sign-in (its time, and Keep it in the Keychain).
 
@@ -41,5 +41,4 @@ Not counted by this ticket, and still silent for a new type: `matches!` on a typ
 
 - `live/picker.rs`, `followable`: leaves ADB Devices out of the "On" row and the Device pills, though a file can be followed over adb now.
 - `live/picker.rs`, `targets` and the body below it: a typed `phone:/path` on an ADB Device gives its Logcat, and the path is dropped. The comment says it "has no files yet"; it does since adb-files.
-- `live/kept.rs`, `chosen`: a typed ADB Device keeps its Default Logs group, though the picker does not follow them.
 - `devices/files/menus.rs` and `toolbar.rs`: New file and Rename… ask `is_adb`. `has_full_files` is the question; left because it is not a comparison and those files are being edited elsewhere.
