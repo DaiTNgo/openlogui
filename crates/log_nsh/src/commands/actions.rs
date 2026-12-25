@@ -147,26 +147,53 @@ pub fn edit(w: Ws, c: &TermCmd) {
 }
 
 /// A name not taken by a built-in or another command of this Project.
-fn free_name(w: Ws, base: &str) -> String {
+pub(super) fn free_name(w: Ws, base: &str) -> String {
     let taken: Vec<String> = crate::commands::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
     log_core::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
 }
 
-/// + New command: `/my-command` in My commands, opened in its tab; the banner says so.
+/// New Command…: the dialog asks for the Script, Name and Set; nothing is written yet.
 pub fn new_command(w: Ws) {
-    let f = mine(w);
-    let name = free_name(w, "my-command");
-    let before = snapshot(&[&f]);
-    let c = CmdText { name: name.clone(), about: String::new(), run: vec![String::new()], ..CmdText::default() };
-    match store::put(&f, None, &c) {
-        Ok(()) => {
-            crate::commands::reload_now(w);
-            w.cmds.banner.set(Some(Banner { text: format!("Added /{name} to My commands, in every Project. Name it and type its script in its tab."), warn: String::new(), undo: before, undo_note: format!("Removed /{name}"), close: Some(name.clone()) }));
-            let made = TermCmd { name, args: String::new(), about: String::new(), run: Vec::new(), key: String::new(), types: Vec::new(), ask: false, from: Source::User(f) };
-            edit(w, &made);
-        }
-        Err(e) => w.say(e),
+    super::new_dialog::open(w, None);
+}
+
+/// Create: writes `text` into the Set file `f` and opens its tab; says so with Undo.
+pub(super) fn add_command(w: Ws, f: &Path, text: CmdText) -> Result<(), String> {
+    let name = text.name.clone();
+    let before = snapshot(&[f]);
+    if let Err(e) = store::put(f, None, &text) {
+        restore(w, before);
+        return Err(e);
     }
+    crate::commands::reload_now(w);
+    // A filter that would hide the new command goes.
+    let q = w.cmds.q.get_untracked().to_lowercase();
+    if !q.is_empty() && !name.to_lowercase().contains(&q) {
+        w.cmds.q.set(String::new());
+    }
+    // What an earlier command of this name left in a tab is not this one's.
+    forget(w, &name);
+    if let Some(c) = sets(w).into_iter().find(|s| s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == name)) {
+        edit(w, &c);
+    }
+    w.did(format!("Added /{name} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Made { files: before, name });
+    Ok(())
+}
+
+/// What the Commands tab of `name` holds: its form and what it printed.
+fn forget(w: Ws, name: &str) {
+    w.cmds.drafts.update(|m| {
+        m.remove(name);
+    });
+    w.cmds.runs.update(|m| {
+        m.remove(name);
+    });
+}
+
+/// Closes the Commands tab of a command that is gone.
+pub(super) fn close_tab(w: Ws, name: &str) {
+    crate::ws::close_page(w, &Page::Command(name.to_string()));
+    forget(w, name);
 }
 
 /// Delete: the command leaves its file (⌘Z puts it back); its tab closes.
@@ -181,13 +208,7 @@ pub(crate) fn try_delete(w: Ws, c: &TermCmd) -> Result<(), String> {
     let Some(f) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be deleted", c.name)) };
     let name = c.name.clone();
     try_change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ()))?;
-    crate::ws::close_page(w, &Page::Command(name.clone()));
-    w.cmds.drafts.update(|m| {
-        m.remove(&name);
-    });
-    w.cmds.runs.update(|m| {
-        m.remove(&name);
-    });
+    close_tab(w, &name);
     Ok(())
 }
 

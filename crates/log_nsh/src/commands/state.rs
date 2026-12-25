@@ -85,6 +85,12 @@ pub struct Cmds {
     pub(in crate::commands) add_name: Signal<String>,
     pub(in crate::commands) add_devs: Signal<Vec<String>>,
     pub(in crate::commands) add_for: Signal<Option<String>>,
+    /// The New Command dialog: open, its Script and Name, whether the Name was typed in, its Set (by file).
+    pub(in crate::commands) new_open: Signal<bool>,
+    pub(in crate::commands) new_script: Signal<String>,
+    pub(in crate::commands) new_name: Signal<String>,
+    pub(in crate::commands) new_named: Signal<bool>,
+    pub(in crate::commands) new_set: Signal<PathBuf>,
     /// The New Set / Edit Set dialog, and what it holds: the new Set's name, "Only these", the
     /// Devices ticked, the Projects ticked.
     pub(in crate::commands) set_form: Signal<Option<SetForm>>,
@@ -135,6 +141,11 @@ impl Cmds {
             add_name: signal(String::new()),
             add_devs: signal(Vec::new()),
             add_for: signal(None),
+            new_open: signal(false),
+            new_script: signal(String::new()),
+            new_name: signal(String::new()),
+            new_named: signal(false),
+            new_set: signal(PathBuf::new()),
             set_form: signal(None),
             set_name: signal(String::new()),
             set_only: signal(false),

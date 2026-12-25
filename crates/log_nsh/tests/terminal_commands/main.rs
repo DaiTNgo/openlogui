@@ -18,6 +18,7 @@ mod agent_groups;
 mod agent_tab_views;
 mod browser_console_gui;
 mod command_args;
+mod command_dialogs;
 mod commands;
 mod shell_remote;
 mod terminal;

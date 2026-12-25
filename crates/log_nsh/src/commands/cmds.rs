@@ -108,7 +108,7 @@ pub fn install(w: Ws) {
         *open.borrow_mut() = now;
         untracked(|| gone.iter().for_each(|n| super::run::closed(w, n)));
     });
-    w.palette.add(Command::shared("commands.new", "Commands", "New Command", new_command));
+    w.palette.add(Command::shared("commands.new", "Commands", "New Command…", new_command));
     w.palette.add(Command { asks: true, args: ADD_SET_ARGS, ..Command::view("commands.add_set", "Commands", "Add Set…", add_set) });
     w.palette.add(Command { asks: true, args: IMPORT_ARGS, ..Command::view("commands.import", "Commands", "Import Set from a File…", import_sets) });
     w.palette.add(Command::shared("commands.manage", "Commands", "Manage Commands", show_dock));
