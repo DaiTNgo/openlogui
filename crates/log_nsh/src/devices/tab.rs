@@ -19,7 +19,6 @@ use nsh_base::{ContextMenuEvents, Terminal, TerminalEvent, TerminalProps, contex
 use crate::kit::ansi::ProgramModes;
 use crate::kit::overlay::{menu_list, menu_popup_style, menu_row, menu_sep};
 use log_core::files::picker::Platform;
-use log_core::keymap::TerminalPlace;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -331,7 +330,7 @@ fn shell(w: Ws, name: String) -> View {
             .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell, super::EndFrom::Shell)))
     };
     let at = element_ref();
-    w.palette.watch_terminal(at, TerminalPlace::Tab);
+    w.palette.watch_terminal(at);
     let (wheel, wheel_modes, n8) = (super::wheel::WheelKeys::default(), modes_for_wheel, name.clone());
     let area = view()
         .flex_1()

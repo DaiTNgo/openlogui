@@ -66,11 +66,10 @@ fn platform() -> Platform {
 fn over_terminal_keys(w: Ws) {
     let p = w.palette;
     effect(move || {
-        let Some((_, place)) = p.terminal.get() else { return };
-        if p.held.get() {
+        if p.terminal.get().is_none() || p.held.get() {
             return;
         }
-        let keys = p.keymap.with(|m| log_core::keymap::over_terminal(m, place, platform()));
+        let keys = p.keymap.with(|m| log_core::keymap::over_terminal(m, platform()));
         let on_page = w.page.with(|p| p.is_some());
         for c in p.commands.get() {
             // It would do nothing on a page (`run_on_shown`): the shell has the key.
