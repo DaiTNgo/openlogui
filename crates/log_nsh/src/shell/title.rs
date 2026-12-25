@@ -129,7 +129,7 @@ fn name_button(w: Ws, t: Target, name: Memo<String>, c: Crumbs) -> View {
         p => format!("{}\n{p}", name.get()),
     };
     btn(move || SharedString::from(name.get()), "title-space")
-        .appearance(Appearance::Subtle)
+        .appearance(crate::kit::Appearance::Subtle)
         .size(BtnSize::Medium)
         .icon(Lucide::ChevronDown)
         .icon_position(IconPosition::After)

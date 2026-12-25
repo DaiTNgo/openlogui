@@ -148,7 +148,10 @@ mod tests {
         Transfer { id, up: true, total: 100, done: 50, started_ms, remote: format!("/srv/{id}.bin"), ..Transfer::default() }
     }
     fn rt(transfers: Vec<Transfer>) -> Rt {
-        Rt { transfers, ..Rt::default() }
+        // Not a struct literal: some of its fields are the Devices' own.
+        let mut rt = Rt::default();
+        rt.transfers = transfers;
+        rt
     }
 
     #[test]

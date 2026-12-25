@@ -188,7 +188,8 @@ fn two_devices_are_one_item_and_a_press_opens_the_one_that_failed() {
     assert_eq!(app.screen().count("id:title-xchip").unwrap(), 1);
     app.press("id:title-xchip").unwrap();
     until(&mut app, "db-1's Transfers", |a| shows(a, "id:dev-transfers") && has_part(a, "db-1:"));
-    assert!(!has_part(&app, "prod-2:/srv/app/"), "{:?}", texts(&app));
+    // The panel lists db-1's, not prod-2's (the status bar's note may still name prod-2).
+    assert!(has(&app, "bad.bin → db-1:/srv/app/") && !has(&app, "big.bin → prod-2:/srv/app/"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(root);
 }
 

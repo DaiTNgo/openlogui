@@ -110,9 +110,6 @@ pub(super) fn pickable(rows: &[Row]) -> Vec<Row> {
 /// The Command Palette's width.
 const PALETTE_W: f32 = 600.0; // token-ok: the palette's own width
 
-/// The widest a place's detail gets, so its name keeps its room.
-const DETAIL_W: f32 = 260.0; // token-ok: the palette's own width
-
 /// A name with the typed words in accent, the group part fainter. One
 /// weight throughout: the rest of the name keeps its place as words are
 /// typed (ticket 25).
@@ -297,7 +294,7 @@ fn place_row(w: Ws, pl: Place, mask: &[bool], on_row: bool) -> View {
         Some(glyph) => overlay_icon_row(id, glyph, name_line, move || on_row, press),
         None => overlay_row(id, name_line, false, move || on_row, press),
     };
-    row.label(pl.name.clone()).child(overlay_tag(pl.detail.clone()).max_w(px(DETAIL_W)).truncate())
+    row.label(pl.name.clone()).child(overlay_detail(pl.detail.clone()))
 }
 
 /// No command has what is typed: offer to search the settings for it.

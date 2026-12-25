@@ -15,6 +15,8 @@ pub(crate) const OVERLAY_HEAD_H: f32 = size::LINE_LG;
 
 /// The widest the note beside the field gets, so the field keeps its room.
 const NOTE_MAX_W: f32 = 220.0; // token-ok: the search overlay's own width
+/// The widest an [`overlay_detail`] gets, so the row's name keeps its room.
+const DETAIL_MAX_W: f32 = 260.0; // token-ok: the search overlay's own width
 
 /// The overlay's card, `width` pt wide: put it in a `dialog`.
 pub(crate) fn overlay_card(width: f32) -> View {
@@ -79,6 +81,11 @@ pub(crate) fn overlay_icon_row(id: impl AsRef<str>, glyph: Icon, name: Text, sel
 /// A faint word after a row's name: where it comes from, what is special about it.
 pub(crate) fn overlay_tag(t: impl IntoReactive<SharedString>) -> Text {
     ui(t).text_xs().text_color(move || theme().faint())
+}
+
+/// An [`overlay_tag`] that may be long (a folder, a Device's path): cut with "…" before the name is.
+pub(crate) fn overlay_detail(t: impl IntoReactive<SharedString>) -> Text {
+    overlay_tag(t).max_w(px(DETAIL_MAX_W)).truncate()
 }
 
 /// A strip between the list and the foot (a sample of what is under the cursor).
