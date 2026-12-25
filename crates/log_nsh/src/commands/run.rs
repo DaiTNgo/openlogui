@@ -15,10 +15,8 @@
 
 use crate::commands::CmdView;
 use crate::commands::Draft;
-use crate::commands::edit;
+use super::actions::{command_at, open_tab};
 use crate::commands::engine;
-use crate::commands::model;
-use crate::commands::sets;
 use crate::commands::why_not;
 use crate::ws::Page;
 use crate::ws::Ws;
@@ -74,6 +72,19 @@ impl Run {
             Status::Failed(e) => format!("failed · {e}"),
             Status::Stopped => "stopped".to_string(),
             Status::Cancelled => "did not run".to_string(),
+        }
+    }
+    /// The result view's line: "Done on cyber", "Failed on cyber · exit 1".
+    pub fn line_text(&self, dev: &str) -> String {
+        let on = if dev.is_empty() { String::new() } else { format!(" on {dev}") };
+        match &self.status {
+            Status::Connecting => format!("Connecting to {dev}…"),
+            Status::Running => format!("Running{on}"),
+            Status::Done => format!("Done{on}"),
+            Status::Failed(e) if e.is_empty() => format!("Failed{on}"),
+            Status::Failed(e) => format!("Failed{on} · {e}"),
+            Status::Stopped => format!("Stopped{on}"),
+            Status::Cancelled => "Did not run".to_string(),
         }
     }
     /// The lines as they show, one per line.
@@ -146,10 +157,7 @@ fn set_draft(w: Ws, page: &str, f: impl FnOnce(&mut Draft)) {
 /// The command of tab `page` as the files hold it now.
 fn command(w: Ws, page: &str) -> Option<TermCmd> {
     let d = draft(w, page)?;
-    match &d.file {
-        None => model::builtins().into_iter().find(|c| c.name == d.name),
-        Some(f) => sets(w).into_iter().find(|s| &s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == d.name)),
-    }
+    command_at(w, d.file.as_deref(), &d.name)
 }
 
 /// Why `c` does not run from here, or `None`.
@@ -175,7 +183,9 @@ pub fn run_in_tab(w: Ws, c: &TermCmd, shown: Option<String>) {
     if let Some(y) = why_not_run(w, c) {
         return w.say(y);
     }
-    edit(w, c);
+    if !open_tab(w, c) {
+        return;
+    }
     set_draft(w, &c.name, |d| d.view = CmdView::Result);
     choose(w, &c.name, true, false, shown);
 }
@@ -224,7 +234,7 @@ fn choose(w: Ws, page: &str, ask: bool, again: bool, shown: Option<String>) {
     }
 }
 
-/// A click on the Device in the result view's first line: "Run on" lists
+/// "Change Device…" in the result view's line: "Run on" lists
 /// the Devices again; the one chosen is kept for the next run.
 pub fn change_device(w: Ws, page: &str) {
     set_draft(w, page, |d| {
@@ -548,6 +558,8 @@ mod tests {
         assert_eq!(r.status_text(), "connecting to prod-2…");
         r.status = Status::Failed("exit 1".into());
         assert_eq!(r.status_text(), "failed · exit 1");
+        assert_eq!(r.line_text("prod-2"), "Failed on prod-2 · exit 1");
+        assert_eq!(r.line_text(""), "Failed · exit 1");
         assert!(!r.running());
         assert_eq!(r.text(), "$ df -h\n/dev/sda1 40%");
         assert!(terminal_only("bookmark") && terminal_only("clear") && !terminal_only("launch"));

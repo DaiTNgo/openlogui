@@ -119,6 +119,13 @@ impl Space {
         self.files[f].parsed.entry(line).map(|e| e.tag().to_string()).unwrap_or_default()
     }
 
+    /// Row `n`'s `pid` (empty when its Log Format reads none), read again from its line.
+    pub fn pid_of(&self, n: usize) -> String {
+        let Some((f, line)) = self.at(n) else { return String::new() };
+        let Some(e) = self.files[f].parsed.entry(line) else { return String::new() };
+        e.fields().find(|(k, _)| k.as_str() == "pid").map(|(_, v)| v.to_string()).unwrap_or_default()
+    }
+
     /// What the Go to time field holds is a time this space has.
     pub fn has_time(&self, g: GoTo) -> Option<u64> {
         match (g, self.stats.first_ms, self.stats.last_ms) {

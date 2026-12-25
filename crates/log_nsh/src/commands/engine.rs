@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(not_on(None, &c(Vec::new()), Some(&Device::new("x", device::Kind::Adb))), None);
         assert_eq!(not_on(None, &c(vec![device::Kind::Ssh]), Some(&d)), None);
         assert_eq!(not_on(None, &c(Vec::new()), Some(&d)), None);
-        let set = CmdSet { name: "ops".into(), file: "ops.toml".into(), kind: SetKind::Named, projects: Vec::new(), devices: vec!["prod-1".into()], here: true, cmds: Vec::new() };
+        let set = CmdSet { name: "ops".into(), file: "ops.toml".into(), kind: SetKind::Named, projects: Vec::new(), devices: vec!["prod-1".into()], here: true, made: true, cmds: Vec::new() };
         assert_eq!(not_on(Some(&set), &c(Vec::new()), Some(&d)), Some("ops runs only on prod-1: not on prod-2".to_string()));
         let every = CmdSet { devices: Vec::new(), ..set };
         assert_eq!(not_on(Some(&every), &c(Vec::new()), Some(&d)), None);

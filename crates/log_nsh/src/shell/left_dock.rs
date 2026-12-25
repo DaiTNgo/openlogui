@@ -1,4 +1,5 @@
-//! The left dock: Log Spaces, Devices or Commands, with Open Files on top.
+//! The left dock: Log Spaces, Devices or Commands, with the head of the one shown on top (Open Files, Add Device,
+//! New Command).
 //!
 //! Log Spaces is flat: every Log Space (`Ws::spaces`, with a tab or not), one row of its icon and
 //! name (no counts: the path and state are in the tooltip). A Log Space with
@@ -543,13 +544,21 @@ pub(super) fn common_dir<'a>(mut paths: impl Iterator<Item = &'a std::path::Path
 pub fn left_dock(w: Ws) -> View {
     let Ws { open_menu, left, .. } = w;
     let open_picker = move || crate::files::picker::actions::open_picker(w);
-    let devices = move || left.get() == Some(LeftPanel::Devices);
     let head = move || {
         // The ▾: its menu floats under it, over the panel.
         let more = element_ref();
-        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).child(
+        view().flex_none().px_2().pt_2().pb_1p5().border_b(px(1.0)).border_color(theme().line_soft()).test_id("left-head").child(
             dynamic(move || {
-                if !devices() {
+                let panel = left.get();
+                if panel == Some(LeftPanel::Commands) {
+                    // ▾: New Set, a Set of another Project, a Set from a file.
+                    let main = btn("New Command…", "cmds-new").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus);
+                    return split_btn(main, "More ways to add commands", "cmds-add-more").on_press(
+                        move || crate::commands::new_command(w),
+                        move |arrow| arrow.on_press_at(move |at| crate::commands::dock::add_menu(w, at)),
+                    );
+                }
+                if panel != Some(LeftPanel::Devices) {
                     // ▾: the quick ways to open, each straight to its step. The button itself
                     // opens the picker with everything.
                     let more = more.clone();
@@ -587,8 +596,7 @@ pub fn left_dock(w: Ws) -> View {
         .border_r(px(1.0))
         .border_color(theme().border)
         .test_id("left-dock")
-        // The Commands dock has its own head (filter, + New command).
-        .child(when(move || left.get() != Some(LeftPanel::Commands), head))
+        .child(head())
         .child(view().flex_1().child(body))
         .child(crate::bottom::dock_splitter(w, true))
 }
