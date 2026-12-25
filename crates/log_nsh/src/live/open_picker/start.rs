@@ -18,7 +18,7 @@ use crate::files::picker::{RECENT_EDIT_W, RECENT_VERB_W, nav};
 use crate::devices::Conn;
 use crate::kit::os_words::LOCAL_DEVICE;
 use crate::spaces::entry::{SourceSpec, SpaceEntry};
-use log_core::files::archives::Unpacked;
+use log_core::files::archives::UnpackedFrom;
 use std::path::Path;
 
 // ----- the start: Recent, Devices, this Mac --------------------------------------
@@ -59,7 +59,7 @@ pub(crate) fn cannot_open(w: Ws, r: &Recent) -> Option<String> {
 
 /// Whether `e` holds what `r` opened: the same kind, and its files (or its glob) among `e`'s sources.
 /// `unpacked`: what the register says of the Archives in Recent.
-pub(crate) fn went_into(r: &Recent, e: &SpaceEntry, unpacked: &Unpacked) -> bool {
+pub(crate) fn went_into(r: &Recent, e: &SpaceEntry, unpacked: &UnpackedFrom) -> bool {
     if e.kind.is_live() != (r.verb == Verb::Follow) || r.paths.is_empty() {
         return false;
     }
@@ -230,8 +230,8 @@ mod tests {
         let recent = |verb, device: Option<&str>, glob: Option<&str>, paths: &[&str]| Recent { name: "bundle".into(), paths: paths.iter().map(PathBuf::from).collect(), device: device.map(Into::into), verb, glob: glob.map(Into::into), at: 0 };
         let open = |paths: &[&str]| recent(Verb::Open, None, None, paths);
         let zip = open(&["/d/bundle.zip"]);
-        let known: Unpacked = [(PathBuf::from("/d/bundle.zip"), vec![PathBuf::from("/d/bundle/a.log"), PathBuf::from("/d/bundle/b.log")])].into();
-        let none = Unpacked::new();
+        let known: UnpackedFrom = [(PathBuf::from("/d/bundle.zip"), vec![PathBuf::from("/d/bundle/a.log"), PathBuf::from("/d/bundle/b.log")])].into();
+        let none = UnpackedFrom::new();
         use SpaceKind::{Live, Static};
         let cases = [
             ("a file", open(&["/l/a.log"]), Static, "x", vec![local("/l/a.log")], &none, true),

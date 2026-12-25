@@ -10,7 +10,7 @@ use crate::ws::Ws;
 use nsh_core::prelude::*;
 use nsh_icon::Icon;
 use nsh_icon_lucide::Lucide;
-use log_core::files::archives::{Unpacked, unpacked_from};
+use log_core::files::archives::{UnpackedFrom, unpacked_from};
 use std::path::PathBuf;
 
 /// Where Enter or a press on a row goes.
@@ -89,7 +89,7 @@ fn space(e: &SpaceEntry) -> Found {
 }
 
 /// Recent entry `i`.
-fn recent_open(i: usize, r: &Recent, entries: &[SpaceEntry], unpacked: &Unpacked) -> Found {
+fn recent_open(i: usize, r: &Recent, entries: &[SpaceEntry], unpacked: &UnpackedFrom) -> Found {
     Found {
         place: Place::Recent(r.clone()),
         key: format!("recent-{i}"),
