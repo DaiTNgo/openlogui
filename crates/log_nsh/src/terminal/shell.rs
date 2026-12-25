@@ -746,6 +746,7 @@ pub(crate) async fn run(sink: Rc<dyn Sink>, space: u64, d: Device, cmd: String) 
             return if end.code == 0 {
                 true
             } else {
+                sink.failed(end.code);
                 sink.say(Kind::Err, format!("exit {}", end.code));
                 false
             };
