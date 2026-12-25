@@ -483,7 +483,7 @@ fn terminal_commands_shell_and_shortcuts() {
     app.press("id:cmds-row-login").unwrap();
     settle(&mut app, 200);
     assert!(shows(&app, "id:page-command"), "{:?}", texts(&app));
-    assert!(has(&app, "in every Project · saved as you type"), "{:?}", texts(&app));
+    assert!(shows(&app, "id:cmd-saved") && has(&app, "My commands"), "{:?}", texts(&app));
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Sign in").unwrap();
     settle(&mut app, 200);

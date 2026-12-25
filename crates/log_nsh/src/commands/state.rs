@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::commands::load_pins;
 use super::run::Run;
 
-use super::model::{CmdSet, Loaded};
+use super::model::{CmdSet, Loaded, TermCmd};
 
 /// The open New Set or Edit Set dialog, as it opened (what is typed and ticked is in [`Cmds`]).
 #[derive(Clone, PartialEq, Debug)]
@@ -38,12 +38,11 @@ pub enum CmdView {
 }
 
 /// What a Commands tab is editing: the command's file and saved name, and the
-/// fields as typed (a name not yet usable stays in the field, not the file).
+/// fields as typed.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Draft {
     pub file: Option<PathBuf>,
     pub name: String,
-    pub name_q: String,
     pub about: String,
     pub script: String,
     pub args: String,
@@ -52,9 +51,7 @@ pub struct Draft {
     pub types: Vec<log_core::device::Kind>,
     /// "Ask before running" is ticked.
     pub ask: bool,
-    /// The Set menu shows.
-    pub set_open: bool,
-    /// Why the typed name is not saved.
+    /// Why the file could not be written.
     pub bad: String,
     pub view: CmdView,
     /// The Device it runs on from this tab, once chosen (for this run of the app).
@@ -113,6 +110,10 @@ pub struct Cmds {
     /// The Device tab shown at a dock row's first press (its edit opens the
     /// Commands tab, so the second press, the double click, cannot read it).
     pub(in crate::commands) pressed_on: Signal<Option<String>>,
+    /// The command "Rename Command" is open for, the name typed there and why it was refused.
+    pub(in crate::commands) renaming: Signal<Option<TermCmd>>,
+    pub(in crate::commands) rename_text: Signal<String>,
+    pub(in crate::commands) rename_bad: Signal<Option<String>>,
 }
 
 impl Cmds {
@@ -157,6 +158,9 @@ impl Cmds {
             runs: signal(BTreeMap::new()),
             loaded: signal(Loaded::default()),
             pressed_on: signal(None),
+            renaming: signal(None),
+            rename_text: signal(String::new()),
+            rename_bad: signal(None),
         }
     }
 }

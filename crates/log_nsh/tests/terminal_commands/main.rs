@@ -20,6 +20,7 @@ mod browser_console_gui;
 mod command_args;
 mod command_dialogs;
 mod commands;
+mod commands_tab;
 mod shell_remote;
 mod terminal;
 mod terminal_ask_stop;
