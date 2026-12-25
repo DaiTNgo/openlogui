@@ -1,6 +1,6 @@
 # 05: The strip moves only when it should, and × is under the pointer
 
-Status: ready-for-agent
+Status: done
 Type: bug
 Blocked by: the fix of 2026-12-25 (no gap after a close, no second scroll) being committed
 
@@ -19,6 +19,10 @@ Found by the review of 2026-12-25, by reading the code; none was replayed in the
 - 3 and 4: do not foresee which tab slides under the pointer. Keep the pointer's place from the press, and once the strip has settled (after a reveal, if any) look which tab is there. One rule in place of `Closing`, `Slid` and `slid_under`.
 - 5: replay it first; if real, raise the shield when a press scrolls the strip.
 
-- [ ] A headless test for each of 1–4, failing first
-- [ ] 5 replayed: a test, or a line here saying why it cannot happen
-- [ ] `closed_tabs_leave_no_gap` and `tabs_close_one_after_another_with_the_pointer_at_rest` still pass
+- [x] A headless test for each of 1–4, failing first
+- [x] 5 replayed: a test, or a line here saying why it cannot happen
+- [x] `closed_tabs_leave_no_gap` and `tabs_close_one_after_another_with_the_pointer_at_rest` still pass
+
+## Comments
+
+2026-12-25: All five were real: the tests `the_strip_moves_only_to_show_a_tab_asked_for` (1, 2), `the_close_box_is_on_the_tab_under_the_pointer` (3, 4) and `a_double_click_on_a_cut_tab_does_not_close_it` (5) fail on the code before and pass now. The strip keeps the pointer's place while it is on the row, not from the press only.

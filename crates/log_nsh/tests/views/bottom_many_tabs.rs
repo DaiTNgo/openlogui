@@ -193,6 +193,101 @@ fn closed_tabs_leave_no_gap() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The list whose tab is at `x` across the window, among those from 8 to 20.
+fn list_at(app: &Headless, x: f32) -> u32 {
+    let here = |n: &u32| shows(app, &format!("fp-bookmarks-{n}")) && { let (l, r) = edges(app, &format!("fp-bookmarks-{n}")); l <= x && x < r };
+    (8..=20).find(here).unwrap_or_else(|| panic!("no tab at {x}"))
+}
+
+/// Closes list `n`, the pointer at rest on its ×: the tab under the pointer then shows its own, no other does.
+fn close_and_look(app: &mut Headless, n: u32) {
+    app.hover(&format!("id:fp-bookmarks-{n}")).unwrap();
+    settle(app);
+    let (l, r) = edges(app, &format!("fp-bookmarks-{n}"));
+    press(app, &format!("bm-list-{n}-close"));
+    let under = list_at(app, (l + r) / 2.0);
+    let with_x: Vec<u32> = (8..=20).filter(|n| shows(app, &format!("bm-list-{n}-close"))).collect();
+    assert_eq!(with_x, [under], "{n} closed: × on the tab under the pointer");
+}
+
+#[test]
+fn the_close_box_is_on_the_tab_under_the_pointer() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("x_under", MANY, 1300.0);
+    // The open list has a Bookmark: closed, the list that takes it opens, far away.
+    press(&mut app, "bv-tab-bm");
+    app.press("id:gutter-1").unwrap();
+    app.press_key("b").unwrap();
+    settle(&mut app);
+    close_and_look(&mut app, 20);
+    whole_in(&app, "fp-bookmarks-8", "bv-strip-bm");
+    // Near the end, not at it: the tabs slide by a part of a tab.
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(5000.0) }).unwrap();
+    settle(&mut app);
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(-50.0) }).unwrap();
+    settle(&mut app);
+    close_and_look(&mut app, 18);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_strip_moves_only_to_show_a_tab_asked_for() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("strip_moves", MANY, 1500.0);
+    let to_start = |app: &mut Headless| {
+        app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(-5000.0) }).unwrap();
+        settle(app);
+        assert!((edges(app, "fp-bookmarks-8").0 - edges(app, "bv-strip-bm").0).abs() < 1.0);
+    };
+    app.right_click("id:bv-tab-insp").unwrap();
+    settle(&mut app);
+    app.choose_menu_item("Split Right").unwrap();
+    settle(&mut app);
+    press(&mut app, "bv-tab-bm");
+
+    // The open list, scrolled away, picked again: back in sight.
+    to_start(&mut app);
+    press(&mut app, "bv-all-bm");
+    app.choose_menu_item("Bookmarks 20   0").unwrap();
+    settle(&mut app);
+    whole_in(&app, "fp-bookmarks-20", "bv-strip-bm");
+
+    // Work in the other column: this one's buttons go, its strip gets wider, and the tabs stay as scrolled.
+    to_start(&mut app);
+    let (first, strip) = (edges(&app, "fp-bookmarks-8").0, edges(&app, "bv-strip-bm"));
+    press(&mut app, "bv-tab-insp");
+    assert!(edges(&app, "bv-strip-bm").1 > strip.1 + 20.0, "the strip got wider");
+    assert_eq!(edges(&app, "fp-bookmarks-8").0, first, "no jump to the open tab");
+    // Scrolled to the end and back at work here, the buttons take their room: the open tab stays whole.
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(5000.0) }).unwrap();
+    settle(&mut app);
+    press(&mut app, "fp-bookmarks-20");
+    whole_in(&app, "fp-bookmarks-20", "bv-strip-bm");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_double_click_on_a_cut_tab_does_not_close_it() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("cut_tab", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    // One tab wholly in sight takes both clicks; a cut one slides, so its second click presses nothing.
+    app.press("id:fp-bookmarks-19").unwrap();
+    app.wait(Duration::from_millis(60)).unwrap();
+    assert!(!shows(&app, "bv-shield"));
+    app.wheel("id:bv-strip-bm", Point { x: Points(0.0), y: Points(-80.0) }).unwrap();
+    settle(&mut app);
+    let (tab, strip) = (edges(&app, "fp-bookmarks-20"), edges(&app, "bv-strip-bm"));
+    assert!(tab.0 < strip.1 - 8.0 && tab.1 > strip.1 + 1.0, "cut at the right: {tab:?} in {strip:?}");
+    app.press_at("id:fp-bookmarks-20", Point { x: Points(6.0), y: Points(10.0) }).unwrap();
+    app.wait(Duration::from_millis(60)).unwrap();
+    assert!(shows(&app, "bv-shield"), "a bare spot takes the second click");
+    app.wait(Duration::from_millis(600)).unwrap();
+    whole_in(&app, "fp-bookmarks-20", "bv-strip-bm");
+    assert!(!shows(&app, "bv-shield"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn a_double_click_on_a_folded_group_presses_nothing_more() {
     let _serial = crate::serial();
@@ -328,5 +423,99 @@ fn a_list_another_log_space_uses_is_not_unused() {
     // + makes a list beside it, for the same reason.
     press(&mut app, "new-bookmarks");
     assert!(kept(&root).starts_with("lists\t3 4\n"), "{}", kept(&root));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_start_on_a_far_list_shows_it_whole() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("far_start", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    drop(app);
+    let app = open(&root.join("api.log"), 1300.0);
+    whole_in(&app, "fp-bookmarks-20", "bv-strip-bm");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_rename_ends_when_its_group_is_left() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("rename_left", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    pick(&mut app, "fp-bookmarks-20", "Rename…");
+    app.type_text("id:fp-bookmarks-20-rename", " typed").unwrap();
+    press(&mut app, "bv-tab-fp");
+    press(&mut app, "bv-tab-bm");
+    assert!(shows(&app, "fp-bookmarks-20") && !shows(&app, "fp-bookmarks-20-rename"), "the field does not come back");
+    assert!(!kept(&root).contains("typed"), "as Esc: {}", kept(&root));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_lists_close_from_the_palette() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("lists_palette", MANY, 1300.0);
+    press(&mut app, "bv-tab-bm");
+    let run = |app: &mut Headless, q: &str, id: &str| {
+        app.press_key("mod+k").unwrap();
+        settle(app);
+        app.clear("id:pal-input").unwrap();
+        app.type_text("id:pal-input", q).unwrap();
+        settle(app);
+        press(app, &format!("pal-{id}"));
+    };
+    run(&mut app, "close unused lists", "bookmark-close_unused_lists");
+    assert_eq!(kept(&root), "lists\t9\nlist\t9\nname\t9\tCheckout errors\n");
+    app.press_key("mod+z").unwrap();
+    settle(&mut app);
+    run(&mut app, "close other lists", "bookmark-close_other_lists");
+    assert_eq!(kept(&root), "lists\t20\nlist\t20\n", "the open one stays");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Focus Tabs made until some are cut off: the number of the last, open one.
+fn many_focus_tabs(app: &mut Headless) -> u32 {
+    let mut last = 1;
+    while !shows(app, "bv-all-fp") {
+        press(app, "new-focus-tab");
+        last += 1;
+        assert!(last < 30, "they never fill the row");
+    }
+    last
+}
+
+/// Back from the Find field: the three folded groups, then place, copy, +, "All tabs".
+const ALL_TABS_BEFORE_FIND: usize = 7;
+
+#[test]
+fn all_tabs_opens_from_the_keyboard() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("all_tabs_key", "", 1300.0);
+    let last = many_focus_tabs(&mut app);
+    app.type_text("id:fp-find", "step").unwrap();
+    for _ in 0..ALL_TABS_BEFORE_FIND {
+        app.press_key("shift+tab").unwrap();
+    }
+    app.press_key("space").unwrap();
+    settle(&mut app);
+    let menu = labels(&app);
+    assert_eq!(menu.len(), last as usize, "{menu:?}");
+    assert_eq!((menu[0].as_str(), menu[last as usize - 1].clone()), ("Focus Tab 1", format!("Focus Tab {last}   step")));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_funnel_does_not_cut_the_open_tab() {
+    let _serial = crate::serial();
+    let (mut app, root) = start("funnel", "", 1300.0);
+    let last = many_focus_tabs(&mut app);
+    let tab = format!("focus-tab-{last}");
+    // The open tab is at the right edge: the funnel makes it wider.
+    app.type_text("id:fp-find", "step").unwrap();
+    let before = edges(&app, &tab);
+    press(&mut app, "fp-find-filter");
+    let after = edges(&app, &tab);
+    assert!(after.1 - after.0 > before.1 - before.0 + 4.0, "the funnel shows: {before:?} {after:?}");
+    whole_in(&app, &tab, "bv-strip-fp");
     let _ = std::fs::remove_dir_all(&root);
 }
