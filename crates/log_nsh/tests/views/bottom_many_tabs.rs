@@ -346,6 +346,7 @@ fn columns_fold_apart_and_a_narrow_one_scrolls_its_row() {
 }
 
 fn kept(root: &Path) -> String {
+    log_core::files::config_file::flush();
     std::fs::read_to_string(root.join("cfg/bottom_tabs.tsv")).unwrap_or_default()
 }
 

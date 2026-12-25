@@ -237,6 +237,7 @@ fn a_bookmark_stays_on_its_record() {
     app.press("id:gutter-3").unwrap();
     app.press_key("b").unwrap();
     settle(&mut app, 1200);
+    log_core::files::config_file::flush();
     let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("cfg/spaces.json")).unwrap()).unwrap();
     assert_eq!(written["spaces"][0]["bookmarks"][0]["at"], serde_json::json!([[1, 3]]), "{written}");
     app.press("id:close-tab-1").unwrap();
