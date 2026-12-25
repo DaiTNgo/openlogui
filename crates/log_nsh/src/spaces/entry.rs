@@ -1219,6 +1219,24 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_pattern_condition_this_version_cannot_read_drops_alone() {
+        use log_core::pattern::template::{Template, Token};
+        let inner = Template::from_text("retry ∅/∅").fixed(0, Token::Exact("3".into())).unwrap();
+        let mut e = SpaceEntry::new(1, "a".into(), SpaceKind::Static, filtered_view());
+        e.view.filter.focus_pattern(inner.clone());
+        e.scope.hide_pattern(Template::from_text("heartbeat ok"));
+        let mut json = serde_json::to_value(SpacesFile { spaces: vec![e], ..SpacesFile::empty() }).unwrap();
+        let later = serde_json::json!([{ "Later": "x" }]);
+        json["spaces"][0]["view"]["filter"]["patterns"].as_array_mut().unwrap().push(later.clone());
+        json["spaces"][0]["scope"]["patterns"].as_array_mut().unwrap().push(later);
+        let back = SpacesFile::from_json(&json.to_string()).unwrap();
+        let back = &back.spaces[0];
+        assert_eq!(back.view.filter.patterns, [inner]);
+        assert_eq!(back.view.filter.time_range, filtered_view().filter.time_range);
+        assert_eq!(back.scope.patterns, [Template::from_text("heartbeat ok")]);
+    }
+
+    #[test]
     fn filter_and_time_range_are_written_and_come_back_but_not_the_pause() {
         let mut v = filtered_view();
         assert!(v.filter.is_applied());

@@ -51,18 +51,71 @@ Với mỗi Parent Line, MESSAGE SHALL được **che** trước: UUID, hex từ
 - **THEN** danh sách chỉ đếm 1 lần cho mẫu của dòng ERROR, không có mẫu nào cho các dòng `at …`
 
 ### Requirement: Xem giá trị sau chỗ thay đổi
-Bấm một chip `∅` trong hàng, hoặc **Show values** trong menu của hàng, SHALL mở danh sách giá trị dưới hàng: với mỗi chỗ thay đổi của mẫu, tối đa 10 giá trị gặp nhiều nhất kèm số lần và tỉ lệ, rồi "+n more values". Giá trị SHALL là văn bản thật ở vị trí đó của dòng (giá trị gốc cho chỗ đã che, từ gốc cho chỗ Drain gộp). Giá trị SHALL được đọc khi người dùng yêu cầu, chạy nền, từ các dòng của mẫu trong các dòng được đếm, tối đa 100 000 dòng; vượt quá thì danh sách SHALL ghi số dòng đã đọc trên tổng. Menu chuột phải của một giá trị SHALL có **Focus on this value** (thêm vào Filter điều kiện mẫu Show của chính mẫu đó với chỗ thay đổi ấy cố định bằng giá trị) và **Copy value**.
+Bấm một hàng hoặc một chip `∅` của nó, hoặc **Show values** trong menu của hàng, SHALL mở **phần chi tiết** của mẫu (chỗ đặt nó ở yêu cầu "Vị trí và độ rộng của phần chi tiết"); danh sách SHALL giữ thứ tự và vị trí cuộn. Chip SHALL đánh dấu chỗ thay đổi của nó và cuộn tới đó. Khi phần chi tiết đang mở, ↑ ↓ (khi danh sách giữ bàn phím) SHALL đổi mẫu được hiện; khi đang đóng, ↑ ↓ và chuột phải SHALL NOT mở nó. Từ trên xuống: toàn bộ văn bản mẫu (xuống dòng, không bao giờ cắt, mỗi `∅` là một chip) và ×; **Focus on pattern** / Stop focusing, **Hide pattern** (tắt với đúng các mẫu menu của hàng tắt, tooltip nói lý do), dòng trước, dòng sau, "k of n"; biểu đồ 32 cột lớn hơn với thời gian đầu và cuối (số dòng khi không có timestamp); các chỗ thay đổi theo ba nhóm. × và Esc (chỉ khi bàn phím ở trong phần chi tiết) SHALL đóng nó và trả bàn phím về danh sách. Sau Hide pattern phần chi tiết SHALL đóng. "Other messages" và "(empty message)" SHALL mở được mà không có chỗ thay đổi; "Other messages" không có Focus hay Hide. Khi mẫu không còn dòng nào được đếm (đếm trên Focus), phần chi tiết SHALL vẫn hiện mẫu và nói không có dòng nào được đếm.
+
+Với mỗi chỗ **Varied**, phần chi tiết SHALL liệt kê 5 giá trị gặp nhiều nhất, mỗi giá trị một thanh theo tỉ lệ trên số dòng đã đọc, số lần và tỉ lệ (không bao giờ ghi `0%`), và khi có hơn 5 giá trị thì một nút **Show all n** (xem "Xem mọi giá trị của một chỗ thay đổi"). Chỗ **Same** là một dòng "always …"; chỗ **Different** là một dòng "different on every line, first …". Giá trị SHALL là văn bản thật ở vị trí đó của dòng (giá trị gốc cho chỗ đã che, từ gốc cho chỗ Drain gộp). Giá trị SHALL được đọc chạy nền 150 ms sau lần đổi mẫu cuối, từ các dòng của mẫu trong các dòng được đếm, tối đa 100 000 dòng (vượt quá thì SHALL ghi số dòng đã đọc trên tổng); việc đọc cho một mẫu không còn được hiện SHALL bị dừng. Giá trị đã hiện SHALL NOT tự đổi; khi mẫu có thêm dòng SHALL hiện **Read again**. Bấm một giá trị SHALL bật hoặc tắt **Focus on this value** (thêm vào Filter điều kiện mẫu Show của chính mẫu đó với chỗ thay đổi ấy cố định bằng giá trị), hàng của giá trị SHALL cho biết đang Focus; menu chuột phải của giá trị SHALL có Focus on this value / Stop focusing on this value và **Copy value**. Focus on this value SHALL có cả khi chỗ thay đổi nằm trong một từ còn chữ khác (`user=∅`, `∅/∅`): chỉ chỗ đó được cố định, các `∅` khác của từ vẫn khớp mọi giá trị; giá trị cố định SHALL bằng đúng giá trị gốc của chỗ đã che, phần còn lại của từ SHALL so bằng từ đã che. Văn bản của điều kiện SHALL ghi giá trị vào chỗ của `∅` (`request user=u41 path=∅`).
+
+Mỗi chỗ thay đổi SHALL còn có: số giá trị khác nhau (kể cả các giá trị không được liệt kê), giá trị của dòng đầu tiên được đọc, một **loại** và một **tên**. Loại SHALL là **Same** khi chỉ có một giá trị (mẫu có một dòng thì mọi chỗ đều là Same), **Different** khi có từ hai dòng trở lên và mỗi dòng một giá trị, còn lại là **Varied**. Khi chỉ đọc 100 000 dòng đầu, loại và các con số SHALL tính trên các dòng đó. Tên SHALL chỉ lấy từ văn bản mẫu, không đọc dòng nào: phần `tên` trong `tên=∅` hoặc `tên=#∅`; nếu không thì `after <từ>` với từ cố định gần nhất đứng trước (bỏ dấu câu bao quanh); nếu không có từ nào thì `start`; tên đã dùng được đánh thứ tự (`after POST, 2nd`). Các nhóm SHALL được xếp theo thứ tự Varied, Same, Different, trong một nhóm theo thứ tự của văn bản, và số `∅ n` SHALL giữ nguyên theo văn bản. `patterns.values` SHALL trả thêm `name`, `kind`, `distinct` và `first` cho mỗi chỗ thay đổi.
+
+#### Scenario: Đổi mẫu khi đang đọc
+- **WHEN** người dùng chọn một mẫu rồi chọn mẫu khác trước khi giá trị của mẫu đầu được đọc xong
+- **THEN** việc đọc mẫu đầu dừng và phần chi tiết chỉ hiện giá trị của mẫu sau
+
+#### Scenario: Tên của các chỗ thay đổi
+- **WHEN** mẫu là `∅ ERROR ∅ POST ∅ ∅ in ∅`
+- **THEN** tên lần lượt là `start`, `after ERROR`, `after POST`, `after POST, 2nd`, `after in`
 
 #### Scenario: Thấy hai lỗi bị gộp
 - **WHEN** mẫu `connection ∅ by peer` gộp 12 dòng `closed` và 3 dòng `reset`, người dùng bấm chip `∅`
-- **THEN** danh sách ghi `closed · 12 · 80%` và `reset · 3 · 20%`
+- **THEN** phần chi tiết bên cạnh danh sách ghi `closed`, 12, `80%` và `reset`, 3, `20%`, mỗi giá trị một thanh
 
 #### Scenario: Chỉ xem một giá trị
-- **WHEN** người dùng chọn Focus on this value trên `reset`
-- **THEN** Focus Tab chỉ liệt kê 3 dòng `connection reset by peer`
+- **WHEN** người dùng bấm giá trị `reset`
+- **THEN** Focus chỉ còn 3 dòng `connection reset by peer`, hàng `reset` cho biết đang Focus; bấm lần nữa thì bỏ Focus
+
+#### Scenario: Giá trị nằm trong một từ
+- **WHEN** mẫu `request user=∅ path=∅` và người dùng bấm giá trị `u41`
+- **THEN** điều kiện ghi `request user=u41 path=∅`, Focus Tab liệt kê các dòng có `user=u41`, không có dòng `user=u4` hay `user=u410`
+
+### Requirement: Thẻ giá trị khi trỏ vào `∅`
+Con trỏ nghỉ trên một chip `∅` của danh sách, hoặc bàn phím đặt focus vào chip, SHALL hiện một thẻ mà không chọn mẫu và không làm danh sách xê dịch: tên của chỗ thay đổi, rồi tối đa 3 giá trị nhiều nhất kèm tỷ lệ và "+n more" (nhóm Varied), "always <giá trị>" (Same) hoặc "different on every line" (Different). Thẻ SHALL giữ nguyên bề rộng và hiện "Reading…" tới khi có giá trị. Dòng SHALL chỉ được đọc khi thẻ sắp hiện (sau thời gian chờ thường lệ của tooltip), và việc đọc SHALL dừng khi thẻ đóng; việc đọc này không dừng việc đọc của phần chi tiết. Giá trị của tối đa 4 mẫu đọc gần nhất SHALL được giữ tới khi các dòng được đếm đổi, và phần chi tiết dùng chung. Trên Log Space Live, thẻ đang mở SHALL không nhấp nháy hay đọc lại. Thẻ của chip SHALL thay cho tooltip dòng đầu của hàng, không bao giờ hiện cả hai. Esc SHALL đóng thẻ mở bằng bàn phím mà không đóng phần chi tiết. Chip trong phần chi tiết không có thẻ.
+
+#### Scenario: Trỏ vào chip
+- **WHEN** con trỏ nghỉ trên chip `∅` mà phía sau là `alpha` 3 dòng và `beta` 1 dòng
+- **THEN** thẻ hiện "after worker", `alpha` 75% và `beta` 25%, và không hiện tooltip dòng đầu
+
+#### Scenario: Chỉ lướt qua
+- **WHEN** con trỏ đi qua các chip nhanh hơn thời gian chờ của tooltip
+- **THEN** không thẻ nào hiện và không dòng nào được đọc
+
+#### Scenario: Bàn phím
+- **WHEN** người dùng Tab tới một chip rồi nhấn Esc
+- **THEN** thẻ hiện rồi đóng, phần chi tiết vẫn mở
+
+### Requirement: Vị trí và độ rộng của phần chi tiết
+Khi nhóm Patterns (đo theo chính độ rộng của nhóm, không theo cửa sổ) rộng từ 660 pt, phần chi tiết SHALL nằm bên cạnh danh sách, rộng mặc định 44% của nhóm (nhiều nhất 520 pt), danh sách SHALL giữ ít nhất 360 pt và phần chi tiết ít nhất 300 pt. Hẹp hơn, phần chi tiết SHALL nằm dưới danh sách, rộng bằng nhóm, cao nhiều nhất 58% chiều cao, và tiêu đề cùng ít nhất 3 hàng của danh sách SHALL còn thấy. Ở bên cạnh SHALL có splitter như của tab OpenTelemetry: khi kéo chỉ đường dẫn chạy theo, độ rộng được áp khi thả, Esc bỏ lần kéo, double click trả độ rộng mặc định. Độ rộng người dùng đặt SHALL được nhớ cho cả ứng dụng trong một file cấu hình; khi nó không vừa, phần chi tiết SHALL được thu hẹp chỉ để hiển thị và giá trị đã nhớ SHALL NOT bị ghi đè. Đi qua mức 660 SHALL giữ mẫu đang hiện, `∅` đang đánh dấu, vị trí cuộn và các giá trị; không dòng nào được đọc lại. Độ rộng tối thiểu của nhóm vẫn là 360.
+
+#### Scenario: Nhóm hẹp lại
+- **WHEN** phần chi tiết đang mở bên cạnh và nhóm hẹp xuống 659 pt
+- **THEN** nó nằm dưới danh sách với cùng mẫu và cùng các giá trị
+
+#### Scenario: Độ rộng đã nhớ không vừa
+- **WHEN** người dùng đã đặt phần chi tiết rộng 700 pt và nhóm chỉ rộng 800 pt
+- **THEN** phần chi tiết rộng 440 pt, và khi nhóm rộng ra nó lại là 700 pt
+
+### Requirement: Xem mọi giá trị của một chỗ thay đổi
+**Show all n** của một chỗ Varied SHALL mở danh sách giá trị của chỗ đó trong phần chi tiết, chiếm cả chiều cao của nó (không lồng hai thanh cuộn dọc), với một nút quay lại; khi quay lại, phần chi tiết SHALL ở đúng vị trí cuộn cũ. Danh sách SHALL có nhiều nhất 1.000 giá trị, gặp nhiều nhất trước; vượt quá thì SHALL ghi "+n more values". Ô **Find in values** SHALL thu hẹp danh sách theo "chứa", không phân biệt hoa thường, trong các giá trị được liệt kê, và khi còn giá trị không được liệt kê SHALL nói rằng Find không tìm trong đó. Hàng giá trị SHALL giống hàng của phần chi tiết (thanh, số lần, tỉ lệ, bấm để Focus, Copy value). Danh sách SHALL được ảo hóa. Giá trị của nó SHALL được đọc riêng khi mở, với tín hiệu dừng riêng, không đụng giá trị của phần chi tiết, và SHALL NOT được giữ sau khi danh sách đóng, phần chi tiết đóng hay đổi sang mẫu khác. **Read again** SHALL đọc lại danh sách; nếu các chỗ thay đổi của mẫu đã đổi thì danh sách SHALL đóng. Esc SHALL quay lại từ danh sách trước, lần sau mới đóng phần chi tiết. `patterns.values` SHALL nhận thêm `limit` (mặc định 10, nhiều nhất 1.000), và `patterns.focus` SHALL nhận mọi giá trị trong 1.000 giá trị gặp nhiều nhất.
+
+#### Scenario: Tìm một giá trị hiếm
+- **WHEN** một chỗ thay đổi có 12 giá trị, người dùng bấm **Show all 12** rồi gõ `ZET` vào Find in values
+- **THEN** danh sách chỉ còn `zeta`, và bấm nó thì Focus on this value
+
+#### Scenario: Quay lại bằng Esc
+- **WHEN** danh sách mọi giá trị đang mở và người dùng bấm Esc hai lần
+- **THEN** lần đầu về phần chi tiết, lần sau đóng phần chi tiết
 
 ### Requirement: Danh sách mẫu
-Mỗi mẫu SHALL là một hàng gồm: số lần (kèm tỉ lệ trên số dòng được đếm), LEVEL cao nhất trong các dòng của nó (màu như Level Marker), văn bản mẫu, thời gian dòng đầu và dòng cuối, và một sparkline 32 cột theo thời gian. Văn bản mẫu SHALL là các từ cố định của mẫu, mỗi chỗ thay đổi hiện thành một chip `∅` mờ; nó SHALL nằm trên một dòng, SHALL NOT bị cắt và SHALL NOT xuống dòng: danh sách cuộn ngang. Sparkline SHALL trải trên khoảng thời gian của các dòng được đếm và SHALL được co theo giá trị lớn nhất của chính mẫu đó. Khi log không có timestamp, First và Last SHALL là số dòng và sparkline chia theo vị trí dòng. Đầu danh sách SHALL ghi số mẫu và số dòng được đếm. Danh sách SHALL được sắp theo số lần giảm dần mặc định, và người dùng SHALL sắp được theo Level (cao trước), First (mới nhất trước) hoặc Last (mới nhất trước) bằng cách bấm tiêu đề cột. Trường **Find in patterns** SHALL thu hẹp danh sách theo văn bản mẫu (chứa, không phân biệt hoa thường như Search) và SHALL NOT thu hẹp Main View hay Focus.
+Mỗi mẫu SHALL là một hàng gồm: số lần (kèm tỉ lệ trên số dòng được đếm), LEVEL cao nhất trong các dòng của nó (màu như Level Marker), văn bản mẫu, thời gian dòng đầu và dòng cuối, và một sparkline 32 cột theo thời gian. Văn bản mẫu SHALL là các từ cố định của mẫu, mỗi chỗ thay đổi hiện thành một chip `∅` mờ; nó SHALL nằm trên một dòng, SHALL NOT bị cắt và SHALL NOT xuống dòng: danh sách cuộn ngang. Sparkline SHALL trải trên khoảng thời gian của các dòng được đếm và SHALL được co theo giá trị lớn nhất của chính mẫu đó. Khi log không có timestamp, sparkline chia theo vị trí dòng (xem "Không có cột trống"). Đầu danh sách SHALL ghi số mẫu và số dòng được đếm. Danh sách SHALL được sắp theo số lần giảm dần mặc định, và người dùng SHALL sắp được theo Level (cao trước), First (mới nhất trước) hoặc Last (mới nhất trước) bằng cách bấm tiêu đề cột. Trường **Find in patterns** SHALL thu hẹp danh sách theo văn bản mẫu (chứa, không phân biệt hoa thường như Search) và SHALL NOT thu hẹp Main View hay Focus.
 
 #### Scenario: Hàng của một mẫu
 - **WHEN** mẫu `retry ∅/∅ after ∅` có 3 214 dòng trong 26 800 dòng được đếm, dòng đầu lúc 10:02:11, dòng cuối lúc 10:41:55, có một dòng ERROR
@@ -122,14 +175,18 @@ Menu chuột phải của một hàng SHALL có **Hide pattern**: thêm vào Sco
 - **THEN** điều kiện mẫu bị gỡ khỏi Scope và các dòng đọc lại được trở lại Main View
 
 ### Requirement: Focus on pattern ghi vào Filter
-Menu chuột phải của một hàng SHALL có **Focus on pattern**: thêm vào Filter một điều kiện mẫu ở trạng thái Show, nên Focus chỉ liệt kê các dòng của mẫu đó (cùng các mẫu khác đang Show). Nếu không Focus Tab nào đang hiện, Bottom View SHALL mở một Focus Tab như với điều kiện Filter đầu tiên. Khi điều kiện đã có, mục đó SHALL thành **Stop focusing**. Việc này SHALL là một bước Undo.
+Menu chuột phải của một hàng SHALL có **Focus on pattern**: thêm vào Filter một điều kiện mẫu ở trạng thái Show, nên Focus chỉ liệt kê các dòng của mẫu đó (cùng các mẫu khác đang Show). Nếu không Focus Tab nào đang hiện, Bottom View SHALL mở một Focus Tab như với điều kiện Filter đầu tiên. Khi điều kiện đã có, mục đó SHALL thành **Stop focusing**. Việc này SHALL là một bước Undo, có toast nêu điều được Focus kèm Undo. Focus **từ phần chi tiết** (nút Focus on pattern hoặc một giá trị) SHALL NOT đưa Focus Tab ra trước khi nó ở cùng cột với Patterns; khi Focus Tab sẽ mở ở cột khác thì như trên. Mục Focus on pattern trong menu của hàng giữ nguyên như trên.
 
 #### Scenario: Chỉ xem một mẫu
 - **WHEN** người dùng chọn Focus on pattern trên `payment declined code=∅`
 - **THEN** Focus Tab chỉ liệt kê các dòng của mẫu đó, Main View không đổi
 
+#### Scenario: Focus từ phần chi tiết
+- **WHEN** Focus Tab cùng cột với Patterns và người dùng bấm một giá trị trong phần chi tiết
+- **THEN** Patterns vẫn ở trước, toast nêu `tên = giá trị` kèm Undo
+
 ### Requirement: Điều kiện mẫu trong Scope và Filter
-Một **điều kiện mẫu** SHALL gồm một mẫu (các từ, có từ là chỗ thay đổi) và trạng thái Show hoặc Hide. Một dòng SHALL **khớp** điều kiện mẫu khi MESSAGE đã che của nó có cùng số từ và mọi từ cố định của điều kiện bằng từ ở cùng vị trí (chỗ thay đổi khớp mọi từ), bất kể dòng đang thuộc mẫu nào trong danh sách. Trong một Scope hoặc Filter, một dòng SHALL qua khi nó khớp một điều kiện đang Show (hoặc không có điều kiện nào Show) và không khớp điều kiện nào đang Hide; các điều kiện mẫu SHALL kết hợp với điều kiện của các cột khác bằng AND. Một Continuation Line SHALL theo Parent Line của nó. Phần Scope và phần Filter SHALL có thẻ **Patterns** liệt kê các điều kiện mẫu, mỗi điều kiện gỡ được; điều kiện mẫu SHALL NOT gõ tay được. Mẫu SHALL NOT là Filterable Column và SHALL NOT bị giới hạn 1000 giá trị. Điều kiện mẫu của Scope SHALL được thử khi dòng được đọc, như mọi điều kiện của Scope; điều kiện mẫu của Filter SHALL được thử trên các dòng đã giữ. Điều kiện mẫu của Scope và của Filter SHALL được nhớ qua lần khởi động lại cùng Scope và Filter, dưới dạng mẫu; Saved Scope SHALL mang theo điều kiện mẫu của Scope. Một điều kiện mà mẫu chưa có dòng nào SHALL được giữ và không khớp dòng nào.
+Một **điều kiện mẫu** SHALL gồm một mẫu (các từ, có từ là chỗ thay đổi) và trạng thái Show hoặc Hide. Một dòng SHALL **khớp** điều kiện mẫu khi MESSAGE đã che của nó có cùng số từ và mọi từ cố định của điều kiện bằng từ ở cùng vị trí (chỗ thay đổi khớp mọi từ; một từ có chỗ thay đổi đã cố định khớp khi từ đã che bằng nhau và mỗi chỗ cố định có đúng giá trị gốc đó), bất kể dòng đang thuộc mẫu nào trong danh sách. Trong một Scope hoặc Filter, một dòng SHALL qua khi nó khớp một điều kiện đang Show (hoặc không có điều kiện nào Show) và không khớp điều kiện nào đang Hide; các điều kiện mẫu SHALL kết hợp với điều kiện của các cột khác bằng AND. Một Continuation Line SHALL theo Parent Line của nó. Phần Scope và phần Filter SHALL có thẻ **Patterns** liệt kê các điều kiện mẫu, mỗi điều kiện gỡ được; điều kiện mẫu SHALL NOT gõ tay được. Mẫu SHALL NOT là Filterable Column và SHALL NOT bị giới hạn 1000 giá trị. Điều kiện mẫu của Scope SHALL được thử khi dòng được đọc, như mọi điều kiện của Scope; điều kiện mẫu của Filter SHALL được thử trên các dòng đã giữ. Điều kiện mẫu của Scope và của Filter SHALL được nhớ qua lần khởi động lại cùng Scope và Filter, dưới dạng mẫu; Saved Scope SHALL mang theo điều kiện mẫu của Scope. Một điều kiện mà mẫu chưa có dòng nào SHALL được giữ và không khớp dòng nào. Một điều kiện đã lưu mà bản đang chạy không đọc được (do bản mới hơn ghi) SHALL bị bỏ riêng nó, các điều kiện khác của Scope, Filter và Saved Scope SHALL được giữ.
 
 #### Scenario: Scope nhớ mẫu đã ẩn
 - **WHEN** người dùng ẩn một mẫu, thoát rồi mở lại ứng dụng và Log Space đó
@@ -147,12 +204,46 @@ Một **điều kiện mẫu** SHALL gồm một mẫu (các từ, có từ là 
 - **WHEN** Scope có điều kiện Hide cho một mẫu chưa có dòng nào trong Live Log Space, rồi một dòng của mẫu đó đến
 - **THEN** dòng đó không hiện trong Main View
 
+### Requirement: Đầu danh sách một hàng
+Phần đầu nhóm Patterns SHALL là một hàng, xuống dòng khi hẹp và không cắt control nào: **Find in patterns**, dòng tóm tắt, **Level**, **Sort**, **New since**, **Main View | Focus**. Dòng tóm tắt SHALL ghi "30 patterns in 1,000,000 lines" (số có phân nhóm), và "4 of 30 patterns" khi Find, Level hoặc Only new đang thu hẹp danh sách; "counting… 38%", "stopped" và "paused" giữ nguyên. **Sort** SHALL có Most lines, Worst level, Newest first và Last seen; tiêu đề cột Lines và Level vẫn sắp được, và hai chỗ SHALL luôn nói cùng một thứ tự. **Level** SHALL là All levels hoặc một hay nhiều trong Fatal, Error, Warn, Info, Debug, Verbose, No level; nó lọc theo LEVEL cao nhất của mẫu (như cột Level), chỉ thu hẹp danh sách và SHALL NOT được nhớ qua lần khởi động lại. All levels SHALL hiện mọi mẫu; khi chọn level cụ thể, mẫu không có LEVEL biết được SHALL chỉ hiện nếu chọn No level. Đổi Level SHALL áp dụng ngay, kể cả khi con trỏ đang ở trên danh sách. Danh sách rỗng SHALL nói điều gì làm nó rỗng (chữ đã gõ, Level hay New since). Lệnh `patterns.list` SHALL nhận `level` (tên cách nhau bằng dấu phẩy, `none` là No level).
+
+#### Scenario: Chọn hai level
+- **WHEN** người dùng chọn Error rồi Warn trong Level
+- **THEN** danh sách chỉ còn các mẫu có LEVEL cao nhất là ERROR hoặc WARN, dòng tóm tắt ghi "2 of 4 patterns", Main View không đổi
+
+#### Scenario: Nhóm hẹp
+- **WHEN** nhóm Patterns rộng 360 pt
+- **THEN** các control xuống dòng và không control nào bị cắt
+
+### Requirement: Không có cột trống
+Khi một Scan đã xong mà không mẫu nào có LEVEL, danh sách SHALL NOT vẽ cột Level, và SHALL NOT có sắp theo Worst level hay control Level. Khi không mẫu nào có thời gian, SHALL NOT vẽ First và Last, SHALL NOT có sắp Newest first và Last seen hay New since; tiêu đề cột biểu đồ SHALL ghi "When, by line" và phần chi tiết SHALL ghi biểu đồ chia theo số dòng. Phần chỗ trống SHALL thuộc về Pattern. Một sắp xếp, lọc Level hay New since đã chọn mà cột của nó không còn SHALL được bỏ (sắp về Most lines, không mẫu nào bị ẩn). Trong lúc Scan, một cột đã hiện SHALL NOT biến mất; chỉ khi Scan xong mới kết luận là thiếu; Live Log Space có thời gian hay LEVEL muộn hơn thì cột hiện ra và ở lại. Khi thiếu, một dòng phía trên danh sách SHALL ghi "These lines have no time or level of their own.", chỉ nêu cái thiếu, có × để đóng cho Log Space đó tới khi khởi động lại. **Choose log format…** SHALL chỉ có bên cạnh khi một Log Format khác của app đọc được cái thiếu từ phần đầu file, và SHALL NOT có với file có tab OpenTelemetry. Khi phần chi tiết ở bên cạnh và danh sách hẹp hơn 660 pt, First và Last SHALL rời danh sách.
+
+#### Scenario: Log không có thời gian và LEVEL
+- **WHEN** Scan xong một log mà không dòng nào có thời gian hay LEVEL
+- **THEN** danh sách không có cột Level, First, Last, control Level và New since không có, và dòng ghi "These lines have no time or level of their own."
+
+#### Scenario: Log chỉ có LEVEL
+- **WHEN** các dòng có LEVEL nhưng không có thời gian
+- **THEN** cột Level và control Level còn, First, Last và New since không có, dòng ghi "These lines have no time of their own."
+
+#### Scenario: Danh sách hẹp bên cạnh phần chi tiết
+- **WHEN** phần chi tiết đang ở bên cạnh và danh sách hẹp hơn 660 pt
+- **THEN** First và Last không được vẽ, các sắp xếp và New since vẫn còn
+
 ### Requirement: New since
-Đầu danh sách SHALL có trường **New since** nhận một thời điểm ở mọi dạng Go to Time đọc được. Mẫu có dòng đầu (trong các dòng được đếm) ở hoặc sau thời điểm đó SHALL mang nhãn **New**, và **Only new** SHALL thu hẹp danh sách chỉ còn chúng. Menu của trường SHALL có Since this tab was opened (chỉ ở Live Log Space), Since the last Break và Since the current line. Thời điểm không đọc được SHALL làm trường đỏ và không đánh dấu gì. Trường SHALL NOT được nhớ qua lần khởi động lại.
+Đầu danh sách SHALL có một nút **New since** kèm menu: Since this tab was opened (chỉ ở Live Log Space), Since the last Break, Since the current line, **At a time…** (mở ô nhận mọi dạng Go to Time đọc được) và Clear. Khi đã đặt, nút SHALL ghi thời điểm và có × để xoá. Đặt New since SHALL bật **Only new**; **Show all, mark new** trong menu SHALL tắt nó và giữ nhãn **New**. Mẫu có dòng đầu (trong các dòng được đếm) ở hoặc sau thời điểm đó SHALL mang nhãn **New**. Thời điểm không đọc được SHALL được báo cạnh ô và SHALL NOT thay đổi gì. New since SHALL NOT được nhớ qua lần khởi động lại.
 
 #### Scenario: Mẫu mới sau khi deploy
-- **WHEN** người dùng gõ `10:30` vào New since và bật Only new
-- **THEN** danh sách chỉ còn các mẫu có dòng đầu lúc 10:30 hoặc muộn hơn, mỗi mẫu mang nhãn New
+- **WHEN** người dùng chọn At a time… và gõ `10:30`
+- **THEN** nút ghi "New since 10:30:00", danh sách chỉ còn các mẫu có dòng đầu lúc 10:30 hoặc muộn hơn, mỗi mẫu mang nhãn New
+
+#### Scenario: Hiện lại tất cả
+- **WHEN** New since đang đặt và người dùng chọn Show all, mark new
+- **THEN** mọi mẫu trở lại danh sách, các mẫu mới vẫn mang nhãn New
+
+#### Scenario: Thời điểm không đọc được
+- **WHEN** người dùng gõ `zzz` vào ô
+- **THEN** ô báo không đọc được, thời điểm đã đặt trước đó và danh sách giữ nguyên
 
 #### Scenario: Từ lúc mở tab Live
 - **WHEN** trong Live Log Space người dùng chọn Since this tab was opened

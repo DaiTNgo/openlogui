@@ -81,6 +81,9 @@ pub struct Narrow {
     /// New; with `only_new` the list keeps only them.
     pub since: Option<f64>,
     pub only_new: bool,
+    /// Level: only patterns whose highest LEVEL is one of these; empty: all of
+    /// them. `Unknown` stands for the patterns with no known level.
+    pub levels: Vec<LogLevel>,
 }
 
 /// Whether the pattern is New under `since`.
@@ -94,7 +97,10 @@ pub fn arrange(items: &[Item], sort: Sort, narrow: &Narrow) -> Vec<usize> {
     let mut shown: Vec<usize> = (0..items.len())
         .filter(|&i| {
             let it = &items[i];
-            (find.is_empty() || it.text.to_lowercase().contains(&find)) && (!narrow.only_new || is_new(it, narrow.since))
+            // Only new without a time (another Log Space, say) narrows nothing.
+            (find.is_empty() || it.text.to_lowercase().contains(&find))
+                && (!narrow.only_new || narrow.since.is_none() || is_new(it, narrow.since))
+                && (narrow.levels.is_empty() || narrow.levels.contains(&it.level.unwrap_or(LogLevel::Unknown)))
         })
         .collect();
     let by_count = |a: &Item, b: &Item| b.counted.count.cmp(&a.counted.count).then(a.id.cmp(&b.id));
@@ -204,6 +210,31 @@ mod tests {
         assert_eq!(ids(&s, &arrange(&s, Sort::Count, &n)), [2]);
         let n = Narrow { find: "∅/∅".into(), ..Narrow::default() };
         assert_eq!(ids(&s, &arrange(&s, Sort::Count, &n)), [1]);
+    }
+
+    #[test]
+    fn a_chosen_level_keeps_the_patterns_whose_highest_level_it_is() {
+        let mut s = sample();
+        let of = |levels: &[LogLevel]| Narrow { levels: levels.to_vec(), ..Narrow::default() };
+        assert_eq!(ids(&s, &arrange(&s, Sort::Count, &of(&[LogLevel::Error]))), [1]);
+        assert_eq!(ids(&s, &arrange(&s, Sort::Count, &of(&[LogLevel::Error, LogLevel::Warn]))), [1, 2]);
+        assert_eq!(ids(&s, &arrange(&s, Sort::Count, &of(&[LogLevel::Fatal]))), [0u32; 0]);
+        // With Find: both narrow.
+        let n = Narrow { find: "retry".into(), ..of(&[LogLevel::Warn]) };
+        assert_eq!(arrange(&s, Sort::Count, &n).len(), 0);
+        // No level and Unknown are "Unknown": in All levels, and chosen by it only.
+        s[0].level = None;
+        s[3].level = Some(LogLevel::Unknown);
+        assert_eq!(arrange(&s, Sort::Count, &of(&[])).len(), 4);
+        assert_eq!(ids(&s, &arrange(&s, Sort::Count, &of(&[LogLevel::Info]))), [0u32; 0]);
+        assert_eq!(ids(&s, &arrange(&s, Sort::Count, &of(&[LogLevel::Unknown]))), [0, 3]);
+    }
+
+    #[test]
+    fn only_new_without_a_time_narrows_nothing() {
+        let s = sample();
+        let n = Narrow { only_new: true, ..Narrow::default() };
+        assert_eq!(arrange(&s, Sort::Count, &n).len(), 4);
     }
 
     #[test]

@@ -54,6 +54,8 @@ pub struct Palette {
     /// The hook of the Settings page: where it should go (see [`SettingsJump`]).
     pub(in crate::palette) jump: Signal<Option<SettingsJump>>,
     pub(in crate::palette) field: ElementRef,
+    /// The Keymap page is hearing the next key: no Shortcut runs (see `palette_keys`).
+    pub(in crate::palette) held: Signal<bool>,
 }
 
 impl Palette {
@@ -82,6 +84,14 @@ impl Palette {
             keymap: signal(Keymap::load(&config_dir().join("keymap.json")).unwrap_or_default()),
             jump: signal(None),
             field: element_ref(),
+            held: signal(false),
+        }
+    }
+
+    /// While `on`, no Command's Shortcut is bound: a key pressed is only heard by who asked for it.
+    pub fn hold_keys(self, on: bool) {
+        if self.held.get_untracked() != on {
+            self.held.set(on);
         }
     }
 

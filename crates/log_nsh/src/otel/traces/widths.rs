@@ -6,7 +6,6 @@ use crate::otel::traces::Tab;
 use crate::otel::traces::Widths;
 use crate::otel::traces::drag_range;
 use crate::otel::traces::dragged;
-use nsh_core::Cursor;
 use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
@@ -17,8 +16,6 @@ use nsh_core::prelude::*;
 pub(super) const WIDTHS_FILE: &str = "otel_tab.tsv";
 /// A splitter's strip: the Column Header handle's (`kit::strip`).
 pub(super) const SPLIT_W: f32 = crate::kit::HANDLE_W;
-/// A width less than this away from the one shown is not a change (a click).
-pub(super) const MOVED: f32 = 0.5;
 
 /// The widths kept from before (the defaults when there are none).
 pub fn load_widths() -> Widths {
@@ -44,11 +41,10 @@ impl Fitted {
     }
 }
 
-/// A splitter held: which, the width it had, and how far it may go.
+/// A splitter held: which, and how far it may go.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Held {
     pub(super) split: Split,
-    pub(super) start: f32,
     pub(super) range: (f32, f32),
 }
 
@@ -62,48 +58,25 @@ pub(super) fn split_x(tab: Tab, s: Split, v: f32) -> f32 {
     }
 }
 
-/// The drag of splitter `s`. Only the guide moves: no width is set and no row
-/// drawn again until it is let go.
+/// The drag of splitter `s`.
 fn drag(w: Ws, tab: Tab, s: Split) -> Drag {
-    Drag::new(
-        Cursor::ColResize,
+    split_drag(
+        tab.held,
+        tab.guide,
         move || {
             let f = tab.fitted.get_untracked();
-            let start = f.width(s);
-            tab.guide.set(start);
-            tab.held.set(Some(Held { split: s, start, range: drag_range(s, tab.avail.get_untracked(), &f) }));
-            true
+            (Held { split: s, range: drag_range(s, tab.avail.get_untracked(), &f) }, f.width(s))
         },
-        move |dx, _| {
-            let Some(h) = tab.held.get_untracked() else { return };
-            let now = dragged(s, h.start, dx, h.range);
-            if tab.guide.get_untracked() != now {
-                tab.guide.set(now);
-            }
-        },
-        move |kept| {
-            // The whole tab may be gone, its signals with it.
-            let Some(h) = tab.held.try_get().flatten() else { return };
-            tab.held.set(None);
-            let now = tab.guide.get_untracked();
-            if kept && (now - h.start).abs() >= MOVED {
-                set_width(w, s, now);
-            }
-        },
+        move |h, start, dx| dragged(s, start, dx, h.range),
+        move |_, now| set_width(w, s, now),
     )
 }
 
 pub(super) fn splitter(w: Ws, tab: Tab, s: Split, id: &'static str, label: &'static str) -> View {
-    drag(w, tab, s)
-        .strip()
+    split_strip(&drag(w, tab, s), move || set_width(w, s, Widths::default().get(s)))
         .left(move || Length::from(px(split_x(tab, s, tab.fitted.get().width(s)) - SPLIT_W / 2.0)))
         .label(label)
         .test_id(id)
-        .on_press(move |e: &PressEvent| {
-            if e.clicks == 2 {
-                set_width(w, s, Widths::default().get(s));
-            }
-        })
 }
 
 /// While a splitter is held: the guide line where its part would end, with

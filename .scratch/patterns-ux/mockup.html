@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Patterns: mockup</title>
+<style>
+:root{--bg:#fff;--fg:#1f2430;--mut:#5b6474;--faint:#6f7787;--chrome:#eef0f4;--line:#d5d9e1;--soft:#e8ebf0;--pri:#1d5bd6;--pris:#e6eefc;--sel:#eaf1fd;--err:#b3261e;--warn:#8a5a00;--bar:#b9cdf4;--page:#f6f7f9}
+@media(prefers-color-scheme:dark){:root{--bg:#16181d;--fg:#e2e5ea;--mut:#a3aab6;--faint:#8b93a1;--chrome:#23262d;--line:#383d47;--soft:#2a2e36;--pri:#7fa8f8;--pris:#22304d;--sel:#202b40;--err:#f28b82;--warn:#e0b050;--bar:#3a5488;--page:#0f1115}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--page);color:var(--fg);font:13px/1.4 -apple-system,"Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:12px;align-items:center}.ctl>span{color:var(--mut)}
+.seg{display:inline-flex;background:var(--chrome);border-radius:6px;padding:2px}.seg button{padding:2px 9px;border-radius:4px;color:var(--mut);white-space:nowrap}.seg [aria-pressed=true]{background:var(--bg);color:var(--fg);font-weight:600}
+#app{height:520px;border:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;overflow:hidden;font-size:12px}
+.bar{display:flex;gap:6px;align-items:center;padding:6px 8px;flex-wrap:wrap;border-bottom:1px solid var(--soft)}
+.bar input{flex:1 1 140px;min-width:100px;height:24px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:0 8px}
+.bar select,.b{height:24px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:0 8px;white-space:nowrap}
+.sum{color:var(--mut);padding:0 4px;white-space:nowrap}
+.hint{padding:5px 8px;background:var(--chrome);color:var(--mut);display:flex;gap:8px;flex-wrap:wrap}.lk{color:var(--pri)}
+.main{flex:1;min-height:0;display:flex}.list{flex:1;min-width:0;overflow:auto}
+.r{background:var(--bg);display:flex;gap:10px;align-items:center;min-height:26px;padding:0 8px;width:max-content;min-width:100%;cursor:pointer}.r:hover{background:var(--soft)}.r[aria-selected=true]{background:var(--sel);box-shadow:inset 2px 0 var(--pri)}
+.h{position:sticky;top:0;background:var(--bg);color:var(--mut);border-bottom:1px solid var(--soft);z-index:1;cursor:default}.h:hover{background:var(--bg)}
+.c{width:104px;flex:none;display:flex;justify-content:flex-end;gap:6px;font-variant-numeric:tabular-nums}.c i{font-style:normal;color:var(--faint);width:34px;text-align:right}
+.l{width:50px;flex:none}.ERROR{color:var(--err);font-weight:600}.WARN{color:var(--warn);font-weight:600}.INFO,.DEBUG{color:var(--mut)}
+.t{width:62px;flex:none;color:var(--mut)}.p{flex:1;white-space:pre}.m,.p,.t{font-family:ui-monospace,"IBM Plex Mono",Menlo,monospace}
+.w{position:sticky;right:0;background:inherit;flex:none;box-shadow:-8px 0 0 var(--bg)}.r:hover .w{box-shadow:-8px 0 0 var(--soft)}.r[aria-selected=true] .w{box-shadow:-8px 0 0 var(--sel)}.h:hover .w{box-shadow:none}.s{display:flex;align-items:flex-end;gap:1px;height:18px;width:96px}.s b{width:2px;background:var(--pri);opacity:.6}
+.x{background:var(--chrome);border-radius:4px;padding:0 4px;color:var(--mut)}.x:hover,.x.on{background:var(--pris);color:var(--pri)}
+.d{width:44%;max-width:520px;min-width:320px;border-left:1px solid var(--line);overflow:auto;padding:10px 12px}
+.narrow .main{flex-direction:column}.narrow .d{width:auto;max-width:none;min-width:0;border-left:0;border-top:1px solid var(--line);flex:0 0 58%}
+.in{padding:8px 12px 12px 122px;border-bottom:1px solid var(--line);background:var(--bg)}.narrow .in{padding-left:12px}
+.dh{display:flex;gap:6px;align-items:flex-start}.dh .m{flex:1;overflow-wrap:anywhere;line-height:1.7}
+.act{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.meta{color:var(--mut)}
+.big{display:flex;align-items:flex-end;gap:2px;height:44px;margin:8px 0 2px}.big b{flex:1;background:var(--pri);opacity:.6}
+h4{margin:14px 0 4px;font-size:12px;display:flex;gap:8px;align-items:baseline}h4 span{font-weight:400;color:var(--mut)}h4.on{color:var(--pri)}
+.v{position:relative;display:flex;width:100%;height:24px;align-items:center;gap:8px;padding:0 6px;border-radius:3px;overflow:hidden}.v:hover{outline:1px solid var(--line);outline-offset:-1px}
+.v u{position:absolute;left:0;top:2px;bottom:2px;background:var(--bar);opacity:.5;border-radius:2px}.v>*{position:relative}.v .m{flex:1;overflow-wrap:anywhere}.v .n{font-variant-numeric:tabular-nums;color:var(--mut)}.v u{position:absolute}
+.v .f{color:var(--pri);visibility:hidden}.v:hover .f,.v:focus .f,.v.on .f{visibility:visible}.v.on{background:var(--pris)}
+.one{display:flex;gap:8px;padding:3px 0;flex-wrap:wrap}.one .k{color:var(--mut);min-width:84px}
+#tip{position:fixed;display:none;z-index:9;width:240px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;box-shadow:0 4px 14px #0003;font-size:12px;pointer-events:none}
+</style></head><body>
+<div class="ctl"><span>Chi tiết</span><span class="seg" id="lay"></span><span>Cột</span><span class="seg" id="wid"></span><span>Log</span><span class="seg" id="dat"></span></div>
+<div id="app"></div><div id="tip" role="tooltip"></div><p id="say" aria-live="polite" style="color:var(--mut)"></p>
+<script>
+const N=1e6,S={lay:'side',wid:'wide',dat:'raw',sel:0,slot:null,find:'',sort:'count',lv:'all',nw:false,over:'Main View',foc:null};
+const time=n=>({k:'time',n,first:'2026-12-24 00:00:08.160'});
+const P=[
+['ERROR',2585,'\u2205 POST \u2205 \u2205 in \u2205',[{k:'source',v:[['worker.queue',374],['orders.service',372],['inventory.sync',339],['db.pool',335]],more:4},{k:'POST',v:[['/v1/checkout',2585]]},{k:'status',v:[['502',2585]]},{k:'in',v:[['3010ms',13],['3007ms',12],['3022ms',11],['3001ms',11]],more:412}],'00:00:08','23:59:41'],
+['INFO',122390,'payments.client charge \u2205 order=#\u2205 \u2205',[{k:'charge',v:[['ok',118204],['retried',4186]]},{k:'order=#',all:1,first:'10412'},{k:'last word',v:[['visa',70112],['paypal',52278]]}],'00:00:01','23:59:59'],
+['INFO',61928,'worker.queue queue depth=\u2205',[{k:'depth=',v:[['0',21040],['1',14822],['2',9310],['3',5127]],more:31}],'00:00:01','23:59:58'],
+['INFO',61716,'db.pool slow query \u2205: SELECT * FROM orders WHERE user_id=\u2205',[{k:'slow query',v:[['212ms',310],['208ms',304],['219ms',297]],more:590},{k:'user_id=',v:[['8841',44],['1207',41],['5530',39]],more:8120}],'00:00:02','23:59:58'],
+['INFO',61672,'auth.session session refreshed user=\u2205',[{k:'user=',v:[['u_8841',48],['u_1207',45],['u_5530',41]],more:8204}],'00:00:01','23:59:59'],
+['INFO',60996,'inventory.sync synced \u2205 SKUs from warehouse-eu',[{k:'synced',v:[['120',1204],['96',1180],['240',1122]],more:310}],'00:00:03','23:59:57'],
+['INFO',41045,'orders.service order #\u2205 moved to PAID',[{k:'order #',all:1,first:'10412'}],'00:00:04','23:59:59'],
+['WARN',1932,'payments.client retry \u2205 after \u2205',[{k:'retry',v:[['1/3',1410],['2/3',402],['3/3',120]]},{k:'after',v:[['250ms',1410],['500ms',402],['1s',120]]}],'14:32:10','15:04:55'],
+['DEBUG',17124,'payments.client charge \u2205 order=#\u2205 \u2205',[{k:'charge',v:[['ok',17124]]},{k:'order=#',all:1,first:'10418'},{k:'last word',v:[['visa',9012],['paypal',8112]]}],'00:00:01','23:59:58']];
+const f=n=>n.toLocaleString('en-US'),pc=(a,b)=>{const p=a*100/b;return p<.1?'<0.1%':p<1?p.toFixed(1)+'%':Math.round(p)+'%'};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const raw=()=>S.dat=='raw';
+const bars=(i,n)=>Array.from({length:n},(_,k)=>P[i][0]=='WARN'?(k/n>.6&&k/n<.66?100:0):70+((k*37+i*53)%30));
+const slots=i=>raw()?[time(P[i][1]),...P[i][3]]:P[i][3];
+const text=i=>raw()?'\u2205 '+P[i][0]+' '+P[i][2]:P[i][2];
+const chips=(i,on)=>{let k=0;return esc(text(i)).replace(/\u2205/g,()=>`<button class="x ${on&&S.slot===k?'on':''}" data-chip="${i}.${k}" aria-label="Values of blank ${++k}">\u2205</button>`)};
+function values(i){const tot=P[i][1],all=slots(i).map((s,k)=>({...s,i:k}));
+ const vary=all.filter(s=>s.v&&s.v.length>1),same=all.filter(s=>s.v&&s.v.length==1),uniq=all.filter(s=>!s.v);
+ let h='';for(const s of vary){const d=s.v.length+(s.more||0);h+=`<h4 class="${S.slot===s.i?'on':''}" id="s${s.i}">${esc(s.k)} <span class="m">\u2205${s.i+1}</span><span>${f(d)} values</span></h4>`;
+ for(const [v,c] of s.v){const id=i+'|'+s.i+'|'+v,on=S.foc===id;h+=`<button class="v ${on?'on':''}" data-val="${esc(id)}"><u style="width:${Math.max(.5,c*100/tot)}%"></u><span class="m">${esc(v)}</span><span class="f">${on?'Stop focusing':'Focus'}</span><span class="n">${f(c)}</span><span class="n" style="width:42px;text-align:right">${pc(c,tot)}</span></button>`}
+ if(s.more)h+=`<button class="lk" style="padding:3px 6px" data-say="M\u1edf danh s\u00e1ch \u0111\u1ea7y \u0111\u1ee7, c\u00f3 \u00f4 t\u00ecm">Show all ${f(d)}</button>`}
+ if(same.length||uniq.length)h+='<h4>Nothing to compare</h4>';
+ for(const s of same)h+=`<div class="one"><span class="k">${esc(s.k)} \u2205${s.i+1}</span><span>always <span class="m">${esc(s.v[0][0])}</span></span></div>`;
+ for(const s of uniq)h+=`<div class="one"><span class="k">${esc(s.k)} \u2205${s.i+1}</span><span class="meta">different on every line, first <span class="m">${esc(s.first)}</span></span></div>`;return h}
+function detail(i,inline){const p=P[i];return (inline?'':`<div class="dh"><div class="m">${chips(i,1)}</div><button class="b" data-close aria-label="Close details">\u2715</button></div>`)+
+ `<div class="act"><button class="b" data-say="L\u1ecdc Focus theo m\u1eabu n\u00e0y (Filter)">Focus on pattern</button><button class="b" data-say="B\u1ecf m\u1eabu kh\u1ecfi Main View (Scope), ho\u00e0n t\u00e1c \u0111\u01b0\u1ee3c">Hide pattern</button><button class="b" data-say="D\u00f2ng tr\u01b0\u1edbc c\u1ee7a m\u1eabu (\u21e7N)" aria-label="Previous line">\u2191</button><button class="b" data-say="D\u00f2ng sau c\u1ee7a m\u1eabu (N)" aria-label="Next line">\u2193</button><span class="meta" style="align-self:center">1 of ${f(p[1])}</span></div>`+
+ `<div class="big">${bars(i,48).map(b=>`<b style="height:${b}%"></b>`).join('')}</div><div class="meta" style="display:flex;justify-content:space-between"><span>${raw()?'line 1':'first '+p[4]}</span><span>${raw()?'line 1,000,000':'last '+p[5]}</span></div>`+values(i)}
+function draw(){for(const [id,o] of [['lay',{side:'A: b\u00ean c\u1ea1nh',inline:'B: m\u1edf trong h\u00e0ng'}],['wid',{wide:'R\u1ed9ng',narrow:'H\u1eb9p 440'}],['dat',{raw:'Nh\u01b0 \u1ea3nh c\u1ee7a b\u1ea1n',parsed:'\u0110\u00e3 \u0111\u1ecdc Time, Level'}]])
+ document.getElementById(id).innerHTML=Object.entries(o).map(([k,v])=>`<button data-set="${id}.${k}" aria-pressed="${S[id]==k}">${v}</button>`).join('');
+ const app=document.getElementById('app'),nar=S.wid=='narrow';app.className=nar?'narrow':'';app.style.width=nar?'440px':'';
+ const old=app.querySelector('.list')?.scrollTop||0;
+ let ix=P.map((_,i)=>i).filter(i=>text(i).toLowerCase().includes(S.find.toLowerCase())&&(S.lv=='all'||P[i][0]==S.lv)&&(!S.nw||P[i][4]>='10:00'));
+ const rk={ERROR:3,WARN:2,INFO:1,DEBUG:0};ix.sort((a,b)=>S.sort=='level'?rk[P[b][0]]-rk[P[a][0]]||P[b][1]-P[a][1]:S.sort=='first'?P[b][4].localeCompare(P[a][4]):P[b][1]-P[a][1]);
+ const tm=!raw()&&!nar&&!(S.lay=='side'&&S.sel!=null),lv=!raw();
+ const opt=(o,c)=>Object.entries(o).map(([k,v])=>`<option value="${k}" ${k==c?'selected':''}>${v}</option>`).join('');
+ let h=`<div class="bar"><input id="find" aria-label="Find in patterns" placeholder="Find in patterns" value="${esc(S.find)}"><span class="sum">${ix.length} of ${P.length} patterns</span>`+
+ (lv?`<select data-k="lv" aria-label="Level">${opt({all:'All levels',ERROR:'Error',WARN:'Warn',INFO:'Info',DEBUG:'Debug'},S.lv)}</select>`:'')+
+ `<select data-k="sort" aria-label="Sort">${opt(raw()?{count:'Most lines'}:{count:'Most lines',level:'Worst level',first:'Newest first'},S.sort)}</select>`+
+ (raw()?'':`<button class="b" data-new aria-pressed="${S.nw}" style="${S.nw?'background:var(--pris);color:var(--pri)':''}">${S.nw?'New since 10:00 \u2715':'New since\u2026'}</button>`)+
+ `<span class="seg">${['Main View','Focus'].map(o=>`<button data-over="${o}" aria-pressed="${S.over==o}">${o}</button>`).join('')}</span></div>`;
+ if(raw())h+=`<div class="hint"><span>Time and level are still inside the message, so they are not columns here.</span><button class="lk" data-say="M\u1edf ch\u1ecdn Log Format">Choose log format\u2026</button></div>`;
+ h+=`<div class="main"><div class="list" role="listbox" aria-label="Patterns" tabindex="0"><div class="r h"><span class="c">Lines<i></i></span>${lv?'<span class="l">Level</span>':''}<span class="p" style="font-family:inherit">Pattern</span>${tm?'<span class="t">First</span><span class="t">Last</span>':''}${nar?'':'<span class="s w" style="align-items:center">When</span>'}</div>`;
+ for(const i of ix){const p=P[i];h+=`<div class="r" role="option" data-row="${i}" aria-selected="${S.sel===i}"><span class="c">${f(p[1])}<i>${pc(p[1],N)}</i></span>${lv?`<span class="l ${p[0]}">${p[0]}</span>`:''}<span class="p">${chips(i)}</span>${tm?`<span class="t">${p[4]}</span><span class="t">${p[5]}</span>`:''}${nar?'':`<span class="s w">${bars(i,32).map(b=>`<b style="height:${b}%"></b>`).join('')}</span>`}</div>`;
+ if(S.lay=='inline'&&S.sel===i)h+=`<div class="in">${detail(i,1)}</div>`}
+ if(!ix.length)h+='<p class="meta" style="padding:12px">No pattern matches. Clear Find or the level.</p>';
+ h+='</div>'+(S.lay=='side'&&S.sel!=null?`<div class="d" aria-label="Pattern details">${detail(S.sel)}</div>`:'')+'</div>';app.innerHTML=h;app.querySelector('.list').scrollTop=old;S.ix=ix}
+const say=t=>document.getElementById('say').textContent=t,tip=document.getElementById('tip');
+document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let b;tip.style.display='none';
+ if(b=q('[data-set]')){const [k,v]=b.dataset.set.split('.');S[k]=v;S.slot=null;S.foc=null;say('');if(k=='dat'){S.sort='count';S.lv='all';S.nw=false}}
+ else if(b=q('[data-chip]')){const [i,k]=b.dataset.chip.split('.').map(Number);S.sel=i;S.slot=k;draw();document.getElementById('s'+k)?.scrollIntoView({block:'nearest'});return}
+ else if(b=q('[data-val]')){S.foc=S.foc==b.dataset.val?null:b.dataset.val;say(S.foc?'Focus ch\u1ec9 c\u00f2n c\u00e1c d\u00f2ng c\u00f3 '+S.foc.split('|')[2]:'\u0110\u00e3 b\u1ecf Focus')}
+ else if(b=q('[data-say]')){say(b.dataset.say);return}
+ else if(q('[data-close]')){S.sel=null}else if(q('[data-new]')){S.nw=!S.nw}else if(b=q('[data-over]')){S.over=b.dataset.over}
+ else if(b=q('[data-row]')){const i=+b.dataset.row;S.sel=S.lay=='inline'&&S.sel===i?null:i;S.slot=null}else return;draw()});
+document.addEventListener('change',e=>{if(e.target.dataset.k){S[e.target.dataset.k]=e.target.value;draw()}});
+document.addEventListener('input',e=>{if(e.target.id=='find'){S.find=e.target.value;draw();const n=document.getElementById('find');n.focus();n.setSelectionRange(99,99)}});
+document.addEventListener('keydown',e=>{if(!e.target.classList.contains('list')||!/^Arrow(Up|Down)$/.test(e.key))return;e.preventDefault();const a=S.ix,n=a.indexOf(S.sel)+(e.key=='ArrowDown'?1:-1);if(a[n]!=null){S.sel=a[n];S.slot=null;draw();document.querySelector('.list').focus()}});
+document.addEventListener('mouseover',e=>{const b=e.target.closest('.list [data-chip]');if(!b){tip.style.display='none';return}const [i,k]=b.dataset.chip.split('.').map(Number),s=slots(i)[k];if(!s)return;
+ tip.innerHTML=`<b>${esc(s.k)}</b> `+(s.v?(s.v.length==1?'always <span class="m">'+esc(s.v[0][0])+'</span>':s.v.slice(0,3).map(([v,c])=>`<div style="display:flex;justify-content:space-between"><span class="m">${esc(v)}</span><span class="meta">${pc(c,P[i][1])}</span></div>`).join('')+(s.more||s.v.length>3?`<div class="meta">+${f(s.v.length-3+(s.more||0))} more</div>`:'')):'different on every line');
+ const r=b.getBoundingClientRect();tip.style.display='block';tip.style.left=Math.min(r.left,innerWidth-256)+'px';tip.style.top=r.bottom+4+'px'});
+S.sel=0;draw();
+</script></body></html>

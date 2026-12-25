@@ -3,7 +3,8 @@
 //! cluster, so it means the same whatever Drain does later).
 
 use super::mask::{Analyzed, WILD};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::borrow::Cow;
 
 /// What the list says for a pattern of the empty message.
 pub const EMPTY_MESSAGE: &str = "(empty message)";
@@ -20,6 +21,15 @@ pub enum Token {
     /// A token fixed to the value it has in the original message (a value
     /// chosen from the values behind a wildcard whose masked token is `∅`).
     Exact(String),
+    /// A token with other text around its `∅` (`user=∅`, `∅/∅`), some of
+    /// them fixed to a value.
+    Inner {
+        /// The token as the masked message has it.
+        masked: String,
+        /// One entry per `∅` of `masked`, in order: the value the original
+        /// message must have there, or `None` for any.
+        fixed: Vec<Option<String>>,
+    },
 }
 
 impl Token {
@@ -28,17 +38,38 @@ impl Token {
         match self {
             Token::Wild => true,
             Token::Const(c) => c.chars().eq([WILD]),
-            Token::Exact(_) => false,
+            Token::Exact(_) | Token::Inner { .. } => false,
         }
     }
 
-    /// The text of the token on screen: a wildcard is `∅`.
-    pub fn text(&self) -> &str {
+    /// The text of the token on screen: a wildcard is `∅`, a fixed one its
+    /// value.
+    pub fn text(&self) -> Cow<'_, str> {
         match self {
-            Token::Const(c) | Token::Exact(c) => c,
-            Token::Wild => "\u{2205}",
+            Token::Const(c) | Token::Exact(c) => Cow::Borrowed(c),
+            Token::Wild => Cow::Borrowed("\u{2205}"),
+            Token::Inner { masked, fixed } => {
+                let mut parts = masked.split(WILD);
+                let mut out = parts.next().unwrap_or_default().to_string();
+                for (nth, part) in parts.enumerate() {
+                    match fixed.get(nth).and_then(Option::as_deref) {
+                        Some(value) => out.push_str(value),
+                        None => out.push(WILD),
+                    }
+                    out.push_str(part);
+                }
+                Cow::Owned(out)
+            }
         }
     }
+}
+
+/// Reads saved pattern conditions, leaving out one that cannot be read (a
+/// token written by a newer version) instead of failing the Filter or the
+/// Scope that holds it.
+pub(crate) fn known_templates<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Template>, D::Error> {
+    let values: Vec<serde_json::Value> = Vec::deserialize(d)?;
+    Ok(values.into_iter().filter_map(|v| serde_json::from_value::<Template>(v).ok()).collect())
 }
 
 /// Where two templates, a condition and a cluster, stand: every line of the
@@ -102,12 +133,12 @@ impl Template {
             if i > 0 {
                 out.push(' ');
             }
-            out.push_str(t.text());
+            out.push_str(&t.text());
         }
         out
     }
 
-    /// The `∅` chips of the text, in order.
+    /// The `∅` chips of the text, in order: a fixed one is not among them.
     pub fn slots(&self) -> Vec<SlotKind> {
         let mut out = Vec::new();
         for (i, t) in self.tokens.iter().enumerate() {
@@ -123,6 +154,13 @@ impl Template {
                     }
                 }
                 Token::Exact(_) => {}
+                Token::Inner { masked, fixed } => {
+                    for nth in 0..masked.matches(WILD).count() {
+                        if fixed.get(nth).is_none_or(Option::is_none) {
+                            out.push(SlotKind::Inner { token: i, nth });
+                        }
+                    }
+                }
             }
         }
         out
@@ -137,6 +175,14 @@ impl Template {
                 Token::Wild => true,
                 Token::Const(c) => t.is_any() || line.token(i) == c,
                 Token::Exact(x) => line.original_token(message, i) == x,
+                // The word by its masked text, each fixed `∅` by what the
+                // message has there.
+                Token::Inner { masked, fixed } => {
+                    line.token(i) == masked
+                        && fixed.iter().enumerate().all(|(nth, value)| {
+                            value.as_deref().is_none_or(|v| line.original_wild(message, i, nth) == Some(v))
+                        })
+                }
             })
     }
 
@@ -161,6 +207,11 @@ impl Template {
                 },
                 // A fixed value is known only from the line.
                 Token::Exact(_) => all = false,
+                Token::Inner { masked, fixed } => match t {
+                    Token::Const(y) if !t.is_any() && masked != y => return Relation::None,
+                    Token::Const(_) if !t.is_any() && fixed.iter().all(Option::is_none) => {}
+                    _ => all = false,
+                },
                 Token::Wild => {}
             }
         }
@@ -168,11 +219,25 @@ impl Template {
     }
 
     /// This template with wildcard `slot` (an index into `slots()`) fixed to
-    /// `to`. `None` for a `∅` inside a token with other text.
+    /// `to`. A `∅` inside a token with other text takes `Token::Exact` only
+    /// (the value of that `∅`, not of the token); `None` for another. The
+    /// slots after it move down by one.
     pub fn fixed(&self, slot: usize, to: Token) -> Option<Template> {
-        let SlotKind::Token(i) = *self.slots().get(slot)? else { return None };
+        let kind = *self.slots().get(slot)?;
         let mut out = self.clone();
-        out.tokens[i] = to;
+        match kind {
+            SlotKind::Token(i) => out.tokens[i] = to,
+            SlotKind::Inner { token, nth } => {
+                let Token::Exact(value) = to else { return None };
+                let (masked, mut fixed) = match &self.tokens[token] {
+                    Token::Const(c) => (c.clone(), vec![None; c.matches(WILD).count()]),
+                    Token::Inner { masked, fixed } => (masked.clone(), fixed.clone()),
+                    Token::Wild | Token::Exact(_) => return None,
+                };
+                *fixed.get_mut(nth)? = Some(value);
+                out.tokens[token] = Token::Inner { masked, fixed };
+            }
+        }
         Some(out)
     }
 }
@@ -254,9 +319,81 @@ mod tests {
         assert_eq!(narrow.relation(&Template::from_text("user alice logged in")), Relation::None);
     }
 
+    fn meets(t: &Template, message: &str) -> bool {
+        let (a, m) = line(message);
+        t.matches(&a, &m)
+    }
+
+    #[test]
+    fn a_value_inside_a_word_takes_that_value_only() {
+        let t = Template::from_text("request user=∅ path=∅");
+        let one = t.fixed(0, Token::Exact("u41".into())).unwrap();
+        assert!(meets(&one, "request user=u41 path=/api/v1/orders/52"));
+        assert!(!meets(&one, "request user=u4 path=/api/v1/orders/52"));
+        assert!(!meets(&one, "request user=u410 path=/api/v1/orders/52"));
+        assert!(!meets(&one, "request uid=u41 path=/api/v1/orders/52"));
+        assert_eq!(one.text(), "request user=u41 path=∅");
+        assert_eq!(one.slots(), [SlotKind::Inner { token: 2, nth: 0 }]);
+    }
+
+    #[test]
+    fn each_value_of_a_word_is_fixed_on_its_own() {
+        let t = Template::from_text("retry ∅/∅");
+        let first = t.fixed(0, Token::Exact("3".into())).unwrap();
+        assert!(meets(&first, "retry 3/5"));
+        assert!(meets(&first, "retry 3/4"));
+        assert!(!meets(&first, "retry 4/5"));
+        assert_eq!(first.text(), "retry 3/∅");
+        // The second is the only slot left.
+        let both = first.fixed(0, Token::Exact("5".into())).unwrap();
+        assert!(meets(&both, "retry 3/5"));
+        assert!(!meets(&both, "retry 3/4"));
+        assert!(both.slots().is_empty());
+        assert_eq!(both.text(), "retry 3/5");
+        // The second first.
+        let second = t.fixed(1, Token::Exact("5".into())).unwrap();
+        assert_eq!(second.text(), "retry ∅/5");
+        assert_eq!(second.fixed(0, Token::Exact("3".into())), Some(both));
+        assert_eq!(t.fixed(0, Token::Const("3".into())), None);
+    }
+
+    #[test]
+    fn a_quoted_value_and_a_written_wildcard_sign_are_compared_as_written() {
+        let t = Template::from_text("msg=∅ end").fixed(0, Token::Exact("\"a ∅ b\"".into())).unwrap();
+        assert!(meets(&t, "msg=\"a ∅ b\" end"));
+        assert!(!meets(&t, "msg=\"a b\" end"));
+        assert_eq!(t.text(), "msg=\"a ∅ b\" end");
+        // A `∅` the message itself has is a slot like the others.
+        let t = Template::from_text("∅:∅").fixed(1, Token::Exact("7".into())).unwrap();
+        assert!(meets(&t, "∅:7"));
+        assert!(!meets(&t, "∅:8"));
+    }
+
+    #[test]
+    fn a_value_inside_a_word_is_known_only_from_the_line() {
+        let cond = Template::from_text("user=∅ in").fixed(0, Token::Exact("bob".into())).unwrap();
+        assert_eq!(cond.relation(&Template::from_text("user=∅ in")), Relation::Some);
+        assert_eq!(cond.relation(&Template::from_text("∅ in")), Relation::Some);
+        assert_eq!(cond.relation(&Template { tokens: vec![Token::Wild, Token::Const("in".into())] }), Relation::Some);
+        assert_eq!(cond.relation(&Template::from_text("uid=∅ in")), Relation::None);
+    }
+
+    #[test]
+    fn a_saved_condition_with_an_unknown_token_is_left_out() {
+        #[derive(Deserialize)]
+        struct Saved {
+            #[serde(deserialize_with = "known_templates")]
+            patterns: Vec<Template>,
+        }
+        let saved: Saved = serde_json::from_str(r#"{"patterns":[["Wild",{"Const":"a"}],[{"Later":"x"}],[{"Exact":"b"}]]}"#).unwrap();
+        assert_eq!(saved.patterns.len(), 2);
+        assert_eq!(saved.patterns[1].tokens, [Token::Exact("b".into())]);
+    }
+
     #[test]
     fn a_template_is_stored_as_its_tokens() {
-        let t = Template { tokens: vec![Token::Const("a".into()), Token::Wild, Token::Exact("x".into())] };
+        let inner = Token::Inner { masked: "∅/∅".into(), fixed: vec![Some("3".into()), None] };
+        let t = Template { tokens: vec![Token::Const("a".into()), Token::Wild, Token::Exact("x".into()), inner] };
         let json = serde_json::to_string(&t).unwrap();
         assert_eq!(serde_json::from_str::<Template>(&json).unwrap(), t);
     }
