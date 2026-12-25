@@ -4,7 +4,7 @@
 //!
 mod undo;
 mod move_keys;
-pub(crate) use move_keys::{Step, line_keys, move_line};
+pub(crate) use move_keys::{Step, focus_window_keys, line_keys, move_line};
 pub(crate) mod agent_groups;
 pub use undo::Undo;
 pub(crate) mod grid;

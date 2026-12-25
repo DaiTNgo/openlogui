@@ -1,6 +1,7 @@
 //! The keys that move the current line of the Main View (headless, `nsh-testing`;
 //! keyboard-scroll/01): ↑↓, Page Up / Down, Home / End and ⌘↑ / ⌘↓ (Ctrl+Home / Ctrl+End
-//! off macOS), the two ends of the file, with a Filter on, and not while a field is typed in.
+//! off macOS), the two ends of the file, with a Filter on, and not while a field is typed in; and
+//! through the lines of a Focus Tab, also in a window of its own (keyboard-scroll/02).
 
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -108,13 +109,80 @@ fn each_key_moves_the_current_line_and_brings_it_into_sight() {
     // A press on a line gives the Main View the keys back.
     app.press("id:msg-60").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
-    assert_eq!(press(&mut app, "down"), Some(62));
+    assert_eq!(press(&mut app, "down"), Some(61));
 
     // In the Search field the keys are the field's.
     press(&mut app, "mod+f");
     for key in ["up", "pageup", "home", "end"] {
-        assert_eq!(press(&mut app, key), Some(62), "{key} in the Search field");
+        assert_eq!(press(&mut app, key), Some(61), "{key} in the Search field");
     }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn in_a_focus_tab_the_keys_go_through_the_lines_it_lists() {
+    let _serial = crate::serial();
+    let (mut app, root) = app(Os::MacOs, "focus");
+    if !shows(&app, "fcol-level") {
+        app.press("id:panel-filter").unwrap();
+    }
+    until(&mut app, "the Filter panel", |a| shows(a, "fcol-level"));
+    app.press("id:fcol-level").unwrap();
+    until(&mut app, "its values", |a| shows(a, "fval-level-error"));
+    app.press("id:fval-level-error").unwrap();
+    // Every tenth line is an ERROR: lines 1, 11, …, 291.
+    if !shows(&app, "fp-find") {
+        app.press("id:bottom-view").unwrap();
+    }
+    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-11"));
+    app.wait(Duration::from_millis(300)).unwrap();
+
+    app.press("id:fp-msg-11").unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert_eq!(current(&app), Some(11));
+    assert_eq!(press(&mut app, "down"), Some(21), "the next listed line");
+    assert!(shows(&app, "row-20"), "the Main View shows it");
+    assert_eq!(press(&mut app, "up"), Some(11));
+    let paged = press(&mut app, "pagedown").unwrap();
+    assert!(paged > 21 && paged % 10 == 1, "a page of listed lines: {paged}");
+    assert_eq!(press(&mut app, "end"), Some(291));
+    assert!(shows(&app, "fp-row-291"), "in sight in the tab");
+    assert_eq!(press(&mut app, "down"), Some(291), "the last listed line stops it");
+    assert_eq!(press(&mut app, "home"), Some(1));
+    assert!(shows(&app, "fp-row-1"), "in sight in the tab");
+
+    // A press on a line of the Main View gives it the keys.
+    app.press("id:msg-4").unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert_eq!(press(&mut app, "down"), Some(5));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_focus_tab_in_its_own_window_takes_the_keys() {
+    let _serial = crate::serial();
+    let (mut app, root) = app(Os::MacOs, "window");
+    if !shows(&app, "fcol-level") {
+        app.press("id:panel-filter").unwrap();
+    }
+    until(&mut app, "the Filter panel", |a| shows(a, "fcol-level"));
+    app.press("id:fcol-level").unwrap();
+    until(&mut app, "its values", |a| shows(a, "fval-level-error"));
+    app.press("id:fval-level-error").unwrap();
+    if !shows(&app, "fp-find") {
+        app.press("id:bottom-view").unwrap();
+    }
+    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-11"));
+    app.right_click("id:focus-tab-1").unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    app.choose_menu_item("Open in new window").unwrap();
+    until(&mut app, "its window", |a| shows(a, "window-fp") && shows(a, "fp-msg-11"));
+    app.wait(Duration::from_millis(300)).unwrap();
+
+    app.press("id:fp-msg-11").unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    assert_eq!(press(&mut app, "down"), Some(21));
+    assert_eq!(press(&mut app, "end"), Some(291));
     let _ = std::fs::remove_dir_all(&root);
 }
 

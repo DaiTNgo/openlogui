@@ -1,6 +1,8 @@
-//! The keys that move the current line of the Main View and bring it into sight: ↑↓ (Fixed
-//! Keys), Page Up / Down and First / Last Line (Commands of the Keymap, ADR 0053).
+//! The keys that move the current line and bring it into sight, through the Main View or the lines
+//! of the Focus Tab that has the keys: ↑↓ (Fixed Keys), Page Up / Down and First / Last Line
+//! (Commands of the Keymap, ADR 0053).
 
+use crate::bottom::FpTab;
 use crate::view::grid::ListKind;
 use crate::ws::*;
 use log_core::keymap::Command;
@@ -40,6 +42,21 @@ fn target(step: Step, at: Option<usize>, sight: Option<(usize, usize)>, len: usi
     .min(end))
 }
 
+/// [`target`] among the listed lines `shown` (ascending), for the current line `line`. From a
+/// line that is not listed, going down takes the next listed one and going up the one before.
+fn target_listed(step: Step, line: Option<usize>, shown: &[usize], sight: Option<(usize, usize)>) -> Option<usize> {
+    let len = shown.len();
+    match line.map(|n| shown.binary_search(&n)) {
+        None => target(step, None, sight, len),
+        Some(Ok(at)) => target(step, Some(at), sight, len),
+        Some(Err(next)) => match (step, next.checked_sub(1)) {
+            (Step::LineDown | Step::PageDown, Some(before)) => target(step, Some(before), sight, len),
+            (Step::LineDown | Step::PageDown, None) => target(Step::First, None, sight, len),
+            _ => target(step, Some(next), sight, len),
+        },
+    }
+}
+
 /// Scrolls `list` as little as brings place `at` into sight. The rows at the edges of `sight`
 /// may show in part only: those are brought whole to their edge.
 fn reveal(list: ElementRef, sight: Option<(usize, usize)>, at: usize) {
@@ -52,9 +69,19 @@ fn reveal(list: ElementRef, sight: Option<(usize, usize)>, at: usize) {
     }
 }
 
-/// Moves the current line of the Main View by `step`, as a click on that line does (the lines
-/// selected in the gutter stay). Going up leaves a Live Log Space's end; Last Line follows it.
+/// Moves the current line by `step` through the list that has the keys: the Focus Tab's, or
+/// else the Main View.
 pub(crate) fn move_line(w: Ws, step: Step) {
+    if focus_has_keys(w) {
+        move_in_focus(w, step);
+    } else {
+        move_in_main(w, step);
+    }
+}
+
+/// Moves through the Main View, as a click on a line there does (the lines selected in the
+/// gutter stay). Going up leaves a Live Log Space's end; Last Line follows it.
+fn move_in_main(w: Ws, step: Step) {
     let kind = ListKind::Main;
     let len = untracked(|| kind.count(w));
     let sight = w.live.view_rows();
@@ -71,37 +98,51 @@ pub(crate) fn move_line(w: Ws, step: Step) {
     }
 }
 
-/// Whether the Main View may take a key: nothing is in front of it, and the Focus Tab's lines
-/// do not have the keys.
+/// Moves through the lines the open Focus Tab lists, as a click on one there does: the Main
+/// View goes to the line too.
+fn move_in_focus(w: Ws, step: Step) {
+    let shown = w.fp.shown().get_untracked();
+    let sight = w.fp.view_rows();
+    let current = w.selected.get_untracked();
+    let Some(at) = target_listed(step, current, &shown, sight) else { return };
+    let line = shown[at];
+    w.marks.line_note_gone();
+    if current == Some(line) {
+        // An end of the list. Not a press: the line does not change, so the pane would stay
+        // told not to scroll to the next line chosen elsewhere.
+        crate::spaces::show::show_line(w, line);
+    } else {
+        ListKind::Bottom.press(w, line);
+    }
+    if step == Step::Last {
+        // At its end, the tab stays there as Live lines come.
+        w.fp.list().scroll_to_end(false);
+    } else {
+        reveal(w.fp.list(), sight, at);
+    }
+}
+
+/// Whether the keys are in a Focus Tab's lines, and those are in sight.
+fn focus_has_keys(w: Ws) -> bool {
+    w.fp.keys_here().get_untracked() && untracked(|| crate::bottom::in_sight(w, FpTab::Focus))
+}
+
+/// Whether a key may move a line in the window `main`: nothing is in front of its lists.
 fn has_keys(w: Ws) -> bool {
     !w.palette.open().get_untracked()
         && !w.pk.open().get_untracked()
         && w.dev.adding().with_untracked(Option::is_none)
-        && !(w.focus_open.get_untracked() && w.fp.keys_here().get_untracked())
         && w.file.with_untracked(Option::is_some)
 }
 
-/// Binds the keys, while no page is in front of the log. They do nothing while a text field or
-/// a Log Terminal has the cursor. Bound early, so a list or menu that binds the same key when
-/// it gets the keys is the newer binding and keeps it.
+/// Binds the keys in the window `main`, while no page is in front of the log. They do nothing
+/// while a text field or a Log Terminal has the cursor. Bound early, so a list or menu that
+/// binds the same key when it gets the keys is the newer binding and keeps it.
 pub(crate) fn line_keys(w: Ws) -> impl IntoElement {
     let on_page = computed(move || w.page.get().is_some());
     dynamic(move || {
-        // Held: the Keymap page hears the next key.
-        if on_page.get() || w.palette.held().get() {
-            return view();
-        }
-        let mut keys = vec![("up".to_string(), Step::LineUp), ("down".to_string(), Step::LineDown)];
-        w.palette.keymap().with(|km| {
-            for (command, step) in [(Command::PageUp, Step::PageUp), (Command::PageDown, Step::PageDown), (Command::FirstLine, Step::First), (Command::LastLine, Step::Last)] {
-                keys.extend(km.shortcuts(command).iter().map(|s| (crate::kit::stroke_of(s), step)));
-            }
-        });
-        for (stroke, step) in keys {
-            if crate::palette::bindable(&stroke).is_none() {
-                continue;
-            }
-            on_key_with(&stroke, KeyOptions { when: When::NotEditing, repeat: true, ..KeyOptions::default() }, move |_| {
+        if !on_page.get() {
+            bind(w, move |step| {
                 if has_keys(w) {
                     move_line(w, step);
                 }
@@ -109,6 +150,38 @@ pub(crate) fn line_keys(w: Ws) -> impl IntoElement {
         }
         view()
     })
+}
+
+/// Binds the keys in the window a Focus Tab has of its own: they move through its lines.
+pub(crate) fn focus_window_keys(w: Ws) -> impl IntoElement {
+    dynamic(move || {
+        bind(w, move |step| {
+            if w.file.with_untracked(Option::is_some) {
+                move_in_focus(w, step);
+            }
+        });
+        view()
+    })
+}
+
+/// Binds each key that moves a line to `run`, in the window of the caller and while it lives.
+fn bind(w: Ws, run: impl Fn(Step) + Copy + 'static) {
+    // Held: the Keymap page hears the next key.
+    if w.palette.held().get() {
+        return;
+    }
+    let mut keys = vec![("up".to_string(), Step::LineUp), ("down".to_string(), Step::LineDown)];
+    w.palette.keymap().with(|km| {
+        for (command, step) in [(Command::PageUp, Step::PageUp), (Command::PageDown, Step::PageDown), (Command::FirstLine, Step::First), (Command::LastLine, Step::Last)] {
+            keys.extend(km.shortcuts(command).iter().map(|s| (crate::kit::stroke_of(s), step)));
+        }
+    });
+    for (stroke, step) in keys {
+        if crate::palette::bindable(&stroke).is_none() {
+            continue;
+        }
+        on_key_with(&stroke, KeyOptions { when: When::NotEditing, repeat: true, ..KeyOptions::default() }, move |_| run(step));
+    }
 }
 
 #[cfg(test)]
@@ -139,5 +212,19 @@ mod tests {
         assert_eq!(target(Step::First, Some(2), None, 4), Some(0));
         assert_eq!(target(Step::Last, None, None, 4), Some(3));
         assert_eq!(target(Step::Last, None, None, 0), None);
+    }
+
+    #[test]
+    fn among_listed_lines_a_step_takes_the_listed_one() {
+        let shown = [0, 10, 20, 30];
+        assert_eq!(target_listed(Step::LineDown, Some(10), &shown, None), Some(2));
+        assert_eq!(target_listed(Step::LineUp, Some(10), &shown, None), Some(0));
+        // From a line between two listed ones.
+        assert_eq!(target_listed(Step::LineDown, Some(15), &shown, None), Some(2));
+        assert_eq!(target_listed(Step::LineUp, Some(15), &shown, None), Some(1));
+        // Before the first and after the last.
+        assert_eq!(target_listed(Step::LineDown, Some(5), &[10, 20], None), Some(0));
+        assert_eq!(target_listed(Step::LineUp, Some(25), &[10, 20], None), Some(1));
+        assert_eq!(target_listed(Step::LineDown, Some(5), &[], None), None);
     }
 }

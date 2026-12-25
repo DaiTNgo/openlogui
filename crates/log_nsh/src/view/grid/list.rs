@@ -339,7 +339,8 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
                 let line = fp.shown().with(|v| v.get(at).copied());
                 line.and_then(|n| file.with(|f| f.as_ref().and_then(|f| f.space.row_key(n)))).unwrap_or((0, line.map_or(-1 - at as i64, |n| n as i64)))
             })
-            .footer(hbar_room(w, hscroll_w));
+            .footer(hbar_room(w, hscroll_w))
+            .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| fp.set_view_rows(e.viewable));
     }
     list
         // Each row's line: in a Live Log Space, what stays the same while rows
