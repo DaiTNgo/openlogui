@@ -57,6 +57,7 @@ mod log_space_tabs;
 mod main_view_scroll;
 mod middle_click_close;
 mod no_duplicate_spaces;
+mod no_ghost_words;
 mod no_literals;
 mod no_own_looks;
 mod otlp_records;

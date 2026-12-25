@@ -195,7 +195,7 @@ fn card_line(w: Ws, c: Card, row: usize, dim: bool, can_x: bool) -> View {
         .hover_soft()
         .test_id(&format!("bm-{k}-line-{name}"))
         .on_press(move || crate::spaces::show::show_line(w, row))
-        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
+        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().faint()))
         .child(view().flex_1().min_w(px(0.0)).overflow_hidden().child(crate::marks::painted(&line, crate::kit::data_font::size(), &paint).truncate()))
         .child(when(move || can_x, move || {
             remove_btn("Remove this line from the bookmark", format!("bm-{k}-x-{name}"))
@@ -215,7 +215,7 @@ fn gone_line(w: Ws, c: Card, file: usize, seq: i64, num: usize, can_x: bool) -> 
         .items_center()
         .opacity(alpha::DISABLED)
         .test_id(&format!("bm-{k}-gone-{num}"))
-        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().ghost()))
+        .child(mono(grouped(num)).w(px(LINE_NO_W)).pr_2p5().text_right().text_xs().text_color(theme().faint()))
         .child(ui("no longer held").flex_1().text_xs().italic().text_color(theme().faint()))
         .child(when(move || can_x, move || {
             remove_btn("Remove this line from the bookmark", format!("bm-{k}-gone-x-{num}"))

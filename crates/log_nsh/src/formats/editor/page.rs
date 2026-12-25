@@ -563,7 +563,7 @@ fn fields_and_preview(w: Ws, d: &Draft, files: Vec<(String, std::path::PathBuf)>
             .border_t(px(1.0))
             .border_color(theme().line_faint())
             .bg(bg)
-            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(theme().ghost()))
+            .child(mono(format!("{}", i + 1)).w(px(LINE_NO_W)).text_right().text_xs().text_color(theme().muted_foreground))
             .child(view().flex_1().min_w(px(0.0)).child(body.text_xs().whitespace_normal()))
             .child(ui(note).text_xs().text_color(note_c));
         if let Some(t) = &tel {
