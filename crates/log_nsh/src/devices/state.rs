@@ -28,8 +28,29 @@ pub enum Conn {
     Off,
     Connecting,
     On,
-    /// Lost: retrying by itself (unless the Device asks questions when signing in).
+    /// Lost: what is tried next is in [`Retry`].
     Lost,
+}
+
+/// What a lost connection does next.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Retry {
+    /// It tries by itself in a moment.
+    #[default]
+    Waiting,
+    /// It tries now.
+    Trying,
+    /// It tries no more by itself: the last retry failed, or the Device asks questions when signing in.
+    Stopped,
+}
+
+/// What the status bar says of `d` while its connection is lost.
+pub(crate) fn lost_words(d: &Device, retry: Retry) -> String {
+    match retry {
+        Retry::Stopped if d.asks => "Connection lost · waits for you".to_string(),
+        Retry::Stopped => "Connection lost · stopped retrying".to_string(),
+        Retry::Waiting | Retry::Trying => d.lost_words(),
+    }
 }
 
 /// What the middle of a Device tab shows.
@@ -209,9 +230,11 @@ pub struct Rt {
     /// The last round trip measured, in ms; `None` until there is one.
     pub latency: Option<u64>,
     pub lost_at: String,
+    /// The tries that failed since the connection was lost: it only goes up until the Device is
+    /// connected again (a command that waits for the Device sees a failed try by it).
     pub retries: u32,
-    /// Lost, and no other try is coming: the tries ran out, or the Device asks when signing in.
-    pub gave_up: bool,
+    /// What a lost connection does next.
+    pub retry: Retry,
     /// Failed Transfers the user has seen in the Transfers panel: the status bar says them no more.
     pub fails_seen: Vec<u64>,
     pub view: View,
@@ -266,8 +289,12 @@ pub struct Rt {
     pub big: Option<(String, u64)>,
     /// The Shell's right-click menu.
     pub shell_menu: bool,
-    /// The Shell ended (exit): New Shell starts another.
+    /// There is no Shell: it ended (exit) or could not start. Enter or New Shell starts another.
     pub shell_ended: bool,
+    /// A paste whose lines would run at once: the tab asks first.
+    pub(super) paste: Option<super::paste::Pasted>,
+    /// The user ends the Shell (closes the tab, …): what runs in it is looked at, or asked about.
+    pub(super) ending: Option<super::ending::Ending>,
     /// The Shell's folder when last asked: Files moves when it changes.
     pub shell_cwd: Option<String>,
     /// A Device Browser: the tabs its hub lists, what is ticked and typed.
@@ -300,10 +327,12 @@ pub(super) struct Side {
     pub(super) ask_reply: Option<oneshot::Sender<Option<Vec<String>>>>,
     pub(super) key_reply: Option<oneshot::Sender<bool>>,
     pub(super) shell: Option<mpsc::UnboundedSender<ShellIn>>,
+    /// A Shell is being opened: Enter does not start a second one.
+    pub(super) starting: bool,
     pub(super) pid: Option<Arc<AtomicU32>>,
     /// Which Shell is current: output of an older one is dropped.
     pub(super) shell_gen: u64,
-    /// The Shell's output so far, written again into a new Terminal (the tab was closed and opened).
+    /// The Shell's output so far, written again into a new Terminal (back from Settings or another tab).
     pub(super) transcript: Vec<u8>,
     pub(super) term: Option<ComponentRef<Terminal>>,
     /// The Terminal's columns and rows as last said (it may say so before there is a Shell).
@@ -312,6 +341,10 @@ pub(super) struct Side {
     pub(super) leaving: bool,
     /// Which connect is current: events of an older one are not shown.
     pub(super) conn_gen: u64,
+    /// The automatic tries since the connection was lost, or since the user last tried.
+    pub(super) waits: u32,
+    /// The Shell said that nothing is tried any more: once per loss.
+    pub(super) said_stopped: bool,
     /// The Files path field has the focus. Kept here, not in the panel: the
     /// panel is built again while the field keeps its focus.
     pub(super) path_focus: bool,

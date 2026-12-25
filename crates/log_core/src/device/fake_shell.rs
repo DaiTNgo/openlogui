@@ -9,13 +9,13 @@
 //! `printf`, `true`, `false`, `[ … ]`, `read [-r] K` (a line typed for it),
 //! `cat` (echoes the lines typed for it until a ⌃C), `sudo <cmd>` (asks for a
 //! password, not echoed), `exit`, `tail -f <file>` and `sleep <s>` and
-//! `while …` (until a ⌃C), `trap '' INT` (then a ⌃C is ignored: only a kill
-//! ends what runs), joined by `&&` or `;`. Any other command prints `ran:
+//! `while …` (until a ⌃C), `flood <n>` (`n` MB of lines, or until a ⌃C),
+//! `trap '' INT` (then a ⌃C is ignored: only a kill ends what runs), joined by `&&` or `;`. Any other command prints `ran:
 //! <command>`. Each command is noted in
 //! [`FakeRemote::ran`](super::FakeRemote::ran), a `tail -f` a ⌃C ended in
 //! `cancelled`.
 
-use super::{ExecOut, ShellIn};
+use super::{ExecOut, OutputSender, ShellIn};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -55,7 +55,7 @@ enum Got {
 
 struct Sh {
     s: Shared,
-    out: mpsc::UnboundedSender<ExecOut>,
+    out: OutputSender,
     input: mpsc::UnboundedReceiver<ShellIn>,
     pending: String,
     nonce: String,
@@ -71,10 +71,10 @@ struct Sh {
 
 /// Starts the shell on a thread of its own: it reads `input` until
 /// `ShellIn::Close`, `exit` or a kill, and its `output` ends with it.
-pub(super) fn spawn(s: Shared, out: mpsc::UnboundedSender<ExecOut>, input: mpsc::UnboundedReceiver<ShellIn>) {
+pub(super) fn spawn(s: Shared, out: OutputSender, input: mpsc::UnboundedReceiver<ShellIn>) {
     std::thread::spawn(move || {
         if s.login == "fish" {
-            let _ = out.send(ExecOut::Stdout(b"LNS-UNSUPPORTED fish\r\n".to_vec()));
+            out.push(b"LNS-UNSUPPORTED fish\r\n");
             return;
         }
         let cwd = s.home.clone();
@@ -100,7 +100,7 @@ pub(super) fn spawn(s: Shared, out: mpsc::UnboundedSender<ExecOut>, input: mpsc:
 
 impl Sh {
     fn out(&self, t: &str) {
-        let _ = self.out.send(ExecOut::Stdout(t.as_bytes().to_vec()));
+        self.out.push(t.as_bytes());
     }
     fn mark(&self, what: &str) -> String {
         format!("\u{1e}LNS{}{what}", self.nonce)
@@ -144,6 +144,13 @@ impl Sh {
 
     /// One line sent to the shell. `false`: it is gone.
     fn line(&mut self, line: &str) -> bool {
+        // The start's first part is done: it edits no line.
+        if let Some(n) = line.strip_prefix("printf '\\036LNS").and_then(|l| l.strip_suffix("Q\\n'")) {
+            if !self.s.rc_hangs {
+                self.out(&format!("$ \u{1e}LNS{n}Q\r\n"));
+            }
+            return true;
+        }
         if let Some(rest) = line.strip_prefix("__lnsb_") {
             self.nonce = rest.split("()").next().unwrap_or("").to_string();
             return true;
@@ -297,6 +304,7 @@ impl Sh {
                     Err(d) => d,
                 }
             }
+            "flood" => self.flood(rest.parse().unwrap_or(1)),
             "exit" => Done::Gone,
             "sleep" => self.wait(cmd, false),
             "tail" if rest.starts_with("-f ") => {
@@ -336,6 +344,34 @@ impl Sh {
             }
             Err(d) => d,
         }
+    }
+
+    /// Prints `mb` MB of lines, held while the app does not read them, as a
+    /// Device is; a ⌃C cuts it short.
+    fn flood(&mut self, mb: usize) -> Done {
+        let piece = flood_piece("\r\n");
+        let size = piece.len();
+        let piece = ExecOut::Stdout(piece);
+        for _ in 0..mb * 1_000_000 / size {
+            while let Ok(m) = self.input.try_recv() {
+                match m {
+                    ShellIn::Data(b) => self.pending.push_str(&String::from_utf8_lossy(&b)),
+                    ShellIn::Resize(..) => {}
+                    ShellIn::Close => return Done::Gone,
+                }
+            }
+            if self.s.kill.load(Ordering::SeqCst) {
+                return Done::Gone;
+            }
+            if let Some(i) = self.pending.find('\u{3}').filter(|_| !self.deaf) {
+                self.pending.drain(..=i);
+                return Done::Cut;
+            }
+            if !self.out.send_blocking(&piece) {
+                return Done::Gone;
+            }
+        }
+        Done::Code(0)
     }
 
     /// `$NAME` replaced by its value (nothing when unset).
@@ -405,6 +441,12 @@ impl Sh {
         v.dedup();
         v
     }
+}
+
+/// A piece of what `flood` prints: 640 lines of 100 bytes, each ending in `end`.
+pub(super) fn flood_piece(end: &str) -> Vec<u8> {
+    let line = format!("{}{end}", "flood ".repeat(20));
+    line[line.len() - 100..].repeat(640).into_bytes()
 }
 
 /// `cd`'s place for `to` from `cwd`: absolute, `~`, or relative (`..` goes up).

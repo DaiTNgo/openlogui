@@ -1,18 +1,19 @@
 //! SSH through log_core's `RemoteHub`.
 
 use super::*;
+use super::remote::{PIPE_COLS, PIPE_ROWS};
 use crate::files::picker::config_dir;
 use crate::live::{LineSource, RemoteCommandSource, RemoteFileSource, SourceHandle};
 use crate::remote::browse;
 use russh_sftp::client::SftpSession;
 use crate::remote::server::Server;
-use crate::remote::{ConnectError, Gate, Keychain, KnownHosts, RemoteHub, RemoteSession, SecretStore, TestStep, TestStepKind};
+use crate::remote::{ConnectError, Gate, Keychain, KnownHosts, RemoteHub, RemoteSession, SecretStore, ShellInput, TestStep, TestStepKind};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 /// How often a running [`Remote::exec`] looks at its `stop` while the
 /// command prints nothing.
@@ -22,28 +23,73 @@ const STOP_LOOK: Duration = Duration::from_millis(200);
 /// may take before the batch counts as failed.
 const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long asking what runs in a Shell ([`Remote::shell_foreground`]) may take: closing waits for it.
+const FOREGROUND_WITHIN: Duration = Duration::from_secs(1);
+
+/// Prints `group foreground name` of the shell `$p`: its process group, the group that has its
+/// terminal, and the name of that group's first process. Linux has /proc; elsewhere `ps` knows.
+/// The command's name in `stat` may hold spaces and `)`: what follows its last `) ` is read.
+const FOREGROUND_SCRIPT: &str = r#"if read -r s 2>/dev/null < /proc/$p/stat; then set -- ${s##*") "}; g=$3 t=$6; else set -- $(ps -o pgid= -o tpgid= -p $p 2>/dev/null); g=$1 t=$2; fi; if read -r n 2>/dev/null < /proc/$t/comm; then :; else n=$(ps -o comm= -p $t 2>/dev/null); fi; echo "$g $t $n""#;
+
+/// What [`FOREGROUND_SCRIPT`] printed; `None` when it could not tell.
+fn foreground_of(said: &str) -> Option<Foreground> {
+    let mut parts = said.trim().splitn(3, ' ');
+    let group: i64 = parts.next()?.parse().ok()?;
+    // -1: the shell has no terminal, or no group has it.
+    let foreground: i64 = parts.next()?.parse().ok().filter(|g| *g > 0)?;
+    if group == foreground {
+        return Some(Foreground::Idle);
+    }
+    // macOS gives a program's whole path.
+    let name = parts.next().unwrap_or_default().trim().rsplit('/').next().unwrap_or_default();
+    Some(Foreground::Busy((!name.is_empty()).then(|| name.to_string())))
+}
+
 /// The first line the shell prints is its process id, then it becomes the login shell.
 const PID_MARK: &str = "__LOG_NSH_PID=";
-/// The size of the Terminal's own shell's pseudo-terminal: wide, so a
-/// command's lines are not cut at 80 columns (the console wraps them).
-const PIPE_COLS: u32 = 200;
-const PIPE_ROWS: u32 = 50;
 
-const SHELL_COMMAND: &str = "echo __LOG_NSH_PID=$$; exec \"${SHELL:-/bin/sh}\" -l";
+/// What the Device Shell runs. The Server gives it to the user's login shell, which may be csh or
+/// fish: an `exec` and one single-quoted string for `/bin/sh` is a line they all take. The shell
+/// that stays is still `$SHELL -l`, under the pid printed.
+const SHELL_COMMAND: &str = r#"exec /bin/sh -c 'echo __LOG_NSH_PID=$$; exec "${SHELL:-/bin/sh}" -l'"#;
 
-/// Drops the pid line from the start of a shell's output and keeps the pid.
-fn strip_pid(buf: &mut Vec<u8>, pid: &AtomicU32) -> Option<Vec<u8>> {
-    let text = String::from_utf8_lossy(buf).to_string();
-    let Some(at) = text.find(PID_MARK) else {
-        // Not there yet: wait for more (up to a line), else give up on it.
-        return if buf.len() > 256 { Some(std::mem::take(buf)) } else { None };
-    };
-    let rest = &text[at + PID_MARK.len()..];
-    let Some(end) = rest.find('\n') else { return None };
-    pid.store(rest[..end].trim().parse().unwrap_or(0), Ordering::SeqCst);
-    let after = rest[end + 1..].as_bytes().to_vec();
-    buf.clear();
-    Some(after)
+/// How much of a Shell's first output is held back while its pid line is looked for.
+const PID_WITHIN: usize = 256;
+
+/// Takes the pid line out of the start of a Shell's output.
+#[derive(Default)]
+struct PidLine {
+    /// Output held back until the pid line came.
+    held: Vec<u8>,
+    /// The line was found, or given up on.
+    done: bool,
+}
+
+impl PidLine {
+    /// What of `bytes` (and of what was held back) goes to the Shell now; the pid goes to `pid`.
+    fn pass(&mut self, bytes: Vec<u8>, pid: &AtomicU32) -> Vec<u8> {
+        if self.done {
+            return bytes;
+        }
+        self.held.extend_from_slice(&bytes);
+        let Some(at) = memchr::memmem::find(&self.held, PID_MARK.as_bytes()) else {
+            // Not there yet: wait for more (up to a line), else give up on it.
+            return if self.held.len() > PID_WITHIN { self.rest() } else { Vec::new() };
+        };
+        let from = at + PID_MARK.len();
+        let Some(end) = memchr::memchr(b'\n', &self.held[from..]) else { return Vec::new() };
+        let number = String::from_utf8_lossy(&self.held[from..from + end]).trim().parse().unwrap_or(0);
+        pid.store(number, Ordering::SeqCst);
+        // Bytes, not text: the output may be cut in the middle of a character.
+        self.held.drain(..from + end + 1);
+        self.rest()
+    }
+
+    /// What is still held back: all there is once the output ended (why a shell was refused).
+    fn rest(&mut self) -> Vec<u8> {
+        self.done = true;
+        std::mem::take(&mut self.held)
+    }
 }
 
 /// How long one Files request (a listing, a rename, a stat) may take on
@@ -152,6 +198,34 @@ impl SshRemote {
         let store = Store::load().servers;
         let id = d.server_id.clone().ok_or("Not an SSH Device")?;
         self.hub.handle().block_on(self.hub.session_with(&store, &id, false)).map_err(|e| e.message())
+    }
+
+    /// Sends what comes on the channel given back to `input` in a task of its own, so typing (a
+    /// ⌃C) goes out whatever the output does. The `Notify` tells the reader that the app closed it:
+    /// `ShellIn::Close`, or nobody left to type.
+    fn join_input(&self, input: ShellInput) -> (mpsc::UnboundedSender<ShellIn>, Arc<Notify>) {
+        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let closed = Arc::new(Notify::new());
+        let tell = closed.clone();
+        self.hub.spawn(async move {
+            loop {
+                match irx.recv().await {
+                    Some(ShellIn::Data(b)) => {
+                        // The connection is gone: the reader says so.
+                        if input.write(&b).await.is_err() {
+                            return;
+                        }
+                    }
+                    Some(ShellIn::Resize(c, r)) => {
+                        let _ = input.resize(c, r).await;
+                    }
+                    Some(ShellIn::Close) | None => break,
+                }
+            }
+            input.close().await;
+            tell.notify_one();
+        });
+        (itx, closed)
     }
 
     /// The Files SFTP session of `d`, opened when there is none or the
@@ -747,82 +821,58 @@ impl Remote for SshRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let s = self.session(d)?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(cols, rows, Some(SHELL_COMMAND)))?;
-        let (otx, orx) = mpsc::unbounded_channel();
-        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let (printed, output) = output();
+        let (itx, closed) = self.join_input(input);
         let pid = Arc::new(AtomicU32::new(0));
         let p = pid.clone();
+        let (end, ended) = oneshot::channel();
+        // The session the Shell runs on: only it is looked at, never a new one.
+        let on = Arc::downgrade(&s);
         self.hub.spawn(async move {
-            let mut head = Vec::new();
-            let mut found = false;
-            while let Some(bytes) = out.next().await {
-                if !found {
-                    head.extend_from_slice(&bytes);
-                    match strip_pid(&mut head, &p) {
-                        Some(rest) => {
-                            found = true;
-                            if !rest.is_empty() && otx.send(rest).is_err() {
-                                break;
-                            }
-                        }
-                        None => continue,
-                    }
-                } else if otx.send(bytes).is_err() {
-                    break;
-                }
-            }
-        });
-        self.hub.spawn(async move {
-            while let Some(m) = irx.recv().await {
-                match m {
-                    ShellIn::Data(b) => {
-                        if input.write(&b).await.is_err() {
-                            break;
-                        }
-                    }
-                    ShellIn::Resize(c, r) => {
-                        let _ = input.resize(c, r).await;
-                    }
-                    ShellIn::Close => {
-                        input.close().await;
-                        break;
+            let mut head = PidLine::default();
+            let closing = closed.notified();
+            tokio::pin!(closing);
+            // Without room the channel is not read, and the Server stops sending on it once its
+            // window is used up; the other channels of the session go on. A Close is heard then too.
+            let read = async {
+                while let Some(bytes) = out.next().await {
+                    if !printed.send(&head.pass(bytes, &p)).await {
+                        return;
                     }
                 }
+                printed.send(&head.rest()).await;
+            };
+            tokio::select! {
+                _ = read => {}
+                _ = &mut closing => {}
             }
+            drop(printed);
+            let alive = || on.upgrade().is_some_and(|s| !s.is_closed());
+            let _ = end.send(out.end().unwrap_or_else(|| if alive() { ShellEnd::Exited { status: None, signal: None } } else { ShellEnd::Lost }));
         });
-        Ok(Shell { output: orx, input: itx, pid })
+        Ok(Shell { output, input: itx, pid, ended })
     }
 
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let s = self.session(d).map_err(|e| format!("{} is not connected: {e}", d.name))?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(PIPE_COLS, PIPE_ROWS, Some(command)))?;
-        let (otx, orx) = mpsc::unbounded_channel();
-        let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
+        let (printed, output) = output();
+        let (itx, closed) = self.join_input(input);
         self.hub.spawn(async move {
-            while let Some(b) = out.next().await {
-                if otx.send(ExecOut::Stdout(b)).is_err() {
-                    break;
-                }
-            }
-        });
-        self.hub.spawn(async move {
-            while let Some(m) = irx.recv().await {
-                match m {
-                    ShellIn::Data(b) => {
-                        if input.write(&b).await.is_err() {
-                            break;
-                        }
-                    }
-                    ShellIn::Resize(c, r) => {
-                        let _ = input.resize(c, r).await;
-                    }
-                    ShellIn::Close => {
-                        input.close().await;
+            // Bounded, as in `shell`: a Close is heard while it waits for room.
+            let read = async {
+                while let Some(b) = out.next().await {
+                    if !printed.send(&b).await {
                         break;
                     }
                 }
+            };
+            tokio::select! {
+                _ = read => {}
+                _ = closed.notified() => {}
             }
         });
-        Ok(Pipe { output: orx, input: itx })
+        Ok(Pipe { output, input: itx })
     }
 
     fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
@@ -905,9 +955,22 @@ impl Remote for SshRemote {
         let s = self.session(d).ok()?;
         // Linux has /proc; elsewhere (a Mac, BSD) lsof knows.
         let cmd = format!("readlink /proc/{pid}/cwd 2>/dev/null || lsof -a -p {pid} -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'");
+        // csh does not know `2>`.
+        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&cmd));
         let out = self.hub.handle().block_on(s.exec(&cmd)).ok()?;
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
         (!text.is_empty()).then(|| if text.ends_with('/') { text } else { format!("{text}/") })
+    }
+
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        let id = d.server_id.clone().filter(|_| pid != 0)?;
+        // csh does not know `2>`.
+        let cmd = format!("exec /bin/sh -c {}", crate::remote::shell_quote(&format!("p={pid}; {FOREGROUND_SCRIPT}")));
+        let store = Store::load().servers;
+        let out = self.hub.handle().block_on(async {
+            tokio::time::timeout(FOREGROUND_WITHIN, async { self.hub.session_with(&store, &id, false).await.ok()?.exec(&cmd).await.ok() }).await.ok().flatten()
+        })?;
+        foreground_of(&String::from_utf8_lossy(&out.stdout))
     }
 
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
@@ -943,11 +1006,99 @@ mod tests {
     use crate::remote::server::AuthMethod;
 
     #[test]
+    fn a_program_with_the_terminal_is_busy_and_the_shell_itself_is_idle() {
+        assert_eq!(foreground_of("77 77 bash\n"), Some(Foreground::Idle));
+        assert_eq!(foreground_of("77 91 sleep\n"), Some(Foreground::Busy(Some("sleep".into()))));
+        assert_eq!(foreground_of("77 91 /usr/bin/my tool\n"), Some(Foreground::Busy(Some("my tool".into()))));
+        assert_eq!(foreground_of("77 91 \n"), Some(Foreground::Busy(None)), "its first process is gone");
+        // No terminal, no answer, or no /proc and no ps.
+        for said in ["77 -1 \n", "", "  \n", "sh: ps: not found\n"] {
+            assert_eq!(foreground_of(said), None, "{said:?}");
+        }
+    }
+
+    #[test]
     fn pid_line_is_dropped() {
         let pid = AtomicU32::new(0);
-        let mut buf = b"__LOG_NSH_PID=77\r\nlast login\r\n$ ".to_vec();
-        assert_eq!(strip_pid(&mut buf, &pid), Some(b"last login\r\n$ ".to_vec()));
+        let mut head = PidLine::default();
+        assert_eq!(head.pass(b"__LOG_NSH_PID=77\r\nlast login\r\n$ ".to_vec(), &pid), b"last login\r\n$ ");
         assert_eq!(pid.load(Ordering::SeqCst), 77);
+        assert_eq!(head.pass(b"ls\r\n".to_vec(), &pid), b"ls\r\n", "what comes after is passed on");
+        assert!(head.rest().is_empty());
+    }
+
+    #[test]
+    fn a_pid_line_in_pieces_is_dropped() {
+        let pid = AtomicU32::new(0);
+        let mut head = PidLine::default();
+        assert!(head.pass(b"__LOG_NSH".to_vec(), &pid).is_empty());
+        assert!(head.pass(b"_PID=7".to_vec(), &pid).is_empty());
+        assert_eq!(head.pass(b"7\r\n$ ".to_vec(), &pid), b"$ ");
+        assert_eq!(pid.load(Ordering::SeqCst), 77);
+    }
+
+    #[test]
+    fn a_character_cut_after_the_pid_line_arrives_whole() {
+        let pid = AtomicU32::new(0);
+        let mut head = PidLine::default();
+        let text = "ế$ ".as_bytes();
+        let mut first = b"__LOG_NSH_PID=77\r\n".to_vec();
+        first.extend_from_slice(&text[..1]);
+        let mut got = head.pass(first, &pid);
+        got.extend(head.pass(text[1..].to_vec(), &pid));
+        assert_eq!(got, text);
+    }
+
+    #[test]
+    fn a_short_refusal_with_no_pid_line_is_kept_for_the_end() {
+        let pid = AtomicU32::new(0);
+        let mut head = PidLine::default();
+        let said = b"This account is currently not available.\r\n";
+        assert!(head.pass(said.to_vec(), &pid).is_empty(), "the pid line may still come");
+        assert_eq!(head.rest(), said);
+        assert_eq!(pid.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn long_output_with_no_pid_line_is_not_held_back() {
+        let pid = AtomicU32::new(0);
+        let mut head = PidLine::default();
+        let long = vec![b'x'; PID_WITHIN + 1];
+        assert_eq!(head.pass(long.clone(), &pid), long);
+        assert_eq!(head.pass(b"y".to_vec(), &pid), b"y");
+    }
+
+    /// The line runs in every login shell installed here, as a Server hands it over.
+    #[cfg(unix)]
+    #[test]
+    fn every_login_shell_takes_the_line() {
+        use std::io::Write;
+        let home = tempfile::tempdir().unwrap();
+        // Without one zsh asks a new user questions.
+        std::fs::write(home.path().join(".zshrc"), "").unwrap();
+        for name in ["sh", "bash", "zsh", "dash", "csh", "tcsh", "fish"] {
+            let dirs = std::env::var("PATH").unwrap_or_default();
+            let Some(shell) = std::env::split_paths(&dirs).chain(["/bin".into()]).map(|d: std::path::PathBuf| d.join(name)).find(|p| p.exists()) else {
+                // Past the capture of a test's output.
+                let _ = writeln!(std::io::stderr(), "SKIPPED: {name} is not installed");
+                continue;
+            };
+            let child = std::process::Command::new(&shell)
+                .args(["-c", SHELL_COMMAND])
+                .env("SHELL", &shell)
+                .env("HOME", home.path())
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let started = child.id();
+            let out = child.wait_with_output().unwrap();
+            let pid = AtomicU32::new(0);
+            PidLine::default().pass(out.stdout.clone(), &pid);
+            // Each step is an `exec`: the shell keeps the pid it was started with.
+            assert_eq!(pid.load(Ordering::SeqCst), started, "{name}: {:?} {:?}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        }
     }
 
     fn draft(host: &str) -> Device {

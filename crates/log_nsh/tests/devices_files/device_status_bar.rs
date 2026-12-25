@@ -112,7 +112,7 @@ fn a_device_that_waits_for_the_user_does_not_say_retrying() {
     let (mut app, fake, root) = connected("asks", true);
     fake.set_down(true);
     fake.drop_shells();
-    until(&mut app, "lost", |a| has(a, "Connection lost"));
+    until(&mut app, "lost", |a| has(a, "Connection lost · waits for you"));
     assert!(!has(&app, "Connection lost · retrying"), "{:?}", texts(&app));
     let _ = std::fs::remove_dir_all(root);
 }

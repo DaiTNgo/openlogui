@@ -15,6 +15,7 @@ pub mod adb;
 pub mod adb_server;
 pub mod browser_launch;
 pub mod browser_url;
+mod output;
 mod remote;
 mod ssh;
 mod store;
@@ -24,9 +25,11 @@ mod fake;
 mod fake_shell;
 
 pub use adb::{AdbInfo, AdbRemote, LogcatSpec};
+pub use output::{OUTPUT_LIMIT, OutputReceiver, OutputSender, output};
 pub use remote::{
-    CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
+    CANCELLED, ConnEvent, ExecOut, FileEntry, FileStat, Follow, Foreground, PairError, Paired, Pipe, Remote, ResumeFrom, Router, Shell, ShellIn, WifiSwitch, Wrote, beside, download_until, glob_newest, glob_picks, is_glob, local_meta, mode_to_set, remote, set_local_mtime, set_remote, write_tag,
 };
+pub use crate::remote::ShellEnd;
 pub use ssh::SshRemote;
 pub use store::{HOST_MESSAGE, Invalid, PATH_HISTORY_MAX, PORT_MESSAGE, Store, free_name_by, free_name_sep};
 #[cfg(any(test, feature = "testing"))]
@@ -512,13 +515,12 @@ impl Device {
     }
 
     /// The status bar's words for a Device that lost its connection: "Connection lost · retrying"
-    /// while another try is coming (`retrying`), else "Connection lost"; and for an ADB Device that
+    /// while another try is coming; and for an ADB Device that
     /// goes through an SSH Device, that one named: "Connection lost · lab-box is not reachable".
-    pub fn lost_words(&self, retrying: bool) -> String {
+    pub fn lost_words(&self) -> String {
         match (self.kind, self.adb_server.ssh_device()) {
             (Kind::Adb, Some(ssh)) => format!("Connection lost · {ssh} is not reachable"),
-            _ if retrying => "Connection lost · retrying".to_string(),
-            _ => "Connection lost".to_string(),
+            _ => "Connection lost · retrying".to_string(),
         }
     }
 
@@ -996,12 +998,11 @@ mod tests {
     #[test]
     fn a_lost_adb_device_names_the_ssh_device_it_goes_through() {
         let mut d = Device::new("pixel-7", Kind::Adb);
-        assert_eq!(d.lost_words(true), "Connection lost · retrying");
-        assert_eq!(d.lost_words(false), "Connection lost");
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
         d.adb_server = AdbHost::Ssh { device: "lab-box".into() };
-        assert_eq!(d.lost_words(true), "Connection lost · lab-box is not reachable");
+        assert_eq!(d.lost_words(), "Connection lost · lab-box is not reachable");
         d.adb_server = AdbHost::Address { host: "10.0.0.9".into(), port: 5037 };
-        assert_eq!(d.lost_words(true), "Connection lost · retrying");
+        assert_eq!(d.lost_words(), "Connection lost · retrying");
     }
 
     #[test]

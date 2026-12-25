@@ -8,7 +8,7 @@
 //! While the note has a button the state is its dot.
 
 use super::dock::dot_color;
-use super::{Conn, DPanel, Transfer, View as DView};
+use super::{Conn, DPanel, Retry, Transfer, View as DView};
 use crate::files::paths::now_ms;
 use crate::kit::overlay::{MENU_CARD_W, menu_check_row, menu_list, menu_popup_style, menu_row, menu_row_with, menu_sep, tip_live, tip_wrapped};
 use crate::kit::tokens::AppTheme;
@@ -63,12 +63,12 @@ struct State {
     brief: String,
 }
 
-fn state_of(d: &Device, conn: Conn, latency: Option<u64>, gave_up: bool) -> State {
+fn state_of(d: &Device, conn: Conn, latency: Option<u64>, retry: Retry) -> State {
     let supported = d.supported();
     let (full, brief) = match (supported, conn) {
         (false, _) => (format!("{} · not built yet", d.kind.label()), "Not built yet"),
         (_, Conn::On) => (latency.map_or("Connected".to_string(), |l| format!("Connected · {l} ms")), "Connected"),
-        (_, Conn::Lost) => (d.lost_words(!gave_up), "Connection lost"),
+        (_, Conn::Lost) => (super::lost_words(d, retry), "Connection lost"),
         (_, Conn::Connecting) => ("Connecting…".to_string(), "Connecting…"),
         (_, Conn::Off) => ("Not connected".to_string(), "Not connected"),
     };
@@ -226,13 +226,13 @@ fn state_menu(w: Ws, name: String, conn: Memo<Conn>) -> View {
             v = match conn {
                 Conn::Off => v.child(menu_row("Connect", "", false, false, "dev-m-connect", act(super::open))),
                 Conn::Lost => v.child(menu_row("Retry now", "", false, false, "dev-m-reconnect", act(super::open))),
-                Conn::On => v.child(menu_row("Reconnect", "", false, false, "dev-m-reconnect", act(super::reconnect))),
+                Conn::On => v.child(menu_row("Reconnect", "", false, false, "dev-m-reconnect", act(|w, n| super::end_shell(w, n, super::End::Reconnect)))),
                 Conn::Connecting => v,
             };
             if conn != Conn::Off {
                 let label = if conn == Conn::Connecting { "Cancel" } else { "Disconnect" };
                 let rules = devs.rt_with(&name, |rt| rt.rules.len());
-                let go = act(super::disconnect);
+                let go = act(|w, n| super::end_shell(w, n, super::End::Disconnect));
                 // The rules hold the connection: they go with it, which the row says.
                 v = v.child(if rules > 0 {
                     menu_row_with(label, format!("Also turns off {}", plural(rules, "port forward")), "", false, false, "dev-m-disconnect", go)
@@ -407,8 +407,8 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     // a cwd tick or another Device's write makes no item again.
     let n = name.clone();
     let state = computed(move || {
-        let (conn, latency, gave_up) = devs.rt_with(&n, |rt| (rt.conn, rt.latency, rt.gave_up));
-        devs.get(&n).map(|d| state_of(&d, conn, latency, gave_up))
+        let (conn, latency, retry) = devs.rt_with(&n, |rt| (rt.conn, rt.latency, rt.retry));
+        devs.get(&n).map(|d| state_of(&d, conn, latency, retry))
     });
     let conn = computed(move || state.with(|s| s.as_ref().map_or(Conn::Off, |s| s.conn)));
     let n = name.clone();
@@ -528,9 +528,9 @@ mod tests {
     #[test]
     fn retrying_is_said_only_while_another_try_comes() {
         let d = Device::new("prod-2", Kind::Ssh);
-        assert_eq!(state_of(&d, Conn::Lost, None, false).full, "Connection lost · retrying");
-        assert_eq!(state_of(&d, Conn::Lost, None, true).full, "Connection lost");
-        assert_eq!(state_of(&d, Conn::On, None, false).full, "Connected", "no round trip measured yet");
-        assert_eq!(state_of(&d, Conn::On, Some(38), false).full, "Connected · 38 ms");
+        assert_eq!(state_of(&d, Conn::Lost, None, Retry::Waiting).full, "Connection lost · retrying");
+        assert_eq!(state_of(&d, Conn::Lost, None, Retry::Stopped).full, "Connection lost · stopped retrying");
+        assert_eq!(state_of(&d, Conn::On, None, Retry::default()).full, "Connected", "no round trip measured yet");
+        assert_eq!(state_of(&d, Conn::On, Some(38), Retry::default()).full, "Connected · 38 ms");
     }
 }

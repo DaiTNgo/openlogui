@@ -3,8 +3,10 @@
 use crate::devices::Ask;
 use crate::devices::Conn;
 use crate::devices::RELOADS;
+use crate::devices::Retry;
 use crate::devices::focus_term;
 use crate::devices::say;
+use crate::devices::say_after_program;
 use crate::devices::side;
 use crate::devices::start_shell;
 use crate::devices::term_api;
@@ -17,6 +19,7 @@ use log_core::device::ConnEvent;
 use log_core::device::Kind;
 use log_core::device::ShellIn;
 use log_core::device;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use super::adb_app;
 use super::browser;
@@ -27,6 +30,16 @@ use super::state::View;
 use tokio::sync::mpsc;
 
 use crate::files::paths::now_ms;
+
+/// The wait before a lost connection is first tried again (ms); each wait after it is twice as
+/// long, up to eight times. Tests make it short ([`set_retry_wait`]).
+static RETRY_MS: AtomicU64 = AtomicU64::new(RETRY_FIRST_MS);
+const RETRY_FIRST_MS: u64 = 4000;
+
+/// Tries a lost connection again after `ms` at first (None: the app's 4 seconds). For tests.
+pub fn set_retry_wait(ms: Option<u64>) {
+    RETRY_MS.store(ms.unwrap_or(RETRY_FIRST_MS), Ordering::SeqCst);
+}
 
 /// The Device of the shown tab.
 pub fn shown(w: Ws) -> Option<String> {
@@ -60,8 +73,10 @@ pub fn open(w: Ws, name: &str) {
     }
 }
 
-/// Connects, then lists Files and starts a Shell.
+/// Connects, then lists Files and starts a Shell. The user asks for it: on a lost connection it is
+/// tried now, and if that fails the automatic tries start over.
 pub fn connect(w: Ws, name: &str) {
+    side(name, |s| s.waits = 0);
     connect_with(w, name, true);
 }
 
@@ -77,13 +92,20 @@ pub(super) fn connect_with(w: Ws, name: &str, shell: bool) {
     if !d.supported() {
         return;
     }
-    let was_lost = w.dev.rt_of(name).conn == Conn::Lost;
+    let (was_lost, trying) = w.dev.rt_with(name, |rt| (rt.conn == Conn::Lost, rt.retry == Retry::Trying));
+    // One try at a time.
+    if was_lost && trying {
+        return;
+    }
     crate::diagnostics::activity::record("live-connect", format!("a device (shell: {shell}, after a lost connection: {was_lost})"));
     let generation = begin_connecting(w, name, shell, was_lost);
     // A browser has no sign-in, Shell or Files: its hub is the connection.
     if d.kind == Kind::Browser {
         browser::connect(w, &d, generation, was_lost);
         return;
+    }
+    if was_lost {
+        w.dev.update(name, |rt| rt.retry = Retry::Trying);
     }
     let (tx, mut rx) = mpsc::unbounded_channel();
     device::remote().connect(&d, tx);
@@ -109,7 +131,6 @@ pub(super) fn begin_connecting(w: Ws, name: &str, shell: bool, was_lost: bool) -
     let with = w.dev.get(name).map(|d| std::sync::Arc::new(device::remote().live_settings(&d).unwrap_or(d)));
     w.dev.update(name, |rt| {
         rt.connected_with = with;
-        rt.gave_up = false;
         if !was_lost {
             rt.conn = Conn::Connecting;
             if shell {
@@ -208,12 +229,27 @@ pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost
         ConnEvent::Failed(e) => {
             log::warn!("connect failed: Device {name}: {e}");
             forwards::connect_failed(w, name, &e);
-            if devs.rt_of(name).conn == Conn::Lost {
+            if was_lost {
+                // It asked something meanwhile (`Connecting`): it needs the user, so it waits for them.
+                let asked = devs.rt_with(name, |rt| rt.conn == Conn::Connecting);
                 devs.update(name, |rt| {
+                    rt.conn = Conn::Lost;
+                    rt.ask = None;
+                    rt.host_key = None;
                     rt.retries += 1;
-                    rt.error = e;
+                    rt.error = e.clone();
                 });
-                retry_later(w, name);
+                let asks = asked || devs.get(name).is_some_and(|d| d.asks);
+                if asked {
+                    devs.update(name, |rt| rt.retry = Retry::Stopped);
+                } else {
+                    retry_later(w, name);
+                }
+                // Once per loss; where every try is the user's own, each says how it went.
+                let stopped = devs.rt_with(name, |rt| rt.retry == Retry::Stopped);
+                if stopped && (asks || !side(name, |s| std::mem::replace(&mut s.said_stopped, true))) {
+                    say(name, &format!("Could not reconnect: {}. Press Enter to try again.", reason(&e)));
+                }
             } else {
                 say(name, &format!("\x1b[31mCould not connect: {e}\x1b[0m"));
                 say(name, "Press Enter to try again.");
@@ -227,6 +263,11 @@ pub(super) fn conn_event(w: Ws, name: &str, ev: ConnEvent, shell: bool, was_lost
             true
         }
     }
+}
+
+/// Why something failed, to go inside a sentence: with no full stop of its own.
+pub(super) fn reason(e: &str) -> &str {
+    e.trim().trim_end_matches('.')
 }
 
 /// Connected: Files and the Shell, unless quiet (and the Device's tab not open).
@@ -243,6 +284,7 @@ pub(super) fn connected(w: Ws, name: &str, ms: Option<u64>, shell: bool, was_los
         rt.ask = None;
         rt.host_key = None;
         rt.retries = 0;
+        rt.retry = Retry::default();
         rt.lost_at.clear();
     });
     // Port forwards switched on while it connected open now.
@@ -335,6 +377,7 @@ fn end_connection(w: Ws, name: &str) {
         s.leaving = true;
         s.pid = None;
         s.shell_gen += 1;
+        s.starting = false;
         s.conn_gen += 1;
         (s.shell.take(), s.ask_reply.take(), s.key_reply.take())
     });
@@ -355,10 +398,12 @@ fn end_connection(w: Ws, name: &str) {
             rt.log = false;
             rt.steps.clear();
             rt.retries = 0;
+            rt.retry = Retry::default();
             rt.entries = None;
             rt.menu = None;
             rt.shell_ended = false;
             rt.shell_menu = false;
+            rt.ending = None;
             rt.browser.state = None;
             rt.browser.ticks.clear();
         });
@@ -405,8 +450,7 @@ pub fn watch_tabs(w: Ws) {
     });
 }
 
-/// Closes the Device's tab from inside `devices` (a removal, a rename, the close that waited for an
-/// upload) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
+/// Closes the Device's tab from inside `devices` (a removal, a rename) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
 /// and a `show_page` of the same Device in one batch would not show up there.
 pub(super) fn close_tab(w: Ws, name: &str) {
     crate::ws::close_page(w, &Page::Device(name.to_string()));
@@ -518,43 +562,57 @@ pub fn release_quiet(w: Ws, name: &str) {
 }
 
 /// The connection dropped: say when, keep what Files listed, and retry by
-/// itself (a Device that asks questions waits for Retry now).
+/// itself (a Device that asks questions waits for Enter or Retry now).
 pub(super) fn lost(w: Ws, name: &str) {
     if side(name, |s| s.leaving) || w.dev.rt_of(name).conn != Conn::On {
         return;
     }
     crate::diagnostics::activity::record("live-lost", "a device lost its connection".to_string());
-    log::warn!("device connection lost: the Device does not answer (Device {name}): retrying");
+    log::warn!("device connection lost: the Device does not answer (Device {name})");
     side(name, |s| {
         s.shell = None;
         s.pid = None;
+        // What the old Shell still prints, or one still opening, is not shown any more.
+        s.shell_gen += 1;
+        s.starting = false;
+        s.waits = 0;
+        s.said_stopped = false;
     });
     w.dev.update(name, |rt| {
         rt.conn = Conn::Lost;
         rt.lost_at = format!("{} UTC", fmt_clock(now_ms() % 86_400_000));
         rt.retries = 0;
+        rt.shell_ended = false;
     });
     retry_later(w, name);
+    if let Some(d) = w.dev.get(name).filter(|d| d.kind.has_shell()) {
+        say_after_program(name, if d.asks { "Connection lost. Press Enter to connect again." } else { "Connection lost. Reconnecting… Press Enter to try now." });
+    }
 }
 
-pub(super) fn retry_later(w: Ws, name: &str) {
+/// The next automatic try of a lost connection, or none any more ([`Retry::Stopped`]).
+fn retry_later(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
-    let retries = w.dev.rt_of(name).retries;
     // An ADB device over USB waits as long as it is in use (plugged back
     // any time); over Wi-Fi, the SSH backoff for about five minutes.
     // Through an SSH Device it is that Device's reconnect that is waited for, as over Wi-Fi.
     let usb = d.kind == Kind::Adb && d.host.trim().is_empty() && d.adb_server.is_local();
     let limit = if d.kind == Kind::Adb && !usb { 12 } else { 5 };
-    if d.asks || (!usb && retries >= limit) {
-        w.dev.update(name, |rt| rt.gave_up = true);
+    let (waits, generation) = side(name, |s| (s.waits, s.conn_gen));
+    if d.asks || (!usb && waits >= limit) {
+        w.dev.update(name, |rt| rt.retry = Retry::Stopped);
         return;
     }
+    w.dev.update(name, |rt| rt.retry = Retry::Waiting);
+    side(name, |s| s.waits += 1);
     let name = name.to_string();
-    let delay = if usb { Duration::from_secs(2) } else { Duration::from_secs(4 << retries.min(3)) };
+    let first = RETRY_MS.load(Ordering::SeqCst);
+    let delay = Duration::from_millis(if usb { first / 2 } else { first << waits.min(3) });
     w.root.run(|| {
         set_timeout(delay, move || {
-            if w.dev.rt_of(&name).conn == Conn::Lost {
-                connect(w, &name);
+            // A try begun meanwhile (Enter, Retry now) took this one's place.
+            if side(&name, |s| s.conn_gen) == generation && w.dev.rt_with(&name, |rt| rt.conn == Conn::Lost) {
+                connect_with(w, &name, true);
             }
         })
     });

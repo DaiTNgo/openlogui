@@ -68,6 +68,8 @@ async-channel = "2.5.0"
 chrono = "0.4.46"
 # ANSI escapes in what a command prints (the version nsh-base's Terminal uses).
 vte = { version = "0.15.0", default-features = false }
+# The engine of the terminals (`kit::emulator`), a trial: its PTY and event loop are not used.
+alacritty_terminal = { version = "0.26.0", default-features = false }
 # MCP Server (openspec add-mcp-server): the protocol over Streamable HTTP,
 # served by axum on 127.0.0.1. See ../../openspec/specs/mcp-server/NOTES.md.
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }

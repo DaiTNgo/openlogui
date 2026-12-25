@@ -147,28 +147,52 @@ pub async fn list_tabs(ui: &WsHandle, a: ListTabs, who: &Who) -> Result<Value, S
     ui.on_ui(move |w| list_on(w, &a.group)).await.map_err(|e| e.to_string())?
 }
 
+/// What `close_tab` did at once.
+enum Closing {
+    Done(Value),
+    /// The Device is being asked whether a command runs in its Shell: the tab closes, or asks, in
+    /// a moment.
+    Checking { device: String, actor: String },
+}
+
 /// `close_tab`, on the UI thread.
-fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
+fn close_on(w: Ws, a: CloseTab) -> Result<Closing, String> {
     gate(w, Level::Control, None)?;
     let on = resolve(w, a.target.as_deref(), a.group.as_deref(), true)?;
     if !on.user {
         crate::view::agent_groups::close_agent_tab(w, on.view)?;
-        return Ok(json!({ "closed": tab_id(on.view) }));
+        return Ok(Closing::Done(json!({ "closed": tab_id(on.view) })));
     }
     // The tab the user is looking at: a page (Settings, a Device…), or a log tab.
     if let Some(p) = w.page.get_untracked() {
         let title = p.label();
+        let checked = match &p {
+            crate::ws::Page::Device(n) => Some(n.clone()),
+            _ => None,
+        };
+        let checking = || checked.clone().filter(|n| crate::devices::checking_shell(w, n));
         acting(Some(&on.actor), || {
-            // Like the tab's x: changes not saved ask first, and the tab stays.
+            // Like the tab's x: changes not saved ask first, and the tab stays; so does a command
+            // running in a Device's Shell.
             if crate::devices::edit::ask_before_close_page(w, &p) {
+                if checking().is_some() || command_asked(w, &p) {
+                    return;
+                }
                 w.say(format!("{title} has changes not saved: asked before closing"));
             } else {
                 crate::ws::close_page(w, &p);
                 w.say(format!("Closed {title}"));
             }
         });
+        if let Some(device) = checking() {
+            return Ok(Closing::Checking { device, actor: on.actor.to_string() });
+        }
         let closed = !w.pages.with_untracked(|v| v.contains(&p));
-        return Ok(if closed { json!({ "closed": "user", "page": title }) } else { json!({ "closed": false, "page": title, "asked": "changes not saved" }) });
+        return Ok(Closing::Done(if closed {
+            json!({ "closed": "user", "page": title })
+        } else {
+            json!({ "closed": false, "page": title, "asked": if command_asked(w, &p) { COMMAND_RUNS } else { "changes not saved" } })
+        }));
     }
     let Some(i) = crate::spaces::show::shown_tab(w) else { return Err("No tab is shown: there is nothing to close.".into()) };
     let name = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space)).and_then(|id| crate::spaces::show::name_of(w, id)).unwrap_or_default();
@@ -176,13 +200,48 @@ fn close_on(w: Ws, a: CloseTab) -> Result<Value, String> {
         crate::view::tabs::close_tab(w, i);
         w.say(format!("Closed the tab {name}"));
     });
-    Ok(json!({ "closed": "user", "name": name }))
+    Ok(Closing::Done(json!({ "closed": "user", "name": name })))
 }
+
+/// Why a Device's tab stays: `asked` of `close_tab`.
+const COMMAND_RUNS: &str = "a command runs in its Shell";
+
+/// Whether the user is asked about a command that runs in the Shell of `p`.
+fn command_asked(w: Ws, p: &crate::ws::Page) -> bool {
+    matches!(p, crate::ws::Page::Device(n) if crate::devices::shell_asked(w, n))
+}
+
+/// How the close of a Device's tab went once its Shell was looked at; None: not yet.
+fn closed_or_asked(w: Ws, device: &str, actor: &str) -> Option<Value> {
+    if crate::devices::checking_shell(w, device) {
+        return None;
+    }
+    let p = crate::ws::Page::Device(device.to_string());
+    let title = p.label();
+    if w.pages.with_untracked(|v| v.contains(&p)) {
+        return Some(json!({ "closed": false, "page": title, "asked": COMMAND_RUNS }));
+    }
+    acting(Some(actor), || w.say(format!("Closed {title}")));
+    Some(json!({ "closed": "user", "page": title }))
+}
+
+/// How often `close_tab` looks whether a Device's Shell was looked at (a second at most).
+const CLOSE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
 
 pub async fn close_tab(ui: &WsHandle, a: CloseTab, who: &Who) -> Result<Value, String> {
     // No `target` here: a tab about to close is not read (caught up) first.
     let _busy = enter(ui, a.group.clone(), None, who).await?;
-    ui.on_ui(move |w| close_on(w, a)).await.map_err(|e| e.to_string())?
+    let (device, actor) = match ui.on_ui(move |w| close_on(w, a)).await.map_err(|e| e.to_string())?? {
+        Closing::Done(v) => return Ok(v),
+        Closing::Checking { device, actor } => (device, actor),
+    };
+    loop {
+        let (d, by) = (device.clone(), actor.clone());
+        if let Some(v) = ui.on_ui(move |w| closed_or_asked(w, &d, &by)).await.map_err(|e| e.to_string())? {
+            return Ok(v);
+        }
+        tokio::time::sleep(CLOSE_POLL).await;
+    }
 }
 
 // ----- open_tab -------------------------------------------------------------

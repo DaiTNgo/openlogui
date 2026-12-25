@@ -12,7 +12,9 @@ use crate::devices::side;
 use crate::devices::trust;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
+use log_core::device::Foreground;
 use log_core::device::Kind;
+use log_core::device::ShellEnd;
 use log_core::device::ShellIn;
 use log_core::device;
 use nsh_base::Terminal;
@@ -20,16 +22,23 @@ use nsh_base::TerminalApi;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use super::nav::list;
+use super::replay;
 
 // ----- the Shell --------------------------------------------------------------
 
+/// How long a Shell that prints faster than it is shown leaves the app to itself between two
+/// pieces: about a frame's half, so one piece is drawn once.
+const FLOOD_PAUSE: Duration = Duration::from_millis(8);
+
 /// Starts a Shell (a new one replaces the current): its output goes to the
-/// Terminal, and a Shell that ends while connected means the connection dropped
-/// (or `exit` was typed: then New Shell).
+/// Terminal. A Shell that ends says why: `exit` (then Enter or New Shell), or
+/// the connection dropped (then it reconnects by itself).
 pub fn start_shell(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
     let (old, generation) = side(name, |s| {
         s.shell_gen += 1;
+        s.starting = true;
+        s.pid = None;
         (s.shell.take(), s.shell_gen)
     });
     // A New Shell starts on an empty screen; the first one goes on under what connecting printed.
@@ -53,7 +62,13 @@ pub fn start_shell(w: Ws, name: &str) {
             let mut sh = match r {
                 Ok(sh) => sh,
                 Err(e) => {
-                    write_term(&n, format!("Could not start a shell: {e}\r\n").as_bytes());
+                    // Another Shell was started, the connection was lost or the tab closed meanwhile.
+                    if side(&n, |s| s.shell_gen) != generation {
+                        return;
+                    }
+                    side(&n, |s| s.starting = false);
+                    say(&n, &format!("Could not start a shell: {}. Press Enter to try again.", super::conn::reason(&e)));
+                    w.dev.update(&n, |rt| rt.shell_ended = true);
                     return;
                 }
             };
@@ -62,6 +77,7 @@ pub fn start_shell(w: Ws, name: &str) {
                 return;
             }
             let size = side(&n, |s| {
+                s.starting = false;
                 s.shell = Some(sh.input.clone());
                 s.pid = Some(sh.pid.clone());
                 s.term_size
@@ -75,19 +91,26 @@ pub fn start_shell(w: Ws, name: &str) {
                     return;
                 }
                 write_term(&n, &bytes);
+                // More came while this was shown: a flood. The app draws and hears keys (a ⌃C)
+                // before the next piece, which takes all that came until then.
+                if sh.output.is_waiting() {
+                    timer(FLOOD_PAUSE).await;
+                }
             }
             if side(&n, |s| s.shell_gen) != generation {
                 return;
             }
-            // The Shell ended: the connection dropped, unless the session is still fine (`exit`).
-            let d = w.dev.get(&n);
-            let alive = match d {
-                Some(d) => blocking(move || device::remote().list(&d, "/").is_ok()).await.unwrap_or(false),
-                None => false,
-            };
-            if alive {
-                side(&n, |s| s.shell = None);
-                write_term(&n, b"\r\n[The shell ended. Right-click: New Shell]\r\n");
+            let exited = matches!(sh.ended.await, Ok(ShellEnd::Exited { .. }));
+            // Another Shell was started, or the tab closed, meanwhile.
+            if side(&n, |s| s.shell_gen) != generation {
+                return;
+            }
+            if exited && w.dev.rt_of(&n).conn == Conn::On {
+                side(&n, |s| {
+                    s.shell = None;
+                    s.pid = None;
+                });
+                say_after_program(&n, "The shell ended. Press Enter for a new one.");
                 w.dev.update(&n, |rt| rt.shell_ended = true);
             } else {
                 lost(w, &n);
@@ -123,10 +146,7 @@ pub(super) fn term_api(name: &str) -> Option<std::rc::Rc<TerminalApi>> {
 pub(super) fn write_term(name: &str, bytes: &[u8]) {
     side(name, |s| {
         s.transcript.extend_from_slice(bytes);
-        if s.transcript.len() > TRANSCRIPT_MAX {
-            let cut = s.transcript.len() - TRANSCRIPT_MAX;
-            s.transcript.drain(..cut);
-        }
+        replay::keep_last(&mut s.transcript, TRANSCRIPT_MAX);
     });
     if let Some(api) = term_api(name) {
         api.write_bytes(bytes);
@@ -138,6 +158,18 @@ pub(super) fn say(name: &str, line: &str) {
     write_term(name, format!("{line}\r\n").as_bytes());
 }
 
+/// Ends what a program cut in its middle left on in the terminal: the alternate screen, a scroll
+/// region (the cursor stays), a hidden cursor, a color, the line drawing characters, and the
+/// application cursor and bracketed paste modes.
+const LEAVE_PROGRAM: &str = "\x1b[?1049l\x1b7\x1b[r\x1b8\x1b[?25h\x1b[0m\x1b(B\x0f\x1b[?1l\x1b[?2004l";
+
+/// [`say`] once a Shell is gone: on the normal screen and a line of its own, whatever ran in it. A
+/// new Shell goes on under it.
+pub(super) fn say_after_program(name: &str, line: &str) {
+    write_term(name, LEAVE_PROGRAM.as_bytes());
+    say(name, &format!("\r\n{line}"));
+}
+
 pub(super) fn focus_term(name: &str) {
     if let Some(api) = term_api(name) {
         api.focus();
@@ -146,12 +178,14 @@ pub(super) fn focus_term(name: &str) {
 
 /// What is typed in a Device tab's Shell. While connecting it answers the
 /// question printed there (a passphrase is not echoed, as `ssh` does;
-/// ⌃C cancels); once a connection failed or was cancelled, Enter connects
-/// again; else it goes to the Device's shell.
+/// ⌃C cancels); with no Shell, Enter alone starts it again ([`shell_again`])
+/// and the rest is dropped; else it goes to the Device's shell ([`super::send_text`]).
 pub fn term_input(w: Ws, name: &str, data: &str) {
     set_list_focus(w.dev, name, false);
     let rt = w.dev.rt_of(name);
     match rt.conn {
+        // An answer of the Terminal's own, an arrow: a sequence is no part of an answer typed here.
+        Conn::Connecting if data.starts_with('\x1b') && !data.starts_with("\x1b[200~") => {}
         Conn::Connecting => {
             let asking = rt.host_key.is_some() || rt.ask.is_some();
             let echo = rt.host_key.is_some() || rt.ask.as_ref().is_some_and(|q| q.prompts.first().is_some_and(|p| p.1));
@@ -202,12 +236,20 @@ pub fn term_input(w: Ws, name: &str, data: &str) {
                 }
             }
         }
-        Conn::Off => {
-            if data.contains(['\r', '\n']) {
-                connect(w, name);
-            }
-        }
-        Conn::On | Conn::Lost => shell_input(name, ShellIn::Data(data.as_bytes().to_vec())),
+        // Enter alone: a paste is dropped, as there is no Shell.
+        _ if matches!(data, "\r" | "\n") && side(name, |s| s.shell.is_none()) => shell_again(w, name),
+        Conn::Off => {}
+        Conn::On | Conn::Lost => super::send_text(w, name, data),
+    }
+}
+
+/// Starts the Shell of `name` when it has none: connects first when it is not connected. Nothing
+/// more while that is under way.
+pub fn shell_again(w: Ws, name: &str) {
+    match w.dev.rt_with(name, |rt| rt.conn) {
+        Conn::Off | Conn::Lost => connect(w, name),
+        Conn::On if side(name, |s| s.shell.is_none() && !s.starting) => start_shell(w, name),
+        Conn::On | Conn::Connecting => {}
     }
 }
 
@@ -221,13 +263,14 @@ pub fn shell_input(name: &str, m: ShellIn) {
     }
 }
 
-/// The Terminal of a Device tab was made: it shows what the Shell printed so far.
+/// The Terminal of a Device tab was made: it shows what the Shell printed so far. What was asked
+/// of the terminal in it is left out: the Terminal before answered it, and an answer now would be typed.
 pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     side(name, |s| s.term = Some(r));
     let name = name.to_string();
     // Its API is there once it is mounted.
     set_timeout(Duration::from_millis(1), move || {
-        let bytes = side(&name, |s| s.transcript.clone());
+        let bytes = side(&name, |s| replay::without_questions(&s.transcript));
         if let Some(api) = term_api(&name) {
             api.write_bytes(&bytes);
             // Typing goes to the Shell: a question of connecting is answered there.
@@ -236,13 +279,25 @@ pub fn attach_term(name: &str, r: ComponentRef<Terminal>) {
     });
 }
 
-pub fn clear_shell(name: &str) {
-    side(name, |s| s.transcript.clear());
-    if let Some(api) = term_api(name) {
-        api.reset();
-    }
-    // Ask the shell for a fresh prompt.
-    shell_input(name, ShellIn::Data(b"\x0c".to_vec()));
+/// Drops the lines above the screen (xterm's `ESC [ 3 J`).
+const FORGET_SCROLLBACK: &[u8] = b"\x1b[3J";
+
+/// Clear of the Shell's menu: an empty screen with a fresh prompt. While a program runs it is sent
+/// nothing, and only what scrolled off the screen goes: what is on it is the program's.
+pub fn clear_shell(w: Ws, name: &str) {
+    let n = name.to_string();
+    super::ending::foreground(w, name, move |said| {
+        if matches!(said, Some(Foreground::Busy(_))) {
+            write_term(&n, FORGET_SCROLLBACK);
+            return;
+        }
+        side(&n, |s| s.transcript.clear());
+        if let Some(api) = term_api(&n) {
+            api.reset();
+        }
+        // Ask the shell for a fresh prompt.
+        shell_input(&n, ShellIn::Data(b"\x0c".to_vec()));
+    });
 }
 
 /// The text the Terminal shows (for tests and Copy).

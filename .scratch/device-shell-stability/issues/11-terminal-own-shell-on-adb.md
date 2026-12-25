@@ -1,6 +1,6 @@
 # 11: The Terminal has no shell of its own on an ADB Device
 
-**Status:** ready-for-agent
+**Status:** needs-info: done with the fake ADB server, the checks on a real Android device are open (07)
 
 **Blocked by:** 08, 09 (the same code)
 
@@ -37,3 +37,32 @@ Not here: Follow the Shell's folder over ADB, `su` or `run-as` sessions, and Ter
 - [ ] Unplugged and plugged back: the next `!` line starts a shell in the last folder and says what was lost.
 - [ ] A device without shell v2: each line runs, and the note comes once.
 - [ ] The Android versions tried are written under `## Comments`.
+
+## Comments
+
+**2026-12-24.** Built, **not compiled and not run** (several agents share the machine, and there is no Android device). Every box above waits for a run.
+
+- `AdbExec::start_on_pty` (`adb/shell.rs`): a command on a terminal; `start_login` uses it.
+- `AdbRemote::pipe` (`device/adb.rs`): 200 x 50 (`PIPE_COLS`, `PIPE_ROWS`, now in `device/remote.rs`), joined by `join_pty` as the Device Shell is, so its output is bounded as in 10. Without shell v2 it says "<name> cannot run commands", which 09 reads as said once and not tried again.
+- `AdbRemote::live_settings`: whether a session is up. Without it 09 would take every failed start for a lost connection.
+- `LAUNCH` finds `sh` through `PATH`, also when `SHELL` is unset or names a file that is not there. This holds for SSH too.
+- `init_block` also turns off `gmacs`, the third line editor of mksh and ksh.
+
+Tried by hand on 2026-12-24 on a Mac, the text of `LAUNCH` and `init_block` on a pseudo-terminal: bash, zsh, dash and ksh keep state, give the marks, the exit status and the echo, and take a ⌃C; csh and tcsh as the login shell run `LAUNCH`. mksh and fish are not installed there.
+
+**Open, only a real device can answer** (nothing in the code was proved for these):
+
+1. Are `printf` (with `\036`), `sort` and `head` there? Only Tab needs `sort` and `head`; the marks need `printf`.
+2. Does `set +o emacs +o vi` (and `gmacs`) stop mksh's line editing, so that the echo is exactly the line sent?
+3. Does the prompt mark print as it is?
+4. Does a ⌃C give the prompt mark back, so that `__lnse_<n>` can ask for the folder?
+5. How long a line does it take (`LONGEST` is 4000)?
+
+**Doubtful:** when a device is unplugged just as a shell starts, adb's list may still name it for a moment. The failed start then counts as `Later` (a minute on their own) and not as a lost connection.
+
+```sh
+scripts/agent-cargo.sh cargo nextest run -p log_core --test device_shell_adb --test adb_fake_server
+# from crates/log_nsh:
+../../scripts/agent-cargo.sh cargo nextest run --lib terminal::shell
+../../scripts/agent-cargo.sh cargo nextest run --test terminal_commands terminal_shell
+```

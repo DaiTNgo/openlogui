@@ -9,14 +9,21 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
-/// Where a fake Shell's output goes; emptied, the Shell ends.
-type ShellSlot = Arc<Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>>>;
+/// Where a fake Shell's output goes, and why it ended; emptied, the Shell ends.
+type ShellSlot = Arc<Mutex<Option<(OutputSender, oneshot::Sender<ShellEnd>)>>>;
+
+/// Ends the Shell of `slot`, saying why.
+fn end_shell(slot: &ShellSlot, why: ShellEnd) {
+    if let Some((_, end)) = slot.lock().unwrap().take() {
+        let _ = end.send(why);
+    }
+}
 
 /// A Device in memory, for tests and demos: folders and files are whatever
 /// [`FakeRemote::put`] adds; a host with `ask` in it asks a verification
 /// code, one with `pw` a password (files cannot be read before it is given), one with `down` cannot be reached,
-/// one with `newkey` shows a host key never seen (until trusted); the Shell echoes what is typed
-/// and [`FakeRemote::drop_shells`] loses the connection.
+/// one with `newkey` shows a host key never seen (until trusted); the Shell echoes what is typed,
+/// `exit` (or `exit 3`) ends it and [`FakeRemote::drop_shells`] loses the connection.
 #[derive(Default)]
 pub struct FakeRemote {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -25,6 +32,9 @@ pub struct FakeRemote {
     /// The columns and rows each Shell was opened with, then each change of them.
     pub shell_sizes: Arc<Mutex<Vec<(u32, u32)>>>,
     cwd: Mutex<String>,
+    /// What runs in the Shells ([`FakeRemote::run_in_shells`]), and how long asking takes, in ms.
+    foreground: Mutex<Foreground>,
+    foreground_ms: std::sync::atomic::AtomicU64,
     pub downloads: Mutex<Vec<String>>,
     /// The network is down: nothing connects or lists.
     down: std::sync::atomic::AtomicBool,
@@ -284,13 +294,26 @@ impl FakeRemote {
         *self.cwd.lock().unwrap() = dir.to_string();
     }
 
+    /// What every SSH Shell says it runs from now on; asking takes `ms`.
+    pub fn run_in_shells(&self, what: Foreground, ms: u64) {
+        *self.foreground.lock().unwrap() = what;
+        self.foreground_ms.store(ms, Ordering::SeqCst);
+    }
+
     /// Ends every Shell, as a lost connection does.
     pub fn drop_shells(&self) {
         for slot in self.shells.lock().unwrap().drain(..) {
-            slot.lock().unwrap().take();
+            end_shell(&slot, ShellEnd::Lost);
         }
         for p in self.pipes.lock().unwrap().drain(..) {
             p.kill.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// Ends every Device Shell as `exit` does; the connection stays.
+    pub fn exit_shells(&self, status: u32) {
+        for slot in self.shells.lock().unwrap().drain(..) {
+            end_shell(&slot, ShellEnd::Exited { status: Some(status), signal: None });
         }
     }
 
@@ -1421,24 +1444,42 @@ impl Remote for FakeRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let sizes = self.shell_sizes.clone();
         sizes.lock().unwrap().push((cols, rows));
-        let (otx, orx) = mpsc::unbounded_channel();
+        let (printed, output) = output();
         let (itx, mut irx) = mpsc::unbounded_channel::<ShellIn>();
         let prompt = format!("{}@{}:~$ ", d.user, d.name);
-        let _ = otx.send(prompt.clone().into_bytes());
+        printed.push(prompt.as_bytes());
+        let (end, ended) = oneshot::channel();
         // The output's only sender sits in a slot: emptying it ends the Shell.
-        let slot: ShellSlot = Arc::new(Mutex::new(Some(otx)));
+        let slot: ShellSlot = Arc::new(Mutex::new(Some((printed, end))));
         self.shells.lock().unwrap().push(slot.clone());
-        // Echo each line typed; a line ends with a new prompt.
+        // Echo each line typed; a line ends with a new prompt, `exit` with the end of the Shell.
         std::thread::spawn(move || {
+            let mut line = String::new();
             while let Some(m) = irx.blocking_recv() {
                 match m {
                     ShellIn::Data(b) => {
-                        let text = String::from_utf8_lossy(&b).replace('\r', "\r\n");
+                        let typed = String::from_utf8_lossy(&b).into_owned();
+                        let mut exit = None;
+                        for c in typed.chars() {
+                            if !matches!(c, '\r' | '\n') {
+                                line.push(c);
+                                continue;
+                            }
+                            let mut words = line.split_whitespace();
+                            if words.next() == Some("exit") {
+                                exit = Some(words.next().and_then(|w| w.parse().ok()).unwrap_or(0));
+                            }
+                            line.clear();
+                        }
+                        let text = typed.replace('\r', "\r\n");
                         let mut out = text.clone();
-                        if text.ends_with('\n') {
+                        if text.ends_with('\n') && exit.is_none() {
                             out.push_str(&prompt);
                         }
-                        let sent = slot.lock().unwrap().as_ref().is_some_and(|o| o.send(out.into_bytes()).is_ok());
+                        let sent = slot.lock().unwrap().as_ref().is_some_and(|(o, _)| o.push(out.as_bytes()));
+                        if exit.is_some() {
+                            end_shell(&slot, ShellEnd::Exited { status: exit, signal: None });
+                        }
                         if !sent {
                             break;
                         }
@@ -1448,14 +1489,14 @@ impl Remote for FakeRemote {
                 }
             }
         });
-        Ok(Shell { output: orx, input: itx, pid: Arc::new(AtomicU32::new(4242)) })
+        Ok(Shell { output, input: itx, pid: Arc::new(AtomicU32::new(4242)), ended })
     }
 
     fn pipe(&self, d: &Device, _command: &str) -> Result<Pipe, String> {
         if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
             return Err("Network is unreachable".into());
         }
-        let (otx, orx) = mpsc::unbounded_channel();
+        let (printed, output) = output();
         let (itx, irx) = mpsc::unbounded_channel::<ShellIn>();
         let pid = 5000 + self.pipes_started.fetch_add(1, Ordering::SeqCst) as u32;
         let kill = Arc::new(AtomicBool::new(false));
@@ -1475,10 +1516,10 @@ impl Remote for FakeRemote {
                 pid,
                 kill,
             },
-            otx,
+            printed,
             irx,
         );
-        Ok(Pipe { output: orx, input: itx })
+        Ok(Pipe { output, input: itx })
     }
 
     /// Like the real sources: the last `window` lines of the file at once,
@@ -1514,10 +1555,17 @@ impl Remote for FakeRemote {
         Some(self.cwd.lock().unwrap().clone())
     }
 
+    fn shell_foreground(&self, d: &Device, _pid: u32) -> Option<Foreground> {
+        std::thread::sleep(std::time::Duration::from_millis(self.foreground_ms.load(Ordering::SeqCst)));
+        // Not over ADB, as the real one.
+        (d.kind != Kind::Adb).then(|| self.foreground.lock().unwrap().clone())
+    }
+
     /// `echo …` prints what follows, `false` or `exit N` fails, `tail -f
     /// <file>` prints `following <file>` and never ends until `stop` (then
-    /// [`FakeRemote::cancelled`] notes it), anything else prints `ran:
-    /// <command>`; a Device that cannot be reached fails.
+    /// [`FakeRemote::cancelled`] notes it), `flood <n>` prints `n` MB of
+    /// lines, anything else prints `ran: <command>`; a Device that cannot be
+    /// reached fails.
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
             return Err("Network is unreachable".into());
@@ -1539,6 +1587,18 @@ impl Remote for FakeRemote {
             }
             self.cancelled.lock().unwrap().push(command.to_string());
             return Ok(None);
+        }
+        // `flood 20`: 20 MB, on stdout; it goes on until `stop` when nobody waits for its end.
+        if let Some(mb) = c.strip_prefix("flood ").and_then(|n| n.parse::<usize>().ok()) {
+            let piece = super::fake_shell::flood_piece("\n");
+            for _ in 0..mb * 1_000_000 / piece.len() {
+                if stop.load(Ordering::SeqCst) {
+                    self.cancelled.lock().unwrap().push(command.to_string());
+                    return Ok(None);
+                }
+                out(ExecOut::Stdout(piece.clone()));
+            }
+            return Ok(Some(0));
         }
         if let Some(rest) = c.strip_prefix("echo ") {
             out(ExecOut::Stdout(format!("{}\n", rest.trim_matches(['"', '\''])).into_bytes()));

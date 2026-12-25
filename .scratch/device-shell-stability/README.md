@@ -51,3 +51,11 @@ Then what the screen shows (nsh-base's emulator, so every terminal of the app):
 - No `cargo build` / `check` / `run`; only the related tests, through `scripts/agent-cargo.sh` (AGENTS.md).
 - `scripts/check_layout.sh` before a commit.
 - The working tree had many uncommitted changes on 2026-12-24, so line numbers may move: search by the function name.
+
+## Results (2026-12-25, branch `claude/device-shell-stability`)
+
+01-06 and 08-17 are built. Over a local sshd and the fake ADB server: `log_core` 58/58 (`device_shell_sshd`, `device_shell_adb`) and 125/125 (`device::`, ADB); `log_nsh` 317/318 of the related tests. The status of each ticket says what is left; the "Done when" boxes are not ticked one by one.
+
+- **Fault found by the tests of 10:** over a real sshd the Terminal never got its own shell on a Mac with zsh. The start text went all at once, and part of it was lost while zsh still edited its lines. It now goes in two parts: `quiet_block`, then `init_block` once the shell's mark is back.
+- **The one failure is not from here:** `open_files_into::many_files_keep_open_on_screen_and_a_closed_space_stays_closed` needs to see "Opening 2 files…" before the read ends. It passes and fails by turns, also on `3b3c645c`, where this branch started (failed 2 of 3).
+- **Not tried:** a real Android device, fish, mksh, the app's own window, Windows. See 07.

@@ -1,6 +1,6 @@
 //! The console's own memory: its lines, what is typed, the question asked, the prompt's folders.
 
-use crate::terminal::Kind;
+use crate::terminal::{Kind, Said};
 use nsh_core::prelude::*;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -17,6 +17,15 @@ pub struct Line {
     /// A command's result line: the part of `text` saying "12 new lines in
     /// api-prod" (when more than 0), and the lines it means.
     pub link: Option<(std::ops::Range<usize>, Caused)>,
+}
+
+impl Said for Line {
+    fn said(kind: Kind, text: String) -> Self {
+        Line { kind, text, link: None }
+    }
+    fn text(&self) -> &str {
+        &self.text
+    }
 }
 
 /// The lines a command caused in the Live Log Space `id` (file `part`
@@ -40,6 +49,9 @@ pub struct Term {
     /// The picked row of the `/` list.
     pub(in crate::live::console) sel: Signal<usize>,
     pub(in crate::live::console) lines: Signal<Vec<Line>>,
+    /// How many places the lines moved up since the start, as old ones went
+    /// ([`crate::terminal::keep`]): a line's place plus this never changes.
+    pub(super) moved: Signal<usize>,
     pub(in crate::live::console) caused: Signal<Option<Caused>>,
     /// Lines typed before (oldest first), and where ↑ is among them: in
     /// memory for this run of the app only, never written to a file.
@@ -75,6 +87,9 @@ pub struct Term {
     /// Which runs are still wanted: Stop moves it on, and every run started
     /// before it is no longer live (its step ends on the Device).
     pub(super) run_gen: Signal<u64>,
+    /// The Log Space whose own shell the `!` line running runs in (None: a
+    /// Terminal Command): closing it ends the run ([`Term::forget_shells`]).
+    pub(super) run_space: Signal<Option<u64>>,
     /// The folder and home of each own shell (`term_shell`), by Log Space id
     /// and Device name, for the prompt: in memory only, never in a file.
     pub(in crate::live::console) cwd: Signal<HashMap<(u64, String), (String, String)>>,
@@ -99,9 +114,26 @@ impl Term {
         self.bookmark_asked.set(Some((n, note.to_string())));
     }
 
-    /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten.
+    /// Adds lines to the console, which keeps the newest ones.
+    pub(super) fn add(self, kind: Kind, lines: impl IntoIterator<Item = String>) {
+        let mut moved = 0;
+        self.lines.update(|v| moved = crate::terminal::keep(v, lines.into_iter().map(|t| Line::said(kind, t))));
+        if moved > 0 {
+            self.moved.update(|m| *m += moved);
+        }
+    }
+
+    /// The Terminal's own shells of Log Space `id` ended: the folders its prompt showed are forgotten,
+    /// and a `!` line running there is stopped, so the prompt takes a line again at once.
     pub fn forget_shells(self, id: u64) {
         self.cwd.update(|m| m.retain(|(space, _), _| *space != id));
+        if self.busy.get_untracked() && self.run_space.get_untracked() == Some(id) {
+            self.run_gen.update(|g| *g += 1);
+            self.busy.set(false);
+            self.feeding.set(None);
+            log::info!("terminal command stopped: its Log Space {id} was closed or went Dormant");
+            self.add(Kind::Note, ["Stopped".to_string()]);
+        }
     }
 }
 
@@ -116,6 +148,7 @@ impl Term {
             q: signal(String::new()),
             sel: signal(0),
             lines: signal(Vec::new()),
+            moved: signal(0),
             caused: signal(None),
             history: signal(Vec::new()),
             hist_at: signal(None),
@@ -130,6 +163,7 @@ impl Term {
             ask_focused: signal(false),
             ask_back: signal(false),
             run_gen: signal(0),
+            run_space: signal(None),
             cwd: signal(HashMap::new()),
             comp: signal(None),
             comp_gen: signal(0),

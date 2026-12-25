@@ -85,8 +85,16 @@ impl AdbExec {
     /// without v2 the plain `shell:` of a fixed size (the size is ignored and
     /// `resize` does nothing).
     pub async fn start_login(server: &AdbServer, serial: &str, v2: bool, cols: u32, rows: u32) -> Result<AdbExec, AdbError> {
-        let service = if v2 { "shell,v2,pty,TERM=xterm-256color:" } else { "shell:" };
-        let mut exec = Self::open(server, serial, service, v2).await?;
+        if v2 {
+            return Self::start_on_pty(server, serial, "", cols, rows).await;
+        }
+        Self::open(server, serial, "shell:", false).await
+    }
+
+    /// Runs `command` in a terminal of `cols` x `rows` on the device (v2 only); an empty one is
+    /// its login shell.
+    pub async fn start_on_pty(server: &AdbServer, serial: &str, command: &str, cols: u32, rows: u32) -> Result<AdbExec, AdbError> {
+        let mut exec = Self::open(server, serial, &format!("shell,v2,pty,TERM=xterm-256color:{command}"), true).await?;
         exec.resize(cols, rows).await?;
         Ok(exec)
     }

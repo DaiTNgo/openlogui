@@ -35,7 +35,6 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("devices/settings/route.rs", [0, 0, 0, 0, 1]),
     ("devices/settings/sign_in.rs", [0, 0, 0, 0, 1]),
     ("devices/settings/test_foot.rs", [0, 0, 0, 0, 2]),
-    ("devices/tab.rs", [1, 0, 0, 0, 0]),
     ("files/picker/parts.rs", [0, 0, 0, 0, 14]),
     ("focus/patterns.rs", [2, 0, 0, 0, 2]),
     ("formats/editor/page.rs", [0, 2, 0, 0, 0]),

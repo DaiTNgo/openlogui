@@ -17,6 +17,7 @@ pub(crate) mod overlay;
 pub(crate) mod row_focus;
 pub(crate) mod text_layers;
 pub(crate) mod ansi;
+mod emulator;
 pub mod tokens;
 pub mod themes;
 pub(crate) mod colors;

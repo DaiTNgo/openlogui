@@ -57,12 +57,35 @@ pub enum ShellIn {
     Close,
 }
 
-/// An interactive shell on a Device: what it prints, what it is sent, and
-/// the process id of the shell (0 until known), to find its folder.
+/// An interactive shell on a Device: what it prints, what it is sent,
+/// the process id of the shell (0 until known), to find its folder, and why
+/// it ended (told once `output` ended; nothing is asked of the Device).
 pub struct Shell {
-    pub output: mpsc::UnboundedReceiver<Vec<u8>>,
+    /// Bounded: a flood waits on the Device while it is not read.
+    pub output: OutputReceiver,
     pub input: mpsc::UnboundedSender<ShellIn>,
     pub pid: Arc<AtomicU32>,
+    pub ended: oneshot::Receiver<ShellEnd>,
+}
+
+/// The size of the terminal of a [`Pipe`]: wide, so a command's lines are
+/// not cut at 80 columns (the console wraps them).
+pub(super) const PIPE_COLS: u32 = 200;
+pub(super) const PIPE_ROWS: u32 = 50;
+
+/// What `exec` and `pipe` say on a Device that has none.
+pub(super) fn no_commands(d: &Device) -> String {
+    format!("{} cannot run commands", d.name)
+}
+
+/// What has the terminal of a [`Shell`] in the foreground.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Foreground {
+    /// The login shell: it is at its prompt. A job in the background does not count.
+    #[default]
+    Idle,
+    /// A program, with its name when it is known.
+    Busy(Option<String>),
 }
 
 /// A command that keeps reading what it is sent, on a terminal: the
@@ -70,7 +93,8 @@ pub struct Shell {
 /// on `output`, as one stream (a pseudo-terminal); the channel closing (the command
 /// ended, the connection dropped) ends `output`. `ShellIn::Close` ends it.
 pub struct Pipe {
-    pub output: mpsc::UnboundedReceiver<ExecOut>,
+    /// Bounded: a flood waits on the Device while it is not read.
+    pub output: OutputReceiver,
     pub input: mpsc::UnboundedSender<ShellIn>,
 }
 
@@ -215,6 +239,12 @@ pub trait Remote: Send + Sync {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
     /// The folder the shell `pid` is in.
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
+    /// What runs in the foreground of the shell `pid`; `None` when the Device cannot tell, or
+    /// not within a second. Blocks.
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        let _ = (d, pid);
+        None
+    }
     /// Runs `command` on the Device (no terminal, its input closed), handing
     /// what it prints to `out` as it comes; then its exit status (`None`
     /// when it was killed or the connection dropped). The Terminal's `!`.
@@ -223,20 +253,25 @@ pub trait Remote: Send + Sync {
     /// the command is ended on the Device (asked to stop, then its channel
     /// closed) and this returns soon after, with `Ok(None)`. It is looked at
     /// while the command prints nothing too.
+    ///
+    /// `out` runs on the caller's thread and may block it
+    /// ([`OutputSender::send_blocking`]): the Device then waits. One that
+    /// blocks must return once `stop` is on.
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         let _ = (command, stop, out);
-        Err(format!("{} cannot run commands", d.name))
+        Err(no_commands(d))
     }
 
     /// Starts `command` on the Device on a pseudo-terminal of its own, as
     /// the Device Shell runs (so what it starts sees a terminal): what is
     /// sent on [`Pipe::input`] it reads (a `\x03` is a ⌃C), what it prints
     /// (stdout, stderr and the terminal's echo, as one) comes on
-    /// [`Pipe::output`] as `ExecOut::Stdout` until it ends. The Terminal's
-    /// own shell (`term_shell`).
+    /// [`Pipe::output`] until it ends. The Terminal's own shell
+    /// (`term_shell`), which knows a Device with none to give by the words
+    /// said here.
     fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
         let _ = command;
-        Err(format!("{} cannot run commands", d.name))
+        Err(no_commands(d))
     }
 
     /// Follows a file, or runs a command, on the Device as a Live source:
@@ -727,6 +762,9 @@ impl Remote for Router {
     }
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
         self.of(d).shell_cwd(d, pid)
+    }
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
+        self.of(d).shell_foreground(d, pid)
     }
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         self.of(d).exec(d, command, stop, out)

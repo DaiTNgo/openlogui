@@ -1,6 +1,6 @@
 # 09: After one failed start, `!` lines keep no state for 60 s
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None
 
@@ -26,3 +26,28 @@ The wait is right for its first purpose: a shell whose rc file hangs must not co
 - [ ] A test: a start fails while disconnected; after connecting, the next `!cd /tmp` and `!pwd` give `/tmp`.
 - [ ] A test: a shell that never gets ready is still not tried again within 60 s.
 - [ ] A test: on a Device with no `pipe`, the note comes once and each line still runs.
+
+## Comments
+
+**2026-12-24:** built, not run (no build, check or test was run: several agents share the machine). Every box above waits for a run.
+
+`start` (`terminal/shell.rs`) now says why there is no shell (`NoShell`), and `run` acts on it:
+
+| Reason | When | Next line |
+|---|---|---|
+| `Lost` | the pipe failed, did not answer or ended while starting, and the session is down | tries again |
+| `Later` | the same with the session up (`MaxSessions`, a shell that exits at once), or not ready within `START_WAIT` | on its own for 60 s |
+| `Never` | the Remote has no `pipe`, or the login shell is fish or csh | on its own, said once, in this run of the app |
+
+- "The session is up" is `Remote::live_settings`, which already exists; `log_core` is not changed. An error that starts with "<name> is not connected" is `Lost` too.
+- No `pipe` is known by the words of the trait's default, "<name> cannot run commands". Ticket 11 can return the same words for a device without shell v2.
+- `AdbRemote` has no `live_settings`, so with the `pipe` of ticket 11 every ADB failure but a hang would count as `Lost`. Ticket 11 should add it.
+- Over SSH a `!` line may connect by itself (`RemoteHub::session_with`, without questions), so the next line can bring the connection back.
+- A line typed while the connection is down still goes to `exec`, which says its own error after the note. When the network answers nothing at all, each such line waits up to 10 s for the pipe; before, only the first of a minute did.
+
+To run, from `crates/log_nsh` (the hang test takes over 10 s):
+
+```
+../../scripts/agent-cargo.sh cargo nextest run --lib terminal::shell
+../../scripts/agent-cargo.sh cargo nextest run --test terminal_commands terminal_shell
+```

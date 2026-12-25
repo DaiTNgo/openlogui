@@ -1,6 +1,6 @@
 # 02: The Device Shell does not start under csh/tcsh, and the reason is swallowed
 
-**Status:** ready-for-agent
+**Status:** done; fish not tried (not installed)
 
 **Blocked by:** 01
 
@@ -27,3 +27,19 @@ The user does not see why: `shell()` (`ssh.rs:744`) holds output back until `str
 - [ ] A test: a UTF-8 character cut right after the pid line arrives whole.
 - [ ] Over the test sshd: the Shell starts, the pid is found and `echo` works with bash, zsh, dash, csh, tcsh and fish (those installed); a `nologin` refusal is shown.
 - [ ] Follow the Shell's folder still works (`device_shell_folder`).
+
+## Comments
+
+**2026-12-24.** Built, **not compiled and not run**.
+
+- `crates/log_core/src/device/ssh.rs`: `SHELL_COMMAND` is one `exec /bin/sh -c '…'`; `strip_pid` became `PidLine` (`pass`, and `rest` for what is held back when the output ends), on bytes.
+- Every step of the line is an `exec`, so the pid printed is the login shell's own, as before.
+- Not in the ticket: `shell_cwd` sent a line with `2>` in it, which csh and tcsh read as something else, so Follow the Shell's folder found nothing there. It goes through `/bin/sh -c` too now; the sshd test asks it under every shell.
+
+```sh
+scripts/agent-cargo.sh cargo nextest run -p log_core --lib device::ssh --success-output immediate
+# with the test sshd of ticket 01:
+scripts/agent-cargo.sh cargo nextest run -p log_core --test device_shell_sshd --success-output immediate the_shell_starts a_refused
+# from crates/log_nsh:
+../../scripts/agent-cargo.sh cargo nextest run --test devices_files device_shell_folder
+```

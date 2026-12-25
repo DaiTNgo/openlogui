@@ -8,11 +8,14 @@
 //! and every text color is darkened until it reads on its ground (4.5:1).
 
 use crate::kit::colors;
+use crate::kit::emulator::Alacritty;
 use crate::kit::tokens::Palette;
 
 use nsh_core::color::rgb;
-use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize, VtEmulator};
+use nsh_base::{TerminalColor, TerminalCursor, TerminalEmulator, TerminalEmulatorEvent, TerminalLine, TerminalModes, TerminalSize};
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 // ----- colors ----------------------------------------------------------------
 
@@ -412,11 +415,22 @@ impl Carry {
 
 // ----- the Device tab's Shell ------------------------------------------------
 
-/// nsh's own emulator (`vte` too), its colors made the palette's: text it
+/// The engine (`emulator::Alacritty`), its colors made the palette's: text it
 /// leaves to the theme takes `FG` (the theme's follows a dark
 /// appearance, the page here is always light), the 16 and every other
 /// color as `Palette::ansi` and `readable` give them.
-pub struct Lit(VtEmulator, Shared);
+pub struct Lit(Alacritty, Shared, Option<PasteMode>);
+
+/// Whether the program in a Terminal asked for bracketed paste. nsh's `Terminal` keeps its modes to
+/// itself: given with `provide_context` above it, this follows what its emulator reads.
+#[derive(Clone, Default)]
+pub struct PasteMode(Rc<Cell<bool>>);
+
+impl PasteMode {
+    pub fn bracketed(&self) -> bool {
+        self.0.get()
+    }
+}
 
 /// The Palette the Shells' emulators read: the emulator runs off the engine thread (nsh's Terminal asks
 /// it for lines), so the root keeps this handle at the Theme in use (`set`, in an effect that follows
@@ -436,13 +450,17 @@ impl Shared {
 
 impl Lit {
     pub fn new(size: TerminalSize, scrollback: usize, palette: Shared) -> Self {
-        Self(VtEmulator::new(size, scrollback), palette)
+        // Made while the Terminal is: what is provided above it is seen here.
+        Self(Alacritty::new(size, scrollback), palette, nsh_core::prelude::use_context::<PasteMode>())
     }
 }
 
 impl TerminalEmulator for Lit {
     fn feed(&mut self, bytes: &[u8]) {
-        self.0.feed(bytes)
+        self.0.feed(bytes);
+        if let Some(mode) = &self.2 {
+            mode.0.set(self.0.modes().bracketed_paste);
+        }
     }
     fn resize(&mut self, size: TerminalSize) {
         self.0.resize(size)
@@ -464,6 +482,9 @@ impl TerminalEmulator for Lit {
             s.dim = false;
         }
         line
+    }
+    fn screen_size(&self) -> Option<TerminalSize> {
+        self.0.screen_size()
     }
     fn cursor(&self) -> Option<TerminalCursor> {
         self.0.cursor()
@@ -567,6 +588,21 @@ mod tests {
         assert_eq!(strip(" 10%\r 55%\r100%"), "100%");
         assert_eq!(strip("ab\x08c"), "ac");
         assert_eq!(strip("tail\x1b["), "tail");
+    }
+
+    /// Through `Lit`, as the Shells have it: the text keeps its accents, in the Theme's colors.
+    #[test]
+    fn a_shells_line_keeps_accents_sent_apart() {
+        // Not `Lit::new`: it asks for what is provided above it, and nothing runs here.
+        let mut t = Lit(Alacritty::new(TerminalSize::new(20, 2), 10), Shared::default(), None);
+        t.feed("\x1b[31mtie\u{302}\u{301}ng\x1b[0m".as_bytes());
+        let line = t.line(0);
+        assert_eq!(line.text(), "tie\u{302}\u{301}ng");
+        let p = Palette::of(&log_core::zed_theme::LOG_NSH_LIGHT);
+        let red = p.ansi(1);
+        assert_eq!(line.runs[0].style.fg, Some(TerminalColor::Rgb((red >> 16) as u8, (red >> 8) as u8, red as u8)));
+        assert_eq!(t.cursor().map(|c| c.col), Some(5));
+        assert_eq!(t.screen_size(), Some(TerminalSize::new(20, 2)));
     }
 
     fn looks() -> usize {

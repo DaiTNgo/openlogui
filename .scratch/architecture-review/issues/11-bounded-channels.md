@@ -25,4 +25,4 @@ The live protocol is bounded (`Outbox`, capacity 32), but several paths bypass i
 
 ## Comments
 
-2026-12-24: the Device Shell, Pipe and Commands part is written out in `.scratch/device-shell-stability/issues/`, tickets 06 (Device Shell) and 10 (Pipe, Commands); do it there. CDP, local files and `pattern/scan.rs` stay here.
+**2026-12-24.** The Device Shell, `Pipe` and Commands part is built in `.scratch/device-shell-stability/` (06 and 10): the reader waits, by a channel bounded by bytes (`log_core::device::output`, 256 KiB). Compiled and tested after merging. Left here: CDP, local files and `pattern/scan.rs`.

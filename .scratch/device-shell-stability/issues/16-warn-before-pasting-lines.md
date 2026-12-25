@@ -1,6 +1,6 @@
 # 16: Pasting several lines runs each one at once
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 
@@ -28,3 +28,17 @@ Not here: a setting to turn it off, editing the text in the dialog, and warnings
 - [ ] Enter, and Vietnamese typed with an input method, never ask.
 - [ ] The Shell ends or the tab closes while the dialog is open: it goes away and nothing is sent to a new Shell.
 - [ ] Ticket 14's rule still holds: with no Shell a paste is dropped, with no question.
+
+## Comments
+
+- 2026-12-24: Built, not compiled, not run and not seen on screen (agents working in parallel only write code): the boxes above stay open until the tests pass.
+  - New `devices/paste.rs`. `send_text(w, name, data)` is the one way from the Terminal to the Shell: `term_input` calls it, and ticket 17's Paste should too, with the text as the Terminal would send it (line breaks as `\r`, between the bracketed paste marks when the program asked for them; nsh-base's `encode_paste` is private).
+  - The rule: more than one byte, a line break in it, and no `ESC [ 200 ~` at the start. nsh's Terminal reads an input method through a one-line field and sends its Enter alone, so that text holds no `\r`; the Terminal's own answers hold none either.
+  - The paste that waits is `Rt::paste`, with the `shell_gen` of its Shell. The dialog shows, and Paste sends, only while that Shell runs. It is a part of the tab, so it goes with it.
+  - The text is a virtual list of at most 10 rows' height. A line over 1000 characters is shown cut in its middle, and sent whole.
+  - Not connected (`Conn::Off`): only Enter alone connects again now. Before, a paste with a line break did too.
+  - Not covered by a test: closing the tab while the dialog is open (the dialog covers the ×).
+  - Tests: `devices/paste.rs` (unit) and `tests/devices_files/device_shell_input.rs`. From `crates/log_nsh`:
+    - `../../scripts/agent-cargo.sh cargo nextest run --lib devices::paste`
+    - `../../scripts/agent-cargo.sh cargo nextest run --test devices_files device_shell_input`
+    - the guards of looks: `../../scripts/agent-cargo.sh cargo nextest run --test views no_`
