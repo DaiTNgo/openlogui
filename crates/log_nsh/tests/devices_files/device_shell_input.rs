@@ -235,9 +235,14 @@ pub(crate) fn start_shell(root: &Path) -> (Headless, Arc<Played>) {
 
 /// Device Settings and back: the Terminal is made again.
 pub(crate) fn settings_and_back(app: &mut Headless) {
-    app.press("id:dev-gear").unwrap();
-    until(app, "Settings", |a| shows(a, "id:dev-settings"));
-    app.press("id:dev-gear").unwrap();
+    let choose = |app: &mut Headless| {
+        app.press("id:dev-state").unwrap();
+        until(app, "the menu of the state", |a| shows(a, "id:dev-m-settings"));
+        app.press("id:dev-m-settings").unwrap();
+    };
+    choose(app);
+    until(app, "Settings", |a| shows(a, "id:dev-settings") && !shows(a, "id:dev-state-menu"));
+    choose(app);
     until(app, "the Shell again", |a| shows(a, "id:dev-shell") && !shows(a, "id:dev-settings"));
     settle(app, 300);
 }

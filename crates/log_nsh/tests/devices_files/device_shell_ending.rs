@@ -1,4 +1,4 @@
-//! Closing a Device's tab, Disconnect and New Shell ask first while a command runs in its Shell
+//! Closing a Device's tab, Disconnect, Reconnect and New Shell ask first while a command runs in its Shell
 //! (headless, over a `FakeRemote` that says what runs; the real check is in log_core's
 //! `device_shell_sshd`; `.scratch/device-shell-stability/issues/15-*.md`).
 
@@ -133,6 +133,36 @@ fn closing_the_tab_of_a_busy_shell_asks() {
     app.press("id:dev-ending-go").unwrap();
     until(&mut app, "closed", |a| !shows(a, TAB) && !shows(a, "id:dev-ending"));
     until(&mut app, "disconnected", |_| *fake.disconnected.lock().unwrap() == ["prod-2"]);
+}
+
+#[test]
+fn disconnect_and_reconnect_in_the_states_menu_ask() {
+    let _serial = crate::serial();
+    let root = tempfile::tempdir().unwrap();
+    let (mut app, fake) = start(root.path(), "prod-2");
+    fake.run_in_shells(busy("make"), 0);
+    let choose = |app: &mut Headless, item: &str| {
+        app.press("id:dev-state").unwrap();
+        until(app, "the menu of the state", |a| shows(a, item));
+        app.press(item).unwrap();
+        until(app, "asked", |a| shows(a, "id:dev-ending"));
+        settle(app, 100);
+    };
+
+    for (item, question) in [("id:dev-m-disconnect", "Disconnect prod-2?"), ("id:dev-m-reconnect", "Reconnect prod-2?")] {
+        choose(&mut app, item);
+        assert!(says(&app, question), "{:?}", texts(&app));
+        app.press("id:dev-ending-cancel").unwrap();
+        until(&mut app, "kept", |a| !shows(a, "id:dev-ending"));
+        assert!(fake.disconnected.lock().unwrap().is_empty(), "{item}");
+    }
+
+    let before = shells(&fake);
+    choose(&mut app, "id:dev-m-reconnect");
+    app.press("id:dev-ending-go").unwrap();
+    until(&mut app, "the old connection gone", |_| fake.disconnected.lock().unwrap().len() == 1);
+    until(&mut app, "a new Shell", |_| shells(&fake) > before);
+    assert!(shows(&app, TAB));
 }
 
 #[test]
