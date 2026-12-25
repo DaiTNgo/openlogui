@@ -11,7 +11,7 @@ use crate::command::Command;
 use crate::ws::Ws;
 use super::model::{CmdSet, SetKind, Source, TermCmd};
 use serde_json::{Value, json};
-use super::actions::{find, pinned, sets, toggle_pin, try_copy, try_delete, try_move_into, try_use_here};
+use super::actions::{find, pinned, sets, toggle_pin, try_copy, try_delete, try_move_into, try_use_here, write_waiting};
 use super::model;
 
 /// The most lines of a run's output `get_state` gives per Command.
@@ -52,6 +52,7 @@ fn last_run(w: Ws, name: &str) -> Value {
 /// runs on and each Command's steps, Set, Devices (its `types`), `ask`, pin
 /// and last run from the Commands tab; the built-in names; why a file could not be read.
 pub fn state(w: Ws) -> Value {
+    write_waiting(w);
     let loaded = w.cmds.loaded().get_untracked();
     let sets: Vec<Value> = loaded
         .sets

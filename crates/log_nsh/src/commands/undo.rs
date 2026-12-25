@@ -1,6 +1,6 @@
 //! The Undo of Terminal Command files: what ⌘Z (or the note's Undo) takes back, and how it is put back (R6, ADR 0048).
 
-use super::actions::{Files, close_tab, move_tab, restore, set_name, set_options};
+use super::actions::{Files, close_tab, move_tab, restore, set_name, set_options, write_waiting};
 use crate::ws::*;
 use log_core::device::Kind;
 use std::path::PathBuf;
@@ -26,6 +26,8 @@ pub enum Undo {
 impl Undo {
     /// Puts the change back.
     pub fn put_back(self, w: Ws) {
+        // Before the files go back and the tabs move: written after, it would undo the Undo.
+        write_waiting(w);
         let done = match self {
             Undo::Files(files) => {
                 restore(w, files);

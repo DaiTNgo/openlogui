@@ -487,7 +487,8 @@ fn terminal_commands_shell_and_shortcuts() {
     assert!(shows(&app, "id:cmd-saved") && has(&app, "My commands"), "{:?}", texts(&app));
     app.clear("id:cmd-about").unwrap();
     app.type_text("id:cmd-about", "Sign in").unwrap();
-    settle(&mut app, 200);
+    // Written a moment after the last key.
+    settle(&mut app, 500);
     let mine = std::fs::read_to_string(cfg.join("commands.toml")).unwrap();
     assert!(mine.contains("about = \"Sign in\"") && mine.contains("name = \"deploy\""), "{mine}");
 
