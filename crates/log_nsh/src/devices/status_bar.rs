@@ -22,7 +22,6 @@ use nsh_base::{MenuEvent, menu, theme};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
-use std::borrow::Borrow;
 use std::cell::Cell;
 use std::time::Duration;
 
@@ -166,40 +165,49 @@ fn pct_of(ts: &[&Transfer]) -> u8 {
 }
 
 /// A failure not seen in its Transfers panel yet (`seen`: the Device's `fails_seen`).
-pub(crate) fn unseen_failure(t: &Transfer, seen: &[u64]) -> bool {
+fn unseen_failure(t: &Transfer, seen: &[u64]) -> bool {
     t.finished && !t.cancelled && t.error.is_some() && !seen.contains(&t.id)
 }
 
-/// What a bar shows of `all`, of one Device or of several. `from` is the first Transfer of the run now going
-/// on: those of it that ended still count, so the percentage does not fall as each file ends. It is forgotten
-/// when the run ends.
-pub(crate) fn progress<T: Borrow<Transfer>>(all: &[T], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
-    let all: Vec<&Transfer> = all.iter().map(Borrow::<Transfer>::borrow).collect();
+/// The failures of `ts` not seen yet, as a bar says them.
+pub(crate) fn failure(ts: &[&Transfer], seen: &[u64]) -> Option<Progress> {
+    let ids: Vec<u64> = ts.iter().filter(|t| unseen_failure(t, seen)).map(|t| t.id).collect();
+    (!ids.is_empty()).then(|| Progress { phase: Phase::Failed, up: None, what: format!("{} failed", plural(ids.len(), "transfer")), pct: 0, speed: None, ids })
+}
+
+/// What a bar shows of `said`, the Transfers it speaks of. They are among `all`, those its run is of (the status
+/// bar: one Device's, both; the title bar: every Device's, but it does not speak of the Device shown).
+/// `from` is the first Transfer of the run now going on: those of it that ended still count, so the percentage
+/// does not fall as each file ends. It is forgotten once nothing of `all` runs.
+pub(crate) fn progress(all: &[&Transfer], said: &[&Transfer], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
     let first = all.iter().filter(|t| t.running()).map(|t| t.id).min();
-    let going = first.is_some();
     let start = match (from.get(), first) {
         (Some(a), Some(b)) => Some(a.min(b)),
         (a, b) => a.or(b),
     };
     from.set(start);
     let good = |t: &&Transfer| !t.editing && !t.cancelled && t.error.is_none();
-    let run: Vec<&Transfer> = all.iter().copied().filter(|t| start.is_some_and(|s| t.id >= s)).filter(good).collect();
+    let run: Vec<&Transfer> = said.iter().copied().filter(|t| start.is_some_and(|s| t.id >= s)).filter(good).collect();
     let up = |ts: &[&Transfer]| ts.first().map(|t| t.up).filter(|up| ts.iter().all(|t| t.up == *up));
     let ids = |ts: &[&Transfer]| ts.iter().map(|t| t.id).collect::<Vec<_>>();
-    if going {
-        let speeds: Vec<u64> = all.iter().filter(|t| t.running() && !t.waiting).filter_map(|t| t.speed(now)).collect();
+    if said.iter().any(|t| t.running()) {
+        let speeds: Vec<u64> = said.iter().filter(|t| t.running() && !t.waiting).filter_map(|t| t.speed(now)).collect();
         return Some(Progress { phase: Phase::Running, up: up(&run), what: what_of(&run), pct: pct_of(&run), speed: (!speeds.is_empty()).then(|| speeds.iter().sum()), ids: ids(&run) });
     }
-    let failed: Vec<&Transfer> = all.iter().copied().filter(|t| unseen_failure(t, seen)).collect();
-    if !failed.is_empty() {
-        from.set(None);
-        return Some(Progress { phase: Phase::Failed, up: None, what: format!("{} failed", plural(failed.len(), "transfer")), pct: 0, speed: None, ids: ids(&failed) });
+    let over = || {
+        if first.is_none() {
+            from.set(None);
+        }
+    };
+    if let Some(failed) = failure(said, seen) {
+        over();
+        return Some(failed);
     }
-    if all.iter().any(|t| t.fresh) {
-        let ended: Vec<&Transfer> = if run.is_empty() { all.iter().copied().filter(|t| t.fresh).collect() } else { run };
+    if said.iter().any(|t| t.fresh) {
+        let ended: Vec<&Transfer> = if run.is_empty() { said.iter().copied().filter(|t| t.fresh).collect() } else { run };
         return Some(Progress { phase: Phase::Done, up: up(&ended), what: what_of(&ended), pct: 100, speed: None, ids: ids(&ended) });
     }
-    from.set(None);
+    over();
     None
 }
 
@@ -339,7 +347,12 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
     let devs = w.dev;
     let from = Cell::new(None);
     let n = name.clone();
-    let now = computed(move || devs.rt_with(&n, |rt| progress(&rt.transfers, &rt.fails_seen, &from, now_ms())));
+    let now = computed(move || {
+        devs.rt_with(&n, |rt| {
+            let all: Vec<&Transfer> = rt.transfers.iter().collect();
+            progress(&all, &all, &rt.fails_seen, &from, now_ms())
+        })
+    });
     let phase = computed(move || if hidden.get() { None } else { now.with(|p| p.as_ref().map(|p| p.phase)) });
     let (no_speed, compact) = (width.below(BarTier::Full), width.below(BarTier::Medium));
     // The panel shows them: what failed is seen. A Retry that fails again is a new failure.
@@ -498,6 +511,12 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bar that speaks of all the Transfers of its run.
+    fn progress<T: std::borrow::Borrow<Transfer>>(all: &[T], seen: &[u64], from: &Cell<Option<u64>>, now: u64) -> Option<Progress> {
+        let all: Vec<&Transfer> = all.iter().map(std::borrow::Borrow::borrow).collect();
+        super::progress(&all, &all, seen, from, now)
+    }
 
     fn t(id: u64, up: bool, done: u64, total: u64) -> Transfer {
         Transfer { id, up, done, total, remote: format!("/var/log/{id}.log"), ..Transfer::default() }

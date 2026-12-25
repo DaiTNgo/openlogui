@@ -1,9 +1,10 @@
 //! The Transfers of all Devices in the title bar, while their own place is out of sight: those of the Device
 //! whose tab is shown are left out (its panel and status bar say them). There only when there is something
-//! to say: running, ended well a moment ago, or failed and not seen. A press opens the Transfers of one Device.
+//! to say: failed and not seen (said before what runs), running, or ended well a moment ago. A press opens the
+//! Transfers of the Device named. The run's percentage is of every Device's Transfers since it began.
 //! What failures are seen is kept by that Device's status bar (`Rt::fails_seen`).
 
-use crate::devices::status_bar::{Phase, Progress, progress, show_transfers, unseen_failure};
+use crate::devices::status_bar::{Phase, Progress, failure, progress, show_transfers};
 use crate::devices::{Rt, Transfer};
 use crate::files::paths::now_ms;
 use crate::kit::overlay::tip_live;
@@ -36,17 +37,20 @@ struct Shown {
 fn shown(all: &BTreeMap<String, Rt>, skip: Option<String>, from: &Cell<Option<u64>>, now: u64) -> Shown {
     let left_out = skip.as_deref();
     let others = move || all.iter().filter(move |(n, _)| left_out != Some(n.as_str()));
-    let transfers: Vec<&Transfer> = others().flat_map(|(_, rt)| &rt.transfers).collect();
+    let every: Vec<&Transfer> = all.values().flat_map(|rt| &rt.transfers).collect();
+    let said: Vec<&Transfer> = others().flat_map(|(_, rt)| &rt.transfers).collect();
     // Ids are unique across Devices, so what each has seen is one list.
     let seen: Vec<u64> = others().flat_map(|(_, rt)| rt.fails_seen.iter().copied()).collect();
-    let Some(p) = progress(&transfers, &seen, from, now) else { return Shown { skip, ..Shown::default() } };
+    // Called before a failure is looked for: it keeps where the run began.
+    let run = progress(&every, &said, &seen, from, now);
+    let Some(p) = failure(&said, &seen).or(run) else { return Shown { skip, ..Shown::default() } };
     let devices: Vec<&str> = others().filter(|(_, rt)| rt.transfers.iter().any(|t| p.ids.contains(&t.id))).map(|(n, _)| n.as_str()).collect();
-    // The one with a failure, else the one whose Transfer started last.
+    // Of those spoken of: the one still running, then the one that started last.
     let target = others()
-        .flat_map(|(n, rt)| rt.transfers.iter().map(move |t| (n, unseen_failure(t, &rt.fails_seen), t)))
-        .filter(|(_, failed, t)| *failed || p.ids.contains(&t.id))
-        .max_by_key(|(_, failed, t)| (*failed, t.running(), t.started_ms, t.id))
-        .map(|(n, ..)| n.clone())
+        .flat_map(|(n, rt)| rt.transfers.iter().map(move |t| (n, t)))
+        .filter(|(_, t)| p.ids.contains(&t.id))
+        .max_by_key(|(_, t)| (t.running(), t.started_ms, t.id))
+        .map(|(n, _)| n.clone())
         .unwrap_or_default();
     let words = words(&p, &devices);
     Shown { skip, progress: Some(p), words, target }
@@ -83,9 +87,11 @@ pub(super) fn item(w: Ws, width: BarWidth) -> View {
     let compact = width.below(BarTier::Medium);
     // Screen readers hear the start, the end and a failure, not each percent. A change of tab, which changes
     // whose Transfers are counted, says nothing.
-    let last = RefCell::new(None::<(Option<String>, Option<Phase>)>);
+    // Each further failure is said too, while the first is not seen.
+    let last = RefCell::new(None::<(Option<String>, Option<(Phase, usize)>)>);
     effect(move || {
-        let next = now.with(|s| (s.skip.clone(), s.progress.as_ref().map(|p| p.phase)));
+        let said = |p: &Progress| (p.phase, if p.phase == Phase::Failed { p.ids.len() } else { 0 });
+        let next = now.with(|s| (s.skip.clone(), s.progress.as_ref().map(said)));
         let before = last.replace(Some(next.clone()));
         if next.1.is_some() && before.is_some_and(|b| b.0 == next.0 && b.1 != next.1) {
             announce_for_accessibility(untracked(|| now.with(|s| s.words.clone())));
@@ -152,6 +158,31 @@ mod tests {
         let mut rt = Rt::default();
         rt.transfers = transfers;
         rt
+    }
+
+    #[test]
+    fn the_run_keeps_its_start_while_its_device_is_shown() {
+        let from = Cell::new(None);
+        let ended = |id| Transfer { finished: true, done: 100, ..up(id, 10) };
+        let mut all = BTreeMap::from([("a".to_string(), rt(vec![up(1, 10), up(2, 10)]))]);
+        shown(&all, None, &from, 0);
+        all.insert("a".to_string(), rt(vec![ended(1), up(2, 10)]));
+        assert_eq!(shown(&all, Some("a".into()), &from, 0).progress, None);
+        assert_eq!(shown(&all, None, &from, 0).progress.unwrap().pct, 75);
+        all.insert("a".to_string(), rt(vec![ended(1), ended(2)]));
+        assert_eq!(shown(&all, Some("a".into()), &from, 0).progress, None);
+        assert_eq!(from.get(), None, "nothing runs: the run is over");
+    }
+
+    #[test]
+    fn a_failure_is_said_before_what_runs() {
+        let bad = Transfer { finished: true, error: Some("No space".into()), ..up(1, 10) };
+        let mut all = BTreeMap::from([("a".to_string(), rt(vec![bad])), ("b".to_string(), rt(vec![up(2, 20)]))]);
+        let s = shown(&all, None, &Cell::new(None), 0);
+        assert_eq!((s.words.as_str(), s.target.as_str()), ("1 transfer failed on a", "a"));
+        all.get_mut("a").unwrap().fails_seen = vec![1];
+        let s = shown(&all, None, &Cell::new(None), 0);
+        assert_eq!((s.words.as_str(), s.target.as_str()), ("Uploading 2.bin to b", "b"));
     }
 
     #[test]

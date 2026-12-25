@@ -191,7 +191,7 @@ A plain shell on a connected SSH or ADB Device in its tab: `ssh` for SSH, `adb s
 _Avoid_: Terminal (that belongs to a Live Log Space and makes log lines on purpose; its `!` lines have a shell of their own on the Device, apart from the Device Shell, shown as lines), console, session.
 
 **Transfer**:
-Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. While that tab is not the one shown, the title bar says them, all such Devices together: the progress, a short check, or a failure until it was seen. A downloaded file is an ordinary local file; it is not a Remote Copy.
+Copying a file between this computer and a Device: an upload into the folder shown in Device Files (by button or by dropping files on it), or a download to `~/Downloads` or a chosen folder. Over ADB these are `adb push` and `adb pull`, and an APK can be installed. Transfers of a Device are listed with their progress, until cleared, in the Transfers panel of the Device tab's right dock. While that tab is not the one shown, the title bar says them, all such Devices together: a failure until it was seen, else the progress or a short check. A downloaded file is an ordinary local file; it is not a Remote Copy.
 _Avoid_: Sync, SFTP job.
 
 **Transfer Row**:
