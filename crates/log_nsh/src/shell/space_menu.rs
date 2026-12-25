@@ -196,10 +196,10 @@ pub fn popup_actions(w: Ws, t: Target) {
     }
 }
 
-/// Shows the menu of `t` at `at` (the window's coordinates); ends once it closes. It asks in a dialog:
-/// the row may be out of sight (the left dock closed).
+/// Shows the menu of `t` at `at` (the window's coordinates); ends once it closes. It asks at the
+/// name in the title bar: the row may be out of sight (the left dock closed).
 pub async fn popup_actions_at(w: Ws, t: Target, at: Point<Points>) {
-    let items = popup_items(w, t, Place::Window);
+    let items = popup_items(w, t, Place::Title);
     if !items.is_empty() {
         popup_menu_at(items, at).await;
     }
