@@ -4,7 +4,7 @@
 
 **Blocked by:** none.
 
-**Status:** done 2026-12-25 in `claude/otlp-time-level`, not merged
+**Status:** done 2026-12-25, in local main (0c87d333)
 
 - [x] Say which time and level a line with several records takes (one line is one request), and a line of spans or metrics
 - [x] `timeUnixNano`, else `observedTimeUnixNano`, is the line's time
