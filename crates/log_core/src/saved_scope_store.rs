@@ -230,6 +230,11 @@ pub fn with<R>(f: impl FnOnce(&SavedScopeStore) -> R) -> R {
     STORE.with(store_path(), SavedScopeStore::load, |_, s| f(s))
 }
 
+/// The Scope a new Log Space reading with `key` starts on: the ★ Saved Scope of the format, else none.
+pub fn starting(key: &FormatKey) -> Scope {
+    with(|s| s.default_scope(key).map(|d| d.scope.clone())).unwrap_or_default()
+}
+
 /// Changes the library with `f`, then writes it when it changed (a failure is logged as a warning).
 pub fn update<R>(f: impl FnOnce(&mut SavedScopeStore) -> R) -> R {
     STORE.with(store_path(), SavedScopeStore::load, |path, store| {
