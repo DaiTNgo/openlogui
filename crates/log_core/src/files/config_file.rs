@@ -257,26 +257,6 @@ impl ConfigFile {
     }
 }
 
-/// [`ConfigFile::read`] of the file `name` (until its store makes its own [`ConfigFile`]).
-pub fn read(name: &str) -> Option<String> {
-    ConfigFile::named(name, "config file").read().ok()
-}
-
-/// [`ConfigFile::save`] of the file `name` (until its store makes its own [`ConfigFile`]).
-pub fn write(name: &str, text: &str) {
-    write_to(&path(name), text);
-}
-
-/// [`ConfigFile::save`] of the file `f` (until its store makes its own [`ConfigFile`]).
-pub fn write_to(f: &Path, text: &str) {
-    ConfigFile::at(f, "config file").save(text);
-}
-
-/// [`ConfigFile::save_later`] of the file `f` (until its store makes its own [`ConfigFile`]).
-pub fn write_later(f: PathBuf, text: String) {
-    ConfigFile::at(f, "config file").save_later(text);
-}
-
 /// The files left as they are because a newer version wrote them.
 fn newer_files() -> MutexGuard<'static, Vec<PathBuf>> {
     static NEWER: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());

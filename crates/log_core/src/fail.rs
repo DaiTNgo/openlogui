@@ -89,11 +89,6 @@ pub fn read_text(path: &Path, what: &str) -> Option<String> {
     }
 }
 
-/// [`crate::files::config_file::ConfigFile::read`] of the file at `path` (until its store makes its own).
-pub fn read_config(path: &Path, what: &'static str) -> Option<String> {
-    crate::files::config_file::ConfigFile::at(path, what).read().ok()
-}
-
 /// The last part of `path`, for a line that also gives the whole path.
 pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
