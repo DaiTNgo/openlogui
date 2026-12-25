@@ -1,16 +1,41 @@
 //! Saving and reading back the Log Spaces list: `spaces.json` under the config folder is written
 //! (gathered, half a second after a change, and at quit); `shell/start_spaces.rs` reads it at start.
 
-use super::entry::{SpacesFile, UPGRADED};
+use super::entry::{SPACES_VERSION, SpacesFile, UPGRADED};
 use crate::ws::Ws;
 use nsh_core::prelude::*;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// How long changes are gathered before `spaces.json` is written.
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub fn spaces_file() -> PathBuf {
     crate::files::paths::config_dir().join("spaces.json")
+}
+
+/// `spaces.json` was written by a newer version of the app: this one leaves it as it is.
+static NEWER: AtomicBool = AtomicBool::new(false);
+
+/// Whether `text` (of a `spaces.json`) was written by a newer version of the app, which this one
+/// would cut down to what it knows. Remembered, for the note ([`left_to_newer`]).
+fn newer(text: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Version {
+        version: u64,
+    }
+    // The version alone: the rest may not read here.
+    let newer = serde_json::from_str::<Version>(text).is_ok_and(|v| v.version > u64::from(SPACES_VERSION));
+    if newer && !NEWER.swap(true, Ordering::Relaxed) {
+        log::warn!("saved Log Spaces are from a newer version of the app: spaces.json is not written");
+    }
+    newer
+}
+
+/// Whether nothing is saved because `spaces.json` is a newer version's, since the start or since
+/// that version wrote it.
+pub(crate) fn left_to_newer() -> bool {
+    NEWER.load(Ordering::Relaxed)
 }
 
 /// What the saving of this window knows: its run (a window made again
@@ -68,20 +93,27 @@ pub fn save_now(w: Ws) {
     // Whether this write succeeds is not known here: from now on the writer compares with the
     // file, so one that failed is tried again at the next change.
     SAVER.with(|s| s.borrow_mut().written = None);
-    log_core::files::config_file::write_later(spaces_file(), text);
+    log_core::files::config_file::write_later_unless(spaces_file(), text, newer);
 }
 
 /// Reads `spaces.json`: None when there is none. A file that does not read
 /// is renamed `spaces.json.bad` (Err with what to say). One whose text cannot
-/// be read is kept by the next save (`log_core::damaged`).
+/// be read is kept by the next save (`log_core::damaged`). A newer version's
+/// is read as far as it can be and stays where it is ([`left_to_newer`]).
 fn read_file() -> Result<Option<SpacesFile>, String> {
+    NEWER.store(false, Ordering::Relaxed);
     let path = spaces_file();
     let Some(text) = log_core::fail::read_config(&path, "saved Log Spaces") else { return Ok(None) };
+    let newer = newer(&text);
     match SpacesFile::from_json(&text) {
         Ok(mut f) => {
             // What moved to the cache folder is read from there.
             crate::spaces::cache_move::follow_saved(&mut f);
             Ok(Some(f))
+        }
+        Err(e) if newer => {
+            log::warn!("read saved Log Spaces failed: spaces.json of a newer version ({}): {}", path.display(), log_core::fail::json(&e));
+            Ok(None)
         }
         Err(e) => {
             log::warn!("read saved Log Spaces failed: spaces.json ({}): {}", path.display(), log_core::fail::json(&e));
