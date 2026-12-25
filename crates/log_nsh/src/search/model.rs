@@ -7,8 +7,9 @@ use std::sync::Arc;
 pub use log_core::search::{Bad, Compiled}; // layout shim: ticket 20
 use log_core::search::Matches;
 
-/// A Search that paints, compared by what it was compiled from: Search
-/// compiles it again for every Live batch, the rows it paints stay the same.
+/// A Search that paints, compared by what it was compiled from. What paints reads
+/// it through a memo of this: the Matches change with every Live batch that is
+/// scanned, the Search that paints them does not.
 #[derive(Clone, Default)]
 pub struct SameSearch(pub Option<Arc<Compiled>>);
 
