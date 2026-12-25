@@ -573,7 +573,7 @@ pub fn add_command(w: Ws) {
 
 /// Puts back what `bottom_tabs.tsv` kept.
 fn load_tabs(w: Ws) {
-    let Some(t) = log_core::fail::read_text(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
+    let Some(t) = log_core::fail::read_config(&tabs_file(), "bookmark tabs").and_then(|s| Tabs::from_text(&s)) else { return };
     w.marks.lists.set(t.lists);
     w.marks.list.set(t.list);
     w.marks.names.set(t.names);
