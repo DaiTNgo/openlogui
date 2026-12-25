@@ -73,7 +73,7 @@ pub struct Shell {
 pub(super) const PIPE_COLS: u32 = 200;
 pub(super) const PIPE_ROWS: u32 = 50;
 
-/// What `exec` and `pipe` say on a Device that has none.
+/// What is said of a Device that runs no commands.
 pub(super) fn no_commands(d: &Device) -> String {
     format!("{} cannot run commands", d.name)
 }
@@ -89,7 +89,7 @@ pub enum Foreground {
 }
 
 /// A command that keeps reading what it is sent, on a terminal: the
-/// Terminal's own shell on a Device ([`Remote::pipe`]). What it prints comes
+/// Terminal's own shell on a Device ([`Exec::pipe`]). What it prints comes
 /// on `output`, as one stream (a pseudo-terminal); the channel closing (the command
 /// ended, the connection dropped) ends `output`. `ShellIn::Close` ends it.
 pub struct Pipe {
@@ -226,6 +226,38 @@ pub trait Follows: Send + Sync {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String>;
 }
 
+/// Shells and commands on a Device. The calls block: call them from `blocking`.
+pub trait Exec: Send + Sync {
+    fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
+    /// The folder the shell `pid` is in.
+    fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
+    /// What runs in the foreground of the shell `pid`; `None` when the Device cannot tell, or
+    /// not within a second. Blocks.
+    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground>;
+    /// Runs `command` on the Device (no terminal, its input closed), handing
+    /// what it prints to `out` as it comes; then its exit status (`None`
+    /// when it was killed or the connection dropped). The Terminal's `!`.
+    ///
+    /// `stop` turned on (a Stop, its tab closed, the run no longer wanted):
+    /// the command is ended on the Device (asked to stop, then its channel
+    /// closed) and this returns soon after, with `Ok(None)`. It is looked at
+    /// while the command prints nothing too.
+    ///
+    /// `out` runs on the caller's thread and may block it
+    /// ([`OutputSender::send_blocking`]): the Device then waits. One that
+    /// blocks must return once `stop` is on.
+    fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String>;
+
+    /// Starts `command` on the Device on a pseudo-terminal of its own, as
+    /// the Device Shell runs (so what it starts sees a terminal): what is
+    /// sent on [`Pipe::input`] it reads (a `\x03` is a ⌃C), what it prints
+    /// (stdout, stderr and the terminal's echo, as one) comes on
+    /// [`Pipe::output`] until it ends. The Terminal's own shell
+    /// (`term_shell`), which knows a Device with none to give by the words
+    /// said here.
+    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String>;
+}
+
 /// Everything the Device tab does over the network. The calls other than
 /// `connect` block: call them from `blocking`.
 pub trait Remote: Send + Sync {
@@ -294,43 +326,6 @@ pub trait Remote: Send + Sync {
         }
         // No flush to disk: a copy that can be read again.
         crate::fs_util::write_whole_with(local, |out| self.read_file(d, remote, out, progress).map_err(std::io::Error::other)).map_err(|e: std::io::Error| e.to_string())
-    }
-    fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String>;
-    /// The folder the shell `pid` is in.
-    fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String>;
-    /// What runs in the foreground of the shell `pid`; `None` when the Device cannot tell, or
-    /// not within a second. Blocks.
-    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
-        let _ = (d, pid);
-        None
-    }
-    /// Runs `command` on the Device (no terminal, its input closed), handing
-    /// what it prints to `out` as it comes; then its exit status (`None`
-    /// when it was killed or the connection dropped). The Terminal's `!`.
-    ///
-    /// `stop` turned on (a Stop, its tab closed, the run no longer wanted):
-    /// the command is ended on the Device (asked to stop, then its channel
-    /// closed) and this returns soon after, with `Ok(None)`. It is looked at
-    /// while the command prints nothing too.
-    ///
-    /// `out` runs on the caller's thread and may block it
-    /// ([`OutputSender::send_blocking`]): the Device then waits. One that
-    /// blocks must return once `stop` is on.
-    fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
-        let _ = (command, stop, out);
-        Err(no_commands(d))
-    }
-
-    /// Starts `command` on the Device on a pseudo-terminal of its own, as
-    /// the Device Shell runs (so what it starts sees a terminal): what is
-    /// sent on [`Pipe::input`] it reads (a `\x03` is a ⌃C), what it prints
-    /// (stdout, stderr and the terminal's echo, as one) comes on
-    /// [`Pipe::output`] until it ends. The Terminal's own shell
-    /// (`term_shell`), which knows a Device with none to give by the words
-    /// said here.
-    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
-        let _ = command;
-        Err(no_commands(d))
     }
 
     /// The size of each file of `paths` on the Device and when it last
@@ -424,6 +419,10 @@ pub trait Remote: Send + Sync {
     fn follows(&self, _d: &Device) -> Option<&dyn Follows> {
         None
     }
+    /// What runs commands and shells on `d`. None: its type runs none.
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        None
+    }
 }
 
 /// A part of a Remote, or the words that say why there is none.
@@ -442,7 +441,14 @@ impl dyn Remote + '_ {
     }
 
     pub fn need_follows(&self, d: &Device) -> Result<&dyn Follows, String> {
-        self.follows(d).ok_or_else(|| if d.kind == Kind::Browser { "Not an SSH Device" } else { "This Device cannot follow files" }.to_string())
+        self.follows(d).ok_or_else(|| match d.kind {
+            Kind::Browser => "Not an SSH Device".to_string(),
+            Kind::Ssh | Kind::Adb | Kind::Serial | Kind::Telnet => "This Device cannot follow files".to_string(),
+        })
+    }
+
+    pub fn need_commands(&self, d: &Device) -> Result<&dyn Exec, String> {
+        self.commands(d).ok_or_else(|| no_commands(d))
     }
 }
 
@@ -556,7 +562,7 @@ pub fn set_local_mtime(path: &Path, secs: u64) {
 /// epoch, when known): [`Remote::stat_many`].
 pub type FileStat = (u64, Option<u64>);
 
-/// A piece of what a command run with [`Remote::exec`] prints.
+/// A piece of what a command run with [`Exec::exec`] prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecOut {
     Stdout(Vec<u8>),
@@ -697,12 +703,6 @@ impl Remote for NotBuilt {
     fn read_file(&self, d: &Device, _remote: &str, _out: &mut dyn std::io::Write, _progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
         Err(not_built(d))
     }
-    fn shell(&self, d: &Device, _cols: u32, _rows: u32) -> Result<Shell, String> {
-        Err(not_built(d))
-    }
-    fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
-        None
-    }
 }
 
 impl Remote for Router {
@@ -748,21 +748,6 @@ impl Remote for Router {
     fn home_dir(&self, d: &Device) -> Result<String, String> {
         self.of(d).home_dir(d)
     }
-    fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
-        self.of(d).shell(d, cols, rows)
-    }
-    fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {
-        self.of(d).shell_cwd(d, pid)
-    }
-    fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
-        self.of(d).shell_foreground(d, pid)
-    }
-    fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
-        self.of(d).exec(d, command, stop, out)
-    }
-    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
-        self.of(d).pipe(d, command)
-    }
     fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
         self.of(d).stat_many(d, paths)
     }
@@ -800,6 +785,13 @@ impl Remote for Router {
         }
     }
     fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        match d.kind {
+            Kind::Ssh => Some(&*self.ssh),
+            Kind::Adb => Some(&self.adb),
+            Kind::Serial | Kind::Telnet | Kind::Browser => None,
+        }
+    }
+    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
         match d.kind {
             Kind::Ssh => Some(&*self.ssh),
             Kind::Adb => Some(&self.adb),

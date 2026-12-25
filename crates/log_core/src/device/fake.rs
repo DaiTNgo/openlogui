@@ -40,9 +40,9 @@ pub struct FakeRemote {
     down: std::sync::atomic::AtomicBool,
     /// How long an upload takes, in ms.
     upload_ms: std::sync::atomic::AtomicU64,
-    /// Every command [`Remote::exec`] ran, oldest first.
+    /// Every command [`Exec::exec`] ran, oldest first.
     pub ran: Arc<Mutex<Vec<String>>>,
-    /// Every command [`Remote::exec`] ended because its `stop` was turned
+    /// Every command [`Exec::exec`] ended because its `stop` was turned
     /// on (it was still running), oldest first.
     pub cancelled: Arc<Mutex<Vec<String>>>,
     /// The files and commands followed, newest last.
@@ -87,7 +87,7 @@ pub struct FakeRemote {
     in_place: Mutex<std::collections::HashSet<String>>,
     /// Upload fails ("Connection lost") once this many bytes are written.
     upload_cut: Mutex<Option<u64>>,
-    /// The Terminal's own shells ([`Remote::pipe`]) running now.
+    /// The Terminal's own shells ([`Exec::pipe`]) running now.
     pipes: Arc<Mutex<Vec<FakePipe>>>,
     /// How many Terminal shells were started, ever.
     pub pipes_started: Arc<std::sync::atomic::AtomicUsize>,
@@ -1275,6 +1275,39 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
+    /// Each file's length and the time of its last write, from memory; a
+    /// Device that cannot be reached fails. Notes each call ([`FakeRemote::stats`]).
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
+            return Err("Network is unreachable".into());
+        }
+        self.stats.lock().unwrap().push((d.name.clone(), paths.to_vec()));
+        let (files, mtimes) = (self.files.lock().unwrap(), self.mtimes.lock().unwrap());
+        Ok(paths.iter().map(|p| files.get(p).map(|b| (b.len() as u64, mtimes.get(p).copied()))).collect())
+    }
+
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(self)
+    }
+
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        (d.kind == Kind::Adb).then_some(self as &dyn Android)
+    }
+
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
+    }
+
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
+    }
+
+    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
+        d.kind.runs_commands().then_some(self as &dyn Exec)
+    }
+}
+
+impl Exec for FakeRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let sizes = self.shell_sizes.clone();
         sizes.lock().unwrap().push((cols, rows));
@@ -1356,17 +1389,6 @@ impl Remote for FakeRemote {
         Ok(Pipe { output, input: itx })
     }
 
-    /// Each file's length and the time of its last write, from memory; a
-    /// Device that cannot be reached fails. Notes each call ([`FakeRemote::stats`]).
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
-            return Err("Network is unreachable".into());
-        }
-        self.stats.lock().unwrap().push((d.name.clone(), paths.to_vec()));
-        let (files, mtimes) = (self.files.lock().unwrap(), self.mtimes.lock().unwrap());
-        Ok(paths.iter().map(|p| files.get(p).map(|b| (b.len() as u64, mtimes.get(p).copied()))).collect())
-    }
-
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         Some(self.cwd.lock().unwrap().clone())
     }
@@ -1429,22 +1451,6 @@ impl Remote for FakeRemote {
         }
         out(ExecOut::Stdout(format!("ran: {c}\n").into_bytes()));
         Ok(Some(0))
-    }
-
-    fn adb_servers(&self) -> Option<&dyn AdbServers> {
-        Some(self)
-    }
-
-    fn android(&self, d: &Device) -> Option<&dyn Android> {
-        (d.kind == Kind::Adb).then_some(self as &dyn Android)
-    }
-
-    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
-        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
-    }
-
-    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
-        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
     }
 }
 

@@ -21,7 +21,7 @@ use std::time::Duration;
 use crate::files::picker::now_ms;
 use tokio::sync::mpsc;
 
-/// How often a running [`Remote::exec`] looks at its `stop` while the
+/// How often a running [`Exec::exec`] looks at its `stop` while the
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
@@ -616,6 +616,37 @@ impl Remote for AdbRemote {
         self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
     }
 
+    /// The device left adb's list or stopped being ready (its session's
+    /// watcher on `track-devices-l` closed it); at once when not connected.
+    /// Watched on the adb runtime; the future handed back only waits for
+    /// its word, so any executor can await it. It never resolves once the
+    /// Device is disconnected (or connected again with a new session).
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
+        let (sessions, name) = (self.sessions.clone(), d.name.clone());
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        self.rt.spawn(async move {
+            loop {
+                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
+                if !current {
+                    return;
+                }
+                if s.is_closed() {
+                    let _ = tx.send(());
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        Some(Box::pin(async move {
+            if rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }))
+    }
+}
+
+impl Exec for AdbRemote {
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
     /// is a window size packet. Its output is one stream (the terminal's).
     /// The pid stays 0 and the Shell has no folder to follow (`shell_cwd`).
@@ -663,33 +694,9 @@ impl Remote for AdbRemote {
         })
     }
 
-    /// The device left adb's list or stopped being ready (its session's
-    /// watcher on `track-devices-l` closed it); at once when not connected.
-    /// Watched on the adb runtime; the future handed back only waits for
-    /// its word, so any executor can await it. It never resolves once the
-    /// Device is disconnected (or connected again with a new session).
-    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
-        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
-        let (sessions, name) = (self.sessions.clone(), d.name.clone());
-        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        self.rt.spawn(async move {
-            loop {
-                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
-                if !current {
-                    return;
-                }
-                if s.is_closed() {
-                    let _ = tx.send(());
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-        });
-        Some(Box::pin(async move {
-            if rx.await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }))
+    /// adb tells no process id of the shell, so not what runs in it.
+    fn shell_foreground(&self, _d: &Device, _pid: u32) -> Option<Foreground> {
+        None
     }
 }
 

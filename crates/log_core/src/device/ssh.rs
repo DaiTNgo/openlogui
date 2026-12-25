@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot};
 
-/// How often a running [`Remote::exec`] looks at its `stop` while the
+/// How often a running [`Exec::exec`] looks at its `stop` while the
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
@@ -23,7 +23,7 @@ const STOP_LOOK: Duration = Duration::from_millis(200);
 /// may take before the batch counts as failed.
 const STAT_MANY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long asking what runs in a Shell ([`Remote::shell_foreground`]) may take: closing waits for it.
+/// How long asking what runs in a Shell ([`Exec::shell_foreground`]) may take: closing waits for it.
 const FOREGROUND_WITHIN: Duration = Duration::from_secs(1);
 
 /// Prints `group foreground name` of the shell `$p`: its process group, the group that has its
@@ -795,6 +795,42 @@ impl Remote for SshRemote {
         })
     }
 
+    /// One SFTP channel for the whole batch, asked file after file (a size
+    /// and a time each, nothing read), within [`STAT_MANY_TIMEOUT`]. A file
+    /// that cannot be asked is None; when none of them can, the connection
+    /// is the likelier cause: Err.
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let s = self.session(d)?;
+        let (paths, name) = (paths.to_vec(), d.name.clone());
+        self.hub.handle().block_on(async move {
+            let asked = tokio::time::timeout(STAT_MANY_TIMEOUT, async {
+                let sftp = s.open_sftp().await?;
+                let mut out = Vec::with_capacity(paths.len());
+                let mut failed = 0usize;
+                for p in &paths {
+                    match sftp.metadata(p.clone()).await {
+                        Ok(m) => out.push(Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs())))),
+                        Err(_) => {
+                            failed += 1;
+                            out.push(None);
+                        }
+                    }
+                }
+                if failed == paths.len() {
+                    return Err(format!("{name}: none of {} files could be asked", paths.len()));
+                }
+                Ok::<Vec<Option<FileStat>>, String>(out)
+            })
+            .await;
+            asked.unwrap_or_else(|_| Err("asking the sizes of files took too long".to_string()))
+        })
+    }
+}
+
+impl Exec for SshRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let s = self.session(d)?;
         let (mut out, input) = self.hub.handle().block_on(s.open_shell(cols, rows, Some(SHELL_COMMAND)))?;
@@ -850,40 +886,6 @@ impl Remote for SshRemote {
             }
         });
         Ok(Pipe { output, input: itx })
-    }
-
-    /// One SFTP channel for the whole batch, asked file after file (a size
-    /// and a time each, nothing read), within [`STAT_MANY_TIMEOUT`]. A file
-    /// that cannot be asked is None; when none of them can, the connection
-    /// is the likelier cause: Err.
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        if paths.is_empty() {
-            return Ok(Vec::new());
-        }
-        let s = self.session(d)?;
-        let (paths, name) = (paths.to_vec(), d.name.clone());
-        self.hub.handle().block_on(async move {
-            let asked = tokio::time::timeout(STAT_MANY_TIMEOUT, async {
-                let sftp = s.open_sftp().await?;
-                let mut out = Vec::with_capacity(paths.len());
-                let mut failed = 0usize;
-                for p in &paths {
-                    match sftp.metadata(p.clone()).await {
-                        Ok(m) => out.push(Some((m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs())))),
-                        Err(_) => {
-                            failed += 1;
-                            out.push(None);
-                        }
-                    }
-                }
-                if failed == paths.len() {
-                    return Err(format!("{name}: none of {} files could be asked", paths.len()));
-                }
-                Ok::<Vec<Option<FileStat>>, String>(out)
-            })
-            .await;
-            asked.unwrap_or_else(|_| Err("asking the sizes of files took too long".to_string()))
-        })
     }
 
     fn shell_cwd(&self, d: &Device, pid: u32) -> Option<String> {

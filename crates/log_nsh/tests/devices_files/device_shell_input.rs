@@ -3,7 +3,7 @@
 //! nothing, a new Shell shows nothing of the old one, and a paste whose lines would run at once
 //! asks first.
 
-use log_core::device::{self, ConnEvent, Device, FakeRemote, FileEntry, Foreground, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, Exec, ExecOut, FakeRemote, FileEntry, Foreground, Pipe, Remote, Shell, ShellEnd, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -102,6 +102,12 @@ impl Remote for Played {
     fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
         self.fake.read_file(d, remote, out, progress)
     }
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        Some(self)
+    }
+}
+
+impl Exec for Played {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         if self.no_shell.load(Ordering::SeqCst) {
             return Err("No terminal left.".into());
@@ -153,6 +159,13 @@ impl Remote for Played {
     }
     fn shell_foreground(&self, d: &Device, pid: u32) -> Option<Foreground> {
         self.fake.shell_foreground(d, pid)
+    }
+    /// Only its Shell.
+    fn exec(&self, d: &Device, _command: &str, _stop: &AtomicBool, _out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
+        Err(format!("{} cannot run commands", d.name))
+    }
+    fn pipe(&self, d: &Device, _command: &str) -> Result<Pipe, String> {
+        Err(format!("{} cannot run commands", d.name))
     }
 }
 

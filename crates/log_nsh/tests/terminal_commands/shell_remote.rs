@@ -2,7 +2,7 @@
 //! `FakeRemote` that notes what each of those shells is sent, and the steps
 //! they take in the app (follow a file of prod-2, open its Terminal, type a line).
 
-use log_core::device::{self, ConnEvent, Device, ExecOut, FakeRemote, FileEntry, FileStat, Follows, Pipe, Remote, Shell, ShellIn, Store, Wrote};
+use log_core::device::{self, ConnEvent, Device, Exec, ExecOut, FakeRemote, FileEntry, FileStat, Follows, Foreground, Pipe, Remote, Shell, ShellIn, Store, Wrote};
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use nsh_core::element::Root;
 use nsh_core::geometry::{Points, Size};
@@ -55,28 +55,6 @@ impl ShellRemote {
 }
 
 impl Remote for ShellRemote {
-    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
-        self.asked.fetch_add(1, Ordering::SeqCst);
-        if let Some(words) = self.refuses.lock().unwrap().as_ref() {
-            return Err(words.replace("{}", &d.name));
-        }
-        let Pipe { output, input } = self.fake.pipe(d, command)?;
-        let (tx, mut rx) = mpsc::unbounded_channel::<ShellIn>();
-        let sent = Arc::new(Mutex::new(Vec::new()));
-        self.sent.lock().unwrap().push(sent.clone());
-        std::thread::spawn(move || {
-            while let Some(m) = rx.blocking_recv() {
-                let what = match &m {
-                    ShellIn::Data(b) => String::from_utf8_lossy(b).into_owned(),
-                    ShellIn::Resize(c, r) => format!("<resize {c}x{r}>"),
-                    ShellIn::Close => CLOSE.to_string(),
-                };
-                sent.lock().unwrap().push(what);
-                let _ = input.send(m);
-            }
-        });
-        Ok(Pipe { output, input: tx })
-    }
     fn live_settings(&self, d: &Device) -> Option<Device> {
         if self.signed_in.load(Ordering::SeqCst) { Some(d.clone()) } else { self.fake.live_settings(d) }
     }
@@ -104,6 +82,40 @@ impl Remote for ShellRemote {
     fn read_file(&self, d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
         self.fake.read_file(d, remote, out, progress)
     }
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        self.fake.stat_many(d, paths)
+    }
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        self.fake.follows(d)
+    }
+    fn commands(&self, _d: &Device) -> Option<&dyn Exec> {
+        Some(self)
+    }
+}
+
+impl Exec for ShellRemote {
+    fn pipe(&self, d: &Device, command: &str) -> Result<Pipe, String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        if let Some(words) = self.refuses.lock().unwrap().as_ref() {
+            return Err(words.replace("{}", &d.name));
+        }
+        let Pipe { output, input } = self.fake.pipe(d, command)?;
+        let (tx, mut rx) = mpsc::unbounded_channel::<ShellIn>();
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        self.sent.lock().unwrap().push(sent.clone());
+        std::thread::spawn(move || {
+            while let Some(m) = rx.blocking_recv() {
+                let what = match &m {
+                    ShellIn::Data(b) => String::from_utf8_lossy(b).into_owned(),
+                    ShellIn::Resize(c, r) => format!("<resize {c}x{r}>"),
+                    ShellIn::Close => CLOSE.to_string(),
+                };
+                sent.lock().unwrap().push(what);
+                let _ = input.send(m);
+            }
+        });
+        Ok(Pipe { output, input: tx })
+    }
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         self.fake.shell(d, cols, rows)
     }
@@ -113,11 +125,9 @@ impl Remote for ShellRemote {
     fn exec(&self, d: &Device, command: &str, stop: &AtomicBool, out: &mut dyn FnMut(ExecOut)) -> Result<Option<u32>, String> {
         self.fake.exec(d, command, stop, out)
     }
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        self.fake.stat_many(d, paths)
-    }
-    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
-        self.fake.follows(d)
+    /// Not known.
+    fn shell_foreground(&self, _d: &Device, _pid: u32) -> Option<Foreground> {
+        None
     }
 }
 
