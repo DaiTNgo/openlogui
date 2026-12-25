@@ -4,15 +4,16 @@
 
 use crate::kit::colors;
 use crate::kit::tokens::AppTheme;
+use super::tab_strip::{Edges, NoDrag, Shield, TabStrip};
 use nsh_icon_lucide::Lucide;
 use crate::bottom::{
     DropKind, FpTab, KINDS, MoveTo, Rect, Slot, absent_text, active, bottom_h, bottom_splitter, bottom_touch, cols, column_splitter, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, focus_part, hide, id_of, idx, in_sight, key_of,
-    lift, move_to, name_of, no_split_cols, open_in, open_on, place_items, present, presence, slot,
+    lift, measure_soon, move_to, name_of, no_split_cols, open_in, open_on, place_items, present, presence, slot,
 };
 use crate::ws::*;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
-use crate::marks::bookmarks::{LIST_NAME_MAX, cancel_rename, close_list, commit_rename, list_name, new_list, open_list, start_rename};
+use crate::marks::bookmarks::{LIST_NAME_MAX, cancel_rename, close_list, close_other_lists, close_unused_lists, commit_rename, list_name, new_list, open_list, start_rename, to_tidy};
 use crate::kit::*;
 use nsh_base::theme;
 use nsh_core::element::desktop::{popup_menu_at, window as app_window};
@@ -90,6 +91,12 @@ fn list_menu(w: Ws, n: u32, at: Point<Points>) {
     items.extend(place_items(w, FpTab::Bookmarks, move || crate::marks::bookmarks::select_list(w, n)));
     items.push(MenuItem::separator());
     items.push(MenuItem::new("Close list").disabled(one).on_select(move || close_list(w, n)));
+    items.push(MenuItem::new("Close other lists").disabled(one).on_select(move || {
+        close_other_lists(w, n);
+    }));
+    items.push(MenuItem::new("Close unused lists").disabled(to_tidy(w).is_empty()).on_select(move || {
+        close_unused_lists(w);
+    }));
     let _ = popup_menu_at(items, at);
 }
 
@@ -125,11 +132,6 @@ fn drag_preview(k: FpTab) -> View {
 }
 
 const PLACE_TIP: &str = "Move: split, move to another column or a window (or drag a tab)";
-
-/// The value a drag from a tab's × or a name being edited carries: no
-/// place takes it, so pressing there and moving drags no group (and the
-/// press is no click on ×).
-struct NoDrag;
 
 /// How long a press on a tab lasts before its group is held up.
 const LIFT_MS: f32 = 350.0;
@@ -185,19 +187,20 @@ const TAB_H: f32 = size::BOTTOM_TAB_H;
 /// The widest a tab of the row grows before its name is cut short: one of a kind.
 const TAB_MAX_W: f32 = 200.0;
 
+/// The gap between two boxes of a strip.
+const ROW_GAP: f32 = sp::SM;
+
 /// The strip a group's box sits on: its boxes stand on its bottom line.
 fn strip() -> View {
-    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap_2().px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
+    view().h(px(ROW_H)).flex_none().flex_row().items_end().gap(px(ROW_GAP)).px_2().bg(theme().sidebar).border_b(px(1.0)).border_color(theme().border)
 }
 
-/// The box of group `k` in a strip, square-cornered: its tabs side by
-/// side, split by rules as tall as the box, then, while it is the open
-/// group (`open`), its buttons after one more rule. Nothing in it appears on hover, so the row
-/// never shifts under the pointer. The open group's box may narrow (the
-/// Inspector's "file · line" is cut short); the others keep their width.
-fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, acts: Option<Rc<dyn Fn() -> View>>, open: bool, show_acts: impl Fn() -> bool + 'static) -> View {
-    let id = id_of(k);
-    let mut b = view()
+/// The room the "All tabs" button takes in a box.
+const ALL_W: f32 = size::BTN_SM + sp::XS;
+
+/// The box of group `k` in a strip, square-cornered, empty.
+fn box_frame(w: Ws, k: FpTab) -> View {
+    view()
         .flex_row()
         .items_stretch()
         .relative()
@@ -211,25 +214,185 @@ fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, acts: Option<Rc<dyn Fn() -> View>
         .left(move || px(w.bottom.rail_dx_of(k)))
         // Dimmed while held up or dragged: it stays where it is until the drop.
         .opacity(move || if held(w, k) { alpha::DISABLED } else { 1.0 })
-        .test_id(&format!("bv-group-{id}"));
-    b = if open { b.flex_shrink(1.0).min_w(px(0.0)) } else { b.flex_shrink_0() };
-    let mut tab_row_inner = view().flex_row().items_stretch().h_full();
+        .test_id(&format!("bv-group-{}", id_of(k)))
+}
+
+/// The box of the open group `k`: its tabs side by side, split by rules as tall as the box, then
+/// "All tabs" while some are cut off, then its buttons after one more rule. Nothing in it appears on
+/// hover, so the row never shifts under the pointer. The tabs scroll inside the box, which gives way down to one
+/// tab and its buttons. `open_all`: the menu of all its tabs.
+fn group_box(w: Ws, k: FpTab, tabs: Vec<View>, strip: &TabStrip, acts: Option<Rc<dyn Fn() -> View>>, show_acts: impl Fn() -> bool + 'static, open_all: impl Fn(Point<Points>) + Clone + 'static) -> View {
+    let mut inner = view().flex_row().items_stretch().h_full().flex_shrink_0();
     for (i, t) in tabs.into_iter().enumerate() {
         if i > 0 {
-            tab_row_inner = tab_row_inner.child(rule());
+            inner = inner.child(rule());
         }
-        tab_row_inner = tab_row_inner.child(t);
+        inner = inner.child(t);
     }
-    let tab_strip = if open {
-        view().flex_shrink(1.0).min_w(px(0.0)).h_full().child(scroll().horizontal().scrollbar(false).flex_1().min_w(px(0.0)).h_full().child(tab_row_inner))
-    } else {
-        tab_row_inner
+    let (on_all, on_view, on_scroll, on_tail, more) = (strip.clone(), strip.clone(), strip.clone(), strip.tail_w, strip.more);
+    let held = strip.held;
+    let inner = inner.min_w(move || px(held.get())).on_layout(move |b: &Bounds<Points>| on_all.all_tabs(b.size.width.0));
+    let at = strip.scroll_ref();
+    let tabs = scroll()
+        .horizontal()
+        .scrollbar(false)
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
+        .test_id(&format!("bv-strip-{}", id_of(k)))
+        .element_ref(&at)
+        .on_layout(move |b: &Bounds<Points>| on_view.viewed(b.size.width.0))
+        .on_scroll(move |e: &ScrollEvent| on_scroll.scrolled(e.offset.x.0))
+        .child(inner);
+    let mut tail = view().flex_row().items_stretch().flex_shrink_0().on_layout(move |b: &Bounds<Points>| on_tail.set(b.size.width.0));
+    if let Some(name) = all_name(k) {
+        tail = tail.child(when(move || more.get(), move || {
+            let open_all = open_all.clone();
+            view()
+                .w(px(ALL_W))
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .child(ibtn(Lucide::ChevronDown, name, format!("bv-all-{}", id_of(k))).on_press_at(open_all))
+        }));
+    }
+    if let Some(a) = acts {
+        tail = tail.child(when(show_acts, move || view().flex_row().items_stretch().flex_shrink_0().child(rule()).child(a())));
+    }
+    let least = strip.clone();
+    let width = Rc::new(std::cell::Cell::new(0.0f32));
+    let wheel = at;
+    box_frame(w, k)
+        .flex_shrink(1.0)
+        .min_w(move || px(least.open_least()))
+        // Wider or narrower with no change of layout: a drop is weighed against the boxes as they are.
+        .on_layout(move |b: &Bounds<Points>| {
+            if (width.replace(b.size.width.0) - b.size.width.0).abs() > 0.5 {
+                measure_soon(w);
+            }
+        })
+        .on_wheel(move |e: &nsh_core::WheelEvent| wheel_along(wheel, e))
+        .child(view().flex_shrink(1.0).min_w(px(0.0)).h_full().relative().child(tabs).child(fades(&strip.edges)))
+        .child(tail)
+}
+
+/// The points one notch of a mouse wheel scrolls a row of tabs.
+const NOTCH: f32 = 40.0;
+
+/// A mouse wheel turned up or down over a row of tabs scrolls it sideways (a sideways one does by itself).
+fn wheel_along(row: nsh_core::element::ElementRef, e: &nsh_core::WheelEvent) {
+    let d = e.delta.points(Points(NOTCH));
+    if d.y.0.abs() > d.x.0.abs() {
+        row.scroll_by(point(d.y, Points(0.0)));
+    }
+}
+
+/// The two faded edges of a row of tabs, each while tabs are cut off behind it; over the row, whose parent holds both.
+fn fades(edges: &Edges) -> View {
+    let cut = edges.cut;
+    view()
+        .absolute()
+        .left(px(0.0))
+        .right(px(0.0))
+        .top(px(0.0))
+        .bottom(px(0.0))
+        .pointer_events(PointerEvents::None)
+        .child(when(move || cut.get().0, || edge_fade(false, theme().sidebar)))
+        .child(when(move || cut.get().1, || edge_fade(true, theme().sidebar)))
+}
+
+/// What the "All tabs" button of group `k` is called; None for a group of one tab.
+fn all_name(k: FpTab) -> Option<&'static str> {
+    match k {
+        FpTab::Focus => Some("All Focus Tabs"),
+        FpTab::Bookmarks => Some("All Bookmarks lists"),
+        _ => None,
+    }
+}
+
+/// The longest Focus Find the menu of all Focus Tabs shows.
+const MENU_FIND_MAX: usize = 40;
+
+/// The menu of all the tabs of group `k`, in their order, the open one ticked: a list with its count of
+/// Bookmarks in this Log Space, a Focus Tab with its Focus Find. `own`: from the group's own window, where a pick
+/// leaves the Bottom View as it is.
+fn all_menu(w: Ws, k: FpTab, own: bool, at: Point<Points>) {
+    let items: Vec<MenuItem> = untracked(|| match k {
+        FpTab::Focus => {
+            let active = w.fp.active().get();
+            let find_of = |i: usize, t: &log_core::focus_tab::FTab| if i == active { w.fp.find().get() } else { t.find.clone() };
+            w.fp.tabs().get().iter().enumerate().map(|(i, t)| {
+                let find = find_of(i, t).trim().to_string();
+                let cut = if find.chars().count() > MENU_FIND_MAX { format!("{}…", find.chars().take(MENU_FIND_MAX).collect::<String>()) } else { find };
+                let name = crate::focus::tabs::tab_name(t.number);
+                MenuItem::new(if cut.is_empty() { name } else { format!("{name}   {cut}") }).checked(i == active).on_select(move || {
+                    if own {
+                        focus_part(w, k);
+                        crate::focus::tabs::switch_tab(w, i);
+                    } else {
+                        crate::focus::tabs::open_tab(w, i);
+                    }
+                })
+            }).collect()
+        }
+        FpTab::Bookmarks => {
+            let (list, space) = (w.marks.list().get(), crate::marks::actions::space_id(w));
+            let count = |n: u32| w.marks.kept().with(|m| m.bookmarks.iter().filter(|b| b.list == n && Some(b.space) == space).count());
+            w.marks.lists().get().into_iter().map(|n| {
+                MenuItem::new(format!("{}   {}", list_name(w, n), fmt_count(count(n)))).checked(n == list).on_select(move || {
+                    if own {
+                        focus_part(w, k);
+                        crate::marks::bookmarks::select_list(w, n);
+                    } else {
+                        open_list(w, n);
+                    }
+                })
+            }).collect()
+        }
+        _ => Vec::new(),
+    });
+    w.root.run(|| {
+        let _ = popup_menu_at(items, at);
+    });
+}
+
+/// What the tab of group `k` says of it, folded or its only one (read where it is drawn).
+fn tip_of(w: Ws, k: FpTab) -> String {
+    match k {
+        FpTab::Focus => {
+            let (n, open) = w.fp.tabs().with(|v| (v.len(), v.get(w.fp.active().get()).map_or(1, |t| t.number)));
+            format!("Focus Tab: {n} {}, {} open", if n == 1 { "tab" } else { "tabs" }, crate::focus::tabs::tab_name(open))
+        }
+        FpTab::Bookmarks => {
+            w.marks.names().with(|_| ());
+            let n = w.marks.lists().with(|v| v.len());
+            format!("Bookmarks: {n} {}, {} open", if n == 1 { "list" } else { "lists" }, list_name(w, w.marks.list().get()))
+        }
+        FpTab::Terminal => format!("{} — / commands and ! on the Device", w.palette.named("Terminal", log_core::keymap::Command::ToggleTerminal)),
+        FpTab::Otel => "OpenTelemetry — the traces of this Log Space, and their spans' lines".to_string(),
+        FpTab::Patterns => "Patterns — the kinds of message in this Log Space, and how often each comes".to_string(),
+        FpTab::Inspector => format!("{} — the current line exactly as stored", w.palette.named("Inspector", log_core::keymap::Command::ToggleInspector)),
+    }
+}
+
+/// The tab of group `k` that has its name: its only one, or all a folded group shows. A press opens the group
+/// on the tab that was open in it last.
+fn name_tab(w: Ws, k: FpTab, open: bool, lit: impl Fn() -> bool + Copy + 'static, over: Over, shield: Shield, c: usize) -> View {
+    let t = tab(ui(name_of(k)), format!("bv-tab-{}", id_of(k)), open, lit, over, None)
+        .label(move || SharedString::from(tip_of(w, k)))
+        .on_press(move |e: &PressEvent| {
+            if !open {
+                shield.raise(e, w.bottom.bar_at().get_untracked()[c].map(|r| (r.x, r.y)));
+            }
+            open_on(w, k);
+        })
+        .on_context_menu(move |e: &ContextMenuEvent| place_menu(w, k, e.page_position));
+    let t = match k {
+        FpTab::Terminal => terminal_tip(w, t),
+        FpTab::Focus | FpTab::Bookmarks => t.tooltip(crate::kit::overlay::tip_wrapped(move || SharedString::from(tip_of(w, k)))),
+        _ => t,
     };
-    b = b.child(tab_strip);
-    match acts {
-        Some(a) if open => b.child(when(show_acts, move || view().flex_row().items_stretch().flex_shrink_0().child(rule()).child(a()))),
-        _ => b,
-    }
+    grip(w, k, t)
 }
 
 /// The rule between two tabs of a box, and before its buttons: as tall as
@@ -249,8 +412,10 @@ type Over = Signal<Option<String>>;
 
 /// Closes a tab by `close`; `next`, the tab after it, slides under the pointer
 /// and shows its × at once, so tabs close one after another with the pointer at rest.
-fn close_to(over: Over, next: Option<String>, close: impl Fn() + 'static) -> Box<dyn Fn()> {
+fn close_to(over: Over, strip: &TabStrip, next: Option<String>, close: impl Fn() + 'static) -> Box<dyn Fn()> {
+    let strip = strip.clone();
     Box::new(move || {
+        strip.hold();
         close();
         over.set(next.clone());
     })
@@ -265,10 +430,10 @@ fn list_id(n: u32) -> String {
 }
 
 /// The × of the Bookmarks list at `i` of `lists`: none while it is alone.
-fn list_close(w: Ws, lists: &[u32], i: usize, over: Over) -> Close {
+fn list_close(w: Ws, lists: &[u32], i: usize, over: Over, strip: &TabStrip) -> Close {
     let n = lists[i];
     let next = lists.get(i + 1).map(|&m| list_id(m));
-    Some((lists.len() > 1).then(|| (format!("bm-list-{n}-close"), close_to(over, next, move || close_list(w, n)))))
+    Some((lists.len() > 1).then(|| (format!("bm-list-{n}-close"), close_to(over, strip, next, move || close_list(w, n)))))
 }
 
 /// A tab's × slot: `None` for a tab that never closes (Terminal,
@@ -338,43 +503,70 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
     t
 }
 
-/// Focus Tab `i` of the row `tabs`: its name, a funnel
+/// Focus Tab `i` of the row's `numbers`: its name, a funnel
 /// while its Find Filter narrows it, and × on hover while there are two or
 /// more (no key closes a Focus Tab: ⌘W is the Log Space's tab).
-fn focus_tab(w: Ws, i: usize, tabs: &[log_core::focus_tab::FTab], open: bool, lit: impl Fn() -> bool + Copy + 'static, over: Over) -> View {
-    let number = tabs[i].number;
-    let next = tabs.get(i + 1).map(|t| focus_id(t.number));
+fn focus_tab(w: Ws, i: usize, numbers: &[u32], open: bool, lit: impl Fn() -> bool + Copy + 'static, over: Over, strip: &TabStrip) -> View {
+    let number = numbers[i];
+    let next = numbers.get(i + 1).map(|&n| focus_id(n));
     let funnel = when(move || crate::focus::tabs::narrows(w, i), move || {
         view().label("Find Filter is on").test_id(&format!("focus-tab-{number}-funnel")).child(icon(Lucide::Funnel, size::ICON_XS).text_color(theme().primary))
     });
-    let close: Close = Some((tabs.len() > 1).then(|| (format!("focus-tab-{number}-close"), close_to(over, next, move || crate::focus::tabs::close_tab(w, i)))));
+    let close: Close = Some((numbers.len() > 1).then(|| (format!("focus-tab-{number}-close"), close_to(over, strip, next, move || crate::focus::tabs::close_tab(w, i)))));
     let name = tab_text(ui(crate::focus::tabs::tab_name(number)), open, lit);
     tab_of(view().flex_row().items_center().gap_1().min_w(px(0.0)).child(name).child(funnel), focus_id(number), open, lit, over, close)
 }
 
-/// The tab row of column `c`: a box for each group there with its tabs, the
-/// open group's buttons inside its box; in the first column drawn, then a
-/// chip for each group away in a window of its own.
+/// The numbers of the Focus Tabs: what a row draws of them. A memo, so their Finds and a Live Log Space, which
+/// write the tabs often, do not draw a row anew.
+fn focus_numbers(w: Ws) -> Memo<Vec<u32>> {
+    computed(move || w.fp.tabs().with(|v| v.iter().map(|t| t.number).collect()))
+}
+
+/// Tab `t`, the open one of its box: scrolled into sight, and the least the box shows.
+fn in_strip(t: View, strip: &TabStrip) -> View {
+    let open_w = strip.open_w;
+    t.element_ref(&strip.sight.target()).on_layout(move |b: &Bounds<Points>| open_w.set(b.size.width.0))
+}
+
+/// The tab row of column `c`: the box of its open group with its tabs and
+/// buttons, a box with the name only for each other group there (a group left folds);
+/// in the first column drawn, then a chip for each group away in a window of its own.
+/// What does not fit scrolls sideways.
 fn tab_row(w: Ws, c: usize, first: bool) -> View {
     // The lit part is read by each tab where it is drawn: a press that
     // changes it must not draw the row anew and drop the tab being pressed.
     let lit_part = computed(move || active(w));
+    // The open group of this column alone: another column's changes nothing here.
+    let open_here = computed(move || open_in(w, c));
+    let numbers = focus_numbers(w);
     let over: Over = signal(None);
+    let strip_of = TabStrip::new(ALL_W);
+    let shield = Shield::new();
+    let shown = strip_of.clone();
     let row = dynamic(move || {
+        let strip = &shown;
         let _ = w.bottom.arrangement().get();
         let l = w.bottom.layout().get_untracked();
-        let open = open_in(w, c);
+        let open = open_here.get();
         let shows = w.focus_open.get();
-        // Only what the groups of this column show: a column without the
-        // Focus Tabs is not drawn anew when they change (a Live Log Space
-        // changes them often), nor one without Bookmarks when its lists do,
-        // so a press on its buttons is never dropped half way.
-        let here = l.column(c);
-        let (tabs, active) = if here.contains(&FpTab::Focus) { (w.fp.tabs().get(), w.fp.active().get()) } else { (Vec::new(), 0) };
-        let (lists, list) = if here.contains(&FpTab::Bookmarks) { (w.marks.lists().get(), w.marks.list().get()) } else { (Vec::new(), 0) };
+        // Only what the open group shows: the row is not drawn anew when a folded
+        // group's tabs change, so a press on its buttons is never dropped half way.
+        let (tabs, active) = if open == FpTab::Focus { (numbers.get(), w.fp.active().get()) } else { (Vec::new(), 0) };
+        let (lists, list) = if open == FpTab::Bookmarks { (w.marks.lists().get(), w.marks.list().get()) } else { (Vec::new(), 0) };
         let pres = presence(w);
+        strip.drawn_anew((open, active as u32 + list, tabs.iter().chain(&lists).copied().collect()));
         untracked(|| {
-            let mut v = view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().gap_2();
+            let least = strip.clone();
+            let mut v = view()
+                .flex_row()
+                .items_end()
+                .gap(px(ROW_GAP))
+                .h_full()
+                .flex_shrink_0()
+                .w(relative(1.0))
+                // Narrower than its folded boxes and the least of the open one, the row scrolls.
+                .min_w(move || px(least.least()));
             for k in l.column(c) {
                 if !pres[idx(k)] {
                     continue;
@@ -382,49 +574,48 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                 let in_group = shows && k == open;
                 // Its open tab's name is dark only while it is the part the user works in.
                 let lit = move || in_group && lit_part.get() == Some(k);
+                if !in_group {
+                    let part = strip.clone();
+                    let folded = box_frame(w, k).flex_shrink_0().child(name_tab(w, k, false, lit, over, shield, c));
+                    v = v.child(folded.on_layout(move |b: &Bounds<Points>| part.part(idx(k), b.size.width.0 + ROW_GAP)).element_ref(&w.bottom.group_ref(k)));
+                    continue;
+                }
                 let mut group: Vec<View> = Vec::new();
                 match k {
                     FpTab::Focus => {
                         for i in 0..tabs.len() {
-                            let is_open = in_group && i == active;
-                            group.push(grip(w, k,
-                                focus_tab(w, i, &tabs, is_open, lit, over)
+                            let is_open = i == active;
+                            let t = grip(w, k,
+                                focus_tab(w, i, &tabs, is_open, lit, over, strip)
                                     .label("Focus Tab — the lines passing Filter and Search, looked through with its own Find")
                                     .on_press(move || crate::focus::tabs::open_tab(w, i))
                                     .on_context_menu(move |e: &ContextMenuEvent| crate::focus::tabs::tab_menu(w, i, e.page_position)),
-                            ));
+                            );
+                            group.push(if is_open { in_strip(t, strip) } else { t });
                         }
                     }
                     FpTab::Bookmarks => {
                         for (i, &n) in lists.iter().enumerate() {
-                            let is_open = in_group && n == list;
-                            group.push(grip(w, k,
-                                tab_of(list_label(w, n, is_open, lit), list_id(n), is_open, lit, over, list_close(w, &lists, i, over))
+                            let is_open = n == list;
+                            let t = grip(w, k,
+                                tab_of(list_label(w, n, is_open, lit), list_id(n), is_open, lit, over, list_close(w, &lists, i, over, strip))
                                     .label("Bookmarks — lines kept by hand, with a note")
                                     .on_press(move |e: &PressEvent| press_list(w, n, e, || open_list(w, n)))
                                     .on_context_menu(move |e: &ContextMenuEvent| list_menu(w, n, e.page_position)),
-                            ));
+                            );
+                            group.push(if is_open { in_strip(t, strip) } else { t });
                         }
                     }
-                    FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
-                        let tip = match k {
-                            FpTab::Terminal => format!("{} — / commands and ! on the Device", w.palette.named("Terminal", log_core::keymap::Command::ToggleTerminal)),
-                            FpTab::Otel => "OpenTelemetry — the traces of this Log Space, and their spans' lines".to_string(),
-                            FpTab::Patterns => "Patterns — the kinds of message in this Log Space, and how often each comes".to_string(),
-                            _ => format!("{} — the current line exactly as stored", w.palette.named("Inspector", log_core::keymap::Command::ToggleInspector)),
-                        };
-                        let t = tab(ui(name_of(k)), format!("bv-tab-{}", id_of(k)), in_group, lit, over, None)
-                            .label(tip)
-                            .on_press(move || open_on(w, k))
-                            .on_context_menu(move |e: &ContextMenuEvent| place_menu(w, k, e.page_position));
-                        group.push(grip(w, k, if k == FpTab::Terminal { terminal_tip(w, t) } else { t }));
-                    }
+                    FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => group.push(in_strip(name_tab(w, k, true, lit, over, shield, c), strip)),
                 }
-                v = v.child(group_box(w, k, group, Some(Rc::new(move || actions(w, k))), in_group, move || lit_part.get() == Some(k)).element_ref(&w.bottom.group_ref(k)));
+                let r = w.bottom.group_ref(k);
+                strip.sight.within(r);
+                v = v.child(group_box(w, k, group, strip, Some(Rc::new(move || actions(w, k))), move || lit_part.get() == Some(k), move |at| all_menu(w, k, false, at)).element_ref(&r));
             }
             if first {
-                for k in l.order {
+                for (i, k) in l.order.into_iter().enumerate() {
                     if l.slot(k) == Slot::Window && pres[idx(k)] {
+                        let part = strip.clone();
                         v = v.child(
                             btn(format!("{} · own window", name_of(k)), format!("bv-chip-{}", id_of(k)))
                                 .size(BtnSize::Small)
@@ -432,16 +623,52 @@ fn tab_row(w: Ws, c: usize, first: bool) -> View {
                                 .name("In a window of its own — click to bring it back")
                                 .on_press(move || move_to(w, k, MoveTo::First))
                                 .self_center()
-                                .mt(px(-sp::XS)),
+                                .flex_shrink_0()
+                                .mt(px(-sp::XS))
+                                .on_layout(move |b: &Bounds<Points>| part.part(KINDS.len() + i, b.size.width.0 + ROW_GAP)),
                         );
                     }
                 }
             }
-            v
+            let all = strip.row.clone();
+            v.on_layout(move |b: &Bounds<Points>| all.all_of(b.size.width.0))
         })
     });
+    let (on_view, on_scroll, sight) = (strip_of.row.clone(), strip_of.row.clone(), strip_of.sight.clone());
+    let at = element_ref();
+    let width = std::cell::Cell::new(0.0f32);
+    let row = scroll()
+        .horizontal()
+        .scrollbar(false)
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
+        .test_id(&format!("bv-row-{c}"))
+        .element_ref(&at)
+        .on_layout(move |b: &Bounds<Points>| {
+            on_view.viewed(b.size.width.0);
+            if (width.replace(b.size.width.0) - b.size.width.0).abs() > 0.5 {
+                sight.reveal_soon();
+            }
+        })
+        .on_scroll(move |e: &ScrollEvent| {
+            on_scroll.scrolled(e.offset.x.0);
+            // The boxes moved: a drop is weighed against them as they are.
+            measure_soon(w);
+        })
+        .child(row);
     // A tab under the pointer by a close may never hear it leave: leaving the row does.
-    strip().on_mouse_leave(move |_: &MouseEvent| over.set(None)).test_id(&format!("bv-tabs-{c}")).element_ref(&w.bottom.bar_ref(c)).child(row)
+    let left = strip_of.clone();
+    strip()
+        .on_mouse_leave(move |_: &MouseEvent| {
+            over.set(None);
+            left.release();
+        })
+        .test_id(&format!("bv-tabs-{c}"))
+        .element_ref(&w.bottom.bar_ref(c))
+        .relative()
+        .child(view().flex_1().min_w(px(0.0)).h_full().relative().child(row).child(fades(&strip_of.row)))
+        .child(shield.view())
 }
 
 /// The box of group `k` in its own window: its tabs, a press opens one
@@ -456,43 +683,55 @@ fn group_tabs(w: Ws, k: FpTab) -> View {
         _ => None,
     };
     let over: Over = signal(None);
-    view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().on_mouse_leave(move |_: &MouseEvent| over.set(None)).child(dynamic(move || {
+    let numbers = focus_numbers(w);
+    let strip = TabStrip::new(ALL_W);
+    let left = strip.clone();
+    let leave = move |_: &MouseEvent| {
+        over.set(None);
+        left.release();
+    };
+    view().flex_1().min_w(px(0.0)).h_full().flex_row().items_end().on_mouse_leave(leave).child(dynamic(move || {
         let mut tabs: Vec<View> = Vec::new();
         match k {
             FpTab::Terminal | FpTab::Inspector | FpTab::Otel | FpTab::Patterns => {
+                strip.drawn_anew((k, 0, Vec::new()));
                 let t = tab(ui(name_of(k)), format!("{}-name", id_of(k)), true, lit, over, None).on_press(move || {
                     focus_part(w, k);
                     if k == FpTab::Terminal {
                         crate::live::console::focus(w);
                     }
                 });
-                tabs.push(if k == FpTab::Terminal { terminal_tip(w, t) } else { t });
+                tabs.push(in_strip(if k == FpTab::Terminal { terminal_tip(w, t) } else { t }, &strip));
             }
             FpTab::Focus => {
-                let all = w.fp.tabs().get();
+                let all = numbers.get();
                 let active = w.fp.active().get();
+                strip.drawn_anew((k, active as u32, all.clone()));
                 for i in 0..all.len() {
                     let open = i == active;
-                    tabs.push(focus_tab(w, i, &all, open, lit, over).on_press(move || {
+                    let t = focus_tab(w, i, &all, open, lit, over, &strip).on_press(move || {
                         focus_part(w, k);
                         crate::focus::tabs::switch_tab(w, i)
-                    }));
+                    });
+                    tabs.push(if open { in_strip(t, &strip) } else { t });
                 }
             }
             FpTab::Bookmarks => {
                 let lists = w.marks.lists().get();
                 let list = w.marks.list().get();
+                strip.drawn_anew((k, list, lists.clone()));
                 for (i, &n) in lists.iter().enumerate() {
                     let open = n == list;
-                    tabs.push(tab_of(list_label(w, n, open, lit), list_id(n), open, lit, over, list_close(w, &lists, i, over)).on_press(move |e: &PressEvent| {
+                    let t = tab_of(list_label(w, n, open, lit), list_id(n), open, lit, over, list_close(w, &lists, i, over, &strip)).on_press(move |e: &PressEvent| {
                         focus_part(w, k);
                         press_list(w, n, e, || crate::marks::bookmarks::select_list(w, n))
-                    }).on_context_menu(move |e: &ContextMenuEvent| list_menu(w, n, e.page_position)));
+                    }).on_context_menu(move |e: &ContextMenuEvent| list_menu(w, n, e.page_position));
+                    tabs.push(if open { in_strip(t, &strip) } else { t });
                 }
             }
         }
         let acts = acts.clone();
-        untracked(move || group_box(w, k, tabs, acts, true, lit))
+        untracked(|| group_box(w, k, tabs, &strip, acts, lit, move |at| all_menu(w, k, true, at)))
     }))
 }
 

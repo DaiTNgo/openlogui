@@ -52,6 +52,7 @@ fn start(log: &Path) -> Headless {
 
 /// Shows the Bookmarks list `list` (1: "Bookmarks") in the Bottom View.
 fn bookmarks_list(app: &mut Headless, list: u32) {
+    // Folded to its name while another group is open.
     if !shows(app, "id:fp-bookmarks") {
         app.press_key("mod+shift+b").unwrap();
         settle(app, 200);

@@ -30,9 +30,8 @@ use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::cell::{Cell, RefCell};
+use super::tab_strip::InSight;
 use std::rc::Rc;
-use std::time::Duration;
 
 /// The widest a tab's name gets before it is cut: a long name truncates
 /// instead of widening its tab. One of a kind (only tabs have it).
@@ -47,43 +46,6 @@ const TAB_CLOSE_ICON: f32 = 8.0;
 /// The band of an Agent Group's colour along the top of its chip and
 /// Agent Tabs, drawing them together. One of a kind.
 const GROUP_BAND_H: f32 = 2.0;
-
-/// Keeps the shown tab in sight of the tab strip.
-#[derive(Clone, Default)]
-struct InSight {
-    /// The shown tab, when it is drawn.
-    tab: Rc<RefCell<Option<nsh_core::element::ElementRef>>>,
-    /// The strip's width when it was last laid out.
-    width: Rc<Cell<f32>>,
-}
-
-impl InSight {
-    /// A ref for the shown tab, being drawn now.
-    fn target(&self) -> nsh_core::element::ElementRef {
-        let r = element_ref();
-        *self.tab.borrow_mut() = Some(r.clone());
-        r
-    }
-
-    /// Scrolls the strip to the shown tab on the next tick, once the tabs
-    /// are drawn again with the new shown tab.
-    fn reveal_soon(&self) {
-        let tab = self.tab.clone();
-        set_timeout(Duration::from_millis(16), move || {
-            if let Some(r) = tab.borrow().as_ref() {
-                r.reveal(nsh_core::RevealOptions::default().horizontal(nsh_core::ScrollAlignment::Nearest).vertical(nsh_core::ScrollAlignment::Nearest).animated(false));
-            }
-        });
-    }
-
-    /// The strip was laid out `width` wide. A new width (a dock, the window,
-    /// the status note beside it) can cut the shown tab off: back to it.
-    fn strip_width(&self, width: f32) {
-        if (self.width.replace(width) - width).abs() > 0.5 {
-            self.reveal_soon();
-        }
-    }
-}
 
 /// The Agent Tab the pointer is on, by its View. Made outside the `dynamic` that
 /// draws the tabs: drawn anew under a pointer at rest, a tab keeps its ×.
@@ -180,7 +142,7 @@ fn tabs_row(w: Ws, names: Memo<Vec<String>>, sight: &InSight, over: Over) -> Vie
     let names = names.get();
     let name_of = |i: usize| names.get(i).cloned().unwrap_or_default();
     // The reveal target of the shown tab, when it is drawn (none while its chip folds it).
-    *sight.tab.borrow_mut() = None;
+    sight.clear();
     let reveal_for = |i: usize| -> Option<nsh_core::element::ElementRef> {
         if shown != Some(i) {
             return None;

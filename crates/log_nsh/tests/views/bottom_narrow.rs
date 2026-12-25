@@ -98,7 +98,7 @@ fn narrow_columns_cut_nothing() {
     settle(&mut app, 100);
     app.choose_menu_item("Split Right").unwrap();
     settle(&mut app, 200);
-    app.right_click("id:fp-bookmarks").unwrap();
+    app.right_click("id:bv-tab-bm").unwrap();
     settle(&mut app, 100);
     app.choose_menu_item("Split Left").unwrap();
     settle(&mut app, 300);

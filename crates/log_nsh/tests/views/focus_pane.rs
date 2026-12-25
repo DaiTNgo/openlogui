@@ -236,7 +236,7 @@ fn lists_search_and_filter_finds_and_bookmarks() {
     wait_until(&mut app, "bookmarked", |a| has(a, "Bookmarked all lines"));
 
     // The Bookmarks tab: the other tab's content hides.
-    app.press("id:fp-bookmarks").unwrap();
+    app.press("id:bv-tab-bm").unwrap();
     wait_until(&mut app, "Bookmarks tab", |a| shows(a, "bm-card-1"));
     assert!(!shows(&app, "fp-find"), "one tab at a time");
     assert!(has(&app, ": 2–8"), "{:?}", texts(&app));
@@ -244,7 +244,7 @@ fn lists_search_and_filter_finds_and_bookmarks() {
     assert_eq!(app.screen().input_text("id:bm-1-note").unwrap(), Some("payment · 10.20.8.4 · ERROR"));
 
     // Back to the Focus Tab; ⌘J hides the Bottom View and shows it again on the same tab.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     wait_until(&mut app, "Focus again", |a| shows(a, "fp-find") && !shows(a, "bm-card-1"));
     app.press_key("mod+j").unwrap();
     wait_until(&mut app, "hidden", |a| !shows(a, "fp-find") && !shows(a, "bookmarks"));
@@ -260,23 +260,23 @@ fn lists_search_and_filter_finds_and_bookmarks() {
     app.hold_keys("shift", false).unwrap();
     app.press_key("b").unwrap();
     wait_until(&mut app, "B", |a| has(a, "Bookmarked"));
-    app.press("id:fp-bookmarks").unwrap();
+    app.press("id:bv-tab-bm").unwrap();
     wait_until(&mut app, "card 2", |a| shows(a, "bm-card-2"));
     // The Find Filter off: the Find is left out with its " · ".
     assert_eq!(app.screen().input_text("id:bm-2-note").unwrap(), Some("payment · ERROR"));
     assert!(has(&app, ": 2–4"), "{:?}", texts(&app));
 
     // With the Find Filter on, the tab's Find goes into the note, between Search and Filter.
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     wait_until(&mut app, "Focus again", |a| shows(a, "fp-find"));
     app.press("id:fp-find-filter").unwrap();
     wait_until(&mut app, "funnel on", |a| listed(a) == vec![2, 8]);
     app.press("id:fp-gutter-8").unwrap();
     app.press_key("b").unwrap();
-    app.press("id:fp-bookmarks").unwrap();
+    app.press("id:bv-tab-bm").unwrap();
     wait_until(&mut app, "card 3", |a| shows(a, "bm-card-3"));
     assert_eq!(app.screen().input_text("id:bm-3-note").unwrap(), Some("payment · 10.20.8.4 · ERROR"));
-    app.press("id:focus-tab-1").unwrap();
+    app.press("id:bv-tab-fp").unwrap();
     wait_until(&mut app, "Focus again", |a| shows(a, "fp-find"));
 
     // One Focus Tab: numbered too, so a second one never widens it.
