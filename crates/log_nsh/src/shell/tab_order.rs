@@ -17,6 +17,28 @@ pub fn install(w: Ws) {
     });
 }
 
+/// Puts back the order of the last run (`order`, empty: no tab was dragged), once its tabs are back.
+pub(super) fn restore(w: Ws, order: Vec<StripTab>) {
+    if order.is_empty() {
+        return;
+    }
+    batch(|| {
+        set_tab_order(w, order);
+        let strip = untracked(|| user_strip(w));
+        sort_pages(w, &strip);
+        set_tab_order(w, strip);
+    });
+}
+
+/// `Ws::pages` (which agents are told, `get_state`) in the order of `strip`.
+fn sort_pages(w: Ws, strip: &[StripTab]) {
+    let mut pages = w.pages.get_untracked();
+    pages.sort_by_key(|p| strip.iter().position(|t| matches!(t, StripTab::Page(q) if q == p)));
+    if pages != w.pages.get_untracked() {
+        w.pages.set(pages);
+    }
+}
+
 /// The key of the user's tab `t`.
 pub(super) fn key_of(t: &TabRef) -> StripTab {
     StripTab::Log(t.space, t.part)
@@ -70,7 +92,7 @@ pub(super) fn moves(w: Ws, from: &StripTab, at: &DropAt) -> bool {
 }
 
 /// Moves the user's tab `from` to `at`. `Ws::tabs` (kept across
-/// restarts) and `Ws::pages` (which agents are told, `get_state`) follow the new order; Agent Tabs keep their places.
+/// restarts) and `Ws::pages` follow the new order; Agent Tabs keep their places.
 pub(super) fn move_tab(w: Ws, from: &StripTab, at: &DropAt) {
     let Some(order) = moved(&untracked(|| user_strip(w)), from, at) else { return };
     let place = |t: &StripTab| order.iter().position(|o| o == t);
@@ -79,15 +101,11 @@ pub(super) fn move_tab(w: Ws, from: &StripTab, at: &DropAt) {
     mine.sort_by_key(|t| place(&key_of(t)));
     let mut mine = mine.into_iter();
     let sorted: Vec<TabRef> = tabs.iter().map(|t| if t.is_user() { mine.next().unwrap_or(*t) } else { *t }).collect();
-    let mut pages = w.pages.get_untracked();
-    pages.sort_by_key(|p| place(&StripTab::Page(p.clone())));
     batch(|| {
         if sorted != tabs {
             crate::spaces::set_tabs(w, sorted);
         }
-        if pages != w.pages.get_untracked() {
-            w.pages.set(pages);
-        }
+        sort_pages(w, &order);
         set_tab_order(w, order);
     });
 }

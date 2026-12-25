@@ -177,3 +177,63 @@ fn file_views_keep_their_places_when_a_file_before_them_is_taken_out() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn compare_tabs_come_back_where_they_were_dragged() {
+    let _serial = crate::serial();
+    let root = std::env::temp_dir().join(format!("log_nsh_tab_drag_restart_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // SAFETY: set before the engine starts, under `serial()`.
+    unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
+    log_nsh::set_open_path(None);
+    let start = || {
+        let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
+        config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+        config.viewport = Size { width: Points(1300.0), height: Points(700.0) };
+        config.environment.window = config.viewport;
+        let mut app = Headless::start(config).unwrap();
+        app.wait(Duration::from_millis(1000)).unwrap();
+        app
+    };
+    let mut app = start();
+    for n in 1..=2 {
+        let p = root.join(format!("svc-{n}.log"));
+        std::fs::write(&p, "2026-12-08 10:00:01.000 INFO START one\n2026-12-08 10:00:02.000 INFO START two\n").unwrap();
+        open(&mut app, &p);
+    }
+    drop(app);
+
+    // Two Compare tabs, in a file as written before the order was kept: they come after the Log Spaces.
+    let file = root.join("cfg").join("spaces.json");
+    let read = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut v = read();
+    assert!(v.get("tab_order").is_none(), "no Compare tab, no order: {v}");
+    let side = |run: usize| serde_json::json!({ "space": 1, "keyword": { "text": "START", "regex": false }, "run": run });
+    v["compares"] = serde_json::json!([{ "id": 8, "left": side(0), "right": side(1) }, { "id": 9, "left": side(1), "right": side(0) }]);
+    std::fs::write(&file, v.to_string()).unwrap();
+    let mut app = start();
+    let all = ["1", "2", "page-compare-8", "page-compare-9"];
+    assert_eq!(order(&app, &all), all, "a file without an order");
+
+    // Dragged among the Log Spaces, after a page that does not come back.
+    app.press_key("mod+,").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    drag_onto(&mut app, "page-settings", "1", false);
+    drag_onto(&mut app, "page-compare-9", "1", false);
+    drag_onto(&mut app, "page-compare-8", "1", true);
+    let dragged = ["page-compare-9", "1", "page-compare-8", "2"];
+    assert_eq!(order(&app, &all), dragged, "dragged");
+    app.wait(Duration::from_millis(1500)).unwrap();
+    drop(app);
+    assert_eq!(read()["tab_order"], serde_json::json!([{ "Compare": 9 }, { "Log": [1, null] }, { "Compare": 8 }, { "Log": [2, null] }]));
+
+    let mut app = start();
+    assert_eq!(order(&app, &all), dragged, "after a restart");
+    // A tab opened now still goes to the end.
+    app.press_key("mod+,").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    assert_eq!(order(&app, &["page-compare-9", "2", "page-settings"]), ["page-compare-9", "2", "page-settings"], "a page opened after it");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
