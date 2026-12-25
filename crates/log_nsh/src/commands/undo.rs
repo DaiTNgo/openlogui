@@ -8,6 +8,8 @@ use std::path::PathBuf;
 pub enum Undo {
     /// Terminal Command files as they were (`None`: the file was not there).
     Files(Vec<(PathBuf, Option<String>)>),
+    /// A command made by New Command: its file as it was, and its Commands tab, which closes.
+    Made { files: Vec<(PathBuf, Option<String>)>, name: String },
 }
 
 impl Undo {
@@ -15,6 +17,10 @@ impl Undo {
     pub fn put_back(self, w: Ws) {
         match self {
             Undo::Files(files) => crate::commands::restore(w, files),
+            Undo::Made { files, name } => {
+                crate::commands::restore(w, files);
+                super::actions::close_tab(w, &name);
+            }
         }
     }
 }

@@ -147,26 +147,53 @@ pub fn edit(w: Ws, c: &TermCmd) {
 }
 
 /// A name not taken by a built-in or another command of this Project.
-fn free_name(w: Ws, base: &str) -> String {
+pub(super) fn free_name(w: Ws, base: &str) -> String {
     let taken: Vec<String> = crate::commands::all(w).into_iter().map(|c| c.name).chain(sets(w).into_iter().flat_map(|s| s.cmds.into_iter().map(|c| c.name))).collect();
     log_core::device::free_name_sep(base, "-", |n| taken.iter().any(|t| t == n))
 }
 
-/// + New command: `/my-command` in My commands, opened in its tab; the banner says so.
+/// New Command…: the dialog asks for the Script, Name and Set; nothing is written yet.
 pub fn new_command(w: Ws) {
-    let f = mine(w);
-    let name = free_name(w, "my-command");
-    let before = snapshot(&[&f]);
-    let c = CmdText { name: name.clone(), about: String::new(), run: vec![String::new()], ..CmdText::default() };
-    match store::put(&f, None, &c) {
-        Ok(()) => {
-            crate::commands::reload_now(w);
-            w.cmds.banner.set(Some(Banner { text: format!("Added /{name} to My commands, in every Project. Name it and type its script in its tab."), warn: String::new(), undo: before, undo_note: format!("Removed /{name}"), close: Some(name.clone()) }));
-            let made = TermCmd { name, args: String::new(), about: String::new(), run: Vec::new(), key: String::new(), types: Vec::new(), ask: false, from: Source::User(f) };
-            edit(w, &made);
-        }
-        Err(e) => w.say(e),
+    super::new_dialog::open(w, None);
+}
+
+/// Create: writes `text` into the Set file `f` and opens its tab; says so with Undo.
+pub(super) fn add_command(w: Ws, f: &Path, text: CmdText) -> Result<(), String> {
+    let name = text.name.clone();
+    let before = snapshot(&[f]);
+    if let Err(e) = store::put(f, None, &text) {
+        restore(w, before);
+        return Err(e);
     }
+    crate::commands::reload_now(w);
+    // A filter that would hide the new command goes.
+    let q = w.cmds.q.get_untracked().to_lowercase();
+    if !q.is_empty() && !name.to_lowercase().contains(&q) {
+        w.cmds.q.set(String::new());
+    }
+    // What an earlier command of this name left in a tab is not this one's.
+    forget(w, &name);
+    if let Some(c) = sets(w).into_iter().find(|s| s.file == f).and_then(|s| s.cmds.into_iter().find(|c| c.name == name)) {
+        edit(w, &c);
+    }
+    w.did(format!("Added /{name} · Undo {}", crate::kit::key_label("mod+z")), crate::commands::Undo::Made { files: before, name });
+    Ok(())
+}
+
+/// What the Commands tab of `name` holds: its form and what it printed.
+fn forget(w: Ws, name: &str) {
+    w.cmds.drafts.update(|m| {
+        m.remove(name);
+    });
+    w.cmds.runs.update(|m| {
+        m.remove(name);
+    });
+}
+
+/// Closes the Commands tab of a command that is gone.
+pub(super) fn close_tab(w: Ws, name: &str) {
+    crate::ws::close_page(w, &Page::Command(name.to_string()));
+    forget(w, name);
 }
 
 /// Delete: the command leaves its file (⌘Z puts it back); its tab closes.
@@ -181,13 +208,7 @@ pub(crate) fn try_delete(w: Ws, c: &TermCmd) -> Result<(), String> {
     let Some(f) = c.from.file().map(Path::to_path_buf) else { return Err(format!("/{} is built in: it cannot be deleted", c.name)) };
     let name = c.name.clone();
     try_change(w, &[&f], format!("Deleted /{name}"), || store::remove(&f, &name).map(|_| ()))?;
-    crate::ws::close_page(w, &Page::Command(name.clone()));
-    w.cmds.drafts.update(|m| {
-        m.remove(&name);
-    });
-    w.cmds.runs.update(|m| {
-        m.remove(&name);
-    });
+    close_tab(w, &name);
     Ok(())
 }
 
@@ -283,6 +304,11 @@ pub fn find(w: Ws, name: &str) -> Option<TermCmd> {
     crate::commands::all(w).into_iter().find(|c| c.name == name).or_else(|| sets(w).into_iter().flat_map(|s| s.cmds).find(|c| c.name == name))
 }
 
+/// This Project's folder, or why there is none yet.
+pub(super) fn project_root(w: Ws) -> Result<PathBuf, String> {
+    w.cmds.loaded().with_untracked(|l| l.root.clone()).ok_or_else(|| format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here()))
+}
+
 /// Use here: the Set is used in this Project too.
 pub fn use_here(w: Ws, set: &CmdSet) {
     if let Err(e) = try_use_here(w, set) {
@@ -292,7 +318,7 @@ pub fn use_here(w: Ws, set: &CmdSet) {
 
 /// [`use_here`], giving why it could not instead of saying it.
 pub(crate) fn try_use_here(w: Ws, set: &CmdSet) -> Result<(), String> {
-    let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return Err(format!("No Project here yet: open a log file from {} first", crate::kit::os_words::this_computer_lower_here())) };
+    let root = project_root(w)?;
     let mut p = set.projects.clone();
     if !p.contains(&root) {
         p.push(root);
@@ -306,8 +332,7 @@ pub fn remove_here(w: Ws, set: &CmdSet) {
     let Some(root) = w.cmds.loaded().with(|l| l.root.clone()) else { return };
     let p: Vec<PathBuf> = set.projects.iter().filter(|x| **x != root).cloned().collect();
     let f = set.file.clone();
-    w.cmds.set_menu.set(None);
-    change(w, &[&set.file], format!("{} is no longer in {}: + Add Set brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
+    change(w, &[&set.file], format!("{} is no longer in {}: Use a Set from another Project… brings it back", set.name, crate::commands::project_name(w)), || store::set_meta(&f, Some(&p), None));
 }
 
 /// Turns the Project `p` on or off for a named Set ("Used in").
@@ -341,14 +366,12 @@ pub fn flip_device(w: Ws, set: &CmdSet, d: &str) {
 /// Delete Set: its file goes, in every Project.
 pub fn delete_set(w: Ws, set: &CmdSet) {
     let f = set.file.clone();
-    w.cmds.set_menu.set(None);
     change(w, &[&set.file], format!("Deleted {} and its commands, in every Project", set.name), || std::fs::remove_file(&f).map_err(|e| e.to_string()));
 }
 
 /// Export file…: the Set's file, copied to Downloads.
 pub fn export_set(w: Ws, set: &CmdSet) {
     let to = crate::files::paths::downloads_dir().join(format!("{}.toml", set.name));
-    w.cmds.set_menu.set(None);
     match std::fs::read_to_string(&set.file).and_then(|t| std::fs::write(&to, t)) {
         Ok(()) => w.say(format!("Saved {}.toml to Downloads: a teammate drops it on their Commands dock", set.name)),
         Err(e) => {
@@ -360,7 +383,6 @@ pub fn export_set(w: Ws, set: &CmdSet) {
 
 /// Copy as text: the Set's file on the clipboard.
 pub fn copy_set(w: Ws, set: &CmdSet) {
-    w.cmds.set_menu.set(None);
     let _ = set_clipboard_text(std::fs::read_to_string(&set.file).unwrap_or_default());
     w.say(format!("Copied {}", set.name));
 }

@@ -716,7 +716,7 @@ fn result_menu(w: Ws, page: &str, sel: String, at: Point<Points>) {
 /// typed there runs as a command", with its line when the script has more
 /// than one. Only said to the author: the command still saves and runs
 /// (commands-review 17).
-fn shell_warnings(script: &str) -> View {
+pub(crate) fn shell_warnings(script: &str) -> View {
     let spec = args_for(script, "");
     let steps = script.lines().filter(|l| !l.trim().is_empty()).count();
     let mut list = view().test_id("cmd-shell-warn");
