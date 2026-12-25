@@ -330,6 +330,7 @@ pub(crate) fn row_list(w: Ws, kind: ListKind, hscroll_w: Signal<f32>) -> impl In
     // A drag that started in a row's gutter: heard here, as that row may scroll away.
     .on_touch(move |e: &nsh_core::TouchEvent| super::drag::touch(w, kind, row_h, e))
     .test_id(kind.test_id());
+    let list = super::fast_wheel::fast_wheel(list);
     if !main {
         // Its rows keyed by their lines as the Main View's (below), so the line read stays when
         // older ones leave (`Fp::rows_trimmed`). Room for the horizontal bar under the last row (`hbar_room`).
