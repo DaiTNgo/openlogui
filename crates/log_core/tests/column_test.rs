@@ -166,7 +166,7 @@ fn test_dynamic_column_width_formula() {
 fn column_header_never_truncates() {
     let font_size = Density::Compact.font_size();
     for col in PinnableColumn::ALL {
-        let label = log_core::text_metrics::header_label_width(col);
+        let label = log_core::column::header_label_width(col);
         // Empty column, and values shorter than the header.
         for chars in [0, 2] {
             let width = compute_column_width(col, chars, font_size, px(0.0));

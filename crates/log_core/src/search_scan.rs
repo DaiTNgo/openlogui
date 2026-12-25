@@ -1,6 +1,6 @@
 //! Scanning every row of a Log Space for Matches.
 
-use crate::line_test::LineTest;
+use crate::index::line_test::LineTest;
 use crate::row_set::RowSet;
 use crate::search::Compiled;
 use crate::space::Space;

@@ -43,7 +43,7 @@ static NOTHING_DECLARED: std::sync::LazyLock<HashMap<String, u64>> = std::sync::
 impl Room<'static> {
     /// The disk as it is, with no size known before.
     pub(crate) fn of_disk() -> Self {
-        Room { declared: &NOTHING_DECLARED, free: &crate::remote::estimate::free_bytes, floor: FREE_FLOOR, check_every: 8 << 20 }
+        Room { declared: &NOTHING_DECLARED, free: &crate::fs_util::free_bytes, floor: FREE_FLOOR, check_every: 8 << 20 }
     }
 }
 

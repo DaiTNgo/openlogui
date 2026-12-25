@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::live::source::{EarlierFile, EarlierStart};
-use crate::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use crate::breaks::BreakKind;
+use crate::live::{SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

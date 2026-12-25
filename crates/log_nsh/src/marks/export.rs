@@ -527,7 +527,7 @@ mod tests {
 
     fn shared() -> SharedSpace {
         use crate::spaces::timeline::{Reading, Space, SpaceFile};
-        let files = vec![SpaceFile::read("api.log".to_string(), "api.log".into(), log_core::space_view::ParsedFile::from_text(API))];
+        let files = vec![SpaceFile::read("api.log".to_string(), "api.log".into(), log_core::parsed_file::ParsedFile::from_text(API))];
         SharedSpace { id: 1, space: std::sync::Arc::new(Space::of_read("s".into(), files, Reading::default(), 4, 2)), part: None }
     }
 

@@ -404,7 +404,7 @@ mod tests {
     fn received(a: &str, b: &str, order: &[(usize, usize)]) -> SharedSpace {
         use crate::spaces::timeline::{Reading, Space, SpaceFile};
         use log_core::index::view_rows::{ViewRows, pack};
-        use log_core::space_view::ParsedFile;
+        use log_core::parsed_file::ParsedFile;
         let files = vec![SpaceFile::read("a.log".into(), "h:/a".into(), ParsedFile::from_text(a)), SpaceFile::read("b.log".into(), "h:/b".into(), ParsedFile::from_text(b))];
         let rows = ViewRows::Merged(order.iter().map(|&(f, l)| pack(f, l)).collect::<Vec<_>>().into());
         SharedSpace { id: 1, space: std::sync::Arc::new(Space::of_arrival_with("r".into(), files, rows, Reading::default(), vec![None, None], 4, 2)), part: None }

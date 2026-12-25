@@ -2,7 +2,7 @@
 //! does not elevate, and the Command Presets that write the text for the
 //! common log commands (journalctl, Docker, Kubernetes).
 
-use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime};
+use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatShape, LogcatTime};
 use serde::{Deserialize, Serialize};
 
 /// `'text'` with every quote inside made safe for a shell.

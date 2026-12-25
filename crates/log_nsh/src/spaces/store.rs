@@ -164,7 +164,7 @@ mod tests {
         (include_str!("../../../log_core/src/bookmarks.rs"), &["Saved"]),
         (include_str!("../../../log_core/src/log_format.rs"), &["FormatChoice"]),
         (include_str!("../../../log_core/src/row_order.rs"), &["RowOrder", "RotationNumbering"]),
-        (include_str!("../../../log_core/src/adb/advanced.rs"), &["LogcatAdvanced", "LogcatTime", "LogcatLayout"]),
+        (include_str!("../../../log_core/src/logcat.rs"), &["LogcatAdvanced", "LogcatTime", "LogcatLayout"]),
     ];
 
     /// The version and the names as they were last looked at.

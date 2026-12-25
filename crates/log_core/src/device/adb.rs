@@ -12,7 +12,8 @@ use super::remote::{PIPE_COLS, PIPE_ROWS, no_commands};
 use crate::adb::{self, AdbExec, AdbPlace, AdbServer, AdbSession, Found, Target};
 use crate::live::{LineSource, SourceHandle};
 use crate::adb::sync::{ListError, SyncEntry};
-use crate::remote::{ExecEvent, PresetFields, shell_quote};
+use crate::remote::ExecEvent;
+use crate::remote_command::{PresetFields, shell_quote};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -333,7 +334,7 @@ pub struct LogcatSpec {
     pub packages: Vec<String>,
     /// The Advanced options (filter on the device, time, layout, extra
     /// arguments); all defaults: a plain Logcat.
-    pub advanced: crate::adb::advanced::LogcatAdvanced,
+    pub advanced: crate::logcat::LogcatAdvanced,
 }
 
 /// The buffers a Logcat reads when none are chosen.
@@ -417,7 +418,7 @@ impl LogcatSpec {
     /// clearing the Filter cannot bring those lines back.
     pub fn notes(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if !crate::adb::advanced::LogcatShape::of(&self.advanced).date {
+        if !crate::logcat::LogcatShape::of(&self.advanced).date {
             out.push(NO_DATES_NOTE.to_string());
         }
         if self.advanced.filters_on_device() {
@@ -431,7 +432,7 @@ impl LogcatSpec {
     /// (the apps, a layout and a time other than the default come after the
     /// buffers, when set).
     pub fn now_reads(&self) -> String {
-        use crate::adb::advanced::{LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatLayout, LogcatTime};
         let mut text = format!("now reads {}", self.buffers_arg().split(',').collect::<Vec<_>>().join(", "));
         let apps = self.apps();
         if !apps.is_empty() {
@@ -465,7 +466,7 @@ pub const NO_DATES_NOTE: &str = "no dates on these lines: ordered by the time th
 /// What the device is asked to leave out, as typed: the filter specs, `--pid`,
 /// `-e` and the extra arguments (`OkHttp:D *:S --pid 4127`); empty when
 /// nothing is.
-pub fn device_filter_text(a: &crate::adb::advanced::LogcatAdvanced) -> String {
+pub fn device_filter_text(a: &crate::logcat::LogcatAdvanced) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !a.device_filter.trim().is_empty() {
         parts.push(a.device_filter.trim().to_string());
@@ -762,7 +763,7 @@ impl Follows for AdbRemote {
             }
             // Read once and ended: a Run of `logcat -L -d` of the same buffers and apps, never resumed.
             Follow::LastBoot(spec) => {
-                let command = crate::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
+                let command = crate::remote_command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps());
                 adb::AdbCommandSource { command, preset: None, restart_on_exit: false, name: spec.last_boot_name(&d.name), packages: spec.apps(), ..base }.spawn()
             }
             Follow::Tab(_) | Follow::UrlPattern(_) => return Err(format!("{} is not a browser: a tab's console is read from a Device Browser", d.name)),
@@ -1082,7 +1083,7 @@ mod tests {
 
     #[test]
     fn advanced_options_are_said_after_the_name_and_in_the_tooltip() {
-        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
         // All defaults: the names and tooltips it always had, no note.
         let plain = LogcatSpec::default();
         assert_eq!(plain.name("pixel-7"), "pixel-7:logcat");
@@ -1110,7 +1111,7 @@ mod tests {
 
     #[test]
     fn the_break_of_an_edited_logcat_says_what_it_reads_now() {
-        use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+        use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
         let filtered = LogcatSpec { advanced: LogcatAdvanced { device_filter: "OkHttp:D *:S".into(), ..Default::default() }, ..Default::default() };
         assert_eq!(filtered.now_reads(), "now reads main, system, crash · filtered on the device: OkHttp:D *:S");
         assert_eq!(LogcatSpec::default().now_reads(), "now reads main, system, crash");

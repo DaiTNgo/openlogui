@@ -7,13 +7,14 @@ mod guard;
 mod tests;
 
 use crate::follow::Follower;
-use log_core::agent_gate;
+use log_core::device::agent_gate;
 use log_core::device::{ConnEvent, Device, FileEntry, Follow, Kind, LogcatSpec, Remote, Router, Store, glob_picks, is_glob};
 use log_core::live::{SourceCommand, SourceStatus};
 use log_core::live_space::{LiveFile, LiveSpace, Limits};
 use log_core::log_format::{FormatChoice, LogFormat};
 use log_core::prefs::{self, Prefs};
-use log_core::remote::{Gate, MemorySecrets, command::LOGCAT_BUFFERS};
+use log_core::remote::{Gate, MemorySecrets};
+use log_core::remote_command::LOGCAT_BUFFERS;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

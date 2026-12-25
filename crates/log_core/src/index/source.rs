@@ -36,7 +36,7 @@ pub trait ByteSource: Send + Sync {
 
     /// The identity of the file read (its inode on Unix), when the source
     /// is a file and it can be told.
-    fn identity(&self) -> Option<crate::live::local::FileId> {
+    fn identity(&self) -> Option<crate::fs_util::FileId> {
         None
     }
 
@@ -130,8 +130,8 @@ impl ByteSource for DiskSource {
         self.with_file(|file| read_full_at(file, offset, buf))
     }
 
-    fn identity(&self) -> Option<crate::live::local::FileId> {
-        self.with_file(|file| Ok(crate::live::local::id_of_open(file, &file.metadata()?))).ok().flatten()
+    fn identity(&self) -> Option<crate::fs_util::FileId> {
+        self.with_file(|file| Ok(crate::fs_util::id_of_open(file, &file.metadata()?))).ok().flatten()
     }
 
     fn release(&self) {
@@ -319,7 +319,7 @@ impl ByteSource for ChainSource {
     }
 
     /// The newest Generation's: the file at the path.
-    fn identity(&self) -> Option<crate::live::local::FileId> {
+    fn identity(&self) -> Option<crate::fs_util::FileId> {
         self.parts.read().unwrap().last().and_then(|p| p.source.identity())
     }
 }

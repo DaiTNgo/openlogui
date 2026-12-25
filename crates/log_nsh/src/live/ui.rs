@@ -823,8 +823,8 @@ pub fn menu_items(w: Ws, t: Target, asks: crate::spaces::ask::Place, remove_spac
                     Follow::Command(c) => c.clone(),
                     Follow::Tab(url) => url.clone(),
                     Follow::UrlPattern(p) => p.clone(),
-                    Follow::LastBoot(spec) => log_core::remote::command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps()),
-                    Follow::Logcat(spec) => log_core::remote::PresetFields::Logcat { buffers: spec.buffers_arg(), lines: 1000, advanced: spec.advanced.clone() }.first_command().unwrap_or_default(),
+                    Follow::LastBoot(spec) => log_core::remote_command::logcat_last_boot_command(&spec.buffer_list(), &spec.apps()),
+                    Follow::Logcat(spec) => log_core::remote_command::PresetFields::Logcat { buffers: spec.buffers_arg(), lines: 1000, advanced: spec.advanced.clone() }.first_command().unwrap_or_default(),
                     Follow::File(_) | Follow::Terminal => label.clone(),
                 };
                 let _ = set_clipboard_text(text_.clone());

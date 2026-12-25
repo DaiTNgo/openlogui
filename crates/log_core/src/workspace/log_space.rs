@@ -9,7 +9,7 @@
 use crate::filter::FilterState;
 use crate::local_path::{self, PathStyle};
 use crate::palette::HighlightColor;
-use crate::remote::command::PresetFields;
+use crate::remote_command::PresetFields;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -392,7 +392,7 @@ pub struct LiveGlob {
 
 impl LiveGlob {
     pub(crate) fn path_of(&self, name: &str) -> String {
-        crate::remote::browse::join(&self.dir, name)
+        crate::device_path::join(&self.dir, name)
     }
 }
 

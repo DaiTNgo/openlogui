@@ -8,7 +8,7 @@ use crate::index::file::IndexedFile;
 use crate::index::indexing::IndexOptions;
 use crate::index::kept_records::KeptRecords;
 use crate::index::source::ByteSource as Bytes;
-use crate::live::BreakKind;
+use crate::breaks::BreakKind;
 use crate::live::SourceCommand;
 use crate::live::SourceEvent;
 use crate::live::SourceHandle;
@@ -19,7 +19,7 @@ use crate::remote::cache::RemoteCache;
 use crate::scope::LineKeeper;
 use crate::scope::ScopeTest;
 use crate::scope::SourceKind;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1131,7 +1131,7 @@ impl LiveFile {
                             log::info!("live file {} on {}: reconnected after {} tries", self.name, self.device, l.tries);
                             // A Logcat whose lines have no date cannot read on from the time of its last line.
                             let went_on = match &self.what {
-                                Follow::Logcat(spec) if !crate::adb::advanced::LogcatShape::of(&spec.advanced).date => "it reads from now on: lines in between may be missing",
+                                Follow::Logcat(spec) if !crate::logcat::LogcatShape::of(&spec.advanced).date => "it reads from now on: lines in between may be missing",
                                 _ => "it read on where it stopped",
                             };
                             self.breaks.insert(self.held(), format!("{} · connection lost {} — back {}; {went_on}", shown_device_here(&self.device), l.at, now()));
@@ -1330,7 +1330,7 @@ impl LiveFile {
 pub fn own_format(lib: &[crate::log_format::LogFormat], what: &Follow, name: &str) -> Option<crate::log_format::LogFormat> {
     if let Follow::Logcat(spec) = what {
         let layout = spec.advanced.layout;
-        if layout != crate::adb::advanced::LogcatLayout::default() && crate::formats::chosen_for(std::path::Path::new(LOGCAT_KEY)).is_none() {
+        if layout != crate::logcat::LogcatLayout::default() && crate::formats::chosen_for(std::path::Path::new(LOGCAT_KEY)).is_none() {
             return layout.format_id().and_then(|id| lib.iter().find(|f| f.id == id).cloned());
         }
     }

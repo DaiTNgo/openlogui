@@ -58,7 +58,7 @@ pub fn selection_span_quick(space: &Space, rows: &[usize]) -> Option<Option<Span
 mod tests {
     use super::*;
     use crate::spaces::timeline::SpaceFile;
-    use log_core::space_view::ParsedFile;
+    use log_core::parsed_file::ParsedFile;
 
     fn space(files: &[(&str, &str)]) -> Space {
         let files = files.iter().map(|(name, text)| SpaceFile::read(name.to_string(), name.into(), ParsedFile::from_text(text))).collect();

@@ -99,7 +99,7 @@ pub(crate) fn nonce() -> &'static str {
 }
 
 /// `s` as one shell word: in single quotes, a `'` as `'\''`.
-pub(crate) use log_core::remote::shell_quote as quote;
+pub(crate) use log_core::remote_command::shell_quote as quote;
 
 /// The first the shell is sent: no job control, no line editing, no history file, and a mark that
 /// says so. [`init_block`] waits for the mark: a Mac's terminal loses input past 1024 bytes that

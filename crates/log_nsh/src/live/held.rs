@@ -15,7 +15,8 @@ mod tests {
     use super::*;
     use log_core::device::Follow;
     use log_core::index::indexing::IndexOptions;
-    use log_core::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+    use log_core::breaks::BreakKind;
+    use log_core::live::{SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 
     fn lines(from: usize, to: usize) -> Vec<String> {
         (from..to).map(|i| format!("2026-12-08 10:00:{:02}.000 INFO api line {i}", i % 60)).collect()

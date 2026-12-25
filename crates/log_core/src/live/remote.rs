@@ -8,19 +8,21 @@
 //! every few seconds, and when the size shrinks); a smaller size is a
 //! truncation.
 
-use super::backward::{BackwardLines, cut_before_start};
-use super::line_time::newest_timestamp;
+use crate::stream_lines::backward::{BackwardLines, cut_before_start};
+use crate::stream_lines::line_time::newest_timestamp;
 use super::source::{
-    BreakKind, EarlierFile, EarlierStart, Inbox, LineSource, Outbox, ReadProgress, SourceCommand, SourceEvent,
-    SourceHandle, SourceStatus, remote_channels,
+    EarlierFile, EarlierStart, Inbox, LineSource, Outbox, ReadProgress, SourceCommand, SourceEvent, SourceHandle,
+    SourceStatus, remote_channels,
 };
-use super::splitter::LineSplitter;
+use crate::breaks::BreakKind;
+use crate::stream_lines::splitter::LineSplitter;
 use super::supervisor::{Served, SshConnector, Supervised, supervise, wait_for_command};
-use crate::remote::browse::{dirname, join};
-use crate::remote::compress::{AsyncBridge, decoder};
+use crate::device_path::{dirname, join};
+use crate::compress::{AsyncBridge, decoder};
 use crate::remote::rotated::{RotatedFile, list_rotated};
 use crate::remote::starting_time::resolve_start;
-use crate::remote::{RemoteHub, RemoteSession, ServerStore, shell_quote};
+use crate::remote::{RemoteHub, RemoteSession, ServerStore};
+use crate::remote_command::shell_quote;
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::fs::File;
@@ -665,7 +667,7 @@ impl RemoteFileSource {
                     break;
                 }
                 let text = buf.strip_suffix(b"\n").unwrap_or(&buf);
-                ring.push_back((super::splitter::decode_line(text), n as u32));
+                ring.push_back((crate::stream_lines::splitter::decode_line(text), n as u32));
                 if ring.len() > keep {
                     ring.pop_front();
                 }

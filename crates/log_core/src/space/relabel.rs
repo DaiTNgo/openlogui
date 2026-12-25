@@ -8,7 +8,7 @@ use super::space::{LINEAGE, Reading, Space};
 use crate::column::FieldMaxChars;
 use crate::index::indexing::IndexOptions;
 use crate::log_format::LogFormat;
-use crate::space_view::ParsedFile;
+use crate::parsed_file::ParsedFile;
 use crate::workspace::log_space::LogFile;
 use std::sync::{Arc, OnceLock};
 

@@ -2,7 +2,7 @@
 
 **Type:** task (moves, no behaviour change)
 
-**Status:** step 1 code done worktree-agent-aec74735c09e2f57b, tests not run; steps 2-4 open
+**Status:** steps 1-4 code done worktree-agent-afd42c2412adf0224, tests not run (stopped before any test ran)
 
 **Blocked by:** None. Includes `maintainability/05` as its step 2; unblocks `maintainability/06`.
 
@@ -32,8 +32,8 @@ Two causes:
 Target order, low to high: `model` and text helpers → `parser`, `log_format` → `index`, `filter_index` → `filter`, `search`, `scope`, `pattern` → `space_view`, `space` → I/O.
 
 - [x] The guard fails on a new pure → I/O edge and on a bigger cycle
-- [ ] No pure module imports an I/O module
-- [ ] `model` imports no module of `log_core` above it
+- [x] No pure module imports an I/O module
+- [x] `model` imports no module of `log_core` above it
 - [ ] Tests of the touched modules pass
 
 ## Step 1 done (2026-12-25)
@@ -43,3 +43,35 @@ Target order, low to high: `model` and text helpers → `parser`, `log_format` �
 The cycle is **36** modules, not 31: `core_deps.py` left out `line_test` for its name and stopped reading a file at its first tests, so it missed `scope` -> `hl_template` and `scope` -> `saved_scope_store` (`scope.rs`, `starting`). New in it: `hl_rule`, `hl_template`, `hl_template_store`, `line_test`, `saved_scope_store`. One more edge for step 3: `starting` could live in `saved_scope_store`.
 
 Proved by adding `model` -> `remote` (fails as I/O) and `units` -> `model` (fails, `units` joins the cycle); both taken out.
+
+## Steps 2 to 4 done (2026-12-25)
+
+Uses of I/O in pure modules: 12 files -> 0. Cycles: one of 36 modules -> one of 4 and one of 2. `model` uses only `breaks`, `clock`, `marker` and `text`.
+
+**Step 2** (`maintainability/05`):
+
+| What | From | To |
+|---|---|---|
+| The Logcat options (`LogcatLayout`, `STUDIO_FORMAT_ID`, ...) | `adb::advanced` | `logcat` |
+| `PresetFields`, `shell_quote`, the checks of a command | `remote::command`, `remote` | `remote_command` |
+| `FileId`, `id_of_*`, `is_rotated`, `is_unlinked`; `free_bytes` | `live::local`; `remote::estimate` | `fs_util` (what the OS says of a file; not `index`, which `live` does not need for it) |
+| `Compression`, `decoder`, `AsyncBridge` | `remote::compress` | `compress` |
+| `BreakKind`, `RestartKind`, `BreakMark` | `live::source`, `live::buffer` | `breaks` |
+| `dirname`, `join` | `remote::browse` | `device_path` |
+| `agent_gate` | the top | `device::agent_gate` (it is about Devices) |
+
+**Step 3**, one commit per edge: `pattern::of_space` -> `space::patterns`; the Column Header widths -> `column`; `has_timestamp` -> a method of `LogEntry`; `seconds`, `micros`, `arrival_text` -> `clock`; `LogEntry::from_event` -> `LogEvent::into_entry` in `parser`; `ParsedFile` and `FileEntries` -> `parsed_file`, below both `view_data` and `space_view` (and `formats`).
+
+**Step 4**: `scope::starting` -> `saved_scope_store`; `LineSource for IndexedFile` -> `space::patterns`; `line_test` -> `index::line_test`; `live::{splitter, line_time, backward}` -> `stream_lines`, which ended `live` <-> `remote`.
+
+**Shim kept:** `adb::advanced` is a `pub use` of `logcat`: `log_nsh` names it on 17 lines.
+
+### Edges left, and why
+
+- `filter`, `filter_index`, `index`, `scope`. Indexing drops the lines outside the Scope and fills the Filter's columns as it reads (`index` -> `scope::ScopeTest`, `filter_index::FilterIndex`); a Scope is made of Filter conditions (`scope` -> `filter`); the Filter reads its columns through the files' indexes (`filter` -> `filter_index::ViewIndexRead` -> `index::indexing::Indexed`). No single move ends it: it needs a trait for the test of a line, or `filter` and `filter_index` cut in two (the test of a value below `index`, the reading of a view above).
+- `hl_template` <-> `hl_template_store`. `SpaceHighlights` takes the store in most of its methods, the store keeps `Template`. `SpaceHighlights` in a file of its own above the store would end it; it is not in the wrong place, and about 14 lines of `log_nsh` name it, so it was left.
+
+### Not proven
+
+- No test has run on this work. `log_core` without its unit tests compiled at the last move (`9006237c`); its unit tests, `log_mcp` and `log_nsh` have not been compiled since the moves.
+- `BreakMark` is never made anywhere: the marks kept by `index` and `ParsedFile` are always empty. Left as it was (a removal, not a move).

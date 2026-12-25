@@ -10,6 +10,7 @@ pub mod file;
 pub mod handles;
 pub mod indexing;
 pub mod line_index;
+pub(crate) mod line_test;
 pub mod meta;
 pub mod kept_records;
 pub mod records;
@@ -176,7 +177,7 @@ impl FileIndex {
         self.lines.skip(head);
         for (record, len) in records.iter().zip(lens) {
             self.lines.push(len);
-            self.meta.push(RawMeta { record: Some(record.kind), ..RawMeta::of_entry(&LogEntry::from_event(record_event(0, record))) });
+            self.meta.push(RawMeta { record: Some(record.kind), ..RawMeta::of_entry(&record_event(0, record).into_entry()) });
         }
     }
 
@@ -251,7 +252,7 @@ fn raw_meta(line: &Cow<'_, str>, records: Option<&[Record]>, format: Option<&Com
         Some(records) => otlp_event(0, records, line),
         None => parse_line_with(0, line, format),
     };
-    let entry = LogEntry::from_event(event);
+    let entry = event.into_entry();
     RawMeta { not_utf8: matches!(line, Cow::Owned(_)), ..RawMeta::of_entry(&entry) }
 }
 

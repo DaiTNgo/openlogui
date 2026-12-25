@@ -5,9 +5,11 @@
 //! the old one or the new one.
 //!
 //! Also where the OS keeps the user's things: the home folder, the user's
-//! name and the app's data folder.
+//! name and the app's data folder. And what the OS says of a file and a disk:
+//! which file it is ([`FileId`]), whether it still has a name, the free bytes.
 
 use std::collections::HashSet;
+use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -124,6 +126,127 @@ fn user_name_from(get: &dyn Fn(&str) -> Option<std::ffi::OsString>, windows: boo
     get("USER")
         .or_else(|| if windows { get("USERNAME") } else { None })
         .map(|name| name.to_string_lossy().into_owned())
+}
+
+/// Identity of a file: its inode on Unix; on Windows its volume serial number
+/// and file index (the creation time is no identity there: a file created
+/// within ~15 s of another's rename inherits its creation time).
+pub(crate) type FileId = u128;
+
+#[cfg(unix)]
+pub(crate) fn id_of_open(_file: &File, meta: &std::fs::Metadata) -> Option<FileId> {
+    Some(std::os::unix::fs::MetadataExt::ino(meta) as FileId)
+}
+
+/// The identity of whatever `path` names now; `None` when that cannot be told.
+#[cfg(unix)]
+pub(crate) fn id_of_path(_path: &Path, meta: &std::fs::Metadata) -> Option<FileId> {
+    Some(std::os::unix::fs::MetadataExt::ino(meta) as FileId)
+}
+
+#[cfg(windows)]
+pub(crate) fn id_of_open(file: &File, _meta: &std::fs::Metadata) -> Option<FileId> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+    // SAFETY: the handle is valid for the life of `file`; the struct is plain data.
+    unsafe {
+        let mut info: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+        if GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) == 0 {
+            return None;
+        }
+        Some(
+            (FileId::from(info.dwVolumeSerialNumber) << 64)
+                | (FileId::from(info.nFileIndexHigh) << 32)
+                | FileId::from(info.nFileIndexLow),
+        )
+    }
+}
+
+/// std opens files with full sharing on Windows, so this does not block a rename.
+#[cfg(windows)]
+pub(crate) fn id_of_path(path: &Path, meta: &std::fs::Metadata) -> Option<FileId> {
+    let file = File::open(path).ok()?;
+    id_of_open(&file, meta)
+}
+
+/// Whether the file at the path is another file than the one open. Only two
+/// known, different identities say so: an unreadable identity is unknown,
+/// and unknown never equals (or differs from) anything, so no false rotation
+/// is reported. The size checks still catch a truncation or a swap that
+/// shrinks the file.
+pub(crate) fn is_rotated(open: Option<FileId>, at_path: Option<FileId>) -> bool {
+    matches!((open, at_path), (Some(a), Some(b)) if a != b)
+}
+
+/// Whether the open file has no name left on disk (`fstat` says no link):
+/// it was deleted or written over by a rename, not renamed itself.
+#[cfg(unix)]
+pub(crate) fn is_unlinked(file: &File) -> bool {
+    file.metadata().is_ok_and(|m| std::os::unix::fs::MetadataExt::nlink(&m) == 0)
+}
+
+/// Windows tells no link count through std: the handle's standard info does.
+/// A file deleted while open is delete-pending (it keeps its name until the
+/// last handle closes) unless POSIX delete semantics removed the name at
+/// once (no link left): either way it has no name to come back to.
+#[cfg(windows)]
+pub(crate) fn is_unlinked(file: &File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileStandardInfo, GetFileInformationByHandleEx, FILE_STANDARD_INFO,
+    };
+    // SAFETY: the handle is valid for the life of `file`; the struct is plain
+    // data, and the size given is its own.
+    unsafe {
+        let mut info: FILE_STANDARD_INFO = std::mem::zeroed();
+        let ok = GetFileInformationByHandleEx(
+            file.as_raw_handle() as _,
+            FileStandardInfo,
+            (&mut info as *mut FILE_STANDARD_INFO).cast(),
+            std::mem::size_of::<FILE_STANDARD_INFO>() as u32,
+        );
+        ok != 0 && (info.DeletePending != 0 || info.NumberOfLinks == 0)
+    }
+}
+
+/// Free bytes on the disk that holds `dir`, when the system can tell: the
+/// bytes available to this user. `None` when the call fails, so the caller
+/// never refuses on a guess.
+pub fn free_bytes(dir: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+        // SAFETY: an all-zero `statvfs` is a valid value of the plain C struct.
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `c` is NUL-terminated and `st` is valid for writes; both
+        // outlive the call.
+        if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+            return None;
+        }
+        #[allow(clippy::unnecessary_cast)] // the field widths differ by platform
+        Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let mut free_to_caller = 0u64;
+        // SAFETY: `wide` is NUL-terminated and outlives the call; the
+        // out-pointers are valid (or null, which the API allows) for its duration.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_to_caller, std::ptr::null_mut(), std::ptr::null_mut())
+        };
+        (ok != 0).then_some(free_to_caller)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = dir;
+        None
+    }
 }
 
 #[cfg(test)]
@@ -286,5 +409,49 @@ mod tests {
         assert_eq!(saved.len(), 1000);
         assert!(saved.iter().all(|&b| b == saved[0]), "one writer's bytes, whole");
         assert!(temps(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn the_disk_of_a_folder_has_some_free_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let free = free_bytes(dir.path());
+        if cfg!(any(unix, windows)) {
+            assert!(free.expect("free space is readable here") > 0);
+        }
+    }
+
+    #[test]
+    fn a_folder_that_is_not_there_has_no_known_free_space() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(free_bytes(&dir.path().join("missing").join("deeper")), None);
+    }
+
+    #[test]
+    fn two_different_known_identities_are_a_rotation() {
+        assert!(is_rotated(Some(1), Some(2)));
+        assert!(!is_rotated(Some(7), Some(7)));
+    }
+
+    #[test]
+    fn an_unknown_identity_is_never_a_rotation_nor_equal_to_another_unknown() {
+        assert!(!is_rotated(None, None));
+        assert!(!is_rotated(None, Some(3)));
+        assert!(!is_rotated(Some(3), None));
+    }
+
+    /// Renamed away: the open file keeps a name. Deleted: it has none. The
+    /// same answer on every platform (Windows: delete-pending or no link).
+    #[test]
+    fn unlinked_only_when_the_open_file_lost_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.log");
+        std::fs::write(&path, "a\n").unwrap();
+        let file = File::open(&path).unwrap();
+        assert!(!is_unlinked(&file));
+        let moved = dir.path().join("app.log.1");
+        std::fs::rename(&path, &moved).unwrap();
+        assert!(!is_unlinked(&file), "renamed away is not unlinked");
+        std::fs::remove_file(&moved).unwrap();
+        assert!(is_unlinked(&file), "deleted while open is unlinked");
     }
 }

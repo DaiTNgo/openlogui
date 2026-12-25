@@ -5,7 +5,7 @@
 //!
 //! What an agent never does here: change a Device's "Agents may use this
 //! Device" box (no argument sets it, and every save goes through
-//! `log_core::agent_gate::device_change_allowed`), or reach a Device it may not use.
+//! `log_core::device::agent_gate::device_change_allowed`), or reach a Device it may not use.
 //! Connect, Disconnect and Transfer need Allow devices (`needs`) and name
 //! their Device in `device` (`device_arg`), which the MCP layer gives to
 //! `mcp::gate` (it calls [`agent_gate`]); run by an agent, they check it again themselves. Add and
@@ -133,10 +133,10 @@ pub(crate) fn device_of(cx: &Ctx) -> Result<Device, String> {
 /// command on this computer (`mcp::gate::gate` calls it).
 pub(crate) fn agent_gate(w: Ws, device: Option<&str>) -> Result<(), String> {
     let p = w.set.prefs().get_untracked();
-    w.dev.list.with_untracked(|l| log_core::agent_gate::check_devices(&p, device, l))?;
+    w.dev.list.with_untracked(|l| log_core::device::agent_gate::check_devices(&p, device, l))?;
     if let Some(name) = device {
         let connected = w.dev.rt_of(name).conn == Conn::On;
-        w.dev.list.with_untracked(|l| log_core::agent_gate::command_refusal(l, name, connected))?;
+        w.dev.list.with_untracked(|l| log_core::device::agent_gate::command_refusal(l, name, connected))?;
     }
     Ok(())
 }
@@ -265,7 +265,7 @@ pub(crate) fn save_device(w: Ws, old_name: &str, d: &Device, agent: bool) -> Res
 pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, from: Option<&str>) -> Result<(), String> {
     let old = w.dev.get(old_name);
     if agent {
-        log_core::agent_gate::device_change_allowed(old.as_ref(), d)?;
+        log_core::device::agent_gate::device_change_allowed(old.as_ref(), d)?;
     }
     let renamed = old.is_some() && d.name != old_name;
     if renamed {

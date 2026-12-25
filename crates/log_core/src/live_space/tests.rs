@@ -7,7 +7,8 @@ use crate::space::Space;
 use crate::device::Follow;
 use crate::index::indexing::IndexOptions;
 use crate::live::source::EarlierFile;
-use crate::live::{BreakKind, SourceCommand, SourceEvent, SourceHandle, SourceStatus};
+use crate::breaks::BreakKind;
+use crate::live::{SourceCommand, SourceEvent, SourceHandle, SourceStatus};
 use crate::row_order::RowOrder;
 use crate::scope::SourceKind;
 use std::collections::BTreeMap;
@@ -1780,7 +1781,7 @@ fn lost_and_back(spec: crate::device::LogcatSpec) -> String {
 
 #[test]
 fn a_logcat_with_no_dates_says_it_reads_from_now_on_after_a_lost_connection() {
-    use crate::adb::advanced::{LogcatAdvanced, LogcatLayout, LogcatTime};
+    use crate::logcat::{LogcatAdvanced, LogcatLayout, LogcatTime};
     let with = |advanced| crate::device::LogcatSpec { advanced, ..Default::default() };
     for advanced in [
         LogcatAdvanced { layout: LogcatLayout::Brief, ..Default::default() },
@@ -1799,7 +1800,7 @@ fn a_logcat_with_no_dates_says_it_reads_from_now_on_after_a_lost_connection() {
 
 #[test]
 fn editing_a_logcat_leaves_a_break_with_what_it_reads_now() {
-    use crate::adb::advanced::LogcatAdvanced;
+    use crate::logcat::LogcatAdvanced;
     let (f, tx, _rx) = logcat_fake(crate::device::LogcatSpec::default());
     let mut s = LiveSpace::new("pixel-7".into(), Limits::default());
     s.add(f);

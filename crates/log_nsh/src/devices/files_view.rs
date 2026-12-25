@@ -161,7 +161,7 @@ pub fn keep_both_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 
 /// The command Open in Shell types: `cd` to `dir`, then Enter.
 pub fn cd_line(dir: &str) -> String {
-    format!("cd {}\r", log_core::remote::shell_quote(dir))
+    format!("cd {}\r", log_core::remote_command::shell_quote(dir))
 }
 
 /// A folder on this computer free to be made in `to`: `name`, else `name (1)`, …
@@ -291,6 +291,6 @@ mod tests {
     #[test]
     fn paths_are_quoted_for_the_shell() {
         assert_eq!(cd_line("/srv/my app/"), "cd '/srv/my app/'\r");
-        assert_eq!(log_core::remote::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
+        assert_eq!(log_core::remote_command::shell_quote("/tmp/it's"), r"'/tmp/it'\''s'");
     }
 }

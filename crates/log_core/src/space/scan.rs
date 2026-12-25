@@ -1,7 +1,7 @@
 //! Scanning rows of a Space straight from the byte source, for Search, with progress and cancel.
 
 use super::space::Space;
-use crate::line_test::LineTest;
+use crate::index::line_test::LineTest;
 
 impl Space {
     /// Scans `range` of rows directly via `ByteSource` + `LineIndex`, without

@@ -4,27 +4,22 @@
 /// The name a Logcat's lines go by: a fake Device's file, and the key of its Log Format.
 pub const LOGCAT_KEY: &str = "logcat";
 
-pub mod backward;
 pub mod browser_console;
-pub mod buffer;
 pub mod command;
 pub mod health;
-pub mod line_time;
 pub mod local;
 pub mod remote;
 pub mod resume;
 pub mod source;
 pub mod sources;
-pub mod splitter;
 pub(crate) mod supervisor;
 
-pub(crate) use buffer::BreakMark;
 pub use browser_console::{BrowserConsoleSource, BrowserFollow, LatestUrl, TabClaims};
 pub use command::RemoteCommandSource;
 pub use local::LocalFileSource;
 pub use remote::RemoteFileSource;
 pub use source::{
-    BreakKind, LineSource, LOCAL_POLL_INTERVAL, RestartKind, SourceCommand, SourceEvent, SourceHandle,
+    LineSource, LOCAL_POLL_INTERVAL, SourceCommand, SourceEvent, SourceHandle,
     SourceStatus, StatusTone, StreamMask, clock_text,
 };
 

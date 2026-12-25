@@ -14,7 +14,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use super::shell;
 use super::sync;
 use super::wire::AdbServer;
-use crate::remote::shell_quote;
+use crate::remote_command::shell_quote;
 
 /// Bytes of the APK written to the socket at a time (also the progress step).
 const CHUNK: usize = 64 * 1024;
