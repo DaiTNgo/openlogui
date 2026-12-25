@@ -373,8 +373,13 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
 
 /// A command's menu (its ⋯ and a right click on its row): Run…, then the list of its tab's ⋯.
 fn cmd_popup(w: Ws, c: &TermCmd) {
+    let _ = popup_menu(menu_items(w, c));
+}
+
+/// The items of that menu, which the Command's tab has too.
+pub(super) fn menu_items(w: Ws, c: &TermCmd) -> Vec<MenuItem> {
     let run = c.clone();
     let mut items = vec![MenuItem::new("Run…").on_select(move || run_in_tab(w, &run, shown_device(w))), MenuItem::separator()];
     items.extend(cmd_menu::items(w, c));
-    let _ = popup_menu(items);
+    items
 }

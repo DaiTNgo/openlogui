@@ -7,8 +7,9 @@
 //! green dot. A one-file space is that one row; a space of several files has
 //! a chevron, the only thing that collapses or expands it, and its files one
 //! level below, each with its Device in faint text. A click on the space's
-//! row opens its tab (or shows the one it has), its files merged; a click on
-//! a file opens its File View, a tab of its own. A right-click, or the ⋯ of a
+//! row shows its tab, its files merged, and a click on a file its File View;
+//! with no tab yet they open in the Preview Tab, which the next one takes
+//! (ADR-0056), and a double click keeps the tab. A right-click, or the ⋯ of a
 //! hovered row, shows what can be done to it (`actions`). A space's row
 //! can be dragged up or down to put the Log Space elsewhere in the list; a
 //! file of a space of several can be dragged onto another file to put it
@@ -307,7 +308,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
             .on_press(move || {
                 // The user's tab of it shows (opened if it has Agent Tabs only); no group leads the window now.
                 crate::spaces::agent_groups::follow_off(w);
-                crate::live::open_entry::open_entry(w, id, None)
+                crate::live::open_entry::look_at(w, id, None)
             })
             .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::Space(id)));
         let me = element_ref();
@@ -373,7 +374,7 @@ fn spaces_tree(w: Ws, tree: Tree) -> View {
                         .drag_preview(space_preview(Lucide::File, preview_name))
                         .on_press(move || {
                             crate::spaces::agent_groups::follow_off(w);
-                            crate::live::open_entry::open_entry(w, id, Some(i))
+                            crate::live::open_entry::look_at(w, id, Some(i))
                         })
                         .on_context_menu(move |_: &ContextMenuEvent| crate::shell::space_menu::popup_actions(w, Target::File(id, i))),
                 );

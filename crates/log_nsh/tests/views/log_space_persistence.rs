@@ -100,6 +100,8 @@ fn log_spaces_and_tabs_come_back_after_a_restart() {
     // whose tab is closed; "auth", shown, with a Search.
     open(&mut app, &root.join("pay/*.log").display().to_string());
     wait_for_text(&mut app, "label:5 lines");
+    // Twice: kept, not the Preview Tab.
+    app.press("id:space-1-file-1").unwrap();
     app.press("id:space-1-file-1").unwrap();
     app.wait(Duration::from_millis(500)).unwrap();
     let file_view = texts(&app);

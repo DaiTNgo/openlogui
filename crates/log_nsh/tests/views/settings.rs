@@ -1128,3 +1128,40 @@ fn the_pages_say_little_about_themselves() {
     retype(&mut app, "id:settings-search", "window");
     assert!(!says(&app, "Settings of every page"), "{:?}", texts(&app));
 }
+
+/// Close All Tabs asks about each Log Format not saved, one after the other; Cancel keeps that one only.
+#[test]
+fn closing_all_tabs_asks_about_each_format_not_saved() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut app = app();
+    app.press("id:log-format").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Log Format settings…").unwrap();
+    settle(&mut app, 400);
+    app.type_text("id:format-template", " ").unwrap();
+    settle(&mut app, 200);
+    app.press_key("mod+,").unwrap();
+    settle(&mut app, 400);
+    app.press("id:set-page-formats").unwrap();
+    settle(&mut app, 300);
+    app.press("id:format-new").unwrap();
+    settle(&mut app, 400);
+    app.type_text("id:format-template", "x").unwrap();
+    settle(&mut app, 200);
+    let asked = |app: &Headless| texts(app).into_iter().find(|x| x.contains("has changes that are not saved."));
+    app.right_click("id:tab-page-format-Spring Boot").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Close All Tabs").unwrap();
+    settle(&mut app, 400);
+    let first = asked(&app).expect("the first is asked about");
+    app.press("id:ask-cancel").unwrap();
+    settle(&mut app, 400);
+    let second = asked(&app).expect("then the second");
+    assert_ne!(first, second);
+    app.press("id:ask-discard").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(asked(&app), None);
+    assert!(app.screen().count("id:tab-page-format-Spring Boot").unwrap() > 0, "Cancel kept it: {:?}", texts(&app));
+    assert_eq!(app.screen().count("id:tab-page-settings").unwrap(), 0, "the others closed");
+}

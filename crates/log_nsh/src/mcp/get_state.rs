@@ -15,7 +15,7 @@ use log_core::hl_template_store as templates;
 use crate::mcp::target::{Who, enter, resolve, tab_id};
 use log_core::prefs::{self, Kind as PrefKind, MCP_CONTROL, MCP_DEVICES, MCP_SERVER};
 use crate::spaces::entry::SpaceKind;
-use crate::ws::{GroupId, LeftPanel, Page, Panel, ViewId, Ws};
+use crate::ws::{GroupId, LeftPanel, Page, Panel, StripTab, ViewId, Ws};
 use log_core::filter::FilterPass;
 use log_core::scope::Scope;
 use serde_json::{Value, json};
@@ -183,12 +183,13 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
     };
     let all_tabs = w.tabs.get_untracked();
     let shown_i = if page.is_none() { crate::spaces::show::shown_tab(w) } else { None };
+    let preview = w.preview.tab().get_untracked();
     // The user's tabs: their place among the user's tabs (`tab`).
     let tabs: Vec<Value> = all_tabs
         .iter()
         .enumerate()
         .filter(|(_, t)| t.is_user())
-        .map(|(i, t)| json!({ "space": t.space, "file": file_name(t.space, t.part), "pinned": t.pinned, "shown": shown_i == Some(i), "watch": t.watch }))
+        .map(|(i, t)| json!({ "space": t.space, "file": file_name(t.space, t.part), "pinned": t.pinned, "preview": preview == Some(StripTab::Log(t.space, t.part)), "shown": shown_i == Some(i), "watch": t.watch }))
         .collect();
     let groups: Vec<Value> = w.groups.list().with_untracked(|v| {
         v.iter()

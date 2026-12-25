@@ -64,6 +64,11 @@ fn current(w: Ws, d: &Draft) -> Option<TermCmd> {
     command_at(w, d.file.as_deref(), &d.name)
 }
 
+/// The menu of the tab of `page`: the one of its row in the dock (none once its command is gone).
+pub(crate) fn menu_items(w: Ws, page: &str) -> Vec<MenuItem> {
+    untracked(|| draft(w, page).and_then(|d| current(w, &d))).map_or_else(Vec::new, |c| super::dock::menu_items(w, &c))
+}
+
 /// The fields keep their own text: the files read again do not build them anew
 /// (the cursor stays), unless another program or ⌘Z changed the command. Under the head, the view the tab is on: the form, or
 /// what the command printed when it ran from here ([`result_body`]).

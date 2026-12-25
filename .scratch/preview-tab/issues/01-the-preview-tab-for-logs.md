@@ -1,6 +1,6 @@
 # 01: The Preview Tab, for logs
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: none
 
@@ -29,15 +29,24 @@ Blocked by: none
 
 **Docs:** an ADR with the PRD's decisions, "Preview Tab" in `CONTEXT.md` (and in Log Space, File View and Pinned Tab where they speak of tabs), the spec `log-space`, and the italic name in `docs/design-system.md`.
 
-- [ ] Three Static Log Spaces pressed one after another: one tab, in the same place, showing the third
-- [ ] Each way to keep it works; the next press then opens a new preview and the kept one stays
-- [ ] A press on a row whose tab is kept shows it and leaves the Preview Tab alone
+- [x] Three Static Log Spaces pressed one after another: one tab, in the same place, showing the third
+- [x] Each way to keep it works; the next press then opens a new preview and the kept one stays
+- [x] A press on a row whose tab is kept shows it and leaves the Preview Tab alone
 - [ ] Open Files, a drop, Recent Opens and the Command Palette open kept tabs
-- [ ] A Live Log Space opens kept and reads on while others are looked at
-- [ ] A replace in a dragged strip keeps the place
-- [ ] A slow read overtaken by another press leaves one preview, the last pressed
-- [ ] An Agent Tab of the replaced Log Space keeps its lines
-- [ ] After a restart the preview is still one; an old `spaces.json` opens with every tab kept
+- [x] A Live Log Space opens kept and reads on while others are looked at
+- [x] A replace in a dragged strip keeps the place
+- [x] A slow read overtaken by another press leaves one preview, the last pressed
+- [x] An Agent Tab of the replaced Log Space keeps its lines
+- [x] After a restart the preview is still one; an old `spaces.json` opens with every tab kept
 - [ ] Turning italic to upright does not cut the name
-- [ ] Measured and written below: big log A, then B, then A again, before and after this change
-- [ ] Tests of `views` that open tabs from the dock pass or are changed on purpose (`log_space_tabs`, `spaces_sidebar`, `tab_drag_order`, `tab_strip_reveal`, `log_space_persistence`)
+- [x] Measured and written below: big log A, then B, then A again, before and after this change
+- [x] Tests of `views` that open tabs from the dock pass or are changed on purpose (`log_space_tabs`, `spaces_sidebar`, `tab_drag_order`, `tab_strip_reveal`, `log_space_persistence`)
+
+## Comments
+
+- Built as `ws/preview.rs` (the state), `spaces/show.rs` `activate` (the replace) and `live/open_entry.rs` `look_at` (the press). ADR-0056.
+- Double clicks are told by `ws::pressed_twice` (the same row or tab, within 500 ms): the first press draws the strip and the dock again, and the framework counts the clicks of one view. A tab closed between the two presses makes the second a first one.
+- A double click before the lines are read takes the place of the Preview Tab and is kept, the same as when they come between the two presses.
+- Tests that opened two tabs with one press each in the dock now press twice: `log_space_persistence`, `tab_drag_order`.
+- Not checked by itself: a drop, Recent Opens and the Palette (they call `open_entry` or `open_logs`, which open kept; Open Files is tested), and how the name looks as it turns upright.
+- Measured (`tests/perf/preview_tab_cost.rs`, test build, headless, two logs of 3,000,000 lines and 214 MB, indexed before): back to A after B, first line and whole count in 29 ms with tabs kept (as before this change), 49 ms with the Preview Tab, where A is read again from its saved index. With 300,000 lines: 28 ms and 42 ms. The first read of a file, before it has an index, is not in these numbers.

@@ -546,6 +546,18 @@ impl SpaceEntry {
         self.same_fields(o) && self.scope == o.scope
     }
 
+    /// A copy to tell whether the user changed the Log Space itself: without its views and Bookmarks, which
+    /// the window holds while it shows.
+    pub(crate) fn for_work(&self) -> Self {
+        SpaceEntry { view: ViewState::default(), part_views: BTreeMap::new(), bookmarks: Vec::new(), compare_start: None, ..self.clone() }
+    }
+
+    /// Whether closing the tab of `part` would lose work: a Search, a second Focus Tab or a Find.
+    pub fn holds_session(&self, part: Option<usize>) -> bool {
+        let v = self.view_of(part);
+        !v.query.is_empty() || v.focus_tabs.len() > 1 || v.focus_tabs.iter().any(|t| !t.find.is_empty())
+    }
+
     /// Every field but `loaded` and `scope`. Taken apart so a new field is not left out.
     fn same_fields(&self, o: &Self) -> bool {
         let SpaceEntry { id, name, kind, sources, names, file_order, view, part_views, highlights, bookmarks, format, file_formats, live_file_formats, file_formats_kept, made_by, clock_offsets, raw_time, row_order, rotation_numbering, compare_start, scope: _, name_by_hand, loaded: _ } = self;
@@ -867,6 +879,9 @@ pub struct SpacesFile {
     /// Compare tabs come after the others (also a file written before it).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tab_order: Vec<KeptTab>,
+    /// The Preview Tab, one of `tabs`. None: every tab is kept (also a file written before it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<KeptTab>,
     /// What a version 1 file held: the Project's Highlight Rules, one list
     /// for every Log Space. Read to be moved ([`SpacesFile::migrate_highlights`],
     /// which leaves this empty), never written.
@@ -890,7 +905,7 @@ thread_local! {
 
 impl SpacesFile {
     pub fn empty() -> Self {
-        SpacesFile { version: SPACES_VERSION, spaces: Vec::new(), tabs: Vec::new(), active: None, compares: Vec::new(), tab_order: Vec::new(), rules: Vec::new() }
+        SpacesFile { version: SPACES_VERSION, spaces: Vec::new(), tabs: Vec::new(), active: None, compares: Vec::new(), tab_order: Vec::new(), preview: None, rules: Vec::new() }
     }
 
     /// The biggest Highlight Rule id any Log Space holds in a list of its own
@@ -930,7 +945,8 @@ impl SpacesFile {
         let compares = w.cmp.specs().get_untracked();
         // `tabs` alone says the order of the Log Spaces' tabs.
         let tab_order = if compares.is_empty() { Vec::new() } else { w.tab_order.with_untracked(|v| v.iter().filter_map(KeptTab::of).collect()) };
-        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares, tab_order, rules: Vec::new() }
+        let preview = w.preview.tab().get_untracked().filter(|p| tabs.iter().any(|t| *p == StripTab::Log(t.space, t.part))).and_then(|p| KeptTab::of(&p));
+        SpacesFile { version: SPACES_VERSION, spaces, tabs, active, compares, tab_order, preview, rules: Vec::new() }
     }
 
     pub fn to_json(&self) -> String {
@@ -1383,7 +1399,7 @@ mod tests {
         let mut e = SpaceEntry::new(3, "auth".into(), SpaceKind::Static, ViewState::default());
         e.sources = vec![SourceSpec::Local("/x/auth.log".into())];
         e.names = vec!["auth.log".into()];
-        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: vec![TabRef::user(3, None)], active: Some(0), compares: Vec::new(), tab_order: Vec::new(), rules: Vec::new() };
+        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: vec![TabRef::user(3, None)], active: Some(0), compares: Vec::new(), tab_order: Vec::new(), preview: None, rules: Vec::new() };
         let v: serde_json::Value = serde_json::from_str(&f.to_json()).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort();
@@ -1405,7 +1421,7 @@ mod tests {
         e.compare_start = Some(StartKeyword { text: "START checkout".into(), regex: false });
         let side = |run| CompareSide { space: 3, keyword: StartKeyword { text: "START checkout".into(), regex: true }, run };
         let spec = CompareSpec { id: 7, left: side(1), right: side(2) };
-        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: Vec::new(), active: None, compares: vec![spec.clone()], tab_order: vec![KeptTab::Compare(7), KeptTab::Log(3, None)], rules: Vec::new() };
+        let f = SpacesFile { version: SPACES_VERSION, spaces: vec![e], tabs: Vec::new(), active: None, compares: vec![spec.clone()], tab_order: vec![KeptTab::Compare(7), KeptTab::Log(3, None)], preview: None, rules: Vec::new() };
         let back = SpacesFile::from_json(&f.to_json()).unwrap();
         assert_eq!(back, f);
         assert_eq!(back.compares[0].right.run, 2);

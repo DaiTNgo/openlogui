@@ -71,6 +71,7 @@ mod patterns_all_values;
 mod patterns_columns;
 mod patterns_details;
 mod patterns_head;
+mod preview_tab;
 mod patterns_hover;
 mod patterns_peek;
 mod patterns_narrow;

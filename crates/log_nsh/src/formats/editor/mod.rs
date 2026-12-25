@@ -22,7 +22,7 @@ pub(crate) use telemetry::TelState;
 use telemetry::{preview_tel, tel_label, telemetry_section};
 
 
-pub use form::{FormatState, Origin, open, new_format, ask_before_close, users, Apply};
+pub use form::{FormatState, Origin, open, new_format, ask_before_close, asks, users, Apply};
 pub(crate) use form::open_from;
 use form::{ASIDE_W, BLOCK_GAP, FIELD_COL_W, LINE_NO_W, MAIN_MAX_W, MAIN_PB, MAIN_PX, READ_ON_W, SAVE_MIN_W, STATE_W, SWATCH, TOP_H, close_now, count_files, draft, edit, file_uses, origin_of, revert};
 pub(crate) use agent::{EDIT_FORMAT_ARGS, NEW_ARGS, PREVIEW_ARGS, SET_READER_ARGS, edit_format, format_facts, new_format_cmd, plugins_json, preview_cmd, set_reader_cmd};

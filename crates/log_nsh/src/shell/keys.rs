@@ -52,6 +52,17 @@ fn stops_now(w: Ws) -> Vec<Stop> {
     w.tabs.with_untracked(|t| stops(user, t, &groups))
 }
 
+/// Shows the user's tab `t`, as a press on it does.
+pub(super) fn show_tab(w: Ws, t: &StripTab) {
+    let s = match t {
+        StripTab::Page(p) => Some(Stop::Page(p.clone())),
+        log => w.tabs.with_untracked(|v| super::tab_order::place_of(v, log)).map(Stop::Log),
+    };
+    if let Some(s) = s {
+        show(w, s);
+    }
+}
+
 /// Shows `s`, as a press on its tab does.
 fn show(w: Ws, s: Stop) {
     match s {

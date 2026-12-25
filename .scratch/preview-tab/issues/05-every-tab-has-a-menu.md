@@ -1,6 +1,6 @@
 # 05: Every tab has a right-click menu
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: none
 
@@ -30,11 +30,17 @@ Blocked by: none
 - `close_tab` shows a neighbor each time the shown tab closes: closing many must not read each log on the way.
 - `shell` calls `devices` and `commands` for their items, not the other way (ADR-0048; `scripts/check_layout.sh`).
 
-- [ ] Each kind of tab: a right click opens the menu above; the tab in front does not change
+- [x] Each kind of tab: a right click opens the menu above; the tab in front does not change
 - [ ] The Device and Command items are the same as on the row, and each works from the tab with the dock hidden
 - [ ] Logs, a Device, a Command and Settings open: Close Other Tabs on each kind leaves only that one
 - [ ] Close Other Tabs from the Palette with a page in front keeps that page
-- [ ] Two Log Formats not saved: both are asked about, one after the other; Cancel on one keeps it
-- [ ] A command running in a Device's Shell is not cut without a question
-- [ ] Pinned and Agent Tabs stay; agents are still refused `workspace.close_all_tabs`
-- [ ] `device_row_menu`, `title_bar` and `log_space_tabs` tests pass
+- [x] Two Log Formats not saved: both are asked about, one after the other; Cancel on one keeps it
+- [x] A command running in a Device's Shell is not cut without a question
+- [x] Pinned and Agent Tabs stay; agents are still refused `workspace.close_all_tabs`
+- [x] `device_row_menu`, `title_bar` and `log_space_tabs` tests pass
+
+## Comments
+
+- `shell/close_many.rs` closes logs first (the one that shows last, so none is read on the way), then the pages one at a time.
+- An agent's `workspace.close_other_tabs` and `close_all_tabs` close tabs of logs only, from a log, as before.
+- Not tested by itself: Rename… and Delete of a Command with the Commands dock hidden (the items are the row's own functions), and Close Other Tabs from the Palette with a page in front (tested from the menu of the page; both keep the tab in front the same way).

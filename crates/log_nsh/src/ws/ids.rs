@@ -127,6 +127,7 @@ pub fn set_tab_order(w: Ws, order: Vec<StripTab>) {
 /// order. In one `batch` with the change of `Ws::tabs`.
 pub fn tab_order_without_file(w: Ws, space: u64, gone: usize) {
     w.tab_order.update(|v| *v = std::mem::take(v).into_iter().filter_map(|t| t.without_file(space, gone)).collect());
+    super::set_preview(w, w.preview.tab().get_untracked().and_then(|t| t.without_file(space, gone)));
 }
 
 /// A panel of the right dock: one shows at a time, picked by the buttons of the dock's footer.

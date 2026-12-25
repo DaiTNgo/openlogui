@@ -26,9 +26,12 @@ fn leave_view(w: Ws) {
 /// Log Space has none (an Agent Tab on it does not count): the user's tab
 /// of its Log Space now shows it. From an Agent Tab, the user's view was
 /// kept when that tab showed (`show_view`): it is only put back.
+/// Asked for as a preview (`ws::wish_preview`), a new tab is the Preview Tab
+/// and takes the place of the one before.
 pub fn activate(w: Ws, sp: Option<SharedSpace>) {
     note_tab_shown(w);
     let Ws { file: _, selected, list, .. } = w;
+    let mut replaced = None;
     let scroll_to_top = batch(|| {
         let from_agent = !w.shown.get_untracked().is_user();
         if from_agent {
@@ -56,13 +59,33 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
         // Log Space's after the user's tabs (the Agent Groups' come last).
         if let Some((id, part)) = arriving {
             let mut tabs = w.tabs.get_untracked();
+            let key = StripTab::Log(id, part);
+            let asked = take_wish(w, &key);
+            let old = if asked.is_some() { replaceable(w, &tabs) } else { None };
             if !tabs.iter().any(|t| t.is_user() && t.space == id && t.part == part) {
-                let at = match tabs.iter().rposition(|t| t.is_user() && t.space == id) {
-                    Some(i) => i + 1,
-                    None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
-                };
-                tabs.insert(at, TabRef::user(id, part));
+                if let Some(at) = old {
+                    let gone = std::mem::replace(&mut tabs[at], TabRef::user(id, part));
+                    let was = StripTab::Log(gone.space, gone.part);
+                    // In its place in the dragged order too.
+                    let order = w.tab_order.get_untracked();
+                    if order.contains(&was) {
+                        set_tab_order(w, order.into_iter().map(|t| if t == was { key.clone() } else { t }).collect());
+                    }
+                    replaced = Some((gone.space, gone.part));
+                } else {
+                    let at = match tabs.iter().rposition(|t| t.is_user() && t.space == id) {
+                        Some(i) => i + 1,
+                        None => tabs.iter().position(|t| !t.is_user()).unwrap_or(tabs.len()),
+                    };
+                    tabs.insert(at, TabRef::user(id, part));
+                }
                 crate::spaces::set_tabs(w, tabs);
+                if asked == Some(Asked::Preview) {
+                    set_preview(w, Some(key));
+                } else if replaced.is_some() || w.preview.tab().with_untracked(|p| p.as_ref() == Some(&key)) {
+                    // Closed as the preview, opened again to stay.
+                    set_preview(w, None);
+                }
             }
         }
         crate::spaces::set_stats(w, sp.as_ref().map(|s| s.space.stats.clone()));
@@ -73,9 +96,33 @@ pub fn activate(w: Ws, sp: Option<SharedSpace>) {
         w.marks.clear_selection();
         true
     });
+    if let Some((id, part)) = replaced {
+        let_go_replaced(w, id, part);
+    }
     if scroll_to_top {
         list.scroll_to_index(0, percentage(0.0), px(0.0), false);
         schedule_save(w);
+    }
+}
+
+/// The place in `tabs` of the Preview Tab, if the next one may take it. One that would lose a Search or a
+/// Focus Tab stays, kept (the Effect of `shell::keep_worked` has kept it by then; this is the last look).
+fn replaceable(w: Ws, tabs: &[TabRef]) -> Option<usize> {
+    let StripTab::Log(id, part) = w.preview.tab().get_untracked()? else { return None };
+    let at = tabs.iter().position(|t| t.is_user() && !t.pinned && t.space == id && t.part == part)?;
+    let free = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).is_some_and(|e| e.kind == SpaceKind::Static && !e.holds_session(part)));
+    free.then_some(at)
+}
+
+/// The tab of the Log Space `id` (its file `part`) was replaced: what closing it lets go of (`view::tabs::close_tab`).
+fn let_go_replaced(w: Ws, id: u64, part: Option<usize>) {
+    crate::spaces::update_entries(w, |v| {
+        if let Some(e) = v.iter_mut().find(|e| e.id == id) {
+            e.forget_session(part);
+        }
+    });
+    if !w.tabs.with_untracked(|v| v.iter().any(|t| t.space == id)) {
+        let_go_lines(w, id);
     }
 }
 

@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast; which tab is the Preview Tab. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -9,12 +9,14 @@
 //! panels shown), [`toast`] (the status bar's note) and [`undo`] (⌘Z).
 
 mod ids;
+mod preview;
 mod toast;
 mod undo;
 
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
 pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripTab, ViewId, close_page, rename_page, set_tab_order, show_page, tab_order_without_file};
+pub(crate) use preview::{Asked, Preview, PressedOn, keep_tab, open_kept, overtaken, pressed_twice, set_preview, take_wish, wish_preview, wished};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
 
@@ -95,6 +97,8 @@ pub struct Ws {
     /// `shell::tab_order`). Kept across restarts for the tabs that come back (`SpacesFile::tab_order`). Written in `ws/ids.rs` only.
     pub tab_order: Signal<Vec<StripTab>>,
     pub page: Signal<Option<Page>>,
+    /// The Preview Tab, if there is one (`ws/preview.rs`).
+    pub preview: Preview,
     /// The Compare tabs: their two sides, what they worked out, and the picker.
     pub cmp: crate::compare::Compares,
     /// The Device whose tab shows (None: a Log Space or another page). A memo,
@@ -103,6 +107,8 @@ pub struct Ws {
     pub shown_dev: Memo<Option<String>>,
     /// The Log Spaces sidebar: hover and drop targets.
     pub sb: crate::shell::left_dock::Sidebar,
+    /// Close Other Tabs and Close All Tabs: the pages still to close.
+    pub closing: crate::shell::close_many::Closing,
     /// Search: its Matches (for the view, the ruler and the Focus Pane) and its error.
     pub search: crate::search::Search,
     /// The Filter (the right dock's panel) and what it worked out.
@@ -201,6 +207,7 @@ impl Ws {
             tab_reveal: sp.tab_reveal(),
             pages: signal(Vec::new()),
             tab_order: signal(Vec::new()),
+            preview: Preview::new(),
             cmp: crate::compare::Compares::new(),
             page,
             shown_dev: computed(move || match page.get() {
@@ -208,6 +215,7 @@ impl Ws {
                 _ => None,
             }),
             sb: crate::shell::left_dock::Sidebar::new(),
+            closing: crate::shell::close_many::Closing::new(),
             search: crate::search::Search::new(),
             filter: crate::filter::Filter::new(),
             hl: crate::highlight::Highlights::new(),

@@ -23,6 +23,7 @@ mod flood_interactions;
 mod live_batch_ui_work;
 mod live_keep_place_flood;
 mod live_row_redraws;
+mod preview_tab_cost;
 mod row_redraws;
 mod ruler_cost;
 mod ruler_late_lines;

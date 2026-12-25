@@ -56,14 +56,15 @@ pub fn close_tab(w: Ws, i: usize) {
     let_go_unless_tabbed(w, t.space);
 }
 
-/// Close Other Tabs: every tab of the user's but `keep` and the pinned
+/// Close Other Tabs as an agent runs it (the user's closes pages too: `shell::close_many`): every
+/// Log Space's tab of the user's but `keep` and the pinned
 /// ones (the Agent Groups' tabs close with their group).
 pub fn close_other_tabs(w: Ws, keep: usize) {
     let Some(k) = w.tabs.with_untracked(|v| v.get(keep).copied()) else { return };
     close_tabs_where(w, move |t| t.is_user() && *t != k && !t.pinned);
 }
 
-/// Close All Tabs: every tab of the user's but the pinned ones.
+/// Close All Tabs as an agent runs it: every Log Space's tab of the user's but the pinned ones.
 pub fn close_all_tabs(w: Ws) {
     close_tabs_where(w, |t| t.is_user() && !t.pinned);
 }

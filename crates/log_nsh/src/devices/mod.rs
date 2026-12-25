@@ -86,5 +86,5 @@ pub(crate) use shell::{attach_term, clear_shell, shell_input, shell_text, shell_
 use shell::{focus_term, say, say_after_program, term_api, write_term};
 pub(crate) use paste::{paste_ask, paste_clipboard, send_text};
 pub(crate) use delete_ask::delete_popover;
-pub(crate) use ending::{End, From as EndFrom, checking as checking_shell, end_shell, ending_ask, ending_at, shell_asked};
-pub(crate) use actions::{add_device, copy_address, import_ssh_config, quick_connect, quick_save, remove, row_menu};
+pub(crate) use ending::{End, From as EndFrom, asks_to_close, checking as checking_shell, end_shell, ending_ask, ending_at, shell_asked};
+pub(crate) use actions::{add_device, copy_address, import_ssh_config, menu_items, quick_connect, quick_save, remove, row_menu};

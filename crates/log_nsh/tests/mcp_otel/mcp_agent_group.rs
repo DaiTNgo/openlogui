@@ -581,3 +581,39 @@ fn an_agent_does_not_cut_a_command_in_the_users_shell() {
     assert_eq!(r["closed"], "user", "{r}");
     until(&mut app, "closed", |a| !shows(a, tab));
 }
+
+/// The Preview Tab: `get_state` names it, and a log it let go of keeps its lines for the Agent Tab on it.
+#[test]
+fn an_agent_tab_keeps_the_lines_of_a_preview_replaced() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let port = free_port();
+    seed(port, true, false);
+    let (mut app, _) = app();
+    let c = Client::new(port);
+    app.press("id:open-files").unwrap();
+    settle(&mut app, 200);
+    app.type_text("id:pk-input", &dir().join("logs/gw.log").display().to_string()).unwrap();
+    settle(&mut app, 200);
+    app.submit("id:pk-input").unwrap();
+    settle(&mut app, 1500);
+    let state = c.call(&mut app, "get_state", json!({})).unwrap();
+    let ids: Vec<u64> = state["spaces"].as_array().unwrap().iter().map(|s| s["id"].as_u64().unwrap()).collect();
+    assert_eq!(ids.len(), 2, "{state}");
+    assert!(state["tabs"].as_array().unwrap().iter().all(|t| t["preview"] == false), "{state}");
+    for id in &ids {
+        app.press(&format!("id:close-tab-{id}")).unwrap();
+        settle(&mut app, 200);
+    }
+    app.press(&format!("id:space-{}", ids[0])).unwrap();
+    settle(&mut app, 1000);
+    let code = c.call(&mut app, "open_group", json!({ "name": "Claude Code" })).unwrap()["group"].as_str().unwrap().to_string();
+    let tab = c.call(&mut app, "open_tab", json!({ "group": code, "space": ids[0] })).unwrap()["tab"].as_str().unwrap().to_string();
+    app.press(&format!("id:space-{}", ids[1])).unwrap();
+    settle(&mut app, 1000);
+    let state = c.call(&mut app, "get_state", json!({})).unwrap();
+    let tabs = state["tabs"].as_array().unwrap();
+    assert_eq!((tabs.len(), &tabs[0]["space"], &tabs[0]["preview"]), (1, &json!(ids[1]), &json!(true)), "{state}");
+    let out = c.call(&mut app, "run_command", json!({ "id": "navigate.next_error", "target": tab, "group": code })).unwrap();
+    assert_eq!(out["view"]["selected_row"], 3, "its lines are still there: {out}");
+}

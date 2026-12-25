@@ -163,6 +163,11 @@ pub(crate) fn checking(w: Ws, name: &str) -> bool {
     ending(w, name).is_some_and(|e| e.runs.is_none())
 }
 
+/// Whether the tab of `name` stays for an answer: what its Shell runs, or changes not uploaded. Tracked.
+pub(crate) fn asks_to_close(w: Ws, name: &str) -> bool {
+    w.dev.rt.with(|m| m.get(name).is_some_and(|rt| rt.ending.is_some() || !rt.edit_asks.is_empty()))
+}
+
 /// Whether the user is being asked about the command that runs.
 pub(crate) fn shell_asked(w: Ws, name: &str) -> bool {
     untracked(|| asked(w, name)).is_some()

@@ -3,7 +3,7 @@
 
 use crate::spaces::entry::{SpaceEntry, SpacesFile, save_now, schedule_save};
 use crate::spaces::store;
-use crate::ws::Ws;
+use crate::ws::{StripTab, Ws};
 use nsh_core::prelude::*;
 
 /// Puts back the Log Spaces and tabs of `f`, none read (Dormant). The tab
@@ -18,6 +18,8 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     // The Compare tabs come back as they were left, each read when shown.
     crate::compare::restore(w, f.compares);
     super::tab_order::restore(w, f.tab_order.into_iter().map(|t| t.strip_tab()).collect());
+    let open = |t: &StripTab| w.tabs.with_untracked(|v| v.iter().any(|x| *t == StripTab::Log(x.space, x.part)));
+    crate::ws::set_preview(w, f.preview.map(|t| t.strip_tab()).filter(open));
     if let (true, Some(i)) = (show, f.active) {
         crate::view::tabs::activate_tab(w, i);
     }
@@ -97,6 +99,7 @@ pub fn install(w: Ws, show_active: bool) {
         w.tabs.with(|_| ());
         w.cmp.specs().with(|_| ());
         w.tab_order.with(|_| ());
+        w.preview.tab().with(|_| ());
         // Which view is shown (not `w.file`: a Live batch writes it).
         w.shown_key.get();
         // (Not Search or the Focus Tabs: `spaces.json` does not keep them.)

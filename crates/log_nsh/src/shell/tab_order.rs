@@ -102,6 +102,8 @@ pub(super) fn move_tab(w: Ws, from: &StripTab, at: &DropAt) {
     let mut mine = mine.into_iter();
     let sorted: Vec<TabRef> = tabs.iter().map(|t| if t.is_user() { mine.next().unwrap_or(*t) } else { *t }).collect();
     batch(|| {
+        // Put somewhere by hand: it stays.
+        keep_tab(w, from);
         if sorted != tabs {
             crate::spaces::set_tabs(w, sorted);
         }
