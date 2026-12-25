@@ -1,5 +1,5 @@
 //! Terminal — the Device Terminal's shell (Bottom View Terminal, Log Terminal).
-//! Belongs here: the Terminal's own shell on a Device (`shell`), the one-off shell step a command runs (`exec`), its app-owned input, how its prompt and lines read, how many lines a console keeps (`lines`).
+//! Belongs here: the Terminal's own shell on a Device (`shell`), the one-off shell step a command runs (`exec`), its app-owned input, how its prompt and lines read, how many lines a console keeps (`lines`), `!` lines as a step of a command (`step`).
 //! Not here: the console and its `/` and `!` lines → `live/`; a Device's connection → `devices/`; Commands tabs and the files they are read from → `commands/`.
 //!
 //! The Terminal of a log tab (⌃`) is a console in the manner of an agent CLI
@@ -17,7 +17,9 @@ pub(crate) mod input;
 mod ansi;
 mod lines;
 mod state;
+mod step;
 
 pub(crate) use ansi::ansi_text;
 pub(crate) use lines::{Said, keep};
-pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, prompt_dir, prompt_name, shell_device, step_in};
+pub(crate) use state::{Kind, NO_DEVICE, PREFIX, as_input, is_terminal_command, prompt_dir, prompt_name, shell_device};
+pub(crate) use step::{Ran, joinable, step_of};
