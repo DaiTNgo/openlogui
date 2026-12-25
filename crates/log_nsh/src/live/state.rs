@@ -133,6 +133,12 @@ pub(crate) fn scope_counts(id: u64) -> Option<(u64, u64, Vec<log_core::scope::So
     read_space(id, |ls| (ls.held_outside(), ls.dropped(), ls.source_kinds()))
 }
 
+/// The new lines each file of the Live Log Space `id` has waiting while Paused, in [`Info::files`]' order
+/// (not in `Info`: nothing on screen shows them by file).
+pub(crate) fn waiting_by_file(id: u64) -> Vec<usize> {
+    read_space(id, |ls| ls.files.iter().map(|f| f.waiting).collect()).unwrap_or_default()
+}
+
 /// Changes what the Live Log Space `id` shows of its files' sign-ins only:
 /// not what a build is made of.
 pub(super) fn sign_ins<T>(id: u64, f: impl FnOnce(&mut LiveSpace) -> T) -> Option<T> {

@@ -11,7 +11,13 @@ pub fn open_entry(w: Ws, id: u64, part: Option<usize>) {
     if loaded || kind != SpaceKind::Live {
         return crate::spaces::open::open_static_entry(w, id, part);
     }
-    crate::live::reopen(w, id);
+    if !crate::live::reopen(w, id) {
+        // The tab that showed closed (this one was to take its place): nothing shows.
+        if w.file.with_untracked(|f| f.is_some()) && crate::spaces::show::shown_tab(w).is_none() {
+            crate::spaces::show::activate(w, None);
+        }
+        return;
+    }
     // A File View shows its file again once the space reads (a Live Glob's files come later).
     if let Some(i) = part.filter(|_| crate::spaces::show::loaded_space_untracked(w, id).is_some()) {
         crate::spaces::actions::show_file(w, id, i);

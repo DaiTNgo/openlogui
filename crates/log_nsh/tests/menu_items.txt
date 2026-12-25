@@ -110,12 +110,12 @@ user: the clipboard is the user's; patterns.list gives the row <- focus/patterns
 patterns.focus patterns.unfocus <- focus/patterns/details.rs: label
 user: the clipboard is the user's; patterns.values gives the values <- focus/patterns/details.rs: "Copy value"
 
-patterns.list <- focus/patterns/head.rs: "Since this tab was opened"
-patterns.list <- focus/patterns/head.rs: "Since the last Break"
-patterns.list <- focus/patterns/head.rs: "Since the current line"
-patterns.list <- focus/patterns/head.rs: "At a time…"
-patterns.list <- focus/patterns/head.rs: label
-patterns.list <- focus/patterns/head.rs: "Clear"
+patterns.since <- focus/patterns/head.rs: "Since this tab was opened"
+patterns.since <- focus/patterns/head.rs: "Since the last Break"
+patterns.since <- focus/patterns/head.rs: "Since the current line"
+patterns.since <- focus/patterns/head.rs: "At a time…"
+patterns.since <- focus/patterns/head.rs: label
+patterns.since <- focus/patterns/head.rs: "Clear"
 
 focus_pane.bookmark_all <- focus/tabs.rs: "Bookmark all lines"
 focus_pane.save_lines <- focus/tabs.rs: "Export lines…"
@@ -140,6 +140,7 @@ highlight_template.pick <- highlight/panel.rs: format!("{}{}", if star { "★ " 
 highlight_template.only_here <- highlight/panel.rs: "Only this Log Space"
 highlight_template.save_as <- highlight/panel.rs: "Save as new template…"
 highlight_template.rename highlight_template.set_default highlight_template.delete <- highlight/panel.rs: format!("Manage templates of {name}…")
+# Copy all, Paste and Paste and replace all are also get_view_settings and apply_view_settings (`parts` highlights, `mode` add or replace).
 view_settings.copy_highlights <- highlight/panel.rs: "Copy all"
 highlight.add_rule <- highlight/panel.rs: "Paste"
 highlight.remove_rule highlight.add_rule <- highlight/panel.rs: "Paste and replace all"
@@ -248,15 +249,15 @@ listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
 
 live.watch <- shell/tab_bar.rs: "Watch"
 live.reconnect <- shell/tab_bar.rs: "Reconnect"
-workspace.close_tab <- shell/tab_bar.rs: "Close Tab"
+workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
 compare.new <- shell/tab_bar.rs: "Compare…"
-workspace.close_other_tabs <- shell/tab_bar.rs: "Close Other Tabs"
+workspace.close_other_tabs <- shell/tab_bar.rs: w.palette.named("Close Other Tabs", log_core::keymap::Command::CloseOtherTabs)
 user: how the user watches an agent <- shell/tab_bar.rs: "Follow agent"
 user: the Agent Group is closed by the user; an agent closes its own tabs (close_tab) <- shell/tab_bar.rs: "Close group"
 
 columns.hide <- view/grid/header.rs: "Hide column"
 columns.auto_fit_all <- view/grid/header.rs: "Auto-fit all columns"
-panel.columns <- view/grid/header.rs: "Columns…"
+panel.columns <- view/grid/header.rs: w.palette.named("Columns…", log_core::keymap::Command::ShowColumns)
 
 view_settings.copy_filter view_settings.copy_columns view_settings.copy_highlights view_settings.copy_scope view_settings.copy_search <- view/share.rs: format!("Copy {} as View Settings", part.label())
 view_settings.copy <- view/share.rs: "Copy View Settings…"

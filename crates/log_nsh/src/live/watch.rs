@@ -185,6 +185,10 @@ pub fn set_watch(w: Ws, i: usize, on: bool) -> Result<(), String> {
         if watching(w).len() >= WATCH_MAX {
             return Err(WATCH_FULL.into());
         }
+        // Read at once below: an agent needs its Devices' boxes.
+        if crate::spaces::show::loaded_space_untracked(w, t.space).is_none() {
+            super::agent_may_reopen(w, t.space)?;
+        }
     }
     crate::spaces::update_tabs(w, |v| {
         if let Some(t) = v.get_mut(i) {

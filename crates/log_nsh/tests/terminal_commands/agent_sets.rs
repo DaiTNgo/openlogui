@@ -44,7 +44,7 @@ fn an_agent_renames_a_command_and_undo_gives_the_name_back() {
     let out = agent(&mut app, "commands.rename", json!({ "name": "/deploy", "to": "/ship" })).unwrap();
     assert_eq!(out, json!({ "name": "ship", "was": "deploy" }));
     assert!(read(&mine).contains("name = \"ship\"") && read(&mine).contains("./deploy.sh"), "{}", read(&mine));
-    assert!(says(&app, "Renamed /deploy to /ship"), "{:?}", texts(&app));
+    assert!(says(&app, "test: Renamed /deploy to /ship"), "{:?}", texts(&app));
     press(&mut app, "undo");
     assert!(read(&mine).contains("name = \"deploy\"") && !read(&mine).contains("ship"), "{}", read(&mine));
 
@@ -67,7 +67,7 @@ fn an_agent_takes_a_set_out_of_this_project_and_undo_brings_it_back() {
     let out = agent(&mut app, "commands.remove_here", json!({ "set": "ops" })).unwrap();
     assert_eq!(out, json!({ "set": "ops", "here": false }));
     assert!(!read(&ops).contains(&here) && read(&ops).contains("name = \"restart\""), "{}", read(&ops));
-    assert!(says(&app, "ops is no longer in shop"), "{:?}", texts(&app));
+    assert!(says(&app, "test: ops is no longer in shop"), "{:?}", texts(&app));
     refused(&mut app, "commands.remove_here", json!({ "set": "ops" }), "is not used in shop");
     press(&mut app, "undo");
     assert_eq!(read(&ops), before);
@@ -94,7 +94,7 @@ fn an_agent_deletes_a_set_only_with_confirm_and_undo_brings_it_back() {
     let out = agent(&mut app, "commands.delete_set", json!({ "set": "ops", "confirm": true })).unwrap();
     assert_eq!(out, json!({ "deleted": "ops", "commands": 1 }));
     assert!(!ops.exists());
-    assert!(says(&app, "Deleted ops and its commands, in every Project"), "{:?}", texts(&app));
+    assert!(says(&app, "test: Deleted ops and its commands, in every Project"), "{:?}", texts(&app));
     press(&mut app, "undo");
     assert_eq!(read(&ops), before);
 
@@ -117,7 +117,7 @@ fn an_agent_exports_a_set_and_only_the_user_replaces_the_file() {
     let out = agent(&mut app, "commands.export_set", json!({ "set": "ops" })).unwrap();
     assert_eq!(out, json!({ "set": "ops", "path": saved.display().to_string() }));
     assert_eq!(read(&saved), ops);
-    assert!(says(&app, "Saved ops.toml to Downloads"), "{:?}", texts(&app));
+    assert!(says(&app, "test: Saved ops.toml to Downloads"), "{:?}", texts(&app));
 
     // A file of that name: left as it is for an agent, replaced by the user's Export file….
     std::fs::write(&saved, "theirs").unwrap();

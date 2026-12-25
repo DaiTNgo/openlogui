@@ -11,6 +11,8 @@ use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
+use log_nsh::mcp::view_testing as vt;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -200,6 +202,34 @@ impl Stream {
     fn up(&mut self, list: &str, rows: f32) {
         self.app.wheel(&format!("id:{list}"), point(Points(0.0), Points(-log_nsh::view::ROW_H * rows))).unwrap();
         self.wait(300);
+    }
+
+    /// Runs `f` on a runtime of its own while the app keeps going (as the MCP Server's handlers run).
+    fn off_ui<R: Send + 'static>(&mut self, f: impl Future<Output = R> + Send + 'static) -> R {
+        let t = std::thread::spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(f));
+        while !t.is_finished() {
+            self.wait(20);
+        }
+        t.join().unwrap()
+    }
+
+    /// The View `target` as `get_state` gives it.
+    fn view(&mut self, target: &str) -> Value {
+        let args = json!({ "target": target });
+        self.off_ui(vt::get_state(args)).unwrap()["view"].clone()
+    }
+
+    /// [`Stream::view`] of the user's tab once `done`.
+    fn view_when(&mut self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+        let mut last = Value::Null;
+        for _ in 0..80 {
+            last = self.view("user");
+            if done(&last) {
+                return last;
+            }
+            self.wait(50);
+        }
+        panic!("never: {what}: {last}");
     }
 
     fn copied(&mut self) -> Vec<Option<usize>> {
@@ -429,4 +459,30 @@ fn by_time_the_focus_stays_while_lines_come_in_above_it() {
         assert_eq!(s.focus().first().map(|r| (r.1, r.2)), Some((top, y)));
     }
     assert_eq!(s.held(), s.full() + 800);
+}
+
+/// `get_state` says of a Live tab what its status bar and Sources do (mcp-parity 02).
+#[test]
+fn an_agent_reads_follow_new_and_waiting_lines() {
+    let _serial = crate::serial();
+    vt::enable();
+    let mut s = Stream::start("agent");
+    let v = s.view_when("following", |v| v["follow"] == true);
+    assert_eq!((&v["live"]["files"][0]["held"], &v["live"]["files"][0]["waiting"]), (&v["rows"], &json!(0)), "{v}");
+    s.up("grid", 60.0);
+    s.grow(20);
+    let v = s.view_when("20 new lines below", |v| v["live"]["unseen"] == 20);
+    assert_eq!(v["follow"], false, "{v}");
+    // An Agent Tab in the background does not scroll: no Follow, no new lines of its own.
+    let space = s.off_ui(vt::shown_space()).unwrap();
+    let (group, _) = s.off_ui(vt::open_group(None)).unwrap();
+    let tab = s.off_ui(vt::open_group_tab(group, space)).unwrap();
+    let v = s.view(&tab.to_string());
+    assert!(v["paused"] == false && v["follow"].is_null() && v["live"].get("unseen").is_none(), "{v}");
+    // Paused: the lines that wait, by file too.
+    s.off_ui(vt::run_command(None, "live.pause", Value::Null)).unwrap();
+    s.grow(7);
+    let v = s.view_when("7 lines wait", |v| v["live"]["waiting"] == 7);
+    assert_eq!(v["live"]["files"][0]["waiting"], 7, "{v}");
+    assert!(v["live"]["paused_since"].is_string(), "{v}");
 }

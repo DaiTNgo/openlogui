@@ -3,10 +3,12 @@
 //! The tab numbers are Fixed Keys (`log_core::keymap`): ⌘1–⌘8 show that tab of the strip and
 //! ⌘9 the last, Alt+1–Alt+9 on Windows and Linux. ⌃Tab and ⌘B are Commands (`cmds.rs`).
 
+use crate::command::ctx::Ctx;
 use crate::spaces::entry::TabRef;
 use crate::ws::*;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
+use serde_json::Value;
 
 /// A tab of the strip: one of `Ws::tabs` by its place there, or a page's.
 #[derive(Clone, PartialEq, Debug)]
@@ -67,8 +69,10 @@ fn show(w: Ws, s: Stop) {
     }
 }
 
-/// Next Tab / Previous Tab: the one beside the tab shown, wrapping around.
-pub(super) fn step_tab(w: Ws, forward: bool) {
+/// Next Tab / Previous Tab: the one beside the tab shown, wrapping around. An agent is refused
+/// one that would connect again to a Device it may not use.
+pub(super) fn step_tab(cx: &Ctx, forward: bool) -> Result<Value, String> {
+    let w = cx.w;
     let all = stops_now(w);
     let shown = match w.page.get_untracked() {
         Some(p) => Some(Stop::Page(p)),
@@ -76,8 +80,14 @@ pub(super) fn step_tab(w: Ws, forward: bool) {
     };
     let at = shown.and_then(|s| all.iter().position(|x| *x == s));
     if let Some(s) = next_place(at, all.len(), forward).filter(|i| Some(*i) != at).and_then(|i| all.get(i).cloned()) {
+        if let Stop::Log(i) = s
+            && let Some(id) = w.tabs.with_untracked(|v| v.get(i).map(|t| t.space))
+        {
+            crate::live::space_group::gate_reopen(cx, id)?;
+        }
         show(w, s);
     }
+    Ok(Value::Null)
 }
 
 /// Tab `n` of the strip, from 1; 9 is the last one, however many there are.

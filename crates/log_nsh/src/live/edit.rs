@@ -155,7 +155,7 @@ fn is_spec(s: &SourceSpec, g: &GlobSpec) -> bool {
 }
 
 /// Whether `path` is in the folder `dir` and its name matches `pattern`.
-fn matches(dir: &str, pattern: &str, path: &str) -> bool {
+pub(super) fn matches(dir: &str, pattern: &str, path: &str) -> bool {
     device::dir_of(path) == dir && log_core::glob::Glob::new(pattern).is_match(&path[dir.len()..])
 }
 
@@ -219,6 +219,14 @@ pub(crate) fn keep_glob_files(w: Ws, id: u64, device: &str, pat: &str) {
             }
         }
     });
+}
+
+/// `entries` of the folder `dir` on `device` without the files the user took
+/// out of the Log Space `id`: a Live Glob does not bring those back.
+pub(super) fn without_taken_out(w: Ws, id: u64, device: &str, dir: &str, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
+    let out: Vec<String> = w.spaces.with_untracked(|v| v.iter().find(|e| e.id == id).map(|e| e.taken_out.iter().filter(|(d, _)| d == device).map(|(_, p)| p.clone()).collect()).unwrap_or_default());
+    entries.retain(|e| !out.iter().any(|p| p.strip_prefix(dir) == Some(e.name.as_str())));
+    entries
 }
 
 /// What a Live Glob `pat` opened again follows of `entries` (its folder
@@ -640,6 +648,8 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
                 Some(k) => e.sources[k] = now.clone(),
                 None => e.sources.push(now.clone()),
             }
+            // The dialog listed them as joining.
+            e.taken_out.retain(|(d, p)| *d != new.device || !brought.contains(p));
         }
     });
     // The old glob's watch ends; the new one watches unless it is stopped.

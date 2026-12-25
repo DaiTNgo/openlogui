@@ -5,6 +5,7 @@
 //! names listed here.
 
 use crate::settings::font_picker::{self, Family, Group};
+use log_core::files::archives::{self, Known};
 use log_core::prefs::{DATA_FONT, MCP_PORT};
 use crate::ws::Ws;
 use serde_json::{Value, json};
@@ -103,7 +104,10 @@ pub fn storage_settings(w: Ws) -> StorageSettings {
     w.set.prefs().with_untracked(|p| StorageSettings { index_cache_on: p.number(crate::files::index_cache::LIMIT_KEY) > 0, index_cache_limit_mb: p.number(crate::files::index_cache::LIMIT_KEY) })
 }
 
-/// The folders the app keeps on disk: Index Cache, the Archive Cache (what an Archive's entries unpacked to), Remote Copies and the remote live-log cache, each with its size and how many items it holds. Walks the folders (blocking).
+/// The most Archives `storage` lists.
+const ARCHIVES: usize = 50;
+
+/// What the app wrote on disk: the folders it keeps (Index Cache, the Archive Cache of an older version, Remote Copies and the remote live-log cache), each with its size and how many files it holds, and the Unpacked Files, which are the user's. Walks the folders (blocking).
 pub fn storage(s: &StorageSettings) -> Value {
     let cache = crate::files::paths::cache_dir();
     let part = |name: &str, root: std::path::PathBuf| {
@@ -115,7 +119,22 @@ pub fn storage(s: &StorageSettings) -> Value {
         "archive_cache": part("Archive Cache", log_core::archive_cache::root_in(&cache)),
         "remote_copies": part("Remote Copies", crate::files::paths::copies_root()),
         "remote_live_cache": part("Remote live-log cache", log_core::remote::cache::root_in(&cache)),
+        "unpacked_files": unpacked(&archives::known()),
     })
+}
+
+/// The Archives opened and where their Unpacked Files are, the last unpacked first: how many files
+/// are still there and their bytes (blocking). The app never deletes them (ADR-0028).
+fn unpacked(known: &[Known]) -> Value {
+    let list: Vec<Value> = known
+        .iter()
+        .take(ARCHIVES)
+        .map(|k| {
+            let there: Vec<u64> = k.files.iter().filter_map(|f| std::fs::metadata(f).ok()).filter(|m| m.is_file()).map(|m| m.len()).collect();
+            json!({ "archive": k.archive.display().to_string(), "folder": k.folder.display().to_string(), "files": there.len(), "gone": k.files.len() - there.len(), "bytes": there.iter().sum::<u64>() })
+        })
+        .collect();
+    json!({ "archives": known.len(), "list": list })
 }
 
 /// The bytes and the number of files under `root` (0, 0 when it is not there).
@@ -151,6 +170,19 @@ mod tests {
         assert_eq!(walk(&dir), (5, 2));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(walk(&dir), (0, 0));
+    }
+
+    #[test]
+    fn unpacked_files_count_what_is_still_there_and_the_list_is_cut() {
+        let dir = std::env::temp_dir().join(format!("nsh-unpacked-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.log"), b"123").unwrap();
+        let k = Known { archive: "/x/bundle.zip".into(), folder: dir.clone(), files: vec![dir.join("a.log"), dir.join("deleted.log")] };
+        let v = unpacked(&vec![k; ARCHIVES + 1]);
+        assert_eq!(v["archives"], json!(ARCHIVES + 1));
+        assert_eq!(v["list"].as_array().unwrap().len(), ARCHIVES);
+        assert_eq!(v["list"][0], json!({ "archive": "/x/bundle.zip", "folder": dir.display().to_string(), "files": 1, "gone": 1, "bytes": 3 }));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

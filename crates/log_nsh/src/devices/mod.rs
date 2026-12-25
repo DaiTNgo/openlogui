@@ -74,7 +74,7 @@ pub use conn::set_retry_wait;
 pub(crate) use dir_listing::{entries_json, list_dir};
 pub use nav::list;
 pub(crate) use nav::{go_back, go_forward, go_up, refresh};
-pub(crate) use transfers::{copies_dir, download, download_ended, download_targets, download_to, picked, picked_files, targets_numbered, upload, upload_to};
+pub(crate) use transfers::{download, download_ended, download_targets, download_to, picked, picked_files, targets_numbered, upload, upload_to};
 use transfers::{base, transfer};
 pub(crate) use follow::{LOGCAT_KEY, clear_ticks, copy_missing, copy_then, copy_targets, follow_sources, install, logcat_context, logcat_pressed, open_files, open_last_boot, open_logcat_settings, still_copying};
 pub(crate) use asks::{FollowIn, Request, ask, take_asks};
