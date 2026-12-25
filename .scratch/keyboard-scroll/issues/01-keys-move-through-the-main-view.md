@@ -52,3 +52,5 @@ Choices:
 - After the Focus Tab's lines were pressed, the keys do nothing until the Main View is pressed (02 gives them to the Focus Tab).
 
 Not done: no test that a step on 1,000,000 lines draws no more than a click (a step is the click's `ListKind::press` and at most one scroll). Not tried in the real window.
+
+Tests run 2026-12-25: `views` move_keys 3/3 and `live` live_trim pass, log_nsh lib and focus/follow/palette/keymap tests 724/725 (the one failure, the unlisted `Circle` icon, is not from this change and is fixed on main by 5d7b6242), log_core keymap 9/9. Fixed in the tests: a Focus Tab opens at its end, so they press lines it shows there; the Ctrl+Home/End test is built off macOS only (Keymap defaults follow the build system, so it has not run). Not tried in the real window.

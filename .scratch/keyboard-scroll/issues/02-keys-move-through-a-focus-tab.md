@@ -34,3 +34,5 @@ Choices:
 - At an end of the list the key only brings the Main View back to the line (no second press).
 
 Not sure of: the Focus Window test (where the headless harness sends keys once a second window is open, and whether `fp-msg-11` is found there); how soon the list reports its rows while a key is held. Not tried in the real window.
+
+Tests run 2026-12-25: `views` move_keys 3/3 and `live` live_trim pass, log_nsh lib and focus/follow/palette/keymap tests 724/725 (the one failure, the unlisted `Circle` icon, is not from this change and is fixed on main by 5d7b6242), log_core keymap 9/9. Fixed in the tests: a Focus Tab opens at its end, so they press lines it shows there; the Ctrl+Home/End test is built off macOS only (Keymap defaults follow the build system, so it has not run). Not tried in the real window.

@@ -41,3 +41,5 @@ The Keymap page and tooltips do not tell ⌥ + wheel on the ruler anywhere, so n
 
 **To check by hand:** ⌥ + a mouse wheel (5 times, still gliding); ⌥ pressed with the pointer at rest, then the first notch; ⌥ let go while another app is in front; the ruler's ⌥ + wheel; horizontal scroll; Windows and Linux (the line sizes 16 pt and `height^(2/3)` are copied from nsh, and change if nsh's do).
 
+
+Tests run 2026-12-25: the lib tests pass (the one failure there is an unrelated icon). The 5x distance itself is not tested: try it by hand.

@@ -130,21 +130,23 @@ fn in_a_focus_tab_the_keys_go_through_the_lines_it_lists() {
     app.press("id:fcol-level").unwrap();
     until(&mut app, "its values", |a| shows(a, "fval-level-error"));
     app.press("id:fval-level-error").unwrap();
-    // Every tenth line is an ERROR: lines 1, 11, …, 291.
+    // Every tenth line is an ERROR: lines 1, 11, …, 291. The tab opens at its end.
     if !shows(&app, "fp-find") {
         app.press("id:bottom-view").unwrap();
     }
-    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-11"));
+    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-41"));
     app.wait(Duration::from_millis(300)).unwrap();
 
-    app.press("id:fp-msg-11").unwrap();
+    app.press("id:fp-msg-41").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
-    assert_eq!(current(&app), Some(11));
-    assert_eq!(press(&mut app, "down"), Some(21), "the next listed line");
-    assert!(shows(&app, "row-20"), "the Main View shows it");
-    assert_eq!(press(&mut app, "up"), Some(11));
+    assert_eq!(current(&app), Some(41));
+    assert_eq!(press(&mut app, "down"), Some(51), "the next listed line");
+    assert!(shows(&app, "row-50"), "the Main View shows it");
+    assert_eq!(press(&mut app, "up"), Some(41));
+    assert_eq!(press(&mut app, "home"), Some(1));
+    assert!(shows(&app, "fp-row-1"), "in sight in the tab");
     let paged = press(&mut app, "pagedown").unwrap();
-    assert!(paged > 21 && paged % 10 == 1, "a page of listed lines: {paged}");
+    assert!(paged > 11 && paged % 10 == 1, "a page of listed lines: {paged}");
     assert_eq!(press(&mut app, "end"), Some(291));
     assert!(shows(&app, "fp-row-291"), "in sight in the tab");
     assert_eq!(press(&mut app, "down"), Some(291), "the last listed line stops it");
@@ -172,20 +174,22 @@ fn a_focus_tab_in_its_own_window_takes_the_keys() {
     if !shows(&app, "fp-find") {
         app.press("id:bottom-view").unwrap();
     }
-    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-11"));
+    until(&mut app, "the Focus Tab lists", |a| shows(a, "fp-msg-41"));
     app.right_click("id:focus-tab-1").unwrap();
     app.wait(Duration::from_millis(100)).unwrap();
     app.choose_menu_item("Open in new window").unwrap();
-    until(&mut app, "its window", |a| shows(a, "window-fp") && shows(a, "fp-msg-11"));
+    until(&mut app, "its window", |a| shows(a, "window-fp") && shows(a, "fp-msg-291"));
     app.wait(Duration::from_millis(300)).unwrap();
 
-    app.press("id:fp-msg-11").unwrap();
+    app.press("id:fp-msg-281").unwrap();
     app.wait(Duration::from_millis(200)).unwrap();
-    assert_eq!(press(&mut app, "down"), Some(21));
-    assert_eq!(press(&mut app, "end"), Some(291));
+    assert_eq!(press(&mut app, "down"), Some(291));
+    assert_eq!(press(&mut app, "up"), Some(281));
     let _ = std::fs::remove_dir_all(&root);
 }
 
+// The Keymap's defaults are those of the system it is built for, whatever the headless one says.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn off_macos_control_home_and_end_are_the_ends() {
     let _serial = crate::serial();
