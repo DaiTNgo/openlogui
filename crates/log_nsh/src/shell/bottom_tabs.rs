@@ -443,8 +443,10 @@ fn tab_of(label: impl IntoElement + 'static, id: String, open: bool, lit: impl F
         None => None,
     };
     // The open tab: the ground of what it shows, over the strip's line. Another: a
-    // shade darker under the pointer (lighter on a dark Theme), square like the tab.
-    t = if open { t.bg(theme().background).mb(px(-1.0)) } else { t.hover(|s| s.bg(colors::hovered(theme().sidebar))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
+    // shade darker under the pointer (lighter on a dark Theme), square like the tab. Either is darker still while pressed.
+    let ground = if open { theme().background } else { theme().sidebar };
+    t = if open { t.bg(ground).mb(px(-1.0)) } else { t.hover(move |s| s.bg(colors::hovered(ground))) }; // token-ok: -1 lays the open tab over the strip's 1 pt line
+    t = t.active(move |s| s.bg(colors::pressed(ground))).focus_visible(focus_ring_inside);
     if let Some((cid, f)) = close {
         // Its room is kept while hidden: the pointer coming on never shifts the row.
         let f = Rc::new(f);
