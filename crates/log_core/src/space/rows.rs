@@ -85,10 +85,10 @@ impl Space {
     }
 
     /// The Gutter shows the lines' own numbers in their files: the Scope
-    /// dropped lines of a file read as a whole, so a row is not its place in
-    /// the list. Live files number the lines they hold (they are not).
+    /// dropped lines of a file read as a whole, or a line is several rows, so
+    /// a row is not its place in the list. Live files number the lines they hold (they are not).
     pub fn file_numbered(&self) -> bool {
-        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.has_skips()))
+        self.files.iter().any(|f| f.parsed.indexed.as_ref().is_some_and(|i| i.numbers_apart()))
     }
 
     /// Row `n`'s number in its file (1-based, the dropped lines counted) and
@@ -108,7 +108,7 @@ impl Space {
     /// Scope dropped lines ([`Self::file_numbered`]), a file's last line
     /// number if that is larger. Asks each file for its last line only.
     pub fn largest_number(&self) -> usize {
-        let own = self.files.iter().filter_map(|f| f.parsed.indexed.as_ref()).filter(|i| i.has_skips());
+        let own = self.files.iter().filter_map(|f| f.parsed.indexed.as_ref()).filter(|i| i.numbers_apart());
         let last = own.filter_map(|i| i.numbering(i.len().checked_sub(1)?).map(|(number, _)| number)).max();
         self.len().max(last.unwrap_or(0))
     }

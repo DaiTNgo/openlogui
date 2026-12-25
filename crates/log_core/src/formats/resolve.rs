@@ -174,7 +174,8 @@ fn compiled(format: Option<&LogFormat>) -> Option<CompiledFormat> {
 
 /// How lines are indexed with `format` (None: Auto-detect).
 pub fn options_of(format: Option<&LogFormat>) -> IndexOptions {
-    IndexOptions { format: compiled(format).map(Arc::new), ..IndexOptions::default() }
+    let whole_lines = format.is_some_and(|f| matches!(f.reader, Some(crate::log_format::ReaderRef::Plugin(_))));
+    IndexOptions { format: compiled(format).map(Arc::new), whole_lines, ..IndexOptions::default() }
 }
 
 /// The columns of `format` as the views show them, by field name in its

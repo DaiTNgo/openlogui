@@ -335,7 +335,7 @@ impl LogFile {
     /// The text of lines `from..from + count` (0-based), one read.
     pub fn raw(&self, from: usize, count: usize) -> Vec<String> {
         let to = (from + count).min(self.len());
-        read_lines(self.source.as_ref() as &dyn ByteSource, &self.index.lines, from..to).unwrap_or_default()
+        read_lines(self.source.as_ref() as &dyn ByteSource, &self.index, from..to).unwrap_or_default()
     }
 
     /// Error / Warn counts over the whole file, in `buckets` stretches, and `labels`

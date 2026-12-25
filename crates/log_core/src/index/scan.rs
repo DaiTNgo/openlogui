@@ -5,8 +5,7 @@
 //! total, and a new Scan cancels the one it replaces (dropping a `Scan`
 //! cancels it).
 
-use super::line_index::{line_text, split_lines};
-use super::{Indexed, LineIndex, ByteSource};
+use super::{Indexed, LineIndex, ByteSource, RowSpans};
 use crate::row_set::RowSet;
 use rayon::prelude::*;
 use std::ops::Range;
@@ -20,30 +19,20 @@ const SCAN_LINES: usize = 10_000;
 const PUBLISH_EVERY: Duration = Duration::from_millis(50);
 
 /// Where the lines of a file are, for a Scan reading them.
-pub trait LineSpans: Send + Sync {
-    /// Lines indexed.
-    fn lines(&self) -> usize;
+pub(crate) trait LineSpans: Send + Sync {
     /// Where lines `from..to` are in the source, line breaks included.
-    fn byte_range(&self, from: usize, to: usize) -> Option<Range<u64>>;
+    fn row_spans(&self, from: usize, to: usize) -> Option<RowSpans>;
 }
 
 impl LineSpans for LineIndex {
-    fn lines(&self) -> usize {
-        self.len()
-    }
-
-    fn byte_range(&self, from: usize, to: usize) -> Option<Range<u64>> {
-        LineIndex::byte_range(self, from, to)
+    fn row_spans(&self, from: usize, to: usize) -> Option<RowSpans> {
+        self.spans(from, to).map(|(offset, lens)| RowSpans { offset, lens, records: Vec::new() })
     }
 }
 
 impl LineSpans for Indexed {
-    fn lines(&self) -> usize {
-        self.data.read().file.len()
-    }
-
-    fn byte_range(&self, from: usize, to: usize) -> Option<Range<u64>> {
-        self.data.read().file.lines.byte_range(from, to)
+    fn row_spans(&self, from: usize, to: usize) -> Option<RowSpans> {
+        self.data.read().file.row_spans(from, to)
     }
 }
 
@@ -59,19 +48,18 @@ pub trait ScanTexts: Send + Sync {
 /// The lines of a file read from its source, where its Line Index says.
 pub struct FileTexts {
     pub source: Arc<dyn ByteSource>,
-    pub spans: Arc<dyn LineSpans>,
+    pub(crate) spans: Arc<dyn LineSpans>,
 }
 
 impl ScanTexts for FileTexts {
     fn read(&self, block: Range<usize>, each: &mut dyn FnMut(&[&str])) -> Result<(), String> {
-        let bytes = self.spans.byte_range(block.start, block.end).ok_or("the lines are no longer indexed")?;
-        let want = usize::try_from(bytes.end - bytes.start).map_err(|e| e.to_string())?;
-        let data = self.source.read_range(bytes.start, want).map_err(|e| e.to_string())?;
+        let rows = self.spans.row_spans(block.start, block.end).ok_or("the lines are no longer indexed")?;
+        let want = rows.bytes().map_err(|e| e.to_string())?;
+        let data = self.source.read_range(rows.offset, want).map_err(|e| e.to_string())?;
         if data.len() < want {
             return Err("the file no longer has these lines".into());
         }
-        let texts: Vec<std::borrow::Cow<str>> =
-            split_lines(&data).map(|bytes| String::from_utf8_lossy(line_text(bytes))).collect();
+        let texts: Vec<std::borrow::Cow<str>> = rows.texts(&data).collect();
         let texts: Vec<&str> = texts.iter().map(|t| t.as_ref()).collect();
         each(&texts);
         Ok(())

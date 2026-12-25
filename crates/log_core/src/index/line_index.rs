@@ -105,17 +105,6 @@ impl LineIndex {
         Some((start, read_varint(&self.lens, &mut at)))
     }
 
-    /// Where lines `from..to` start and end in the file: one read for all
-    /// of them.
-    pub(crate) fn byte_range(&self, from: usize, to: usize) -> Option<std::ops::Range<u64>> {
-        if from >= to {
-            return None;
-        }
-        let (start, _) = self.span(from)?;
-        let (last, len) = self.span(to - 1)?;
-        Some(start..last + len)
-    }
-
     /// Where line `from` starts and the lengths of lines `from..to` (with
     /// their line breaks), decoded in one pass over the varints. `None`
     /// when there is no such line.

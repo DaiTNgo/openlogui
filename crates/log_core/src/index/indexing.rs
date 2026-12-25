@@ -16,12 +16,13 @@
 use super::fast;
 use super::line_index::{line_text, split_lines};
 use super::meta::{RawMeta, micros, seconds};
+use super::records::{self, SplitLine};
 use super::{FileIndex, ByteSource};
 use crate::column::FieldMaxChars;
 use crate::filter_index::{ChunkColumns, FilterIndex, LineFacts, Overflowed};
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::text::{LineConfig, parse_line_with};
+use crate::parser::text::{LineConfig, parse_line_with, record_event};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -59,6 +60,17 @@ pub struct IndexOptions {
     /// Which lines are kept (the Scope): only they enter the index. The
     /// default keeps every line.
     pub scope: Arc<crate::scope::ScopeTest>,
+    /// A line is one row, whatever it holds: a Reader Plugin reads the file,
+    /// and it is given lines.
+    pub whole_lines: bool,
+}
+
+impl IndexOptions {
+    /// Whether an OTLP line of several records is a row for each of them:
+    /// Auto-detect reads the lines (a Log Format's template reads a line).
+    fn splits(&self) -> bool {
+        self.format.is_none() && !self.whole_lines
+    }
 }
 
 /// What Indexing has built so far.
@@ -185,6 +197,7 @@ fn read_line(
                 level: facts.level,
                 not_utf8: false,
                 arrival: false,
+                record: None,
             };
             each(raw, &facts, None);
             return true;
@@ -260,6 +273,9 @@ struct BlockOut {
     /// Whether the last Parent Line of the block was kept (`None`: the
     /// block has no Parent Line).
     last_group: Option<bool>,
+    /// The lines that are several rows: `row` is a place in `lens`, `start`
+    /// is from the top of the block.
+    splits: Vec<SplitLine>,
 }
 
 /// The unsettled top of a block (`BlockOut::head`): its lines read as the
@@ -307,12 +323,48 @@ impl<'a> Collector<'a> {
             lead_bytes: 0,
             gaps: Vec::new(),
             last_group: None,
+            splits: Vec::new(),
         };
         Self { scope, overflowed, out, seen_parent: false, kept: true, dropped: 0 }
     }
 
+    /// `len` bytes of the file that are no row's: the row above takes them.
+    fn skip(&mut self, len: u64) {
+        match self.out.lens.last_mut() {
+            Some(last) => *last += len,
+            None => self.out.lead_bytes += len,
+        }
+    }
+
     /// The next line, `len` bytes with its line break.
     fn take(&mut self, len: u64, raw: RawMeta, facts: &LineFacts, message: Option<&str>) {
+        if !self.take_row(len, raw, facts, message) {
+            self.dropped += 1;
+        }
+    }
+
+    /// The records of a line `start` bytes into the block, `len` bytes long: a
+    /// row each. The Scope judges each of them; the line is dropped when it
+    /// keeps none.
+    fn take_records<'r>(&mut self, start: u64, len: u64, head: u64, rows: impl Iterator<Item = (u64, RawMeta, LineFacts<'r>, &'r str)>) {
+        self.skip(head);
+        let (first, mut count, mut kept) = (self.out.lens.len(), 0, Vec::new());
+        for (bytes, raw, facts, message) in rows {
+            if self.take_row(bytes, raw, &facts, Some(message)) {
+                kept.push(count);
+            }
+            count += 1;
+        }
+        if kept.is_empty() {
+            self.dropped += 1;
+        } else {
+            self.out.splits.push(SplitLine::new(first, start, len, count, kept));
+        }
+    }
+
+    /// The next row; false when the Scope drops it. (A line at the top of the
+    /// block whose fate is not known yet is kept in `head`, and counted there.)
+    fn take_row(&mut self, len: u64, raw: RawMeta, facts: &LineFacts, message: Option<&str>) -> bool {
         if !self.scope.keeps_all() {
             if facts.has_time {
                 self.seen_parent = true;
@@ -350,15 +402,11 @@ impl<'a> Collector<'a> {
                     }
                     own.dropped += 1;
                 }
-                return;
+                return true;
             }
             if !self.kept {
-                match self.out.lens.last_mut() {
-                    Some(last) => *last += len,
-                    None => self.out.lead_bytes += len,
-                }
-                self.dropped += 1;
-                return;
+                self.skip(len);
+                return false;
             }
         }
         if self.dropped > 0 {
@@ -368,6 +416,7 @@ impl<'a> Collector<'a> {
         self.out.lens.push(len);
         self.out.metas.push(raw);
         self.out.columns.push(facts);
+        true
     }
 
     fn finish(mut self) -> BlockOut {
@@ -387,11 +436,30 @@ impl<'a> Collector<'a> {
 fn index_block(block: Block, options: &IndexOptions, locked: bool, overflowed: Overflowed) -> BlockOut {
     let mut collect = Collector::new(block.seq, &options.scope, overflowed);
     let mut arrival = options.arrival.as_ref().and_then(|table| table.cursor(block.first_line));
+    let mut start = 0;
     for (i, bytes) in split_lines(&block.data).enumerate() {
         let len = bytes.len() as u64;
+        start += len;
         let text = String::from_utf8_lossy(line_text(bytes));
         let not_utf8 = matches!(text, Cow::Owned(_));
         let at = arrival.as_mut().and_then(|cursor| cursor.at(block.first_line + i));
+        if let Some(found) = options.splits().then(|| records::split(&text)).flatten() {
+            let entries: Vec<(RawMeta, LogEntry)> = found
+                .iter()
+                .map(|record| {
+                    let mut entry = LogEntry::from_event(record_event(0, record));
+                    entry.extra = options.config.extra_spans(&entry);
+                    if let Some(us) = at {
+                        entry.set_arrival(us);
+                    }
+                    (RawMeta { record: Some(record.kind), arrival: at.is_some(), ..RawMeta::of_entry(&entry) }, entry)
+                })
+                .collect();
+            let (head, lens) = records::stretches(&text, &found, len);
+            let rows = lens.into_iter().zip(&entries).map(|(len, (raw, entry))| (len, *raw, LineFacts::of_entry(entry), entry.payload()));
+            collect.take_records(start - len, len, head, rows);
+            continue;
+        }
         read_line(&text, options, locked, &mut |raw, facts, message| match at {
             // A line with an Arrival Time: that is its time, whatever its text says.
             Some(us) => {
@@ -425,6 +493,7 @@ pub(crate) fn add_more(data: &mut IndexedData, more: MoreLines) {
 }
 
 fn add_block(data: &mut IndexedData, out: BlockOut) {
+    let base = data.file.lines.end();
     if let Some(head) = out.head {
         if !data.parent_seen {
             // No line with a time yet: each line is its own group.
@@ -439,6 +508,9 @@ fn add_block(data: &mut IndexedData, out: BlockOut) {
         }
     }
     data.file.lines.skip(out.lead_bytes);
+    for split in out.splits {
+        data.file.records.push(SplitLine { row: data.file.lines.len() + split.row, start: base + split.start, ..split });
+    }
     push_lines(data, out.columns, out.lens, out.metas, &out.gaps);
     if let Some(kept) = out.last_group {
         data.group_dropped = !kept;

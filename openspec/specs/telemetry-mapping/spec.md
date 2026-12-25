@@ -43,18 +43,27 @@ Bộ đọc SHALL giữ trong bản ghi đầy đủ: `droppedAttributesCount`, 
 - **WHEN** file `mixed.jsonl` có dòng đầu `{"resourceSpans":[…]}` và Log Format của nó chỉ định Reader Plugin `json-trace`
 - **THEN** `json-trace` đọc file đó, không phải bộ đọc OTLP
 
-### Requirement: Dòng OTLP có time, level và nội dung của bản ghi bên trong
-Một dòng OTLP JSON đọc bằng Auto-detect hoặc bằng Log Format dựng sẵn "OTLP JSON Lines" (khi template của nó chưa bị sửa) SHALL có time, level và MESSAGE của bản ghi, để Main View, Filter, Time Range và Patterns dùng được. Time SHALL là thời điểm sớm nhất trong các bản ghi của dòng: `timeUnixNano` của Log Record (không có hoặc bằng 0 thì `observedTimeUnixNano`), `startTimeUnixNano` của span, `timeUnixNano` của điểm đo metrics; đọc theo UTC. Level SHALL là mức nặng nhất trong các Log Record của dòng: `severityText`, để trống thì tên của `severityNumber` (1–4 TRACE, 5–8 DEBUG, 9–12 INFO, 13–16 WARN, 17–20 ERROR, 21–24 FATAL). Dòng span và metrics SHALL NOT có level. Ô TIMESTAMP SHALL hiện ngày giờ theo UTC đến mili giây (`2025-12-16 15:46:40.380Z`) thay cho số nano giây; Go to Time đọc được giờ đó, còn dòng gốc SHALL giữ nguyên số.
+### Requirement: Mỗi bản ghi của dòng OTLP là một hàng
+Khi một dòng OTLP JSON có từ hai bản ghi trở lên (Log Record, span hoặc metric), mỗi bản ghi SHALL là một hàng riêng, theo thứ tự trong dòng. Chữ của hàng SHALL là đúng đoạn JSON của bản ghi như dòng ghi, không có phần đầu của dòng (resource, scope) hay bản ghi khác. Các hàng của một dòng SHALL có chung số dòng trong file. Scope SHALL xét từng bản ghi; dòng chỉ được tính là bị bỏ khi mọi bản ghi của nó bị bỏ. Hàng của bản ghi SHALL NOT là Continuation Line; không có time thì SHALL lấy time mới nhất phía trên.
 
-MESSAGE (và Pattern của dòng) SHALL là `body` của Log Record, đúng như dòng ghi; `body` trống thì `eventName`. Dòng có nhiều Log Record SHALL dùng bản ghi đầu tiên có mức nặng nhất trong các bản ghi có nội dung. Dòng span SHALL dùng tên của span bắt đầu sớm nhất, dòng metrics SHALL dùng tên metric đầu tiên. Khi không bản ghi nào có nội dung, MESSAGE SHALL là cả dòng. Search và Inspector SHALL vẫn đọc cả dòng. Khi MESSAGE là của một trong nhiều bản ghi, ô MESSAGE SHALL có nhãn `+N` đứng trước, N là số bản ghi còn lại của dòng (Log Record, span và metric), với gợi ý xem chúng ở Inspector; hàng đưa cho agent SHALL có `more_records` là N.
+Điều này SHALL chỉ áp dụng khi file đọc bằng Auto-detect hoặc bằng Log Format dựng sẵn "OTLP JSON Lines" chưa bị sửa template, và không có Reader Plugin. Dòng có một bản ghi, dòng không có bản ghi nào và dòng không phải JSON trọn vẹn SHALL vẫn là một hàng là cả dòng.
 
 #### Scenario: Một dòng nhiều Log Record
-- **WHEN** một dòng `resourceLogs` có một bản ghi INFO lúc 10:00:01 và một bản ghi ERROR lúc 10:00:02
-- **THEN** dòng có time 10:00:01, level ERROR và MESSAGE là `body` của bản ghi ERROR
+- **WHEN** dòng 1 là `resourceLogs` có một bản ghi INFO lúc 10:00:01 và một bản ghi ERROR lúc 10:00:02
+- **THEN** có hai hàng cùng số dòng 1: hàng đầu INFO lúc 10:00:01, hàng sau ERROR lúc 10:00:02, mỗi hàng có MESSAGE là `body` của chính nó
+
+#### Scenario: Scope bỏ một bản ghi
+- **WHEN** Scope ẩn bản ghi giữa trong ba bản ghi của một dòng
+- **THEN** còn hai hàng của dòng đó, và không có dòng nào được tính là bị bỏ
+
+### Requirement: Hàng OTLP có time, level và nội dung của bản ghi
+Hàng của một bản ghi, và hàng của dòng OTLP có một bản ghi, SHALL có time, level và MESSAGE của bản ghi, để Main View, Filter, Time Range và Patterns dùng được. Time SHALL là `timeUnixNano` của Log Record (không có hoặc bằng 0 thì `observedTimeUnixNano`), `startTimeUnixNano` của span, `timeUnixNano` sớm nhất trong các điểm đo của metric; đọc theo UTC. Level SHALL là `severityText` của Log Record, để trống thì tên của `severityNumber` (1–4 TRACE, 5–8 DEBUG, 9–12 INFO, 13–16 WARN, 17–20 ERROR, 21–24 FATAL). Span và metric SHALL NOT có level. Ô TIMESTAMP SHALL hiện ngày giờ theo UTC đến mili giây (`2025-12-16 15:46:40.380Z`) thay cho số nano giây; Go to Time đọc được giờ đó, còn chữ gốc SHALL giữ nguyên số.
+
+MESSAGE (và Pattern của hàng) SHALL là `body` của Log Record, đúng như dòng ghi; `body` trống thì `eventName`; với span và metric là tên. Khi bản ghi không có nội dung, MESSAGE SHALL là cả hàng.
 
 #### Scenario: Chỉ có severityNumber
 - **WHEN** một Log Record có `severityNumber` là 13 và không có `severityText`
-- **THEN** level của dòng là WARN
+- **THEN** level của hàng là WARN
 
 ### Requirement: Ghép phần bắt đầu và kết thúc của span
 Span Start và Span End có cùng trace id và span id SHALL được ghép thành một Span, bất kể dòng nào đứng trước. Các field gán ở cả hai phần SHALL lấy giá trị của Span End; attributes của hai phần SHALL được gộp. Span Start chưa có Span End SHALL hiện là span đang mở, với end tạm bằng thời điểm của dòng mới nhất trong Log Space. Span End không có Span Start SHALL hiện là span có end mà không có start, và SHALL được đếm vào chẩn đoán.

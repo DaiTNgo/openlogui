@@ -1,0 +1,135 @@
+//! Lines that are several rows: an OTLP line of at least two records is a row for each of them (`otlp-records`).
+//!
+//! A row is a stretch of the file, as a line is. A record's row goes from its first byte to where the next record
+//! of the line starts, the last one's to the end of the line; what comes before the first record (`{"resourceLogs":
+//! [{"resource":…`) counts to the row above, as lines the Scope dropped do (`LineIndex::skip`). So the rows follow
+//! each other in `LineIndex`, and a row's text ends where its JSON does ([`row_text`]). `LineMeta::record` says
+//! which rows are records; the [`RecordTable`] says which line they are of.
+
+use super::cache::bin::{Bad, Read, Reader, Writer};
+use super::line_index::line_text;
+use crate::parser::otlp_line::{self, Record};
+use std::borrow::Cow;
+
+/// The text of a row whose bytes are `bytes`: a record's JSON, or a line without its line break.
+pub(crate) fn row_text(bytes: &[u8], record: bool) -> &[u8] {
+    if record { &bytes[..crate::parser::text::container_end(bytes, 0)] } else { line_text(bytes) }
+}
+
+/// The records of the line `text` when each is a row of its own: there are at least two. A line that is not UTF-8
+/// (its `text` was made up) is no JSON, and stays whole.
+pub(crate) fn split<'a>(text: &'a Cow<'_, str>) -> Option<Vec<Record<'a>>> {
+    let Cow::Borrowed(line) = text else { return None };
+    otlp_line::records(line.trim()).filter(|r| r.len() > 1)
+}
+
+/// Where the parts of a split line start in it: `text` is the line, `len` its bytes with its line break. The bytes
+/// before the first record, and the bytes of each record's row.
+pub(crate) fn stretches(text: &str, records: &[Record], len: u64) -> (u64, Vec<u64>) {
+    let starts: Vec<u64> = records.iter().map(|r| (r.text.as_ptr() as usize - text.as_ptr() as usize) as u64).collect();
+    let ends = starts.iter().skip(1).copied().chain([len]);
+    (starts.first().copied().unwrap_or(len), starts.iter().zip(ends).map(|(start, end)| end - start).collect())
+}
+
+/// A line that is several rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitLine {
+    /// Its first row.
+    pub row: usize,
+    /// Its rows: fewer than its records when the Scope dropped some.
+    pub rows: usize,
+    /// Where the line starts in the file, and its bytes with its line break.
+    pub start: u64,
+    pub len: u64,
+    /// The records it holds.
+    pub records: u32,
+    /// The place in the line (0-based) of each row's record; empty when every record is a row.
+    pub(crate) kept: Vec<u32>,
+    /// Rows above it beyond one for each line.
+    pub(super) extra: usize,
+}
+
+impl SplitLine {
+    /// `kept`: the place in the line of the records that are rows, ascending, at least one.
+    pub(crate) fn new(row: usize, start: u64, len: u64, records: u32, kept: Vec<u32>) -> Self {
+        let rows = kept.len();
+        Self { row, rows, start, len, records, kept: if rows == records as usize { Vec::new() } else { kept }, extra: 0 }
+    }
+
+    /// The place in the line (1-based) of the record that is row `row`.
+    pub fn record_of(&self, row: usize) -> u32 {
+        let at = row - self.row;
+        self.kept.get(at).copied().unwrap_or(at as u32) + 1
+    }
+}
+
+/// The lines of a file that are several rows, in order; empty for a file with none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecordTable {
+    lines: Vec<SplitLine>,
+}
+
+impl RecordTable {
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// Add a line after those there are.
+    pub(crate) fn push(&mut self, mut line: SplitLine) {
+        line.extra = self.total();
+        self.lines.push(line);
+    }
+
+    /// Rows beyond one for each line, in the whole file.
+    pub(crate) fn total(&self) -> usize {
+        self.lines.last().map_or(0, |l| l.extra + l.rows - 1)
+    }
+
+    /// The line row `row` is a record of.
+    pub fn of_row(&self, row: usize) -> Option<&SplitLine> {
+        self.above(row).filter(|l| row < l.row + l.rows)
+    }
+
+    /// The last split line that starts at row `row` or above.
+    fn above(&self, row: usize) -> Option<&SplitLine> {
+        self.lines[..self.lines.partition_point(|l| l.row <= row)].last()
+    }
+
+    /// Rows up to row `row` beyond one for each line: a row's line is that many above its place in the rows.
+    pub(crate) fn extra(&self, row: usize) -> usize {
+        self.above(row).map_or(0, |l| l.extra + (row - l.row).min(l.rows - 1))
+    }
+
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.lines.shrink_to_fit();
+    }
+
+    pub(super) fn heap_bytes(&self) -> usize {
+        self.lines.capacity() * std::mem::size_of::<SplitLine>() + self.lines.iter().map(|l| l.kept.capacity() * 4).sum::<usize>()
+    }
+
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.seq(self.lines.iter(), |w, l| {
+            w.usize(l.row);
+            w.usize(l.rows);
+            w.u64(l.start);
+            w.u64(l.len);
+            w.u32(l.records);
+            w.u32s(&l.kept);
+        });
+    }
+
+    pub(crate) fn load(r: &mut Reader) -> Read<Self> {
+        let mut out = Self::default();
+        let lines = r.seq(|r| Ok(SplitLine { row: r.usize()?, rows: r.usize()?, start: r.u64()?, len: r.u64()?, records: r.u32()?, kept: r.u32s()?, extra: 0 }))?;
+        for l in lines {
+            let follows = out.lines.last().is_none_or(|a| a.row + a.rows <= l.row);
+            let whole = l.rows > 0 && l.rows <= l.records as usize && if l.kept.is_empty() { l.rows == l.records as usize } else { l.kept.len() == l.rows };
+            if !follows || !whole {
+                return Err(Bad("split lines do not hold together".into()));
+            }
+            out.push(l);
+        }
+        Ok(out)
+    }
+}

@@ -1,6 +1,6 @@
 //! Testing the lines of a block of bytes read from a file.
 
-use crate::index::line_index::line_text;
+use crate::index::RowSpans;
 use crate::search_candidates::Candidates;
 
 /// Candidates looked at before a block may be given up on.
@@ -31,18 +31,18 @@ impl<'a> LineTest<'a> {
         (self.line)(line)
     }
 
-    /// Whether the line whose bytes, line break included, are `bytes` is wanted.
-    pub(crate) fn bytes(&self, bytes: &[u8]) -> bool {
-        let raw = line_text(bytes);
+    /// Whether the text whose bytes are `raw` is wanted.
+    fn bytes(&self, raw: &[u8]) -> bool {
         match std::str::from_utf8(raw) {
             Ok(s) => self.text(s),
             Err(_) => self.text(&String::from_utf8_lossy(raw)),
         }
     }
 
-    /// Gives `hit` the place in `lens` of each wanted line of `block`: lines
-    /// one after the other, `lens` their lengths in bytes with the line break.
-    pub(crate) fn block(&self, block: &[u8], lens: &[u64], mut hit: impl FnMut(usize)) {
+    /// Gives `hit` the place in `rows` of each wanted row of `block`: the
+    /// bytes of `rows`, one after the other.
+    pub(crate) fn block(&self, block: &[u8], rows: &RowSpans, mut hit: impl FnMut(usize)) {
+        let lens = &rows.lens;
         let (mut n, mut at) = (0, 0);
         // Bytes that are no UTF-8 are read as U+FFFD, which a Search may match
         // and the block does not hold: such a block is tested line by line.
@@ -57,7 +57,7 @@ impl<'a> LineTest<'a> {
                 }
                 let Some(&len) = lens.get(n) else { return };
                 let Some(line) = block.get(at..at + len as usize) else { return };
-                if self.bytes(line) {
+                if self.bytes(rows.text(n, line)) {
                     hit(n);
                 }
                 tried += 1;
@@ -67,7 +67,7 @@ impl<'a> LineTest<'a> {
         }
         for (n, &len) in lens.iter().enumerate().skip(n) {
             let Some(line) = block.get(at..at + len as usize) else { break };
-            if self.bytes(line) {
+            if self.bytes(rows.text(n, line)) {
                 hit(n);
             }
             at += len as usize;
@@ -88,9 +88,10 @@ mod tests {
     /// The lines of `block` found with the Search's candidates, checked against testing each line.
     fn found(c: &Compiled, block: &[u8], lens: &[u64]) -> Vec<usize> {
         let line = |l: &str| c.is_match(l);
+        let rows = RowSpans { offset: 0, lens: lens.to_vec(), records: Vec::new() };
         let (mut by_block, mut by_line) = (Vec::new(), Vec::new());
-        LineTest::at(&line, c.candidates()).block(block, lens, |n| by_block.push(n));
-        LineTest::each(&line).block(block, lens, |n| by_line.push(n));
+        LineTest::at(&line, c.candidates()).block(block, &rows, |n| by_block.push(n));
+        LineTest::each(&line).block(block, &rows, |n| by_line.push(n));
         assert_eq!(by_block, by_line, "{:?} in {:?}", c.source, String::from_utf8_lossy(block));
         by_block
     }
@@ -195,7 +196,7 @@ mod tests {
             c.is_match(l)
         };
         let mut hits = Vec::new();
-        LineTest::at(&line, c.candidates()).block(&block, &lens(&block), |n| hits.push(n));
+        LineTest::at(&line, c.candidates()).block(&block, &RowSpans { offset: 0, lens: lens(&block), records: Vec::new() }, |n| hits.push(n));
         assert_eq!((hits, tested.into_inner()), (vec![1000], 1));
     }
 }

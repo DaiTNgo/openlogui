@@ -163,13 +163,19 @@ impl IndexedFile {
             return None;
         }
         let start = self.generation_of(&self.generations.lock().unwrap(), n);
-        let skipped = self.indexed.data.read().file.skips.before(n) as usize;
-        Some((start.first_number + n - start.pos + skipped, start.generation))
+        let shift = self.indexed.data.read().file.shift(n);
+        Some((((start.first_number + n - start.pos) as i64 + shift) as usize, start.generation))
     }
 
-    /// Whether the Scope dropped any line of the file.
-    pub fn has_skips(&self) -> bool {
-        !self.indexed.data.read().file.skips.is_empty()
+    /// Whether a row's line number is not its place in the rows: the Scope
+    /// dropped lines of the file, or a line of it is several rows.
+    pub fn numbers_apart(&self) -> bool {
+        self.indexed.data.read().file.shifted()
+    }
+
+    /// Whether a line of the file is several rows (`index::records`).
+    pub fn has_records(&self) -> bool {
+        !self.indexed.data.read().file.records.is_empty()
     }
 
     /// Row `n`'s number in its file (1-based, the lines the Scope dropped
@@ -190,13 +196,13 @@ impl IndexedFile {
     /// line of a Generation its Break, with what `Placing` took of the file.
     fn place(&self, placing: &Placing, block: &Block, n: usize, entry: &mut LogEntry) {
         let start = self.generation_of(placing.generations, n);
-        // Lines the Scope dropped count in a line's number.
-        entry.index = start.first_number + n - start.pos + block.skipped_before(n) as usize;
+        // Lines the Scope dropped count in a line's number; the records of a line share it.
+        entry.index = ((start.first_number + n - start.pos) as i64 + block.shift(n)) as usize;
         entry.generation = start.generation;
         // The line above a Generation is no parent of its lines.
         entry.parent = entry
             .parent
-            .and_then(|p| (p > start.pos).then(|| p - start.pos + start.first_number - 1 + block.skipped_before(p - 1) as usize));
+            .and_then(|p| (p > start.pos).then(|| ((p - start.pos + start.first_number - 1) as i64 + block.shift(p - 1)) as usize));
         if n == start.pos {
             entry.break_before = start.mark;
         }
@@ -406,7 +412,8 @@ impl IndexedFile {
     }
 
     /// The bytes of lines `lines` (0-based) as one block, in one read: `buf` gets the
-    /// bytes (line endings kept), `lens` each line's length with its ending. Both are
+    /// bytes (line endings kept; a record's row gives its stretch of the line,
+    /// `index::records`), `lens` each line's length with its ending. Both are
     /// cleared first, so a reader reuses them batch after batch (a Reader Plugin's
     /// input, change `reader-plugins` design 5). Returns how many lines it gave: fewer
     /// past the file's end, 0 when the file no longer has them.
@@ -443,24 +450,16 @@ impl IndexedFile {
             if lines.start >= end {
                 return;
             }
-            data.file.lines.spans(lines.start, end).map(|(offset, lens)| {
-                let cont: Vec<bool> = (lines.start..lines.start + lens.len()).map(|n| data.file.meta.get(n).is_some_and(|m| m.parent_dist > 0)).collect();
-                (offset, lens, cont)
+            data.file.row_spans(lines.start, end).map(|rows| {
+                let cont: Vec<bool> = (lines.start..lines.start + rows.lens.len()).map(|n| data.file.meta.get(n).is_some_and(|m| m.parent_dist > 0)).collect();
+                (rows, cont)
             })
         };
-        let Some((offset, lens, cont)) = got else { return };
-        let Ok(want) = usize::try_from(lens.iter().sum::<u64>()) else { return };
-        let Ok(bytes) = self.source.read_range(offset, want) else { return };
-        let mut at = 0usize;
-        for (i, &len) in lens.iter().enumerate() {
-            let len = len as usize;
-            let Some(slice) = bytes.get(at..at + len) else { break };
-            at += len;
-            let raw = super::line_index::line_text(slice);
-            match std::str::from_utf8(raw) {
-                Ok(s) => each(lines.start + i, s, cont[i]),
-                Err(_) => each(lines.start + i, &String::from_utf8_lossy(raw), cont[i]),
-            }
+        let Some((rows, cont)) = got else { return };
+        let Ok(want) = rows.bytes() else { return };
+        let Ok(bytes) = self.source.read_range(rows.offset, want) else { return };
+        for (i, text) in rows.texts(&bytes).enumerate() {
+            each(lines.start + i, &text, cont[i]);
         }
     }
 
@@ -483,14 +482,14 @@ impl IndexedFile {
                 let data = self.indexed.data.read();
                 let part_end = part.end.min(data.file.len());
                 (part.start < part_end)
-                    .then(|| data.file.lines.spans(part.start, part_end))
+                    .then(|| data.file.row_spans(part.start, part_end))
                     .flatten()
             };
-            let Some((offset, lens)) = got else { return };
-            let Ok(want) = usize::try_from(lens.iter().sum::<u64>()) else { return };
-            let Ok(bytes) = self.source.read_range(offset, want) else { return };
-            test.block(&bytes, &lens, |i| out.push(part.start + i));
-            on_lines(lens.len());
+            let Some(rows) = got else { return };
+            let Ok(want) = rows.bytes() else { return };
+            let Ok(bytes) = self.source.read_range(rows.offset, want) else { return };
+            test.block(&bytes, &rows, |i| out.push(part.start + i));
+            on_lines(rows.lens.len());
         })
     }
 
@@ -530,20 +529,20 @@ impl IndexedFile {
                         None
                     } else {
                         let clamped = last.min(file_len - 1);
-                        data.file.lines.spans(first, clamped + 1)
+                        data.file.row_spans(first, clamped + 1)
                     }
                 };
-                if let Some((offset, lens)) = got {
-                    if let Ok(want) = usize::try_from(lens.iter().sum::<u64>()) {
-                        if let Ok(bytes) = self.source.read_range(offset, want) {
+                if let Some(rows) = got {
+                    if let Ok(want) = rows.bytes() {
+                        if let Ok(bytes) = self.source.read_range(rows.offset, want) {
                             let mut cur_line = first;
                             let mut at = 0usize;
                             let mut target_i = start_idx;
-                            for &len in &lens {
+                            for (i, &len) in rows.lens.iter().enumerate() {
                                 let len = len as usize;
                                 while target_i < end_idx && sub[target_i] == cur_line {
                                     if let Some(slice) = bytes.get(at..at + len) {
-                                        let raw = super::line_index::line_text(slice);
+                                        let raw = rows.text(i, slice);
                                         let hit = match std::str::from_utf8(raw) {
                                             Ok(s) => pred(s),
                                             Err(_) => pred(&String::from_utf8_lossy(raw)),
@@ -632,6 +631,11 @@ impl IndexedFile {
             }
             None => None,
         };
+        // The rows of a cut last line that has several records are not told
+        // apart from its other bytes here: the file is read from the top.
+        if cut_last.is_some_and(|(last, _)| self.indexed.data.read().file.records.of_row(last).is_some()) {
+            return Ok(Extended::Rewritten);
+        }
         let from = cut_last.map_or(end, |(_, start)| start);
         // A batch at a time (task 9.1): a file that grew a lot is indexed
         // over several calls, the UI drawn between them.
@@ -690,10 +694,10 @@ impl IndexedFile {
 
     /// The first `k` lines, read, for [`Self::without_first`]: before the source changes. `None`
     /// when the index cannot lose them alone and the file must be read again: line `k` continues a
-    /// line that goes, the Scope dropped lines, or no line is left.
+    /// line that goes, the Scope dropped lines, a line is several rows, or no line is left.
     pub(crate) fn leaving(&self, k: usize) -> Option<Vec<LogEntry>> {
         let data = self.indexed.data.read();
-        if self.indexed.is_utf16() || !data.file.skips.is_empty() || data.file.meta.get(k).is_none_or(|m| m.parent_dist != 0) {
+        if self.indexed.is_utf16() || data.file.shifted() || data.file.meta.get(k).is_none_or(|m| m.parent_dist != 0) {
             return None;
         }
         let mut parser = LineParser::new();
@@ -711,7 +715,7 @@ impl IndexedFile {
         let mut data = {
             let old = self.indexed.data.read();
             super::indexing::IndexedData {
-                file: super::FileIndex { lines: old.file.lines.without_first(k), meta: old.file.meta.without_first(k), skips: Default::default() },
+                file: super::FileIndex { lines: old.file.lines.without_first(k), meta: old.file.meta.without_first(k), skips: Default::default(), records: Default::default() },
                 filter: old.filter.clone(),
                 max_chars: old.max_chars.clone(),
                 group_dropped: false,

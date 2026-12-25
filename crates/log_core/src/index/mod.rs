@@ -11,6 +11,9 @@ pub mod handles;
 pub mod indexing;
 pub mod line_index;
 pub mod meta;
+pub mod records;
+#[cfg(test)]
+mod records_tests;
 pub mod scan;
 #[cfg(test)]
 mod scoped_tests;
@@ -26,7 +29,8 @@ pub use source::{BytesSource, ChainSource, DiskSource, ByteSource};
 
 use crate::log_format::CompiledFormat;
 use crate::model::LogEntry;
-use crate::parser::text::{LineParser, parse_line_with};
+use crate::parser::otlp_line::RecordKind;
+use crate::parser::text::{LineParser, parse_line_with, record_event};
 use std::borrow::Cow;
 use std::io;
 use std::ops::Range;
@@ -109,6 +113,41 @@ pub struct FileIndex {
     pub meta: MetaTable,
     /// The lines the Scope dropped; empty when it keeps every line.
     pub skips: SkipTable,
+    /// The lines that are several rows; empty for a file with none.
+    pub records: records::RecordTable,
+}
+
+/// Rows of a file as bytes: where they are, and what ends the text of each.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RowSpans {
+    /// Where the first row starts in the file.
+    pub(crate) offset: u64,
+    /// The bytes of each row, its line break included.
+    pub(crate) lens: Vec<u64>,
+    /// Whether each row is a record (`LineMeta::record`); empty when none is.
+    pub(crate) records: Vec<bool>,
+}
+
+impl RowSpans {
+    /// The bytes of all the rows.
+    pub(crate) fn bytes(&self) -> io::Result<usize> {
+        usize::try_from(self.lens.iter().sum::<u64>()).map_err(io::Error::other)
+    }
+
+    /// The text of row `i` of them, whose bytes are `bytes`.
+    pub(crate) fn text<'a>(&self, i: usize, bytes: &'a [u8]) -> &'a [u8] {
+        records::row_text(bytes, self.records.get(i).copied().unwrap_or(false))
+    }
+
+    /// The text of each row in `data`, the bytes read of all of them; ends early where `data` does.
+    pub(crate) fn texts<'a>(&'a self, data: &'a [u8]) -> impl Iterator<Item = Cow<'a, str>> {
+        let mut at = 0;
+        self.lens.iter().enumerate().map_while(move |(i, &len)| {
+            let bytes = data.get(at..at + len as usize)?;
+            at += len as usize;
+            Some(String::from_utf8_lossy(self.text(i, bytes)))
+        })
+    }
 }
 
 impl FileIndex {
@@ -120,11 +159,33 @@ impl FileIndex {
         self.lines.is_empty()
     }
 
-    /// Add the next line, its bytes with its line break.
+    /// Add the next line, its bytes with its line break: a row, or one for each of its records.
     fn push_line(&mut self, bytes: &[u8], format: Option<&CompiledFormat>) {
-        let text = line_index::line_text(bytes);
-        self.lines.push(bytes.len() as u64);
-        self.meta.push(raw_meta(text, format));
+        let text = String::from_utf8_lossy(line_index::line_text(bytes));
+        let Some(records) = format.is_none().then(|| records::split(&text)).flatten() else {
+            self.lines.push(bytes.len() as u64);
+            self.meta.push(raw_meta(&text, format));
+            return;
+        };
+        let (head, lens) = records::stretches(&text, &records, bytes.len() as u64);
+        let count = records.len() as u32;
+        self.records.push(records::SplitLine::new(self.len(), self.lines.end(), bytes.len() as u64, count, (0..count).collect()));
+        self.lines.skip(head);
+        for (record, len) in records.iter().zip(lens) {
+            self.lines.push(len);
+            self.meta.push(RawMeta { record: Some(record.kind), ..RawMeta::of_entry(&LogEntry::from_event(record_event(0, record))) });
+        }
+    }
+
+    /// Where rows `from..to` are, for their bytes to be read. `None` when there is no such row.
+    pub(crate) fn row_spans(&self, from: usize, to: usize) -> Option<RowSpans> {
+        let (offset, lens) = self.lines.spans(from, to)?;
+        let records = if self.records.is_empty() {
+            Vec::new()
+        } else {
+            (from..from + lens.len()).map(|n| self.meta.get(n).is_some_and(|m| m.record().is_some())).collect()
+        };
+        Some(RowSpans { offset, lens, records })
     }
 
     /// `lines` lines, `bytes` bytes of the file, were not kept: they come
@@ -134,26 +195,37 @@ impl FileIndex {
         self.skips.add(self.len(), lines);
     }
 
-    /// The number of row `row` in its file (1-based).
+    /// The number of row `row`'s line in its file (1-based): the records of a line share it.
     pub fn file_line(&self, row: usize) -> u64 {
-        row as u64 + 1 + self.skips.before(row)
+        (row as i64 + 1 + self.shift(row)) as u64
+    }
+
+    /// How far row `row`'s line is from its place in the rows: the lines the Scope dropped above it, less the rows
+    /// that are not the first of their line.
+    pub(crate) fn shift(&self, row: usize) -> i64 {
+        self.skips.before(row) as i64 - self.records.extra(row) as i64
+    }
+
+    /// Whether a row's line is not its place in the rows, anywhere in the file.
+    pub(crate) fn shifted(&self) -> bool {
+        !self.skips.is_empty() || !self.records.is_empty()
     }
 
     fn shrink_to_fit(&mut self) {
         self.lines.shrink_to_fit();
         self.meta.shrink_to_fit();
         self.skips.runs.shrink_to_fit();
+        self.records.shrink_to_fit();
     }
 
     pub fn heap_bytes(&self) -> usize {
-        self.lines.heap_bytes() + self.meta.heap_bytes() + self.skips.heap_bytes()
+        self.lines.heap_bytes() + self.meta.heap_bytes() + self.skips.heap_bytes() + self.records.heap_bytes()
     }
 }
 
 /// What a line's text says of itself, read as the app's parser reads it.
-fn raw_meta(text: &[u8], format: Option<&CompiledFormat>) -> RawMeta {
-    let line = String::from_utf8_lossy(text);
-    let event = parse_line_with(0, &line, format);
+fn raw_meta(line: &Cow<'_, str>, format: Option<&CompiledFormat>) -> RawMeta {
+    let event = parse_line_with(0, line, format);
     let entry = LogEntry::from_event(event);
     RawMeta { not_utf8: matches!(line, Cow::Owned(_)), ..RawMeta::of_entry(&entry) }
 }
@@ -203,28 +275,19 @@ pub fn index_source(source: &dyn ByteSource, format: Option<&CompiledFormat>) ->
     Ok(index)
 }
 
-/// The text of lines `lines` (0-based), read from `source` in one read,
+/// The text of rows `lines` (0-based), read from `source` in one read,
 /// without their line breaks. Fails when the source no longer has all of
 /// them (the file shrank).
-pub fn read_lines(source: &dyn ByteSource, index: &LineIndex, lines: Range<usize>) -> io::Result<Vec<String>> {
-    let Some(bytes) = index.byte_range(lines.start, lines.end.min(index.len())) else {
+pub fn read_lines(source: &dyn ByteSource, index: &FileIndex, lines: Range<usize>) -> io::Result<Vec<String>> {
+    let Some(rows) = index.row_spans(lines.start, lines.end) else {
         return Ok(Vec::new());
     };
-    let want = usize::try_from(bytes.end - bytes.start).map_err(io::Error::other)?;
-    let data = source.read_range(bytes.start, want)?;
+    let want = rows.bytes()?;
+    let data = source.read_range(rows.offset, want)?;
     if data.len() < want {
         return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the file no longer has these lines"));
     }
-    let mut at = 0;
-    Ok(index
-        .lens(lines.start, lines.end)
-        .into_iter()
-        .map(|len| {
-            let line = &data[at..at + len as usize];
-            at += len as usize;
-            String::from_utf8_lossy(line_index::line_text(line)).into_owned()
-        })
-        .collect())
+    Ok(rows.texts(&data).map(Cow::into_owned).collect())
 }
 
 /// Lines `lines` (0-based) parsed again into entries with `parser`, as
@@ -252,10 +315,12 @@ pub(crate) struct Block {
     pub(crate) lens: Vec<u64>,
     /// The Parent Line (1-based) of a Continuation Line at the top.
     parent: Option<usize>,
-    /// Lines the Scope dropped above each line (empty: none were), and
-    /// above the Parent Line of the line at the top.
-    skips: Vec<u64>,
-    parent_skip: u64,
+    /// `FileIndex::shift` of each row (empty: 0 for all), and of the Parent
+    /// Line of the row at the top.
+    shifts: Vec<i64>,
+    parent_shift: i64,
+    /// What record each row is (empty: none is one).
+    records: Vec<Option<RecordKind>>,
 }
 
 impl Block {
@@ -264,24 +329,25 @@ impl Block {
         let (offset, lens) = index.lines.spans(lines.start, lines.end)?;
         let parent_row = index.meta.get(lines.start).and_then(|m| m.parent_of(lines.start));
         let parent = parent_row.map(|p| p + 1);
-        let (skips, parent_skip) = if index.skips.is_empty() {
-            (Vec::new(), 0)
+        let rows = lines.start..lines.start + lens.len();
+        let (shifts, parent_shift) = if index.shifted() {
+            (rows.clone().map(|r| index.shift(r)).collect(), parent_row.map_or(0, |p| index.shift(p)))
         } else {
-            let skips = (lines.start..lines.start + lens.len()).map(|r| index.skips.before(r)).collect();
-            (skips, parent_row.map_or(0, |p| index.skips.before(p)))
+            (Vec::new(), 0)
         };
-        Some(Self { first: lines.start, offset, lens, parent, skips, parent_skip })
+        let records = if index.records.is_empty() { Vec::new() } else { rows.map(|r| index.meta.get(r).and_then(|m| m.record())).collect() };
+        Some(Self { first: lines.start, offset, lens, parent, shifts, parent_shift, records })
     }
 
-    /// Lines the Scope dropped above row `row` (a row of the block, or the
-    /// Parent Line of its first).
-    pub(crate) fn skipped_before(&self, row: usize) -> u64 {
-        if self.skips.is_empty() {
+    /// `FileIndex::shift` of row `row` (a row of the block, or the Parent
+    /// Line of its first).
+    pub(crate) fn shift(&self, row: usize) -> i64 {
+        if self.shifts.is_empty() {
             return 0;
         }
         match row.checked_sub(self.first) {
-            Some(i) => self.skips.get(i).copied().unwrap_or(0),
-            None => self.parent_skip,
+            Some(i) => self.shifts.get(i).copied().unwrap_or(0),
+            None => self.parent_shift,
         }
     }
 
@@ -308,8 +374,9 @@ impl Block {
             .map(|(i, &len)| {
                 let line = &data[at..at + len as usize];
                 at += len as usize;
-                let text = String::from_utf8_lossy(line_index::line_text(line));
-                parser.parse(self.first + i + 1, &text)
+                let record = self.records.get(i).copied().flatten();
+                let text = String::from_utf8_lossy(records::row_text(line, record.is_some()));
+                parser.parse_row(self.first + i + 1, record, &text)
             })
             .collect())
     }
