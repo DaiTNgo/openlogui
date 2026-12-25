@@ -18,6 +18,12 @@ pub(crate) fn icon(src: impl IntoReactive<ImageSrc>, size: f32) -> nsh_core::ele
     nsh_icon::icon(src).w(px(size)).h(px(size)).flex_none()
 }
 
+/// The app's logo, the OLUI mark (`docs/brand/olui-final`, cut to its drawing), `width` wide: its own colors in
+/// every Theme.
+pub(crate) fn brand_mark(width: f32) -> nsh_core::element::Svg {
+    svg(ImageSrc::svg_markup(include_str!("../../assets/brand/olui.svg"))).w(px(width)).h(px(width * 38.0 / 56.0)).flex_none()
+}
+
 /// The "more" mark (⋯): three filled dots, `size` points square, larger and
 /// clearer than a stroked path would draw them.
 pub(crate) fn more_dots(size: f32) -> nsh_core::element::Svg {
