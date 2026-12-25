@@ -104,12 +104,7 @@ pub fn has_notice(w: Ws) -> bool {
 /// the menu of the Templates of the format.
 pub fn picker_button(w: Ws, put: crate::highlight::of_view::Put) -> View {
     let info = computed(move || info(w));
-    let title = ui(move || SharedString::from(info.get().title)).truncate().text_color(theme().foreground).test_id("hl-template-title");
-    select_trigger(FieldSize::Small, title, "hl-template", None, || false)
-        .min_w(px(0.0))
-        .max_w(px(150.0))  // token-ok: the widest the name takes
-        .label("Highlight Template: the list this Log Space follows")
-        .on_press(move || pick_menu(w, put))
+    head_picker(move || info.get().title.into(), "Highlight Template: the list this Log Space follows", "hl-template", move || pick_menu(w, put))
 }
 
 /// The picker's menu: the Templates of the format (★ the default, ✓ the one
@@ -555,10 +550,10 @@ pub(crate) fn highlights_panel(w: Ws, up: Up) -> View {
     // Focus goes to a neighbor when the focused rule's × removes it (or Undo takes its add back).
     let rf = crate::kit::row_focus::RowFocus::new(move || fh.rules.with(|v| v.iter().map(|r| r.id).collect()));
     // The picker of the Highlight Template this Log Space follows sits in the title, before New rule.
-    let actions = view().flex_row().items_center().gap_1().child(crate::highlight::panel::picker_button(w, up.put)).child(new_btn);
+    let picker = crate::highlight::panel::picker_button(w, up.put);
     view()
         .on_context_menu(move |_: &ContextMenuEvent| section_menu(w, up.put, (up.share_items)(w)))
-        .child(panel_head(Panel::Highlights.label(), sum, Some(actions)))
+        .child(panel_head(Panel::Highlights.label(), sum, Some(picker), Some(view().child(new_btn))))
         .child(
             dock_body()
                 .child(untracked(|| crate::highlight::panel::extras(w, up.put)))

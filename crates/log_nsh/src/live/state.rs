@@ -256,6 +256,8 @@ pub struct Live {
     /// Counts each Scope change and drop: the Main View's rows are
     /// drawn again, a line held outside the Scope now muted (or not) at once.
     pub(in crate::live) scope_epoch: Signal<u64>,
+    /// Counts each change to the library of Saved Scopes, which is no signal itself.
+    pub(in crate::live) saved_epoch: Signal<u64>,
 }
 
 impl Live {
@@ -304,7 +306,7 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0) }
+        Live { info: signal(HashMap::new()), at_end: signal(true), unseen: signal(0), view_rows: signal(None), pk: picker::PkState::new(), android: android::AndroidState::new(), logcat_edit: logcat_edit::LogcatEdit::new(), edit: edit::EditState::new(), running: signal(false), signin: signal(None), seen: signal(HashMap::new()), new_lines: signal(HashSet::new()), sources: sources::SourcesState::new(), terminal: terminal_panel::TerminalUi::new(), fb: follow_browser::Fb::new(), scope_epoch: signal(0), saved_epoch: signal(0) }
     }
 }
 

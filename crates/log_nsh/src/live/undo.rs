@@ -35,7 +35,7 @@ impl Undo {
             Undo::Clock { id, offsets, raw } => crate::live::sources::put_clock_back(w, id, offsets, raw),
             Undo::Cleared { id, kept } => crate::live::put_cleared_back(w, id, kept),
             Undo::Scope { id, before } => crate::live::scope::put_scope_back(w, id, before),
-            Undo::SavedScopes(u) => crate::live::scope::put_library_back(u),
+            Undo::SavedScopes(u) => crate::live::scope::put_library_back(w, u),
             Undo::OpenSpace { id, part } => crate::live::open_entry::open_entry(w, id, part),
             Undo::Format { id, space, files, live } => crate::live::format_apply::put_formats_back(w, id, space, files, live),
         }

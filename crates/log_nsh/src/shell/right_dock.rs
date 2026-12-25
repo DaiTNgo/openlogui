@@ -86,8 +86,8 @@ pub fn right_dock(w: Ws) -> impl IntoElement {
     })
 }
 
-/// The Scope panel: which lines are kept. The hint of what a change does to this Log
-/// Space's sources, "Show all lines", "Clear all" and, while lines held lie
+/// The Scope panel: which lines are kept. In its head the Saved Scopes, "Clear all" and off / on; under it the hint of
+/// what a change does to this Log Space's sources and, while lines held lie
 /// outside it, the notice of what it dropped and holds outside, the patterns it hides and a list of values per
 /// column. Conditions are also set from a cell's Line Menu, the Selection Menu,
 /// the Sources ticks, or the text box here.
@@ -96,7 +96,7 @@ fn scope_panel(w: Ws) -> View {
     let id_of = move || crate::spaces::show::view_key(w).map(|(id, _)| id);
     // (how many conditions, how many of them unticked sources, off, whether "Clear all" has something to clear). A memo: a Live batch sets `w.spaces`.
     let state = computed(move || {
-        let scope = id_of().map(|id| crate::live::scope::scope_tracked(w, id)).unwrap_or_default();
+        let scope = w.shown_key.get().map(|(id, _)| crate::live::scope::scope_tracked(w, id)).unwrap_or_default();
         (scope.condition_count(), scope.sources_count(), scope.off, scope.can_clear())
     });
     let summary = move || {
@@ -104,26 +104,42 @@ fn scope_panel(w: Ws) -> View {
         on_count(on, off.then_some("off"))
     };
     // From the memo: built again with every batch, a button could lose the press on it.
-    let actions = dynamic(move || {
-        let (on, _, off, can_clear) = state.get();
-        let mut row = view().flex_row().items_center();
-        if on > 0 && !off {
-            row = row.child(link_btn("Show all lines", "scope-show-all").on_press(move || {
-                if let Some(id) = id_of() {
+    let clear_all = dynamic(move || {
+        // Not for the ticks of the Sources, which it leaves alone.
+        if !state.get().3 {
+            return view();
+        }
+        link_btn("Clear all", "scope-clear-all").flush().on_press(move || {
+            if let Some(id) = id_of() {
+                crate::live::scope::clear_all(w, id);
+            }
+        })
+    });
+    // Off / on, as the Filter's Pause / Resume, while the Scope has a condition.
+    let switch = dynamic(move || {
+        let (on, _, off, _) = state.get();
+        if on == 0 {
+            return view();
+        }
+        ibtn(if off { Lucide::Play } else { Lucide::Pause }, if off { "Apply the Scope again" } else { "Show all lines — the Scope is off, its conditions are kept" }, "scope-switch")
+            .checked(off)
+            .on_press(move || {
+                let Some(id) = id_of() else { return };
+                if off {
+                    crate::live::scope::turn_on(w, id);
+                } else {
                     crate::live::scope::show_all_lines(w, id);
                 }
-            }));
-        }
-        // Not for the ticks of the Sources, which it leaves alone.
-        if can_clear {
-            row = row.child(link_btn("Clear all", "scope-clear-all").on_press(move || {
-                if let Some(id) = id_of() {
-                    crate::live::scope::clear_all(w, id);
-                }
-            }));
-        }
-        row
+            })
     });
+    // The Saved Scope the conditions match, picked as the Highlight Template is.
+    let saved = computed(move || crate::live::scope::saved_name(w));
+    let picker = head_picker(move || saved.get().map_or("Saved Scopes".into(), SharedString::from), "Saved Scopes: the conditions kept under a name for this Log Format", "scope-saved", move || {
+        if let Some(id) = id_of() {
+            saved_scopes_menu(w, id);
+        }
+    });
+    let actions = view().flex_row().items_center().gap_1().child(clear_all).child(switch);
     let hint = dynamic(move || {
         let text = id_of().map(|id| crate::live::scope::hint(w, id)).unwrap_or_default();
         // Only where lines outside the Scope are lost for good (ADR-0040): no words, no line.
@@ -210,20 +226,8 @@ fn scope_panel(w: Ws) -> View {
                 .child(ui(if listed { "Sources…" } else { "Keep them" }).flex_none().text_color(theme().primary)),
         )
     });
-    // Saved Scopes: a button that opens the menu, and the name field that "Save current Scope…" and "Rename…" open.
+    // The name field that "Save current Scope…" and "Rename…" of the head's menu open.
     let naming = w.share.scope_naming();
-    let saved_button = dynamic(move || {
-        let Some(id) = id_of() else { return view() };
-        let n = crate::live::scope::saved_list(w, id).len();
-        list_row("scope-saved")
-            .rounded()
-            .on_press(move || saved_scopes_menu(w, id))
-            .label("Save the conditions under a name, and apply them in another Log Space of this format")
-            .says_popup()
-            .in_dock()
-            .child(ui(if n == 0 { "Saved Scopes".to_string() } else { format!("Saved Scopes · {n}") }).text_color(theme().primary))
-            .child(icon(Lucide::ChevronDown, size::ICON_XS).text_color(theme().primary))
-    });
     let name_field = dynamic(move || {
         let Some(target) = naming.get() else { return view() };
         let name = signal(match target {
@@ -283,8 +287,8 @@ fn scope_panel(w: Ws) -> View {
         },
     );
     view()
-        .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(view().flex_row().items_center().child(actions))))
-        .child(dock_body().child(notice).child(hint).child(add).child(sources).child(saved_button).child(name_field).child(patterns).child(columns))
+        .child(crate::kit::panel_head_hinted("Scope", "Which lines are kept, in every view. The Filter only narrows the Focus below.", "scope-head", summary, Some(picker), Some(actions)))
+        .child(dock_body().child(notice).child(hint).child(add).child(sources).child(name_field).child(patterns).child(columns))
 }
 
 /// The value list of column `key`, over the Scope of the Log Space shown; `finds` keeps what is typed in each.

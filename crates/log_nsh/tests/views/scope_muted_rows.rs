@@ -119,6 +119,15 @@ fn a_scope_change_draws_the_rows_shown_again() {
     app.press_key("mod+alt+4").unwrap();
     settle(&mut app, 300);
     assert!(app.screen().count("id:scope-notice").unwrap() == 1, "the notice: {:?}", texts(&app));
+    // Off, then on again: a narrowing, so the lines held stay until dropped (ADR-0040).
+    app.press("id:scope-switch").unwrap();
+    until(&mut app, "off", |a| has(a, "1 on · off") && !shows(a, "scope-notice"));
+    // Turning it off reads the file again: a line read once the Scope is on again would not be held.
+    settle(&mut app, 1500);
+    until(&mut app, "read again", |a| bar_says(a, "20 lines"));
+    app.press("id:scope-switch").unwrap();
+    until(&mut app, "on again", |a| has(a, "1 on") && shows(a, "scope-drop"));
+    assert!(bar_says(&app, "20 lines") && texts(&app).iter().any(|t| t.starts_with("Scope on") && t.ends_with("held stay")), "{:?}", texts(&app));
     log_nsh::diagnostics::probe::take();
     app.press("id:scope-drop").unwrap();
     until(&mut app, "the lines went", |a| bar_says(a, "5 lines"));
@@ -136,7 +145,7 @@ fn a_scope_change_draws_the_rows_shown_again() {
     until(&mut app, "the source is said", |a| has(a, "1 source is not kept") && has(a, "2 on"));
     app.press("id:scope-clear-all").unwrap();
     until(&mut app, "only the source is left", |a| has(a, "1 on") && !shows(a, "scope-clear-all"));
-    app.press("id:scope-show-all").unwrap();
+    app.press("id:scope-switch").unwrap();
     until(&mut app, "off", |a| has(a, "1 on · off") && has(a, "1 source unticked"));
     app.press("id:scope-sources").unwrap();
     until(&mut app, "Sources from the panel", |a| shows(a, "live-source-app.log"));

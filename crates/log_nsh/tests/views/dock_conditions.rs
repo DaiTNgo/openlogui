@@ -86,7 +86,7 @@ fn the_filter_and_the_scope_say_how_many_conditions_are_on() {
     until(&mut app, "one on", |a| on(a) == ["1 on", "1 on"]);
     app.press("id:scol-level").unwrap();
     until(&mut app, "folded", |a| !shows(a, "sval-level-error"));
-    app.press("id:scope-show-all").unwrap();
+    app.press("id:scope-switch").unwrap();
     until(&mut app, "off", |a| on(a) == ["1 on · off", "1 on"]);
     assert!(!shows(&app, "scope-sources"), "every source is kept");
     app.press("id:scope-clear-all").unwrap();

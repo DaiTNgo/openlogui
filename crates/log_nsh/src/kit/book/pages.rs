@@ -316,6 +316,7 @@ fn fields() -> Group {
             }),
             item(&["FieldLook::off"], "Off: keeps its place, is not typed in.", "", || wide().child(field().label("Name").value("app.log").off())),
             item(&["select_trigger"], "The box of a dropdown; the press comes from Select or Menu.", "", || line().child(select_trigger(FieldSize::Medium, ui("Default template"), "f3", Some(size::NAME_W), || false)).child(select_trigger(FieldSize::Small, ui("Gone"), "f4", None, || true))),
+            item(&["head_picker"], "The dropdown of a panel's head that picks a saved set.", "", || line().child(head_picker(|| "Quiet production".into(), "Saved Scopes", "f8", || {}))),
             item(&["error_outline"], "A red line around a group of controls; takes no room.", "", || {
                 let at = signal(0);
                 let way = segments("Way", vec![segment(0, "Password", "f5"), segment(1, "Key", "f6")]).value(at).size(SegSize::Small).on_change(move |v| at.set(v));
@@ -355,10 +356,10 @@ fn headings() -> Group {
             item(&["section_head"], "A heading with an action at its end.", "", || wide().child(section_head("Port forwards", Some(link_btn("Add", "h1").on_press(|| {}))))),
             item(&["cap"], "A small muted caption: a group of a list, a column.", "", || view().child(cap("Fields"))),
             item(&["on_count"], "How many conditions are on, in a panel's head and a card's. held: kept, not applied now.", "", || view().gap_1().child(ui(on_count(2, None))).child(ui(on_count(2, Some("paused"))))),
-            item(&["panel_head"], "A dock panel: name, summary, action.", "", || wide().child(panel_head("Filter", "2 columns", Some(link_btn("Clear all", "h2").on_press(|| {}))))),
-            item(&["panel_head_hinted"], "panel_head whose name has a tooltip that says more.", "", || wide().child(panel_head_hinted("Filter", "Narrows only the Focus below.", "h3", "2 columns", None))),
+            item(&["panel_head"], "A dock panel: name, summary, picker, action.", "", || wide().child(panel_head("Filter", "2 columns", None, Some(link_btn("Clear all", "h2").on_press(|| {}))))),
+            item(&["panel_head_hinted"], "panel_head whose name has a tooltip that says more.", "", || wide().child(panel_head_hinted("Filter", "Narrows only the Focus below.", "h3", "2 columns", None, None))),
             item(&["dock_body"], "What stands under a panel_head. Its blocks are .in_dock(): one margin at the sides, one room over each.", "", || {
-                wide().child(panel_head("Filter", "", None)).child(
+                wide().child(panel_head("Filter", "", None, None)).child(
                     dock_body()
                         .child(field().placeholder("A field").in_dock())
                         .child(list_row("h4").rounded().on_press(|| {}).in_dock().child(ui("A row that stands alone")))

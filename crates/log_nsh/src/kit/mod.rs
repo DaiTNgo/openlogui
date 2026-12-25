@@ -62,7 +62,7 @@ pub(crate) use notes::{MessageIntent, message_bar};
 pub(crate) use shapes::{color_mark, drag_card, drop_edge, drop_line};
 pub(crate) use search_overlay::{OVERLAY_HEAD_H, overlay_card, overlay_field, overlay_foot, overlay_head, overlay_row, overlay_strip, overlay_tag};
 pub(crate) use chips::{chip, count_badge, removable_chip};
-pub(crate) use fields::{FieldLook, FieldSize, bare_field, field, select_trigger, text_input};
+pub(crate) use fields::{FieldLook, FieldSize, bare_field, field, head_picker, select_trigger, text_input};
 pub(crate) use fields::{field_box, spin_button, text_area};
 pub(crate) use buttons::{IconPosition, dock_btn, remove_btn};
 pub(crate) use headings::{dialog_head, dialog_title, heading, labelled, labelled_row, section_head};
