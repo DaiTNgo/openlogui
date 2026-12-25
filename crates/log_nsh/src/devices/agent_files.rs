@@ -8,6 +8,7 @@
 
 use crate::ws::Ws;
 use log_core::device::{Device, Kind};
+use log_core::unpack::{Platform, local_file_name};
 use super::cmds::{allowed, connected, device_of};
 use super::*;
 use crate::command::ctx::Ctx;
@@ -203,7 +204,7 @@ pub(super) fn download(cx: &Ctx) -> Result<Value, String> {
     if to.exists() && !to.is_dir() {
         return Err(format!("{} is not a folder", to.display()));
     }
-    let taken: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).filter(|p| to.join(base(p)).exists()).map(|p| base(p)).collect();
+    let taken: Vec<String> = paths.iter().filter(|p| !p.ends_with('/')).filter(|p| to.join(local_file_name(&base(p), Platform::current())).exists()).map(|p| base(p)).collect();
     if !taken.is_empty() {
         return Err(format!("already in {}: {} (use another `to`, or remove them first)", to.display(), taken.join(", ")));
     }

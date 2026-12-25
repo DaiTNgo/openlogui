@@ -328,7 +328,7 @@ fn legend() -> View {
         .child(spacer())
         .child(key_cap("N"))
         .child(ui("next").text_xs().text_color(theme().muted_foreground))
-        .child(key_cap("⇧N"))
+        .child(key_cap(crate::kit::key_label("shift+n")))
         .child(ui("previous").text_xs().text_color(theme().muted_foreground))
         .child(key_cap("⏎"))
         .child(ui("Open Line").text_xs().text_color(theme().muted_foreground))
