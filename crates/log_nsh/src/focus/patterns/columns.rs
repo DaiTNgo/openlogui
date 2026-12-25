@@ -43,13 +43,18 @@ pub(super) struct Columns {
     pub time: bool,
     /// The First and Last columns: the log has times and the list the width.
     pub ends: bool,
+    /// The When column: the list has the width for all of it, or no details beside it that show the chart.
+    pub when: bool,
 }
 
-/// `list_w`: the list's own width while the details are beside it, else `None`.
-pub(super) fn decide(found: Found, list_w: Option<f32>) -> Columns {
+/// `list_w`: the list's own width while the details are beside it, else `None`. `pattern_w`: what the widest
+/// pattern takes. Beside the details a When that would be cut at the list's edge is not drawn: they show the
+/// chart of the chosen pattern, larger.
+pub(super) fn decide(found: Found, list_w: Option<f32>, pattern_w: f32) -> Columns {
     let level = found.level || !found.done;
     let time = found.time || !found.done;
-    Columns { level, time, ends: time && list_w.is_none_or(|w| w >= ENDS_MIN_W) }
+    let all = Columns { level, time, ends: time && list_w.is_none_or(|w| w >= ENDS_MIN_W), when: true };
+    Columns { when: list_w.is_none_or(|w| super::list::row_w(all, pattern_w) <= w), ..all }
 }
 
 /// What the line says; `None` while nothing is missing.
@@ -140,7 +145,7 @@ pub(super) fn line(w: Ws, tab: Tab) -> View {
     });
     view().flex_none().flex_col().child(dynamic(move || {
         let Some((key, _, time, level)) = about.get() else { return view() };
-        let Some(text) = missing_text(Columns { level, time, ends: time }) else { return view() };
+        let Some(text) = missing_text(Columns { level, time, ends: time, when: true }) else { return view() };
         let choose = view().flex_none().child(when(
             move || offer.get(),
             move || link_btn("Choose log format…", "patterns-missing-format").on_press(move || crate::live::format_apply::choose_shown_format(w)),
@@ -164,7 +169,7 @@ mod tests {
     }
 
     fn shown(found: Found) -> (bool, bool, bool) {
-        let c = decide(found, None);
+        let c = decide(found, None, 0.0);
         (c.level, c.time, c.ends)
     }
 
@@ -184,24 +189,34 @@ mod tests {
     fn only_what_is_missing_goes_and_it_can_come_back_to_stay() {
         let f = Found::default().with(1, &[item(LogLevel::Info, None)], true);
         assert_eq!(shown(f), (true, false, false));
-        assert_eq!(missing_text(decide(f, None)), Some("These lines have no time of their own."));
+        assert_eq!(missing_text(decide(f, None, 0.0)), Some("These lines have no time of their own."));
         // A Live Log Space gets a time later; a later count without one keeps the column.
         let f = f.with(1, &[item(LogLevel::Info, Some(1.0))], false).with(1, &[item(LogLevel::Unknown, None)], true);
         assert_eq!(shown(f), (true, true, true));
-        assert_eq!(missing_text(decide(f, None)), None);
+        assert_eq!(missing_text(decide(f, None, 0.0)), None);
     }
 
     #[test]
     fn another_model_starts_again() {
         let f = Found::default().with(1, &[item(LogLevel::Info, Some(1.0))], true).with(2, &[item(LogLevel::Unknown, None)], true);
         assert_eq!(shown(f), (false, false, false));
-        assert_eq!(missing_text(decide(f, None)), Some("These lines have no time or level of their own."));
+        assert_eq!(missing_text(decide(f, None, 0.0)), Some("These lines have no time or level of their own."));
     }
 
     #[test]
     fn first_and_last_leave_a_list_narrower_than_660_beside_the_details() {
         let f = Found::default().with(1, &[item(LogLevel::Info, Some(1.0))], true);
-        assert!(!decide(f, Some(659.0)).ends && decide(f, Some(660.0)).ends && decide(f, None).ends);
-        assert!(decide(f, Some(400.0)).time);
+        assert!(!decide(f, Some(659.0), 0.0).ends && decide(f, Some(660.0), 0.0).ends && decide(f, None, 0.0).ends);
+        assert!(decide(f, Some(400.0), 0.0).time);
+    }
+
+    #[test]
+    fn when_leaves_a_list_that_would_cut_it_beside_the_details() {
+        let f = Found::default().with(1, &[item(LogLevel::Info, Some(1.0))], true);
+        let all = super::super::list::row_w(Columns { ends: false, ..decide(f, None, 0.0) }, 200.0);
+        assert!(all < ENDS_MIN_W, "{all}");
+        assert!(decide(f, Some(all), 200.0).when && !decide(f, Some(all - 1.0), 200.0).when);
+        // Under the details, and with none, the list scrolls to it.
+        assert!(decide(f, None, 5000.0).when);
     }
 }

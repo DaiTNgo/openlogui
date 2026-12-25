@@ -182,7 +182,7 @@ fn card(template: &Template, k: usize, values: Option<Values>) -> View {
     let ink = theme().background;
     let name = slot_names(template).get(k).cloned().unwrap_or_default();
     let said = move |t: String| ui(t).text_color(ink);
-    let value = move |t: String| mono(t).whitespace_normal().min_w(px(0.0)).text_xs().text_color(ink);
+    let value = move |t: String| super::details::long_text(&t, ink);
     let body = view()
         .flex_col()
         .gap_0p5()

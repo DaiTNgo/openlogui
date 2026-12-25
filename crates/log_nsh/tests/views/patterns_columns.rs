@@ -186,3 +186,38 @@ fn a_long_word_wraps_in_the_details() {
     drop(app);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Beside the details the When of a list too narrow for all of it is not drawn, in place of a piece of it.
+#[test]
+fn when_is_whole_or_not_there_beside_the_details() {
+    let _serial = crate::serial();
+    let (mut app, root) = open("when", &["2026-12-08 10:00:01.000 INFO api heartbeat ok", "2026-12-08 10:00:02.000 INFO api heartbeat ok"]);
+    press(&mut app, "patterns-row-0");
+    for (width, when) in [(1300.0, true), (760.0, false), (500.0, true)] {
+        group_width(&mut app, width);
+        assert_eq!(shows(&app, "patterns-col-when"), when, "at {width}");
+    }
+    press(&mut app, "patterns-details-close");
+    group_width(&mut app, 760.0);
+    assert!(shows(&app, "patterns-col-when"), "{:?}", texts(&app));
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A value with no space to break at wraps in the details too.
+#[test]
+fn a_long_value_wraps_in_the_details() {
+    let _serial = crate::serial();
+    let line = |n: u32| format!(r#"2026-12-08 10:00:{n:02}.000 INFO api {{"service":"checkout","component":"payment","region":"europe","customer":"u{n}","gateway":"stripe","order":{}}}"#, 1000 + 7 * n);
+    let lines: Vec<String> = (1..9).map(line).collect();
+    let (mut app, root) = open("value", &lines.iter().map(String::as_str).collect::<Vec<_>>());
+    press(&mut app, "patterns-row-0");
+    group_width(&mut app, 700.0);
+    settle(&mut app, 500);
+    let at = |id: &str| app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown: {:?}", texts(&app))).bounds;
+    let (value, pane) = (at("patterns-values-only-0"), at("patterns-details"));
+    assert!(value.size.height.0 > 40.0, "it takes several lines: {value:?}");
+    assert!(value.origin.x.0 + value.size.width.0 <= pane.origin.x.0 + pane.size.width.0, "{value:?} {pane:?}");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&root);
+}

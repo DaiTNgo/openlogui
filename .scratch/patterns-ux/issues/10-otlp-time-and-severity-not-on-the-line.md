@@ -27,3 +27,8 @@ Seen in the app with a made-up file of 4,000 lines (light theme): six patterns, 
 Both overlaps fixed on this branch: "1 of n" is in the row only while the details are closed, with its own room before the chart; a long word with no spaces wraps in the details in place of running under ×. Tests in `tests/views/patterns_columns.rs`; seen in the app (light theme).
 
 2026-12-25, asked for by the user, in local main too: the TIMESTAMP cell of an OTLP line shows the date in UTC (`2025-12-16 15:46:40.380Z`) in place of the nanoseconds, so Go to Time reads it too. The stored line, Search and the Inspector keep the number. `INDEX_CACHE_VERSION` 4 (the column's width is in the cache).
+
+2026-12-25, on `claude/otlp-patterns-fixes`, three things the user saw left:
+- A line of several records shows `+N` before its MESSAGE (agents: `more_records`). Its time is still the earliest record's and Patterns still counts one record a line.
+- A long value with no spaces wraps in the details and in the card of a chip.
+- Beside the details, When is drawn whole or not at all: the details have the chart of the chosen pattern.
