@@ -208,6 +208,57 @@ fn a_template_given_in_the_call() {
     s.err("open", json!({ "paths": [path], "template": "%{GREEDY:message}", "log_format": "syslog" }));
 }
 
+/// The template `open` suggests.
+fn suggested(opened: &str) -> &str {
+    opened.lines().find_map(|l| l.strip_prefix("  ").filter(|l| l.contains("%{"))).unwrap_or_else(|| panic!("no template: {opened}"))
+}
+
+/// A line for each of `parts`, one second apart, after its time.
+fn timed(parts: &[&str]) -> String {
+    parts.iter().enumerate().map(|(i, p)| format!("2026-12-08 10:00:{i:02}.083 {p}\n")).collect()
+}
+
+#[test]
+fn open_suggests_a_template_that_reads_the_lines() {
+    let bare = timed(&["INFO  api.gateway      GET /v1/cart 200 in 80ms", "DEBUG orders.service   order #76419", "INFO  api.gateway      GET /v1/cart 200 in 12ms", "WARN  orders.service   slow"]);
+    let brackets = timed(&["INFO [net::http] get 1", "INFO [net::dns] lookup", "ERROR [net::http] refused", "INFO [net::dns] answer"]);
+    let colon = timed(&["INFO app::api: get 1", "INFO app::db: open", "ERROR app::api: refused", "INFO app::db: closed"]);
+    for (text, module) in [(bare, "api.gateway"), (brackets, "net::http"), (colon, "app::db")] {
+        let mut s = Server::start();
+        let path = s.file("svc.log", &text);
+        let opened = s.ok("open", json!({ "paths": [path] }));
+        assert!(opened.contains("No Log Format fits") && opened.contains("reads 4 of 4 sampled lines"), "{opened}");
+        // Said, not applied.
+        assert!(opened.contains("module is missing"), "{opened}");
+        let by_module = json!({ "module": { "show": [module] } });
+        s.err("read", json!({ "log": 1, "where": by_module }));
+
+        let again = s.ok("open", json!({ "paths": [path], "template": suggested(&opened) }));
+        assert!(again.contains("template reads 4 of 4") && !again.contains("module is missing"), "{again}");
+        let read = s.ok("read", json!({ "log": 2, "where": by_module }));
+        assert!(read.starts_with("2 of 4 rows"), "{read}");
+        // A followed log says the same.
+        let followed = s.ok("open", json!({ "paths": [path], "follow": true }));
+        assert_eq!(suggested(&followed), suggested(&opened));
+    }
+}
+
+#[test]
+fn open_suggests_no_module_where_there_is_none() {
+    let general = "%{TIMESTAMP:timestamp} %{LEVEL:level} [%{DATA:module}] %{GREEDY:message}";
+    // The first words are the messages': another one on each line.
+    let words = timed(&["INFO Connected to 10.0.0.5", "INFO Listening on 8080", "WARN Retrying in 3 s", "INFO Request took 80 ms", "ERROR Refused by peer"]);
+    let nothing = "alpha beta\ngamma delta\nepsilon zeta\n".to_string();
+    for text in [words, nothing] {
+        let mut s = Server::start();
+        let path = s.file("svc.log", &text);
+        let opened = s.ok("open", json!({ "paths": [path] }));
+        assert!(opened.contains("To name columns, open again with template, such as"), "{opened}");
+        assert_eq!(suggested(&opened), general);
+        assert!(opened.contains("module is missing"), "{opened}");
+    }
+}
+
 #[test]
 fn files_of_a_glob_are_merged_by_time() {
     let mut s = Server::start();

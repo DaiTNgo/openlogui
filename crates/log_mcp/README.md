@@ -29,7 +29,7 @@ With `--devices` an agent also reads and follows logs on the SSH and ADB Devices
 
 ## Tools
 
-`open` (files or globs, merged by time), `read`, `search`, `count`, `patterns`, `wait`, `close`. `patterns` gives an overview of a large log (each kind of message, how often, first and last time), and the `pattern` id it gives picks the lines of one in `read` and `search`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`.
+`open` (files or globs, merged by time), `read`, `search`, `count`, `patterns`, `wait`, `close`. `patterns` gives an overview of a large log (each kind of message, how often, first and last time), and the `pattern` id it gives picks the lines of one in `read` and `search`. It uses the Log Formats of the app (in the app's config folder, or `$LOG_NSH_CONFIG_DIR`) and never changes them; `open` also takes a one-off `template`. When no Log Format fits, it suggests the common layout that finds a module in most of the first lines, and never applies it unasked; it also says when no row has a module.
 
 At most 8 logs are open at once; a `read`, `search` or `count` stops after 30 s, and `patterns` then answers with the part read, saying so. Compressed files are not read. A log file can hold secrets: `--root` limits which files are read, not what is in them.
 
