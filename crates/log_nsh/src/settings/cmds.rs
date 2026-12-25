@@ -25,12 +25,19 @@ const SET_ARGS: &[Arg] = &[
 const SHORTCUT_ARGS: &[Arg] = &[
     Arg::required("command", ArgKind::Text, "The command: its id in list_commands (navigate.next_error) or its Keymap id."),
     Arg::required("shortcut", ArgKind::Text, "The Shortcut as keymap.json writes it: cmd-shift-f, alt-g, f5 (cmd is Ctrl on Windows and Linux)."),
+    Arg::optional("replace", ArgKind::Bool, "true: in place of all the Shortcuts the command has (default: added to them)."),
+];
+
+const RESET_SHORTCUT_ARGS: &[Arg] = &[
+    Arg::required("command", ArgKind::Text, "The command: its id in list_commands (navigate.next_error) or its Keymap id."),
+    Arg::optional("shortcut", ArgKind::Text, "Take only this Shortcut from the command (cmd-shift-f). Left out: the command is back to its default Shortcuts."),
 ];
 
 pub fn commands() -> Vec<Command> {
     vec![
         Command { args: SET_ARGS, palette: false, ..Command::view("settings.set", "Settings", "Set a Setting", set) },
         Command { args: SHORTCUT_ARGS, palette: false, ..Command::view("settings.set_shortcut", "Settings", "Set a Shortcut", set_shortcut) },
+        Command { args: RESET_SHORTCUT_ARGS, palette: false, ..Command::view("settings.reset_shortcut", "Settings", "Remove or Reset a Shortcut", reset_shortcut) },
     ]
 }
 
@@ -131,14 +138,40 @@ fn set(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "key": key, "value": w.set.prefs().with_untracked(|p| p.value_json(key)) }))
 }
 
-/// Set a Shortcut: `command` gets `shortcut` (one that had it loses it), as
-/// a key pressed on the Keymap page gives it.
-fn set_shortcut(cx: &Ctx) -> Result<Value, String> {
+/// The Keymap command `command` names.
+fn command_of(cx: &Ctx) -> Result<log_core::keymap::Command, String> {
     let name = cx.text("command").map(str::trim).ok_or("missing `command`")?;
+    crate::settings::keymap_command(cx.w, name).ok_or_else(|| format!("\"{name}\" has no Shortcut to set: only the commands of the Keymap page do"))
+}
+
+fn shortcut_of(typed: &str) -> Result<Shortcut, String> {
+    Shortcut::parse(typed).ok_or_else(|| format!("\"{typed}\" is not a Shortcut: write it as cmd-shift-f"))
+}
+
+/// Remove or Reset a Shortcut: `shortcut` goes from `command`, or, without,
+/// `command` has its default Shortcuts again, as the Keymap page's menu does.
+fn reset_shortcut(cx: &Ctx) -> Result<Value, String> {
+    let cmd = command_of(cx)?;
+    let Some(typed) = cx.text("shortcut").map(str::trim) else {
+        return Ok(cx.note(crate::settings::actions::default_shortcuts(cx.w, cmd)));
+    };
+    let sc = shortcut_of(typed)?;
+    let has = cx.w.set.keymap.with_untracked(|km| km.shortcuts(cmd));
+    if !has.contains(&sc) {
+        let has: Vec<String> = has.iter().map(|s| s.text()).collect();
+        return Err(format!("{typed} does not run {}: its Shortcuts are {}", cmd.name(), if has.is_empty() { "none".to_string() } else { has.join(", ") }));
+    }
+    Ok(cx.note(crate::settings::actions::take_shortcut(cx.w, cmd, &sc)))
+}
+
+/// Set a Shortcut: `command` gets `shortcut` (one that had it loses it), as
+/// a key pressed on the Keymap page gives it; `replace`: in place of all it had.
+fn set_shortcut(cx: &Ctx) -> Result<Value, String> {
+    let cmd = command_of(cx)?;
     let typed = cx.text("shortcut").map(str::trim).ok_or("missing `shortcut`")?;
-    let cmd = crate::settings::keymap_command(cx.w, name).ok_or_else(|| format!("\"{name}\" has no Shortcut to set: only the commands of the Keymap page do"))?;
-    let sc = Shortcut::parse(typed).ok_or_else(|| format!("\"{typed}\" is not a Shortcut: write it as cmd-shift-f"))?;
-    let note = crate::settings::set_shortcut(cx.w, cmd, sc)?;
+    let sc = shortcut_of(typed)?;
+    let replace = cx.arg("replace").and_then(Value::as_bool).unwrap_or(false);
+    let note = if replace { crate::settings::actions::replace_shortcut(cx.w, cmd, sc)? } else { crate::settings::set_shortcut(cx.w, cmd, sc)? };
     Ok(cx.note(note))
 }
 

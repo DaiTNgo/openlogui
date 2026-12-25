@@ -110,7 +110,8 @@ log_space.remove_file|Log Space|Remove File||None|true|false|false|View|2
 log_space.set_format|Log Space|Set Log Format||None|true|false|false|View|4
 log_space.reload|Log Space|Read Files Again||None|true|false|true|View|2
 settings.set|Settings|Set a Setting||None|false|false|false|View|3
-settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|2
+settings.set_shortcut|Settings|Set a Shortcut||None|false|false|false|View|3
+settings.reset_shortcut|Settings|Remove or Reset a Shortcut||None|false|false|false|View|2
 search.regex|Search|Regex||Some(ToggleRegex)|true|false|true|View|0
 marker.add|Marker|Add||Some(AddMarker)|true|false|true|View|5
 highlight.add_everywhere|Highlight|Add Everywhere||Some(HighlightEverywhere)|true|false|true|View|5
