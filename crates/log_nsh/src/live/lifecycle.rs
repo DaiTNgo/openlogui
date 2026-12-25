@@ -329,6 +329,18 @@ pub(super) fn sources_devices(w: Ws, id: u64) -> Vec<String> {
     })
 }
 
+/// The Devices [`reopen`] connects to for the Live Log Space `id` (not this
+/// computer): an agent needs each one's box before it opens again.
+pub(crate) fn reopen_devices(w: Ws, id: u64) -> Vec<String> {
+    let of = w.spaces.with_untracked(|v| {
+        v.iter()
+            .find(|e| e.id == id && e.kind == SpaceKind::Live)
+            .map(|e| e.sources.iter().filter_map(|s| s.device().map(str::to_string)).filter(|d| d != crate::kit::os_words::LOCAL_DEVICE).collect::<Vec<_>>())
+            .unwrap_or_default()
+    });
+    log_core::live::sources::distinct(&of)
+}
+
 /// Whether a Live Log Space uses the Device `name`: one reading now (or
 /// Warm: its sources Paused), or a tab of the user's of one that reads
 /// nothing now (a Dormant Tab keeps the connection; closing its last tab

@@ -89,6 +89,7 @@ pub(crate) use cache::{all_terminal_links, cached};
 use cache::remove_caches_in;
 pub use lifecycle::{keep_sources, reopen, stop, let_go, is_asleep, uses_device, uses_browser, release_device, release_device_quiet, held_bytes, command_name};
 pub(crate) use sources::{From as SourcesFrom, hang as hang_sources, toggle_list as toggle_sources};
+pub(crate) use lifecycle::reopen_devices;
 use lifecycle::{closed_live, is_source_of, options_for};
 #[cfg(test)]
 use lifecycle::{sleep_space, wake_space, end_shells, let_go_lines, sources_devices};

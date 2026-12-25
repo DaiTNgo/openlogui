@@ -481,7 +481,7 @@ Ten tools (`tools.rs`): `get_state` (`state.rs`), `list_tabs`,
   (`open_group_tab`); a Static Log Space no tab reads is read again with
   `Ws::read_quietly(Some(id))` (no tab shows, no note; the tab closes if
   the read fails); a Live one is followed again (`live::reopen`, gated on
-  its Device) under `state::quietly` (`follow_open` then does not
+  each of its Devices, `live::reopen_devices`) under `state::quietly` (`follow_open` then does not
   activate). `paths` (absolute or `~/`, checked first: nothing is made for
   a path that is not there) with `kind` static: the Static Log Space with
   the same files if there is one, else `read_quietly(None)` makes a new
