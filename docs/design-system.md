@@ -1,106 +1,103 @@
-# Log Editor Design System (Zed Minimalist Theme)
+# Design system of log_nsh
 
-> **Update:** the custom `ZED` theme was removed. All colors now come from the default gpui-kit (gpui-component) theme via `cx.theme().colors`. The hex tokens below are historical. Interaction rules: hover never changes text size, text color or border color (only a subtle `list_hover` background); the muted state is `muted_foreground`; the active state is an `accent` background with `foreground` (white in dark mode) text.
+How the app looks, and why. This page says what the code cannot; for the rest it points at the code, which is right where the two differ. It holds no color values and no tables of sizes, because those go stale here.
 
+Read it before you change anything the user sees. The general rules are NSH's Design Guides (the skill `nsh-design-guides`); this page is our own style on top, and wins where they differ ([below](#where-we-differ-from-the-design-guides)).
 
-A developer-centric, minimalist design system engineered for GPUI log viewing and analysis applications, modeled directly on the design language and token schemas of Zed Editor.
+## Principles
 
----
+1. **The log comes first.** The space, the contrast and the strong colors belong to the lines. Everything around them is quiet.
+2. **A color means something.** Red is for errors only, amber for warnings only. Blue (`primary`) is what can be pressed or is chosen. The rest is neutral; INFO and DEBUG are too, so that errors and warnings stand out. Never by color alone: a word or an icon says it as well.
+3. **Nothing moves by itself.** Hover, focus, a message, or a ticking number does not shift what is around it. Room is kept for what comes and goes. Going to another kind of tab may move a bar's items once (ADR-0050).
+4. **MESSAGE is never cut for speed.** A line is drawn whole and scrolls sideways.
+5. **Dense, not cramped.** Rows and controls are small, because people compare many of them. Groups are told apart by space and one thin line, not by boxes in boxes.
+6. **It works without a GPU.** Some users run it on a Windows Cloud PC. No blur, no glass, no shaders.
 
-## 1. Core Principles
+## Where things live
 
-1. **Content-as-Hero**: Chrome recedes into the background; log data, timestamps, and severity levels take center stage.
-2. **Tonal Elevation over Harsh Borders**: Spatial depth is communicated through subtle, cohesive surface shifts (`background` → `surface_background` → `element_background` → `elevated_surface`), avoiding heavy nested box containers.
-3. **Ghost Interactive Elements**: Buttons, sidebar tabs, and tool toggles are borderless ghost elements by default, illuminating gently with rounded pill highlights (`rounded_md`) upon hover and active interaction.
-4. **Micro-Typography & Restrained Accents**: Precise hierarchy (11px micro-labels, 12px UI controls, crisp monospace for data streams). Status indicators use soft, translucent tinted backgrounds with crisp text rather than jarring solid neon blocks.
+| What | Where |
+|---|---|
+| Colors: their names, how to add one | `crates/log_nsh/src/kit/tokens.rs` |
+| Theme files, light and dark | `crates/log_nsh/assets/themes/README.md` |
+| Grounds worked out from tokens (hover, tint) | `kit/colors.rs` |
+| Lengths, heights, opacities | `kit/sizes.rs` (`sp`, `size`, `alpha`) |
+| Fonts | `kit/families.rs` |
+| Components, to look at | `log_nsh --widget-book [group]` (debug build) |
+| Which component for what | `docs/agents/add-a-feature.md`, "Widgets" |
+| Icons and the meaning of each | `CONTEXT.md`, "Icons"; ADR-0046 |
+| Words used in the UI | `CONTEXT.md` |
+| Shortcuts | ADR-0053 |
+| Questions, notes, the next step | ADR-0054 |
+| How a bar gives way when narrow | ADR-0050 |
+| Why widgets come from nsh-base | ADR-0047 |
 
----
+`kit/` is short for `crates/log_nsh/src/kit/`.
 
-## 2. Three-Layer Token Architecture
+## Color
 
-```
-Layer 1: Primitives (Raw RGBA / Hex)
-   ↓
-Layer 2: Semantic Tokens (Surfaces, Borders, Text, Icons, Status)
-   ↓
-Layer 3: Component Tokens (Titlebar, Toolbar, Sidebars, Canvas Gutter, Inspector, Status Bar)
-```
+- Read colors as `theme().muted_foreground` or `theme().primary_soft()`. A hex value belongs in a theme file.
+- Pick a token by what it means, not by how it looks today. When none fits, add one.
+- Every built-in Theme has to work, light and dark, not only ours.
+- Text to be read needs 4.5:1 on its ground; an edge or mark that carries meaning needs 3:1. `ghost` is fainter than either: only for what may be missed, such as a separator or something off.
+- Where a hue only tells things apart (fields of a Log Format, Agent Groups), it is none of the three that mean something. Highlight colors are the user's own choice.
 
-### Layer 2: Semantic Tokens (`ZedTheme`)
+## Text
 
-| Semantic Token | Value (Zed Dark) | Purpose |
+- IBM Plex Sans for the interface. IBM Plex Mono for log lines, paths, commands, keys and numbers that tick. The user can change the data font and both sizes, so a width worked out from text takes the text scale into account.
+- `text_xs()` for almost everything, `text_sm()` for titles and Search, `text_lg()` for the heading of a page.
+- Weight, then the muted color, makes hierarchy; a bigger size comes last. One weight in every state, so choosing something does not move its neighbours.
+- A grey hint has to earn its place: "Hints" in `docs/agents/add-a-feature.md`.
+
+## Space, corners, layers
+
+- The gap says how close two things are: 2 to 4 pt inside a control, 6 to 8 between related controls, 12 between groups, 16 and more between sections. Use the step builders (`gap_1p5()`, `px_2()`); `sp` is for sums.
+- The padding belongs to the component, the gap to its parent.
+- `rounded_md` for buttons, chips and rows; `rounded_lg` for cards, menus and dialogs; `rounded_full` for pills, dots and switches.
+- Layers are told apart by a 1 pt edge and the ground, with no shadow. A dialog has a scrim as well.
+- A line between two regions is drawn once, by one of them.
+
+## States
+
+Written in the kit, once. A screen does not style them.
+
+| State | Look |
+|---|---|
+| Hover | the text color laid thinly over the ground (`hover_bg`; `hover_soft` in dense lists). Never another size, weight or text color |
+| Selected row | its own ground (`primary_row`); it keeps that color under the pointer |
+| On (a toggle) | `primary_soft` ground. In the status bar and dock heads only the icon turns blue |
+| Its menu is open | the hover ground, until the menu closes |
+| Disabled | dimmed, no hover; its tooltip says why where that is not plain |
+| Error in a field | red edge, and the reason under it in a line whose height is kept (`message_slot`) |
+| Keyboard focus | today a quiet ground, too close to hover to be seen |
+| Pressed | today none |
+
+The last two are being changed: `.scratch/ui-behaviors/issues/04-visible-keyboard-focus-and-press.md` holds the decision. Do not copy the look of today.
+
+## Which surface
+
+The smallest that does the job:
+
+- a tooltip for a name, a shortcut or a text that is cut; never for something the user must know;
+- a menu for actions, a popover for a few controls;
+- `question_at` or `note_at` at the control for a short question, or for why a press did nothing;
+- a dialog for a form of many fields, a preview or a sign-in;
+- the status bar for Undo, and for what the user did not start.
+
+Prefer Undo to a question when it can be undone.
+
+## Where we differ from the Design Guides
+
+On purpose. Do not "fix" these.
+
+| The guides | Here | Why |
 |---|---|---|
-| `background` | `#18181b` | Base application window canvas |
-| `surface_background` | `#1f1f23` | Grounded surfaces: titlebar, sidebars, status bar |
-| `editor_background` | `#18181b` | Primary data view (log canvas) |
-| `elevated_surface` | `#232328` | Floating popovers, command palette, context modal |
-| `element_background` | `#27272a` | Solid input fields, filter badges, pill frames |
-| `element_hover` | `#2e2e35` | Hovered log row and button state |
-| `element_selected` | `#34343e` | Active row highlight, active segment |
-| `ghost_hover` | `#2b2b32` | Soft ghost button hover |
-| `ghost_selected` | `#303038` | Active tab / sidebar toggle background |
-| `border_variant` | `#27272e` | 1px subtle divider between layout regions |
-| `border` | `#383842` | Structural border for floating popovers |
-| `border_focused` | `#4f7be8` | Focus ring for inputs and active selections |
-| `text` | `#f4f4f5` | Primary high-contrast readability |
-| `text_accent` | `#60a5fa` | Search matches, active filter highlights |
-| `text_muted` | `#8a8a93` | Metadata, line numbers, column headers |
-| `text_placeholder` | `#52525b` | Inactive input prompts |
+| Buttons of 32 pt | 20 to 24 pt | many controls beside a dense log |
+| Default cursor on buttons | the pointing hand | used all over the app; a change gains little |
+| No bar at the edge of the current item | a blue bar in the sidebars | as in VS Code, which our users work in |
+| Popups and dialogs that grow in | they show at once | speed, and Cloud PCs without a GPU |
+| Shadows on what floats | an edge only | same |
+| Liquid Glass, sound | none | dense text; a tool people keep open all day |
 
-#### Restrained Semantic Status Badges
-| Status | Text Color | Background Tint | Border |
-|---|---|---|---|
-| **Error / Fatal** | `#f87171` | `rgba(59, 20, 24, 0.8)` | `#5c1d24` |
-| **Warning** | `#fbbf24` | `rgba(54, 42, 10, 0.8)` | `#543e0e` |
-| **Info** | `#60a5fa` | `rgba(14, 42, 74, 0.8)` | `#1e3a5f` |
-| **Success** | `#4ade80` | `rgba(13, 40, 24, 0.8)` | `#184728` |
-| **Debug** | `#94a3b8` | `rgba(30, 36, 48, 0.8)` | `#27272e` |
+## Checks
 
----
-
-## 3. Spatial Layout Blueprint & Boundaries
-
-```
-+-------------------------------------------------------------------------------------------------+
-| Window Chrome / Titlebar (H: 36px, surface_background, border_b: border_variant, drag area)     |
-| (● ● ●) [▤]                                                                          [▥*]      |
-+-------------------------------------------------------------------------------------------------+
-| Editor Toolbar (H: 34px, surface_background, border_b: border_variant)                          |
-| [Search in logs... ⌘F] [+ Filter] [Level: ERROR ×]           [Density: Compact] [Wrap] [Insp ⌘I] |
-+------------------------+----------------------------------------+---------------+---------------+
-| Left Sidebar (240px)   | Log Canvas (Editor Canvas)             | Inspector     | Context (260) |
-| PROJECTS     [+][⇤][⇥] | Gutter | Time | Lvl | Mod | Msg         | (280px Slide) | [F][I][V][M]  |
-| ▾ 🟦 Payment Service   | 0001 ●  12:04:01.120 [ERR] API Timeout | Fields        | FILES         |
-|    ▫ api.log           | 0002    12:04:01.122 [INF] API Retry   | Raw           | ▫ api.log   ● |
-|    ▫ worker.log        | 0003    12:04:01.125 [DBG] DB Pool     | Notes         | + Add Log...  |
-| ▸ 🟩 E-Commerce Core   |                                        |               |               |
-| ⚙ Settings (bottom)    |                                        |               |               |
-+------------------------+----------------------------------------+---------------+---------------+
-| Status Bar (H: 24px, surface_background, border_t: border_variant)                              |
-| Ln 1 · 12,000 events · All Visible · UTF-8                                      | Tail: OFF     |
-+-------------------------------------------------------------------------------------------------+
-```
-`[▤]` toggles the left sidebar (`⌘B`); `[▥*]` toggles the right context sidebar (`⌘⌥B`) and only appears while a log file tab is focused. In full screen the traffic lights disappear and `[▤]` moves to the left edge.
-
-### Layout Hierarchy Details
-1. **Window Chrome (36px)**:
-   - Transparent macOS titlebar; native traffic lights float over the left inset (~80px, 12px in full screen).
-   - Header contains only two ghost toggles (24x24, `accent` background + white icon while the sidebar is open): the left-sidebar toggle next to the traffic lights, and the right context-sidebar toggle at the far right (log file tabs only).
-   - No project name, file pill, palette or open buttons in the header; the Project Switcher stays on `⌘P` and the palette on `⌘K`.
-2. **Editor Toolbar (34px)**:
-   - Compact ghost search trigger (`⌘F`) with focus ring when open (`border_focused`).
-   - Filter chips styled as delicate rounded badges (`rounded_md`, `element_background`, `text_accent`) with micro `×` dismiss icons.
-   - Right-aligned density and wrap ghost switches.
-3. **Left Sidebar (240px, resizable) & Right Context Sidebar (260px)**:
-   - Left: micro-typography header (`text_xs font_semibold text_muted uppercase`), project tree with indented file rows, Settings button pinned in a 32px footer (`border_t: border_variant`).
-   - Right: 4-icon tab strip (Files, Investigations, Saved Views, Markers) with `ghost_selected` active state, then the section header and content.
-4. **Log Canvas & Gutter**:
-   - Column headers: 26px height with `border_variant` bottom line, clear column alignment.
-   - Gutter: Line numbers right-aligned in 64px width, muted by default, highlighted on active selection (`gutter_active_line_number`).
-   - Clean rows: Borderless, soft hover (`element_hover`), single-line active indicator (`active_line_bg` with left 2px focus bar `border_focused`).
-5. **Inspector Panel (280px)**:
-   - Slide-out drawer with tabbed segments (`Fields`, `Raw`, `Hex`, `Notes`).
-   - Key-value metadata with muted labels and monospace data values.
-6. **Floating Overlays (Command Palette & Search)**:
-   - Centered floating modal on semi-transparent backdrop.
-   - `elevated_surface` (`#232328`), 1px `border` (`#383842`), `rounded_lg`, and soft drop shadow.
+These tests in `crates/log_nsh/tests/views/` hold the rules above: `no_literals` (sizes, weights and colors written by hand), `props_only` and `no_own_looks` (looks made outside the kit), `widget_book` (each builder is in the book), `text_fits` and `bottom_no_shift`. An exception says why on its line: `// token-ok: reason` or `// style-ok: reason`.
