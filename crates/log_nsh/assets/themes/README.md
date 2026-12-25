@@ -59,7 +59,9 @@ Every file sets, in each half, every name of `tokens::all_names()` (`src/tokens.
 The full, current list is `tokens::all_names()`; open `log_nsh.json` for every name with a value. Colors carry
 meaning (red only for errors, amber for warnings, the accent for what can be pressed), so keep each token's job
 when choosing a value; the tests in `log_core/src/zed_theme.rs` (`text_reads_on_its_grounds_in_every_theme`,
-`states_show_on_every_ground_in_every_theme`) say what contrast the built-in themes keep.
+`states_show_on_every_ground_in_every_theme`) say what contrast the built-in themes keep. `faint` and `hint` write
+words: 4.5:1 on `background` and `sidebar`, 3:1 on `muted` and `primary-row`, and paler than `muted-foreground`;
+`tests/views/kit_themes_contrast.rs` checks that in the files themselves.
 
 ## Adding a token
 
