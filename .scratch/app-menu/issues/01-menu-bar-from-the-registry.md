@@ -43,4 +43,35 @@ Every Command with a Keymap Shortcut is in a menu or in the test's short list of
 - [ ] Headless: on Settings the log commands are dimmed; back on a log tab they are not
 - [ ] Headless: lines arriving in a Live Log Space do not make the menu again
 - [ ] In the app: ⌘B from the keyboard toggles once; typing "e", "b", "q" in Search types them; Help's search finds "Next Error"
-- [ ] ADR-0053 says the menu bar reads the Keymap too
+- [x] ADR-0053 says the menu bar reads the Keymap too
+
+## Comments
+
+**2026-12-25: code and headless tests written, nothing compiled or run.** Branch `claude/app-menu-c826ee`.
+
+**Who hears a key first** (read in nsh-platform-macos 0.11.0, `src/keymap.rs` and `src/keyboard.rs`; not yet seen in the app). One key monitor gets every key before AppKit does:
+
+1. The app's keymap (`on_key`, so `palette_keys`). A key it takes is consumed, the repeats of a held key too.
+2. A view that captures keys: the recorder of the Keymap page.
+3. Only then AppKit, which asks the menu's shortcuts.
+
+So a bound key runs its Command once and never reaches the menu. The menu hears only what the keymap lets through: a key the focused text field uses itself (letters, arrows, ⌘A/C/V/X/Y/Z), a key pressed in a detached Bottom View window, and any key while no window is open. Hence `palette::menu_stroke` gives the menu no key that a text field uses.
+
+**What was written**
+
+- `src/shell/app_menu.rs`: the menus as a list of ids; the rest comes from `Palette`'s commands. A memo of what the bar shows sets it again only when that changes.
+- `src/palette/keys.rs`: `run_on_shown`, the one function the Shortcut and the menu item both run, and `menu_stroke`. Both use the same check of what nsh can read and the system keeps.
+- `tests/views/app_menu.rs`: one test or more for each headless box above.
+- ADR-0053: the macOS menu bar reads the Keymap too.
+
+**Where it differs from the table**
+
+- Next and Previous Marker show no shortcut: theirs are ⌥⌘↓ and ⌥⌘↑, which a text field uses. The keys work as before.
+- Find is a submenu of Edit.
+- The window's Close is "Close Window", ⇧⌘W. Without a key of its own, nsh gives the role ⌘W.
+- Command Palette… is always enabled: `available` refuses it, since the palette does not list itself.
+
+**Still to run**
+
+- `cargo nextest run --test views app_menu` and the tests of what was touched: `shortcuts`, `settings`, and the palette's own.
+- In the app: the open box above; also that a Shortcut recorded on the Keymap page is recorded and does not run.

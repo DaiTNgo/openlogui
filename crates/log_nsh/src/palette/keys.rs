@@ -2,8 +2,10 @@
 
 use crate::command::ctx::Ctx;
 use crate::command::needs_terminal;
+use nsh_core::desktop::Shortcut;
 use nsh_core::keymap::{Key, Keystroke, When};
 use super::actions::close;
+use super::{Command, Palette};
 use crate::ws::*;
 use nsh_core::prelude::*;
 
@@ -13,6 +15,41 @@ fn works_in_fields(k: &Keystroke) -> bool {
     (k.modifiers.ctrl || k.modifiers.cmd) && matches!(k.key, Key::Tab | Key::PageUp | Key::PageDown)
 }
 
+/// `stroke` as a key the app may have. None: nsh cannot read it, or the system keeps it (⌘Q), and binding it would panic.
+fn bindable(stroke: &str) -> Option<Keystroke> {
+    Keystroke::parse_with(stroke, apple_keys()).ok().filter(|k| k.reserved(os()).is_none())
+}
+
+/// The Shortcut the menu bar shows for `c` (tracked): the first one, when a menu may have it. A menu hears a key the
+/// app's own keys let through, and those let a text field keep the keys it types and moves with: such a key (E, ⌘←)
+/// in the menu would run the Command while the user types. None too while the Keymap page hears the next key.
+pub(crate) fn menu_stroke(p: Palette, c: &Command) -> Option<String> {
+    if p.held.get() {
+        return None;
+    }
+    let stroke = p.strokes(c).into_iter().next()?;
+    let k = bindable(&stroke)?;
+    let held = k.modifiers.cmd || k.modifiers.ctrl || matches!(k.key, Key::F(_));
+    let free = works_in_fields(&k) || !k.edits_text();
+    // The menu reads keys by itself, and panics on one it cannot.
+    (held && free && Shortcut::parse(&stroke, apple_keys()).is_ok()).then_some(stroke)
+}
+
+/// Runs `c` on the View shown, as its Shortcut does: for the key and for the menu bar.
+pub(crate) fn run_on_shown(w: Ws, c: &Command) {
+    // On a page (Settings, a Device) the log under it is out of sight: its keys do
+    // nothing there. The Terminal's say themselves where they run.
+    if c.log_only && !needs_terminal(&c.id) && w.page.with_untracked(|p| p.is_some()) {
+        return;
+    }
+    // A shortcut pressed while the palette shows closes it first.
+    if c.id != "command_palette.toggle" {
+        close(w);
+    }
+    w.marks.line_note_gone();
+    let _ = c.call(&Ctx::shown(w));
+}
+
 /// Binds every shortcut of every command of the registry (again whenever one changes).
 pub fn palette_keys(w: Ws) -> impl IntoElement {
     let p = w.palette;
@@ -20,32 +57,14 @@ pub fn palette_keys(w: Ws) -> impl IntoElement {
         if p.held.get() {
             return view();
         }
-        let apple = apple_keys();
         for c in p.commands.get() {
             for stroke in p.strokes(&c) {
-                // One nsh cannot read, or the system keeps (⌘Q): binding it would panic.
-                let Ok(k) = Keystroke::parse_with(&stroke, apple) else { continue };
-                if k.reserved(os()).is_some() {
-                    continue;
-                }
+                let Some(k) = bindable(&stroke) else { continue };
                 let when = if works_in_fields(&k) { When::Always } else { When::Auto };
                 let c = c.clone();
-                on_key_with(&stroke, KeyOptions { when, ..KeyOptions::default() }, move |_| {
-                    // On a page (Settings, a Device) the log under it is out of sight: its keys do
-                    // nothing there. The Terminal's say themselves where they run.
-                    if c.log_only && !needs_terminal(&c.id) && w.page.with_untracked(|p| p.is_some()) {
-                        return;
-                    }
-                    // A shortcut pressed while the palette shows closes it first.
-                    if c.id != "command_palette.toggle" {
-                        close(w);
-                    }
-                    w.marks.line_note_gone();
-                    let _ = c.call(&Ctx::shown(w));
-                });
+                on_key_with(&stroke, KeyOptions { when, ..KeyOptions::default() }, move |_| run_on_shown(w, &c));
             }
         }
         view()
     })
 }
-

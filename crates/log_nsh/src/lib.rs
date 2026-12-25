@@ -209,6 +209,8 @@ pub fn App() -> impl IntoElement {
     // Log Spaces of this window. The file of the command line may come again
     // as the launch file: it opens once.
     install_open_files(w);
+    // After every feature added its commands: the menu bar lists them.
+    shell::app_menu::install(w);
 
     // Title bar on top; under it the left dock and the center, with the status bar
     // under both, and the right dock beside them all, down to the bottom.
