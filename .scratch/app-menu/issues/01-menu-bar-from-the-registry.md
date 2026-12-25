@@ -75,3 +75,5 @@ So a bound key runs its Command once and never reaches the menu. The menu hears 
 
 - `cargo nextest run --test views app_menu` and the tests of what was touched: `shortcuts`, `settings`, and the palette's own.
 - In the app: the open box above; also that a Shortcut recorded on the Keymap page is recorded and does not run.
+
+**Changed with ticket 02:** the menu knows where the window is, since it goes on hearing keys without it. While a Bottom View window of its own has the keyboard, no item has a shortcut and ⌘W is that window's Close, as before. While the main window is closed or minimized, only what opens something can run (Open Files…, Quick Connect…, Follow…, Settings…, Keymap), and it shows the window first.

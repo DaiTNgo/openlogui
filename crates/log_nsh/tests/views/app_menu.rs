@@ -334,3 +334,107 @@ fn only_macos_gets_the_menu_bar() {
     assert!(bars(&app).is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The ids of the open windows called `main`.
+fn mains(app: &mut Headless) -> usize {
+    app.window_ids().unwrap().iter().filter(|id| *id == "main").count()
+}
+
+#[test]
+fn the_dock_icon_brings_the_closed_window_back_as_it_was() {
+    let _serial = crate::serial();
+    let (root, log) = folder("reopen");
+    let mut app = start(Os::MacOs, Some(&log));
+    press(&mut app, "mod+,");
+    press(&mut app, "mod+1");
+    let tabs = |a: &Headless| (1..10).filter(|i| shows(a, &format!("tab-{i}"))).count();
+    let before = tabs(&app);
+    assert!(before > 0, "{:?}", texts(&app));
+
+    // Open already: a press on the Dock icon changes nothing.
+    app.reopen().unwrap();
+    assert_eq!(mains(&mut app), 1);
+
+    app.press_window_close("main").unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    assert_eq!(mains(&mut app), 0);
+    assert!(!app.quit(), "macOS keeps the app");
+
+    // Nothing acts on a tab nobody sees; what opens something still can.
+    let close = item(&app, "Close Tab");
+    assert!(!close.enabled && close.shortcut.is_none());
+    assert!(!item(&app, "Filter").enabled);
+    let open = item(&app, "Open Files…");
+    assert!(open.enabled && open.shortcut == Some(stroke("mod+o")));
+
+    // Two presses, one window, with the tabs and lines of before.
+    app.reopen().unwrap();
+    app.reopen().unwrap();
+    until(&mut app, "the lines are back", |a| texts(a).iter().any(|t| t.contains("charge failed")));
+    assert_eq!(mains(&mut app), 1);
+    assert_eq!(tabs(&app), before);
+    assert!(item(&app, "Close Tab").enabled && item(&app, "Close Tab").shortcut == Some(stroke("mod+w")));
+    press(&mut app, "mod+shift+p");
+    assert!(shows(&app, "palette"), "the keys work in it");
+    press(&mut app, "escape");
+
+    // Closed again, a menu item that opens something shows the window for it.
+    app.press_window_close("main").unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    choose(&mut app, "Open Files…");
+    until(&mut app, "the Open picker", |a| shows(a, "pk-input"));
+    assert_eq!(mains(&mut app), 1);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_live_log_space_reads_on_while_the_window_is_closed() {
+    let _serial = crate::serial();
+    let (root, log) = folder("reopen_live");
+    let saved = serde_json::json!({
+        "version": 1,
+        "spaces": [{ "id": 1, "name": "app", "kind": "Live", "sources": [{ "Local": log }] }],
+        "tabs": [{ "space": 1, "part": null }],
+        "active": 0
+    });
+    std::fs::write(root.join("cfg/spaces.json"), saved.to_string()).unwrap();
+    let mut app = start(Os::MacOs, None);
+
+    app.press_window_close("main").unwrap();
+    let mut f = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    writeln!(f, "2026-12-08 10:01:00.000 INFO api written while closed").unwrap();
+    app.wait(Duration::from_millis(500)).unwrap();
+    app.reopen().unwrap();
+    until(&mut app, "the line written while closed", |a| texts(a).iter().any(|t| t.contains("written while closed")));
+    writeln!(f, "2026-12-08 10:01:01.000 INFO api written after").unwrap();
+    until(&mut app, "the line written after", |a| texts(a).iter().any(|t| t.contains("written after")));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_bottom_view_window_of_its_own_keeps_the_apps_keys_out_of_the_menu() {
+    let _serial = crate::serial();
+    let (root, log) = folder("own_window");
+    let mut app = start(Os::MacOs, Some(&log));
+    if !shows(&app, "bv-tab-insp") {
+        press(&mut app, "mod+i");
+    }
+    app.right_click("id:bv-tab-insp").unwrap();
+    app.wait(Duration::from_millis(200)).unwrap();
+    app.choose_menu_item("Open in new window").unwrap();
+    app.wait(Duration::from_millis(400)).unwrap();
+    assert!(app.window_ids().unwrap().iter().any(|id| id == "bottom-inspector"));
+
+    // It has the keyboard: ⌘W is its own Close, not Close Tab of the main window. The mouse still reaches the item.
+    let close_window = |a: &Headless| actions(a).into_iter().find(|(_, a)| a.role == Some(MenuRole::Close)).unwrap().1.shortcut;
+    let tab = item(&app, "Close Tab");
+    assert!(tab.enabled && tab.shortcut.is_none());
+    assert_eq!(close_window(&app), None, "macOS gives it ⌘W");
+
+    app.press_window_close("bottom-inspector").unwrap();
+    app.wait(Duration::from_millis(300)).unwrap();
+    app.press("id:tab-1").unwrap();
+    until(&mut app, "the main window has the keys", |a| item(a, "Close Tab").shortcut == Some(stroke("mod+w")));
+    assert_eq!(close_window(&app), Some(stroke("mod+shift+w")));
+    let _ = std::fs::remove_dir_all(&root);
+}

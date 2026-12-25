@@ -7,6 +7,7 @@
 //! menu, and a key they took never reaches it. The menu hears only what they let through, which is why
 //! `palette::menu_stroke` leaves out the keys a text field uses.
 
+use super::main_window::MainWindow;
 use crate::palette::{here, menu_stroke, run_on_shown};
 use crate::ws::*;
 use nsh_core::desktop::MenuRole as R;
@@ -136,11 +137,43 @@ const MENUS: &[(&str, &[Entry])] = &[
     ("Help", &[Cmd("diagnostics.save")]),
 ];
 
+/// What opens something: works with the window closed or minimized too, and shows it first.
+const OPENS: &[&str] = &[
+    "workspace.open",
+    "workspace.quick_connect",
+    "devices.follow_logcat",
+    "workspace.follow_browser",
+    "workspace.open_settings",
+    "workspace.open_keymap",
+];
+
+/// Where the window is. The menu stays without it, and hears the keys the window would have taken.
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    in_sight: bool,
+    has_keys: bool,
+}
+
+impl Place {
+    /// Out of sight only what brings the window back can run: ⌘W must not close a tab nobody sees.
+    fn runs(self, id: &str) -> bool {
+        self.in_sight || OPENS.contains(&id)
+    }
+
+    /// A Bottom View window of its own leaves the app's keys alone, as before the menu bar.
+    fn has_strokes(self, id: &str) -> bool {
+        self.has_keys || (!self.in_sight && OPENS.contains(&id))
+    }
+}
+
 /// What the menu bar shows of an [`Entry`] now. The bar is made again only when this changes, not at each new line.
 #[derive(Clone, PartialEq)]
 enum Shown {
     Item { id: &'static str, label: String, stroke: Option<String>, enabled: bool, checked: Option<bool> },
     Role(R),
+    /// The window's Close, and its key: ⌘W is Close Tab (ADR-0053), so None, macOS's own ⌘W, only while the menu
+    /// has no Close Tab key.
+    Close(Option<&'static str>),
     Line,
     Sub(&'static str, Vec<Shown>),
 }
@@ -155,16 +188,16 @@ fn checked(w: Ws, c: &crate::palette::Command) -> Option<bool> {
 }
 
 /// `entries` as they are now (tracked). A Command the palette does not have is left out.
-fn shown(w: Ws, entries: &[Entry]) -> Vec<Shown> {
+fn shown(w: Ws, place: Place, entries: &[Entry]) -> Vec<Shown> {
     let at = here(w, w.shown.get());
     let item = |id: &'static str, name: Option<&'static str>| {
         let c = w.palette.commands().with(|v| v.iter().find(|c| c.id == *id).cloned())?;
         Some(Shown::Item {
             id,
             label: name.map_or_else(|| c.title.to_string(), str::to_string),
-            stroke: menu_stroke(w.palette, &c),
+            stroke: menu_stroke(w.palette, &c).filter(|_| place.has_strokes(id)),
             // The palette does not list the Command that opens it, so `allows` refuses that one.
-            enabled: id == "command_palette.toggle" || at.allows(&c).is_ok(),
+            enabled: place.runs(id) && (id == "command_palette.toggle" || at.allows(&c).is_ok()),
             checked: checked(w, &c),
         })
     };
@@ -173,28 +206,34 @@ fn shown(w: Ws, entries: &[Entry]) -> Vec<Shown> {
         .filter_map(|e| match e {
             Cmd(id) => item(*id, None),
             Named(id, name) => item(*id, Some(*name)),
+            Role(R::Close) => Some(Shown::Close(place.has_keys.then_some("mod+shift+w"))),
             Role(r) => Some(Shown::Role(*r)),
             Line => Some(Shown::Line),
-            Sub(name, inside) => Some(Shown::Sub(*name, shown(w, inside))),
+            Sub(name, inside) => Some(Shown::Sub(*name, shown(w, place, inside))),
         })
         .collect()
 }
 
 /// Runs the Command `id` as its Shortcut does. Under the window's owner: what it starts outlives this menu bar, which
 /// is made again as soon as the Command changes what it shows.
-fn choose(w: Ws, id: &'static str) {
+fn choose(w: Ws, window: MainWindow, id: &'static str) {
     let c = w.palette.commands().with_untracked(|v| v.iter().find(|c| c.id == *id).cloned());
     if let Some(c) = c {
-        w.root.run(|| run_on_shown(w, &c));
+        w.root.run(|| {
+            if OPENS.contains(&id) {
+                window.show();
+            }
+            run_on_shown(w, &c);
+        });
     }
 }
 
-fn items(w: Ws, entries: Vec<Shown>) -> Vec<MenuItem> {
+fn items(w: Ws, window: MainWindow, entries: Vec<Shown>) -> Vec<MenuItem> {
     entries
         .into_iter()
         .map(|e| match e {
             Shown::Item { id, label, stroke, enabled, checked } => {
-                let mut item = MenuItem::new(label).disabled(!enabled).on_select(move || choose(w, id));
+                let mut item = MenuItem::new(label).disabled(!enabled).on_select(move || choose(w, window, id));
                 if let Some(s) = stroke {
                     item = item.shortcut(&s);
                 }
@@ -203,21 +242,31 @@ fn items(w: Ws, entries: Vec<Shown>) -> Vec<MenuItem> {
                     None => item,
                 }
             }
-            // ⌘W is Close Tab (ADR-0053). Without a key of its own the role would take ⌘W.
-            Shown::Role(R::Close) => MenuItem::role(R::Close).label("Close Window").shortcut("mod+shift+w"),
+            Shown::Close(key) => {
+                let close = MenuItem::role(R::Close).label("Close Window");
+                match key {
+                    Some(key) => close.shortcut(key),
+                    None => close,
+                }
+            }
             Shown::Role(r) => MenuItem::role(r),
             Shown::Line => MenuItem::separator(),
-            Shown::Sub(name, inside) => MenuItem::submenu(name, items(w, inside)),
+            Shown::Sub(name, inside) => MenuItem::submenu(name, items(w, window, inside)),
         })
         .collect()
 }
 
 /// Sets the menu bar and keeps it as the window is. macOS only: the title bar is hidden, so nsh shows no menu bar on
 /// Windows, and it has none on Linux.
-pub(crate) fn install(w: Ws) {
+pub(crate) fn install(w: Ws, window: MainWindow) {
     if os() != Os::MacOs {
         return;
     }
-    let bar = computed(move || MENUS.iter().map(|(name, entries)| Shown::Sub(*name, shown(w, entries))).collect::<Vec<_>>());
-    effect(move || set_application_menu(items(w, bar.get())));
+    // On its own: the window reports each step of a move too.
+    let place = computed(move || Place { in_sight: window.in_sight(), has_keys: window.has_keys() });
+    let bar = computed(move || {
+        let place = place.get();
+        MENUS.iter().map(|(name, entries)| Shown::Sub(*name, shown(w, place, entries))).collect::<Vec<_>>()
+    });
+    effect(move || set_application_menu(items(w, window, bar.get())));
 }

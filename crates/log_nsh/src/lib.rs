@@ -55,7 +55,7 @@ use crate::ws::Ws;
 
 use nsh_base::theme;
 use nsh_core::desktop::{TitleBarOptions, TitleBarStyle, WindowAttributes};
-use nsh_core::element::desktop::window as app_window;
+use nsh_core::element::desktop::{current_window, window as app_window};
 use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -209,8 +209,10 @@ pub fn App() -> impl IntoElement {
     // Log Spaces of this window. The file of the command line may come again
     // as the launch file: it opens once.
     install_open_files(w);
+    let window = shell::main_window::MainWindow::new();
+    window.install();
     // After every feature added its commands: the menu bar lists them.
-    shell::app_menu::install(w);
+    shell::app_menu::install(w, window);
 
     // Title bar on top; under it the left dock and the center, with the status bar
     // under both, and the right dock beside them all, down to the bottom.
@@ -351,14 +353,23 @@ pub fn App() -> impl IntoElement {
             .child(palette::palette_keys(w))
             .child(view::share::keys(w))
     };
-    let content = move || dynamic(move || if ready.get() { untracked(content_ready) } else { view() });
+    let content = move || {
+        let this = current_window();
+        effect(move || window.opened(this.clone()));
+        dynamic(move || if ready.get() { untracked(content_ready) } else { view() })
+    };
     let mut bar = TitleBarOptions::default();
     bar.style = TitleBarStyle::Hidden;
     bar.height = Some(px(size::TITLE_BAR_H));
     let mut attrs = WindowAttributes::default();
     attrs.title_bar = Some(bar);
     attrs.min_size = Some(Some(size(px(size::WINDOW_MIN_W), px(size::WINDOW_MIN_H))));
-    app_window().id("main").attributes(attrs).content(content)
+    app_window()
+        .id("main")
+        .attributes(attrs)
+        .open(move || window.is_open())
+        .on_open_change(move |_| window.closed())
+        .content(content)
 }
 
 /// Opens the files the system hands the running app: `next_open_files` and
