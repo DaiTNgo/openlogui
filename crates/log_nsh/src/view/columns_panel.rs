@@ -51,7 +51,7 @@ pub(crate) fn columns_panel(w: Ws, up: Up, menu: Signal<Option<String>>) -> View
             actions = actions.child(link_btn("Show all", "cols-show-all").name("Show every column of the Log Format").flush().on_press(move || crate::view::actions::show_all_columns(w)));
         }
         let actions = actions.child(link_btn("Auto-fit all", "cols-fit-all").name("Every column as wide as its longest value").flush().on_press(move || crate::view::columns::auto_fit_all(w)));
-        view().child(panel_head(Panel::Columns.label(), "", Some(actions)))
+        view().child(panel_head(Panel::Columns.label(), "", None, Some(actions)))
     });
     let Up { format, choose_format } = up;
     let format_row = list_row("cols-format")

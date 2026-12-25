@@ -34,9 +34,9 @@ fn settle(app: &mut Headless, ms: u64) {
     app.wait(Duration::from_millis(ms)).unwrap();
 }
 
-/// From the "Hide lines containing…" field: Saved Scopes, the headers of Log Name and LEVEL, LEVEL's "Find or add value"
+/// From the "Hide lines containing…" field: the headers of Log Name and LEVEL, LEVEL's "Find or add value"
 /// field and its two values (info, error: the order they had when the card opened).
-const TABS_TO_ERROR: usize = 6;
+const TABS_TO_ERROR: usize = 5;
 
 fn menu(app: &Headless) -> Vec<String> {
     app.menu().unwrap_or_default().into_iter().map(|e| e.label.to_string()).collect()

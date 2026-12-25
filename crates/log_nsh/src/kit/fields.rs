@@ -156,6 +156,27 @@ pub(crate) fn select_trigger(size: FieldSize, value: impl IntoElement, id: impl 
     }
 }
 
+/// The dropdown of a dock panel's head that picks a saved set (a Highlight Template, a Saved Scope): `title` says the
+/// one in use, cut when the head is narrow with the whole of it in a tooltip. `label` is what screen readers call it,
+/// `press` opens its menu. The title's test id is `{id}-title`.
+pub(crate) fn head_picker(title: impl Fn() -> SharedString + 'static, label: &'static str, id: &str, press: impl Fn() + 'static) -> View {
+    use crate::kit::buttons::Says;
+    let title = Rc::new(title);
+    let shown = title.clone();
+    select_trigger(FieldSize::Small, crate::kit::ui(move || shown()).truncate().text_color(theme().foreground).test_id(&format!("{id}-title")), id, None, || false)
+        .flex_shrink(100.0)
+        .min_w(px(HEAD_PICKER_MIN_W))
+        .max_w(px(HEAD_PICKER_W))
+        .label(label)
+        .says_popup()
+        .tooltip(crate::kit::overlay::tip_wrapped(move || title()))
+        .on_press(press)
+}
+/// The widest the title of a [`head_picker`] makes it.
+const HEAD_PICKER_W: f32 = 150.0;  // token-ok: the widest the name takes
+/// The least a [`head_picker`] is: its chevron and the start of the title.
+const HEAD_PICKER_MIN_W: f32 = 46.0;  // token-ok: still a target to press
+
 /// A touchpad's scroll that makes one step of a [`SpinButton`]; a notch of a mouse wheel is one too.
 const WHEEL_STEP: f32 = 20.0; // token-ok: touchpad distance of one step
 

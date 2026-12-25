@@ -70,7 +70,7 @@ fn the_panels_of_the_right_dock_share_their_edges_and_the_place_of_their_first_b
         let t = edges(app, id).2;
         assert!(near(t, top), "{id} starts at {t}, the Scope's first block at {top}");
     };
-    same(&app, "scope-saved");
+    same(&app, "scope-add-text");
     same(&app, "sisland-level");
 
     app.press("id:panel-filter").unwrap();

@@ -59,7 +59,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         if fh.active(w) == 0 {
             return view();
         }
-        link_btn("Clear all", "filter-clear-all").on_press(move || fh.clear_all(w, (up.shown)(w)))
+        link_btn("Clear all", "filter-clear-all").flush().on_press(move || fh.clear_all(w, (up.shown)(w)))
     });
     // Pause / Resume, while the Filter has a condition: every line goes to the Bottom View, the conditions are kept.
     let pause = dynamic(move || {
@@ -75,7 +75,7 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
     });
     view()
         // The name says what the Filter does and does not: only the Focus below (the Scope decides which lines are kept).
-        .child(panel_head_hinted(Panel::Filter.label(), log_core::scope::FILTER_HINT, "filter-head", summary, Some(view().flex_row().items_center().child(clear_all).child(pause))))
+        .child(panel_head_hinted(Panel::Filter.label(), log_core::scope::FILTER_HINT, "filter-head", summary, None, Some(view().flex_row().items_center().child(clear_all).child(pause))))
         .child(
             dock_body()
                 .child(

@@ -42,7 +42,7 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("formats/editor/page.rs", [0, 2, 0, 0, 0]),
     ("formats/editor/telemetry.rs", [1, 0, 0, 0, 0]),
     ("highlight/format_templates.rs", [0, 1, 0, 0, 0]),
-    ("highlight/panel.rs", [1, 1, 0, 0, 1]),
+    ("highlight/panel.rs", [1, 1, 0, 0, 0]),
     ("live/console/panel.rs", [1, 1, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
     ("live/picker.rs", [1, 0, 0, 0, 0]),
