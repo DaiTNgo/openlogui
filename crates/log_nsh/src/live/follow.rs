@@ -223,9 +223,7 @@ pub(super) fn follow_open(
     tick_space(w, id, true);
     if let Some(sp) = crate::spaces::show::loaded_space_untracked(w, id).filter(|_| !crate::spaces::is_quiet()) {
         crate::spaces::show::activate(w, Some(sp));
-        w.list.scroll_to_end(false);
-        w.live.at_end.set(true);
-        w.live.unseen.set(0);
+        super::install::follow_end(w);
     }
     // A Log Terminal says nothing: its panel opens, and that is the answer.
     if !followed_terminal {

@@ -55,6 +55,10 @@ navigate.go_to_row|Navigate|Go to Row||None|true|false|false|View|1
 navigate.select_rows|Navigate|Select Rows||None|true|false|false|View|2
 navigate.next_warning|Navigate|Next Warning||Some(GoNextWarning)|true|false|true|View|0
 navigate.prev_warning|Navigate|Previous Warning||Some(GoPrevWarning)|true|false|true|View|0
+navigate.page_up|Navigate|Page Up||Some(PageUp)|true|false|true|View|0
+navigate.page_down|Navigate|Page Down||Some(PageDown)|true|false|true|View|0
+navigate.first_line|Navigate|First Line||Some(FirstLine)|true|false|true|View|0
+navigate.last_line|Navigate|Last Line||Some(LastLine)|true|false|true|View|0
 inspector.toggle|Inspector|Show / Hide||Some(ToggleInspector)|true|false|true|Window|0
 bookmark.create|Bookmark|Create||None|true|false|false|View|3
 bookmark.add_rows|Bookmark|Add Rows||None|true|false|false|View|2

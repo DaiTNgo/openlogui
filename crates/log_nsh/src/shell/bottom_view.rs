@@ -250,7 +250,9 @@ pub fn windows(w: Ws) -> impl IntoElement {
                         untracked(move || {
                             let v = view().flex_1().bg(theme().background).text_color(theme().foreground).test_id(&format!("window-{}", id_of(k)));
                             if !matches!(k, FpTab::Terminal | FpTab::Otel) {
-                                return v.child(head(w, k)).child(body(w, k));
+                                // A Focus Tab's lines take the keys that move a line here too.
+                                let v = v.child(head(w, k)).child(body(w, k));
+                                return if k == FpTab::Focus { v.child(crate::view::focus_window_keys(w)) } else { v };
                             }
                             v.child(when(move || present(w, k), move || view().flex_1().min_h(px(0.0)).child(head(w, k)).child(body(w, k))))
                                 .child(when(move || !present(w, k), move || empty_state(absent_text(k), NoteTone::Hint, &format!("window-{}-none", id_of(k)), vec![])))

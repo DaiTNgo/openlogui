@@ -354,6 +354,7 @@ pub fn App() -> impl IntoElement {
             .child(settings::font_overlay(w))
             .child(palette::palette_keys(w))
             .child(view::share::keys(w))
+            .child(view::line_keys(w))
     };
     let content = move || {
         let this = current_window();
