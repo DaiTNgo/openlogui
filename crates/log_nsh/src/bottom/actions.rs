@@ -145,7 +145,7 @@ pub fn set_open(w: Ws, on: bool) {
 }
 
 /// Group `k` was asked for where it is not there: says why at the edge of the Bottom View, where it would open
-/// (`shell::bottom_view::absent_note`). In the status bar when an agent asked, or a page hides that edge.
+/// (`shell::absent_note`). In the status bar when an agent asked, or a page hides that edge.
 pub(super) fn say_absent(w: Ws, k: FpTab) {
     if crate::ws::agent_acts() || w.page.with_untracked(|p| p.is_some()) {
         w.say(absent_text(k).to_string());

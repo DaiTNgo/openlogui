@@ -251,7 +251,7 @@ pub fn App() -> impl IntoElement {
                                     .child(view::Lens::new().attach(w, view().flex_1().min_h(px(0.0)).relative().child(view::grid::ruler(w)).child(view::grid::bar(w.list, nsh_core::geometry::Axis::Vertical, "vbar", "Scroll lines")).child(view::grid::ruler_marker_hits(w)))),
                             ),
                     )
-                    .child(shell::bottom_view::absent_note(w))
+                    .child(shell::absent_note::absent_note(w))
                     .child(shell::bottom_view::bottom_view(w))
         };
         // What the center shows, as a memo: closing or moving a background tab
