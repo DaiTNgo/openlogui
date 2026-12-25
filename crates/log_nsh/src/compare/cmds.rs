@@ -7,16 +7,16 @@ use crate::command::Command;
 use crate::command::Scope;
 use crate::spaces::entry::{CompareSide, CompareSpec, StartKeyword};
 use crate::ws::*;
-use super::{Pane, Phase, Tab};
-use log_core::compare::{RowKind, layout, Shown};
+use super::{Outcome, Pane, Phase, Tab};
+use log_core::compare::{RowKind, Shown, differing_values, layout};
 use serde_json::{Value, json};
 
 /// What Compare: New… takes instead of the picker.
 pub const NEW_ARGS: &[Arg] = &[
     Arg::required("keyword", ArgKind::Text, "The Start Keyword: a Run starts at each line that contains it (like Search)."),
     Arg::optional("regex", ArgKind::Bool, "The keyword is a regular expression (default false)."),
-    Arg::optional("left_run", ArgKind::Int, "The Run on the left, counted from 1 (left out: the latest without an ERROR)."),
-    Arg::optional("right_run", ArgKind::Int, "The Run on the right, counted from 1 (left out: the latest with an ERROR)."),
+    Arg::optional("left_run", ArgKind::Int, "The Run on the left, counted from 1 (needed; compare.runs lists them, `defaults` is what the picker chooses)."),
+    Arg::optional("right_run", ArgKind::Int, "The Run on the right, counted from 1 (needed)."),
     Arg::optional("left", ArgKind::Int, "The id of the Log Space on the left (left out: the one the target's tab shows)."),
     Arg::optional("right", ArgKind::Int, "The id of the Log Space on the right (left out: the left's)."),
 ];
@@ -51,7 +51,7 @@ pub fn new(cx: &Ctx) -> Result<Value, String> {
         }
     };
     let (Some(l), Some(r)) = (run("left_run")?, run("right_run")?) else {
-        return Err("give `left_run` and `right_run`: the Runs are counted from 1 (the picker lists them)".to_string());
+        return Err("give `left_run` and `right_run`: the Runs are counted from 1 (compare.runs lists them)".to_string());
     };
     let kw = StartKeyword { text: keyword, regex };
     let spec = CompareSpec { id: super::next_id(w), left: CompareSide { space: left, keyword: kw.clone(), run: l }, right: CompareSide { space: right, keyword: kw, run: r } };
@@ -168,6 +168,7 @@ pub const DIFF_ARGS: &[Arg] = &[
     Arg::optional("compare", ArgKind::Int, "The id `compare.new` returned (left out: the Compare tab shown)."),
     Arg::optional("from", ArgKind::Int, "The first difference to give, counted from 1 (default 1)."),
     Arg::optional("limit", ArgKind::Int, "How many differences at most (default 20, at most 200; a page also stops after about 500 rows, `next_from` says where to go on)."),
+    Arg::optional("values", ArgKind::Bool, "true: gives the lines equal but for their values (cart=52, cart=31) instead; `from` and `limit` count these. `value_differences` says how many there are."),
 ];
 
 /// One line of a side, as the rows give it.
@@ -185,11 +186,30 @@ fn kind_name(k: RowKind) -> &'static str {
     }
 }
 
+/// The rows of `o` equal but for their values: what the page paints yellow. The two messages normalize alike, so other text is other values.
+fn value_rows(o: &Outcome) -> Vec<usize> {
+    let differ = |r: &log_core::compare::Row| match (r.kind, r.left, r.right) {
+        (RowKind::Same, Some(l), Some(rr)) => o.left.side.lines[l].message != o.right.side.lines[rr].message,
+        _ => false,
+    };
+    o.cmp.rows.iter().enumerate().filter(|&(_, r)| differ(r)).map(|(i, _)| i).collect()
+}
+
+/// Row `r` of `o` (one of [`value_rows`]): both lines, and each pair of values that differ, left then right.
+fn value_row_json(o: &Outcome, r: usize) -> Value {
+    let row = o.cmp.rows[r];
+    let (Some(l), Some(rr)) = (row.left, row.right) else { return Value::Null };
+    let (a, b) = (&o.left.side.lines[l].message, &o.right.side.lines[rr].message);
+    let (left, right) = differing_values(a, b);
+    let values: Vec<Value> = left.into_iter().zip(right).map(|(x, y)| json!([&a[x], &b[y]])).collect();
+    json!({ "row": r, "left": line_json(&o.left, l), "right": line_json(&o.right, rr), "values": values })
+}
+
 /// The most rows one page of `compare.diff` holds.
 const DIFF_ROWS: usize = 500;
 
 /// Where the two Runs part and every difference, with the rows of both
-/// sides, paged by difference.
+/// sides, paged by difference; with `values`, the equal lines whose values differ.
 pub fn diff(cx: &Ctx) -> Result<Value, String> {
     let w = cx.w;
     let id = tab_of(cx)?;
@@ -209,11 +229,18 @@ pub fn diff(cx: &Ctx) -> Result<Value, String> {
             "cut_at_10000_lines": b.side.truncated, "live": b.live, "new_lines": super::has_new_lines(w, &o, pane),
         })
     };
+    let by_value = value_rows(&o);
+    let values = cx.flag("values").unwrap_or(false);
     let total = o.cmp.differences.len();
+    let end = if values { by_value.len() } else { total };
     let mut out = Vec::new();
     let mut rows_used = 0;
     let mut at = from - 1;
-    while at < total && out.len() < limit {
+    if values {
+        out.extend(by_value.iter().skip(at).take(limit).map(|&r| value_row_json(&o, r)));
+        at += out.len();
+    }
+    while !values && at < total && out.len() < limit {
         let range = o.cmp.differences[at].clone();
         if !out.is_empty() && rows_used + range.len() > DIFF_ROWS {
             break;
@@ -247,14 +274,18 @@ pub fn diff(cx: &Ctx) -> Result<Value, String> {
         "right": side(&o.right, Pane::Right),
         "rows": o.cmp.rows.len(),
         "differences": total,
+        "value_differences": by_value.len(),
         "first_difference": summary,
         "current": tab.difference.map(|d| d + 1),
         "only_differences": tab.only_differences,
         "from": from,
         "page": out,
-        "next_from": (at < total).then_some(at + 1),
+        "next_from": (at < end).then_some(at + 1),
     }))
 }
+
+/// What `compare.update` takes.
+pub const UPDATE_ARGS: &[Arg] = &[Arg::optional("compare", ArgKind::Int, "The id `compare.new` returned (left out: the Compare tab shown).")];
 
 /// "New lines · Update": the two Log Spaces are read again and compared.
 pub fn update(cx: &Ctx) -> Result<Value, String> {
@@ -345,7 +376,7 @@ pub fn commands() -> Vec<Command> {
         Command::view("compare.previous", "Compare", "Previous Difference", crate::compare::cmds::previous),
         Command { args: RUNS_ARGS, palette: false, ..Command::view("compare.runs", "Compare", "List Runs", runs) },
         Command { args: DIFF_ARGS, palette: false, ..Command::view("compare.diff", "Compare", "Read Differences", diff) },
-        Command::view("compare.update", "Compare", "New lines · Update", update),
+        Command { args: UPDATE_ARGS, ..Command::view("compare.update", "Compare", "New lines · Update", update) },
         Command { args: OPEN_LINE_ARGS, palette: false, scope: Scope::Window, ..Command::view("compare.open_line", "Compare", "Open Line", open_line) },
         Command { args: FOLD_ARGS, palette: false, ..Command::view("compare.fold", "Compare", "Folds and Only Differences", fold) },
     ]
