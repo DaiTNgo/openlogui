@@ -85,17 +85,6 @@ impl Default for TerminalUi {
 
 // ----- opening, focus, hiding ---------------------------------------------------
 
-/// The room of the Terminal button and of the Sources button beside it: a
-/// Terminal Log Space has the first, and keeps the second only when it also
-/// follows files. Any other tab keeps Sources' room, as before.
-pub fn button_rooms(terminal: bool, has_files: bool) -> (f32, f32) {
-    match (terminal, has_files) {
-        (false, _) => (0.0, size::BTN),
-        (true, false) => (size::BTN, 0.0),
-        (true, true) => (size::BTN, size::BTN),
-    }
-}
-
 /// Whether the tab shown is a Terminal Log Space (its panel and button are there).
 pub fn is_here(w: Ws) -> bool {
     logic::shown(w).is_some()

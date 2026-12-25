@@ -208,6 +208,34 @@ fn a_new_command_never_replaces_one() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_is_never_written() {
+    let _serial = crate::serial();
+    let Setup { mut app, root, cfg, .. } = setup("unreadable");
+    let mine = cfg.join("commands.toml");
+    menu_of(&mut app, "cmds-row-deploy", "Delete");
+    assert!(!shows(&app, "id:cmds-row-deploy"), "{:?}", texts(&app));
+
+    // Saved outside as Latin-1: the dock says why the Set is empty.
+    let theirs = b"[[command]]\nname = \"deploy\"\nabout = \"caf\xe9\"\nrun = \"./new.sh\"\n";
+    std::fs::write(&mine, theirs).unwrap();
+    settle(&mut app, 2500);
+    assert!(texts(&app).iter().any(|t| t.contains("cannot be read")), "{:?}", texts(&app));
+
+    // ⌘Z of the Delete does not write its older text over it.
+    undo(&mut app);
+    assert_eq!(std::fs::read(&mine).unwrap(), theirs);
+
+    // Nor does a new command, which says why.
+    press(&mut app, "cmds-new");
+    type_in(&mut app, "cmds-new-script", "uptime");
+    press(&mut app, "cmds-new-create");
+    assert_eq!(std::fs::read(&mine).unwrap(), theirs);
+    assert!(shows(&app, "id:cmds-new-dialog"), "{:?}", texts(&app));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn text_in_braces_stays_text_as_the_form_is_edited() {
     let _serial = crate::serial();
     let Setup { mut app, root, cfg, .. } = setup("braces");
