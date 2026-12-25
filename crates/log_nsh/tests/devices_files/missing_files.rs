@@ -158,6 +158,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     assert_eq!(std::fs::read_to_string(&unpacked).unwrap().lines().count(), 2);
     assert!(tar.exists(), "the Archive is untouched");
     settle(&mut app, 900);
+    log_core::files::config_file::flush();
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cfg.join("spaces.json")).unwrap()).unwrap();
     assert_eq!(v["spaces"][0]["sources"][0]["Local"], unpacked.display().to_string(), "saved as an Unpacked File: {v}");
     assert!(v["spaces"][0]["sources"][0].get("ArchiveEntry").is_none(), "{v}");
@@ -166,6 +167,7 @@ fn missing_files_are_marked_located_and_old_archive_entries_become_unpacked_file
     settle(&mut app, 1000);
     assert!(shows(&app, "id:missing-2"), "{:?}", texts(&app));
     settle(&mut app, 900);
+    log_core::files::config_file::flush();
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(cfg.join("spaces.json")).unwrap()).unwrap();
     assert_eq!(v["spaces"][1]["sources"][0]["ArchiveEntry"]["inner"], "b.log", "kept as it was: {v}");
 

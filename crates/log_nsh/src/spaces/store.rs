@@ -15,15 +15,16 @@ pub fn spaces_file() -> PathBuf {
 
 /// What the saving of this window knows: its run (a window made again
 /// starts a new one, and a write scheduled by the one before is dropped),
-/// whether a write is waiting, and what `spaces.json` holds.
+/// whether a write is waiting, and what `spaces.json` held when it was read
+/// (None once a save was given to the writer, which looks at the file itself).
 struct Saver {
     run: u64,
     waiting: bool,
-    written: String,
+    written: Option<String>,
 }
 
 thread_local! {
-    static SAVER: std::cell::RefCell<Saver> = const { std::cell::RefCell::new(Saver { run: 0, waiting: false, written: String::new() }) };
+    static SAVER: std::cell::RefCell<Saver> = const { std::cell::RefCell::new(Saver { run: 0, waiting: false, written: None }) };
 }
 
 /// Called on every change to the Log Spaces, the tabs or the view shown:
@@ -51,7 +52,8 @@ pub fn schedule_save(w: Ws) {
     });
 }
 
-/// Writes `spaces.json` now, if it would change.
+/// Gives `spaces.json` to the writer thread now, if it would change. It is on disk after
+/// `config_file::flush`.
 pub fn save_now(w: Ws) {
     #[cfg(any(test, feature = "testing"))]
     crate::diagnostics::probe::ran(|c| &mut c.saves_made);
@@ -59,21 +61,14 @@ pub fn save_now(w: Ws) {
         let _t = crate::diagnostics::probe::timed("write.spaces_json_made");
         SpacesFile::now(w).to_json()
     };
-    if SAVER.with(|s| s.borrow().written == text) {
+    if SAVER.with(|s| s.borrow().written.as_ref() == Some(&text)) {
         return;
     }
-    // Not written (a full disk, a folder not writable): tried again at the next change.
     let _t = crate::diagnostics::probe::timed("write.spaces_json");
-    let path = spaces_file();
-    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| log_core::fs_util::write_atomic(&path, text.as_bytes()));
-    match written {
-        Ok(()) => SAVER.with(|s| s.borrow_mut().written = text),
-        // Tried again at every change: told once a minute.
-        Err(e) if log_core::fail::limited("save spaces.json") => {
-            log::warn!("save Log Spaces failed: spaces.json ({}): {}; tried again at the next change", path.display(), log_core::fail::describe(&e));
-        }
-        Err(_) => {}
-    }
+    // Whether this write succeeds is not known here: from now on the writer compares with the
+    // file, so one that failed is tried again at the next change.
+    SAVER.with(|s| s.borrow_mut().written = None);
+    log_core::files::config_file::write_later(spaces_file(), text);
 }
 
 /// Reads `spaces.json`: None when there is none. A file that does not read
@@ -113,7 +108,7 @@ pub(crate) fn set_written(run: u64, text: String) {
     SAVER.with(|s| {
         let mut s = s.borrow_mut();
         if s.run == run {
-            s.written = text;
+            s.written = Some(text);
         }
     });
 }

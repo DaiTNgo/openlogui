@@ -199,7 +199,7 @@ pub fn install(w: Ws) {
             return;
         }
         let _t = crate::diagnostics::probe::timed("write.history");
-        log_core::files::config_file::write_to(&file(), &text);
+        log_core::files::config_file::write_later(file(), text);
     });
     use crate::command::Command;
     use log_core::keymap::Command as K;

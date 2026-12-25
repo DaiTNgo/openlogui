@@ -31,6 +31,15 @@ fn restore(w: Ws, f: SpacesFile, show: bool) {
     }
 }
 
+/// Waits for the config files still being written when it is dropped.
+struct FlushAtEnd;
+
+impl Drop for FlushAtEnd {
+    fn drop(&mut self) {
+        log_core::files::config_file::flush();
+    }
+}
+
 /// Puts back what `spaces.json` kept (`show_active`: read and show the tab
 /// shown at quit), then writes it again whenever the Log Spaces, the tabs
 /// or the view shown change, and at quit. Called once, by the root component.
@@ -101,8 +110,14 @@ pub fn install(w: Ws, show_active: bool) {
     });
     nsh_core::element::desktop::on_app_quit(move || {
         save_now(w);
+        // On disk before anything slower: the layout, the history and the Bookmarks lists too.
+        log_core::files::config_file::flush();
         // This run's Remote Caches go with it.
         crate::live::quit_caches();
         async {}
     });
+    // Effects may still run once after the quit hooks, and a window can go without the app quitting.
+    // As the engine stops it drops cleanups without running them: the drop is what flushes.
+    let end = FlushAtEnd;
+    cleanup(move || drop(end));
 }
