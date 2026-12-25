@@ -25,12 +25,10 @@ use crate::kit::*;
 use crate::kit::overlay::tip_wrapped;
 use nsh_base::{collapsible, theme};
 use crate::ws::*;
-use nsh_core::element::ElementRef;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 /// The width the rules of an opened Template are indented by (under its name).
 const RULES_INDENT: f32 = size::ICON + sp::MD;
@@ -49,7 +47,6 @@ pub struct TemplatesState {
     pub err: Signal<String>,
     /// Bumped at every change made from this page, so the sections read the store again.
     pub tick: Signal<u64>,
-    pub field: ElementRef,
 }
 
 impl TemplatesState {
@@ -61,7 +58,6 @@ impl TemplatesState {
             name: signal(String::new()),
             err: signal(String::new()),
             tick: signal(0),
-            field: element_ref(),
         }
     }
 
@@ -101,8 +97,6 @@ fn begin_rename(w: Ws, t: &Template) {
     s.name.set(t.name.clone());
     s.err.set(String::new());
     s.renaming.set(Some(t.id));
-    let field = s.field;
-    set_timeout(Duration::from_millis(30), move || field.focus());
 }
 
 fn cancel_rename(w: Ws) {
@@ -235,7 +229,7 @@ fn template_row(w: Ws, put: crate::highlight::of_view::Put, key: &FormatKey, for
                     .value(s.name)
                     .on_change(move |t: &str| s.name.set(t.to_string()))
                     .on_submit(move |_: &str| commit_rename(w))
-                    .element_ref(&s.field)
+                    .auto_focus(true)
                     .test_id(&format!("tpl-name-input-{id}"))
                     .into_element()
             } else {

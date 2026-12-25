@@ -177,9 +177,6 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
             }
         };
         let go2 = go.clone();
-        // Typed into at once, wherever it is asked.
-        let answer_field = element_ref();
-        set_timeout(std::time::Duration::from_millis(30), move || answer_field.focus());
         view()
             .gap_1p5()
             .test_id("dev-ask")
@@ -198,7 +195,8 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
                             .value(answer)
                             .on_change(move |s: &str| answer.set(s.to_string()))
                             .on_submit(move |_: &str| go())
-                            .element_ref(&answer_field)
+                            // Typed into at once, wherever it is asked.
+                            .auto_focus(true)
                             .test_id("dev-answer"),
                     )
                     .child(btn("Continue", "dev-answer-go").primary(true).on_press(go2)),

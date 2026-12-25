@@ -206,6 +206,6 @@ pub(super) fn head_field(w: Ws) -> View {
 pub(super) fn focus_after(w: Ws, name: &str, button: ElementRef) {
     if w.dev.renamed.with_untracked(|r| r.as_deref() == Some(name)) {
         w.dev.renamed.set(None);
-        set_timeout(std::time::Duration::from_millis(30), move || button.focus());
+        crate::kit::row_focus::focus_shown(button);
     }
 }

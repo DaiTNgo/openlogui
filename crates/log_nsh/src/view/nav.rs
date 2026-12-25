@@ -213,8 +213,7 @@ pub fn go_to_time(cx: &Ctx) -> Result<Value, String> {
     let Some(typed) = cx.text("time").map(|t| t.trim().to_string()) else {
         let w = cx.window()?;
         // After the palette's field lets the focus go.
-        let field = w.gt_field;
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
+        crate::kit::row_focus::focus_shown(w.gt_field);
         return Ok(Value::Null);
     };
     let v = cx.tab_view()?;

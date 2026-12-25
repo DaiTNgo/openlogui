@@ -13,7 +13,6 @@ use nsh_core::element::desktop::{MenuItem, popup_menu_at};
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
-use std::time::Duration;
 use super::{Line, arrow, asks, builtin, cancelled, cancelled_which, chose_device, comp_list, complete, confirmed, device_name, focus, listed, not_here, prompt_text, prompt_tip, run_line, server, shell_listed, show_caused, stop, submit};
 
 /// The prompt row under the console: one of a kind (the field and its inset).
@@ -343,8 +342,7 @@ fn stop_button(w: Ws) -> View {
 pub(super) fn confirm_row(w: Ws, line: String) -> View {
     // Its Run takes the keyboard focus once this row is up: the field it
     // takes the place of is gone by then (Enter in it asked).
-    let run = w.term.ask_run;
-    set_timeout(Duration::from_millis(30), move || run.focus());
+    crate::kit::row_focus::focus_shown(w.term.ask_run);
     let t = w.term;
     let on = match device_name(w) {
         Some(n) => format!("on {}?", prompt_name(&n)),

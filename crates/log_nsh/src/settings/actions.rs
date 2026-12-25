@@ -112,8 +112,8 @@ pub(in crate::settings) fn listen(w: Ws, what: Option<Listen>) {
     }
     // It may have the keyboard already (one row after another).
     w.palette.hold_keys(s.recorder_on.get_untracked());
-    // After the press settles, the recorder takes the keys (under the window's owner: the row pressed is
-    // drawn anew as the recording starts, and the palette that asked is gone).
+    // The recorder is there: this waits for the press to settle, then it takes the keys (under the window's owner:
+    // the row pressed is drawn anew as the recording starts, and the palette that asked is gone).
     let (r, f) = (s.recorder, s.keys_field);
     w.root.run(|| {
         set_timeout(std::time::Duration::from_millis(30), move || {

@@ -105,12 +105,8 @@ pub fn is_here(w: Ws) -> bool {
 pub fn show(w: Ws, focus: bool) {
     w.live.terminal.open.set(true);
     if focus {
-        focus_field(w);
+        crate::kit::row_focus::once_shown(focus_now);
     }
-}
-
-fn focus_field(_w: Ws) {
-    set_timeout(Duration::from_millis(40), focus_now);
 }
 
 fn focus_now() {
@@ -451,7 +447,8 @@ fn screen(w: Ws, id: u64) -> View {
             }
         });
     }
-    // The screen's API is there once it is mounted: what the shell drew before is written then.
+    // The screen's API is there once it is mounted: what the shell drew before is written then, at the size it is
+    // laid out with.
     {
         let pump = pump.clone();
         set_timeout(Duration::from_millis(1), move || {

@@ -28,8 +28,6 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
         }
         let always = KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() };
         on_key_with("escape", always, move |_| cancel_rename(w));
-        let field = element_ref();
-        set_timeout(std::time::Duration::from_millis(30), move || field.focus());
         let t = w.marks.rename_field();
         // Not a kit field: it lies over the name (kept in place, unseen), as wide as it:
         // renaming never widens the tab and moves nothing after it.
@@ -50,7 +48,7 @@ fn list_label(w: Ws, n: u32, open: bool, lit: impl Fn() -> bool + Copy + 'static
                 .value(t)
                 .on_change(move |s: &str| t.set(s.chars().take(LIST_NAME_MAX).collect()))
                 .on_submit(move |_: &str| commit_rename(w))
-                .element_ref(&field)
+                .auto_focus(true)
                 .test_id(&format!("{id}-rename")),
         )
     }))

@@ -12,7 +12,6 @@ use nsh_core::prelude::*;
 use log_core::device::Device;
 use log_core::device::Kind;
 use log_core::device::SignIn;
-use super::form::REVEAL_WAIT_MS;
 use nsh_base::theme;
 use super::form::draft;
 use super::super::browser::{self, Note};
@@ -311,14 +310,6 @@ fn secret_question(w: Ws, title: String, prompt: String, shown: bool, again: Opt
     let secret = signal(again.unwrap_or_default());
     let ticked = signal(false);
     let go = move || answer_secret(w, secret.get_untracked(), ticked.get_untracked());
-    let input = element_ref();
-    if refused {
-        let end = secret.get_untracked().encode_utf16().count() as u32;
-        set_timeout(std::time::Duration::from_millis(REVEAL_WAIT_MS), move || {
-            input.focus();
-            input.set_selection(0, end);
-        });
-    }
     let mut v = view()
         .gap_2p5()
         .test_id("set-test-ask")
@@ -329,7 +320,7 @@ fn secret_question(w: Ws, title: String, prompt: String, shown: bool, again: Opt
                 .label(prompt)
                 .value(secret)
                 .auto_focus(true)
-                .element_ref(&input)
+                .select_text_on_focus(refused)
                 .on_change(move |s: &str| secret.set(s.to_string()))
                 .on_submit(move |_: &str| go())
                 .test_id("set-test-secret"),
