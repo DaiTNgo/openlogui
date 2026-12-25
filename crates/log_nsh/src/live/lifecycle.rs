@@ -285,7 +285,7 @@ pub(super) fn wake_space(w: Ws, id: u64) -> bool {
             _ => None,
         });
         let start = if resume.is_some() { None } else { start };
-        device::remote().follow_from(&d, &f.what, window, start.as_deref(), resume)
+        device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &f.what, window, start.as_deref(), resume))
     }, terminal::take_link);
     log::info!("Live Log Space {id} woke: its lines shown from its Remote Caches, reading on");
     start(w);

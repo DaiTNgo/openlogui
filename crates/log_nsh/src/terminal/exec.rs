@@ -72,15 +72,15 @@ pub(crate) async fn shell(sink: Rc<dyn Sink>, d: Device, cmd: String) -> bool {
     let (told, end) = tokio::sync::oneshot::channel();
     let device = d.name.clone();
     // An Android device older than shell protocol v2 gives no exit status: a step ends as done.
-    let no_status = d.kind == log_core::device::Kind::Adb && device::remote().adb_info(&d).is_some_and(|i| !i.v2);
+    let no_status = device::remote().android(&d).and_then(|a| a.adb_info(&d)).is_some_and(|i| !i.v2);
     let t = std::time::Instant::now();
     let stop = Arc::new(AtomicBool::new(false));
     // Dropped before `rx`: a thread that waits for room finds `stop` on once it is let go.
     let _stop = StopOnDrop(stop.clone());
     std::thread::spawn(move || {
-        let r = device::remote().exec(&d, &cmd, &stop, &mut |o| {
+        let r = device::remote().need_commands(&d).and_then(|r| r.exec(&d, &cmd, &stop, &mut |o| {
             tx.send_blocking(&o);
-        });
+        }));
         let _ = told.send(r);
         // The end is there before the output ends.
         drop(tx);

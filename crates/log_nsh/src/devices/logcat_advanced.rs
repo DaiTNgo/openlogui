@@ -177,7 +177,7 @@ pub struct Reads {
 impl Reads {
     /// `device`, with the Android release it told when it connected.
     pub fn of(w: Ws, device: &str) -> Reads {
-        let info = w.dev.get(device).and_then(|d| log_core::device::remote().adb_info(&d)).unwrap_or_default();
+        let info = w.dev.get(device).and_then(|d| log_core::device::remote().android(&d).and_then(|a| a.adb_info(&d))).unwrap_or_default();
         Reads { device: device.to_string(), android: info.android }
     }
 }

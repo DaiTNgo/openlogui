@@ -28,7 +28,7 @@
 use super::held::{LiveFile, LiveSpace};
 use super::{SPACES, closed_live, is_live, keep_sources, limits, lock, read_space, sign_ins, start, tick_space};
 use log_core::device::browser_url::{host_path, pattern_text};
-use log_core::device::{Device, Follow, Kind};
+use log_core::device::{Device, Follow};
 use crate::devices::browser::{self as hubs};
 use log_core::cdp::TabInfo;
 use crate::kit::os_words::shown_device_here;
@@ -131,7 +131,7 @@ pub(super) fn start_sources(w: Ws, id: u64, sources: &[SourceSpec]) -> Result<()
 /// The saved Device `name`, which must be a Device Browser.
 fn browser_device(w: Ws, name: &str) -> Result<Device, String> {
     let d = w.dev.get(name).ok_or_else(|| format!("No Device called {name}"))?;
-    if d.kind == Kind::Browser { Ok(d) } else { Err(format!("{name} is not a Device Browser")) }
+    if d.kind.has_tabs() { Ok(d) } else { Err(format!("{name} is not a Device Browser")) }
 }
 
 /// What a source of `st` follows, as the source takes it and as the Live

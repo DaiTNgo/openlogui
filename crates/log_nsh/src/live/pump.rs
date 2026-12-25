@@ -528,6 +528,7 @@ pub(super) fn info_of(ls: &LiveSpace, space: Option<&crate::spaces::timeline::Sp
     Info {
         paused: ls.paused.clone(),
         waiting: ls.waiting(),
+        left: ls.left_waiting(),
         files: ls
             .files
             .iter()

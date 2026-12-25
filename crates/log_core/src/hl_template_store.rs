@@ -10,7 +10,7 @@
 //! from one counter ([`next_rule_id`]) so a rule copied between a Log Space
 //! and a Template never meets another with its id.
 
-use crate::files::config_file::{self, Cached, Named, PerFormat};
+use crate::files::config_file::{self, Cached, ConfigFile, Named, PerFormat};
 use crate::hl_template::{FormatKey, HlRule, Rev, RuleId, Template, TemplateId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -130,14 +130,14 @@ pub struct HighlightTemplateStore {
 impl HighlightTemplateStore {
     /// The library at `path`; empty when there is none yet or it cannot be read (a damaged file is read as empty).
     pub fn load(path: &Path) -> Self {
-        let mut s: Self = crate::fail::read_json(path, "highlight templates");
+        let mut s: Self = ConfigFile::at(path, "highlight templates").read_json().unwrap_or_default();
         s.fix();
         s
     }
 
-    /// Writes the library to `path`, atomically (the folder is made when missing).
+    /// Writes the library to `path`, whole (the folder is made when missing). A failure is logged.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        config_file::save_json(path, self)
+        ConfigFile::at(path, "highlight templates").save_json(self)
     }
 
     /// Makes what was read consistent: counters past every id in use, ★ that exists.
@@ -396,9 +396,7 @@ pub fn update<R>(f: impl FnOnce(&mut HighlightTemplateStore) -> R) -> R {
         let out = f(store);
         let changes = store.changes_since(before);
         if !changes.is_empty() {
-            let _ = store.save_to(path).inspect_err(|e| {
-                log::warn!("save highlight templates failed: {} ({}): {}", crate::fail::file_name(path), path.display(), crate::fail::describe(e));
-            });
+            let _ = store.save_to(path);
         }
         (out, changes)
     });

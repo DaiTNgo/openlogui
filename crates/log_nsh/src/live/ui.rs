@@ -50,7 +50,7 @@ pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
                         if paused {
                             "Resume — show the lines that waited"
                         } else {
-                            "Pause — new lines wait, nothing is lost"
+                            "Pause — new lines wait, up to the Live Window"
                         },
                         "live-pause",
                     )
@@ -213,7 +213,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
     // A browser keeps no older lines: what left the Live Window is gone, so there is nothing to Load more or Open in full.
     let browser = f.what.is_browser();
     // A file followed over adb has no Rotated Files, Load more or Open in full (Open a copy and Download read it whole).
-    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind == log_core::device::Kind::Adb);
+    let adb = matches!(f.what, Follow::File(_)) && w.dev.get(&f.device).is_some_and(|d| d.kind.newest_lines_only());
     let open_full = move |id: &str| {
         let (d, p) = (device.clone(), remote_file.clone());
         btn("Open in full…", id).size(BtnSize::Small).primary(true).on_press(move || {
@@ -222,6 +222,7 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             }
         })
     };
+    let left_since = |left: bool| if left { format!("; older lines since then left the window (Live Window {})", grouped(limits.window)) } else { String::new() };
     Some(match &f.top {
         Top::Start => return None,
         Top::Left if adb => strip(format!("{label} · older lines left the Live Window ({}); Open a copy or Download reads the whole file", grouped(limits.window)), Lucide::ArrowUpToLine, false, "live-top", vec![]),
@@ -253,8 +254,8 @@ fn top_strip(w: Ws, limits: Limits, f: &TopSaid) -> Option<View> {
             vec![load_more_button(w, limits, true)],
         ),
         Top::Limit => strip(format!("{label} · holds {} lines, the Full Read Limit", grouped(limits.full)), Lucide::ArrowUpToLine, false, "live-top", vec![open_full("live-open-full")]),
-        Top::Cleared { at, freed } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on", grouped(*freed)), Lucide::Trash, false, "live-top", vec![]),
-        Top::Cleared { at, freed } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged", grouped(*freed), shown_device_here(&f.device)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } if browser => strip(format!("{label} cleared {at} — {} lines freed; new console lines come on{}", grouped(*freed), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
+        Top::Cleared { at, freed, left } => strip(format!("{label} cleared {at} — {} lines freed; the file on {} is unchanged{}", grouped(*freed), shown_device_here(&f.device), left_since(*left)), Lucide::Trash, false, "live-top", vec![]),
     })
 }
 
@@ -300,7 +301,7 @@ pub fn bottom_break(w: Ws) -> View {
         }
         if let Some(at) = &info.paused {
             v = v.child(strip(
-                format!("Paused {at} — {} new lines are waiting; the view, Filter and Bottom View do not change", grouped(info.waiting)),
+                format!("Paused {at} — {} new lines are waiting{}; the view, Filter and Bottom View do not change", grouped(info.waiting), left_text(&info, ", ", "older ones left the Live Window")),
                 Lucide::Pause,
                 false,
                 "live-paused",
@@ -309,6 +310,11 @@ pub fn bottom_break(w: Ws) -> View {
         }
         v
     }))
+}
+
+/// `sep`, how many lines left the Live Window while Paused, `what`; nothing while none did.
+fn left_text(info: &Info, sep: &str, what: &str) -> String {
+    if info.left > 0 { format!("{sep}{} {what}", grouped(info.left)) } else { String::new() }
 }
 
 /// What the Break above row `n` of the merged view says (a rotated file, a
@@ -520,7 +526,7 @@ pub(crate) fn follow_chip(w: Ws, compact: Memo<bool>) -> View {
     }))
 }
 
-/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting", "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
+/// "Live · prod-2" (its Devices: both names up to two, "Live · prod-1, prod-2", else "Live · 3 Devices"; "Live · prod-2 · 3/4" while some files are not live), "Paused · 1,204 waiting" (and "· 310 left the window" once more came than the Live Window holds), "Reconnecting prod-2 · try 3 in 4 s", and its dot's color.
 pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     // Only the Devices that dropped: the files of the others read on.
     let lost = super::lost_devices(info);
@@ -542,7 +548,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
     }
     if info.paused.is_some() {
         return (
-            format!("Paused · {} waiting", grouped(info.waiting)),
+            format!("Paused · {} waiting{}", grouped(info.waiting), left_text(info, " · ", "left the window")),
             theme().warn_dot(),
         );
     }

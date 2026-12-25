@@ -144,7 +144,7 @@ impl Conn {
     fn connect(&self, stop: &AtomicBool) -> Result<(), String> {
         let name = &self.device.name;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        self.remote().connect(&self.device, tx);
+        self.remote().need_connection(&self.device).map(|c| c.connect(&self.device, tx)).map_err(|e| failed(name, &e))?;
         let start = Instant::now();
         let mut refused = None;
         loop {
@@ -180,7 +180,7 @@ impl Drop for Conn {
         // On a thread of its own: disconnecting blocks, and so does dropping the clients' runtimes.
         if let Some(remote) = self.remote.take() {
             let device = self.device.clone();
-            std::thread::spawn(move || remote.disconnect(&device));
+            std::thread::spawn(move || remote.connection(&device).map(|c| c.disconnect(&device)));
         }
     }
 }
@@ -234,7 +234,7 @@ fn files(conn: &Conn, paths: &[String]) -> Result<(Vec<String>, usize), String> 
             return Err(format!("\"{}\": a glob may only be in the file's name", clean(path)));
         }
         permit(&conn.device.name)?;
-        let mut entries = conn.remote().list(&conn.device, dir).map_err(|e| failed(&conn.device.name, &e))?;
+        let mut entries = conn.remote().need_files(&conn.device).and_then(|r| r.list(&conn.device, dir)).map_err(|e| failed(&conn.device.name, &e))?;
         by_time(&mut entries);
         // A file of exactly this name is itself, `[` and `*` and all.
         let picked = if entries.iter().any(|e| !e.is_dir && e.name == name) { vec![name.to_string()] } else { glob_picks(path, &entries) };
@@ -373,7 +373,7 @@ impl Devices {
                 Follow::Logcat(spec) => spec.name("").trim_start_matches(':').to_string(),
                 _ => unreachable!("only files and a Logcat are asked for"),
             };
-            let handle = conn.remote().follow_from(&d, &what, window, None, None).map_err(|e| failed(&d.name, &e))?;
+            let handle = conn.remote().need_follows(&d).and_then(|r| r.follow_from(&d, &what, window, None, None)).map_err(|e| failed(&d.name, &e))?;
             // An SSH file shows its last thousand lines; the rest of the window is asked for.
             if matches!(what, Follow::File(_)) {
                 handle.send(SourceCommand::SetWindow(window));
@@ -443,7 +443,7 @@ impl Devices {
         let conn = self.conn(d, &gate);
         conn.connect(stop)?;
         gate.check()?;
-        let entries = conn.remote().list(&conn.device, &dir).map_err(|e| failed(&conn.device.name, &e))?;
+        let entries = conn.remote().need_files(&conn.device).and_then(|r| r.list(&conn.device, &dir)).map_err(|e| failed(&conn.device.name, &e))?;
         Ok(table(entries, &format!("{} on {}", clean(&dir), conn.device.name), limit))
     }
 }

@@ -62,6 +62,7 @@ Fixed names; a feature uses only those it needs.
 - **R9** Tests mirror folders: unit tests in the file, integration tests in `tests/<binary>/<feature>_*.rs`.
 - **R10** Only `lib.rs` and `main.rs` at the top of `src/`; no `_ui` / `_tab` / `_pane` / `_cmds` / `_store` suffixes; no `utils/`, `helpers/`, `common/`.
 - **R11** No cycles between features: the graph of feature → feature `use` is acyclic. When two features need each other, the shared part moves down (`ws/` for ids, `log_core` for logic), or a third feature orchestrates both and neither calls it (added 2026-12-21).
+  The features have an order, high to low, and one may `use` only those after it: compare, inspector, mcp, view, search, focus, settings, marks, bottom, otel, palette, live, commands, terminal, spaces, filter, highlight, devices, files, formats, diagnostics. `ORDER` in `scripts/feature_graph.py` is that list, and the guard fails on the first use against it, before a second one closes a cycle. A new feature takes a place in it; moving one is a change to both (amendment 2026-12-25).
 
 ### One right place for every file (R12–R15, added 2026-12-21)
 

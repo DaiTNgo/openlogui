@@ -217,7 +217,7 @@ pub(crate) fn sign_in(w: Ws, name: String) -> View {
 /// it when it is built; until then it says what is there.
 fn reads(w: Ws, name: String) -> View {
     let kind = w.dev.get(&name).map(|d| d.kind).unwrap_or(Kind::Serial);
-    if kind == Kind::Browser {
+    if kind.has_tabs() {
         return super::browser::tab(w, name);
     }
     let n = name.clone();

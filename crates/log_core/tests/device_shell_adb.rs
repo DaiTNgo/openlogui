@@ -2,7 +2,7 @@
 //! with one device, which can be unplugged and plugged back
 //! (`.scratch/device-shell-stability/issues/05-*.md`, `06-*.md`, `11-*.md`).
 
-use log_core::device::{AdbHost, AdbRemote, ConnEvent, Device, Kind, Pipe, Remote, Shell, ShellEnd, ShellIn, SshRemote};
+use log_core::device::{AdbHost, AdbRemote, ConnEvent, Connection, Device, Exec, Kind, Pipe, Shell, ShellEnd, ShellIn, SshRemote};
 use log_core::remote::{Gate, MemorySecrets};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};

@@ -10,7 +10,6 @@ use crate::devices::Request;
 use crate::devices::ask;
 use nsh_core::prelude::*;
 use crate::ws::Ws;
-use log_core::device::Kind;
 use log_core::device;
 use std::collections::HashMap;
 use std::path::Path;
@@ -49,7 +48,7 @@ pub fn words(bug: &Option<Bug>) -> String {
 
 /// Whether Take bug report is offered for `name`: a connected ADB Device.
 pub fn offered(w: Ws, name: &str) -> bool {
-    w.dev.get(name).is_some_and(|d| d.kind == Kind::Adb) && w.dev.rt_with(name, |rt| rt.conn == Conn::On)
+    w.dev.get(name).is_some_and(|d| d.kind.is_android()) && w.dev.rt_with(name, |rt| rt.conn == Conn::On)
 }
 
 /// Whether a bug report is being taken or downloaded on `name`.
@@ -64,7 +63,7 @@ fn set(w: Ws, name: &str, bug: Option<Bug>) {
 /// Take bug report on the Device `name`.
 pub fn take(w: Ws, name: &str) {
     let Some(d) = w.dev.get(name) else { return };
-    if d.kind != Kind::Adb {
+    if !d.kind.is_android() {
         w.say(format!("{name} cannot take a bug report"));
         return;
     }
@@ -93,7 +92,7 @@ pub fn take(w: Ws, name: &str) {
             }
         });
         spawn(async move {
-            let r = blocking(move || device::remote().bug_report(&d, &move |p| {
+            let r = blocking(move || device::remote().need_android(&d, "cannot take a bug report")?.bug_report(&d, &move |p| {
                 let _ = ptx.send(p);
             }, &stop)).await.unwrap_or_else(|e| Err(e.to_string()));
             match r {

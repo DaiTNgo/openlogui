@@ -12,7 +12,6 @@ use crate::kit::*;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use log_core::device::Device;
-use log_core::device::Kind;
 use log_core::device::RouteChoice;
 use log_core::remote::server::ProxyKind;
 use nsh_base::SelectEntry;
@@ -283,13 +282,13 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
     let items = move || {
         w.dev.list.with(|l| {
             let mut items = vec![SelectItem::new(PICK_NONE, "None (direct)"), SelectItem::new(PICK_NEW, "Add new Jump Server…")];
-            for o in l.iter().filter(|o| o.kind == Kind::Ssh) {
+            for o in l.iter().filter(|o| o.kind.can_be_jump_server()) {
                 items.push(SelectItem::new(format!("d:{}", o.name), format!("{} {}", o.name, hop_at(o))).disabled(jump_blocked(l, &ks, &o.name).is_some()));
             }
             items
         })
     };
-    let many = move || w.dev.list.with(|l| l.iter().filter(|o| o.kind == Kind::Ssh).count() > ROUTE_MENU_ROWS);
+    let many = move || w.dev.list.with(|l| l.iter().filter(|o| o.kind.can_be_jump_server()).count() > ROUTE_MENU_ROWS);
     let kr = key.clone();
     // A row as it looked in the hand-made list: the name, then its `user@host` (or why it is off) in
     // mono, faint.
@@ -364,6 +363,7 @@ pub(super) fn jump_route(v: View, w: Ws, n: &str) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use log_core::device::Kind;
     use crate::devices::settings::{By, adb_entered_by, adb_points_at, tcpip_note_shown};
 
     fn ssh(name: &str, user: &str, host: &str, jump: Option<&str>) -> Device {

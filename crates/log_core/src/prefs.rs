@@ -5,7 +5,7 @@
 //! the page and applies a change (`settings::set_pref`).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use crate::files::config_file::ConfigFile;
 use serde_json::{Value, json};
 
 /// A page of Settings, in the order of the left list.
@@ -267,22 +267,27 @@ pub struct Prefs {
     changed: BTreeMap<String, String>,
 }
 
-pub fn prefs_file() -> PathBuf {
-    crate::files::config_file::path("settings.tsv")
+fn file() -> ConfigFile {
+    ConfigFile::named("settings.tsv", "settings").lines(|line| line.split_once('\t').is_some_and(|(k, _)| is_kept(k)))
+}
+
+/// Whether `settings.tsv` keeps a value for `key` in this version.
+fn is_kept(key: &str) -> bool {
+    def_of(key).is_some() || REMEMBERED.contains(&key)
 }
 
 impl Prefs {
     pub fn load() -> Self {
-        crate::fail::read_config(&prefs_file(), "settings").map(|text| Self::from_text(&text)).unwrap_or_default()
+        Self::from_text(&file().text())
     }
 
     /// The settings file's text: a key that is no setting (one a past version
-    /// wrote, such as `archiveCache`) is ignored.
+    /// wrote, such as `archiveCache`, or a newer one) is ignored; its line stays in the file.
     pub fn from_text(text: &str) -> Self {
         let mut changed = BTreeMap::new();
         for line in text.lines() {
             if let Some((k, v)) = line.split_once('\t') {
-                if def_of(k).is_some() || REMEMBERED.contains(&k) {
+                if is_kept(k) {
                     changed.insert(k.to_string(), v.to_string());
                 }
             }
@@ -303,7 +308,7 @@ impl Prefs {
 
     pub fn save(&self) {
         let text: String = self.changed.iter().map(|(k, v)| format!("{k}\t{v}\n")).collect();
-        crate::files::config_file::write_to(&prefs_file(), &text);
+        file().save(&text);
     }
 
     /// Every changed setting as `(key, value)`, by key.

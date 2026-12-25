@@ -98,7 +98,8 @@ pub fn columns(v: &TabView, fields: &[String], merged: bool) -> Value {
     json!({ "shown": layout.iter().map(|c| c.name()).collect::<Vec<_>>(), "hidden": hidden, "order": shown })
 }
 
-/// What a Live Log Space shows beyond Follow and Pause: since when it is paused, the rows added while scrolled up
+/// What a Live Log Space shows beyond Follow and Pause: since when it is paused, the lines that wait and those that
+/// left the Live Window meanwhile (`left_window`), the rows added while scrolled up
 /// (`unseen`, of the tab on screen), what each file holds and has waiting, whether Load more has older lines, the
 /// Breaks (rotation, reconnect; none for one file alone, which draws none) and the seconds until each lost file is
 /// tried again.
@@ -128,6 +129,7 @@ pub fn live(w: Ws, space: u64, part: Option<usize>, on_screen: bool) -> Option<V
     let mut out = json!({
         "paused_since": info.paused,
         "waiting": info.waiting,
+        "left_window": info.left,
         "can_load_more": info.can_load_more,
         "files": files,
         "breaks": breaks,

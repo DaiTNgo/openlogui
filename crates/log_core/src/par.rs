@@ -251,4 +251,33 @@ mod bench {
         let (t, n) = best(3, || crate::parser::text::parse_entries(&content, None, 4 << 20, |_| true).unwrap().len());
         println!("parse_entries ({} MB):                                 {t:>10.2?}  [{n}]", content.len() >> 20);
     }
+
+    /// Finding the rows of lines one by one, as restoring Bookmarks does
+    /// (architecture-review 08: 1,000 of them on 10M rows under 50 ms).
+    /// `cargo test --release -p log_core --lib par::bench::row_of_probe -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn row_of_probe() {
+        use crate::index::view_rows::{ViewRows, pack};
+        const MERGED: usize = 10_000_000;
+        const WANTED: usize = 1_000;
+        let made = || ViewRows::merged((0..MERGED).map(|i| pack(i % 4, i / 4)).collect());
+        let find = |rows: &ViewRows| (0..WANTED).filter_map(|i| rows.row_of(i % 4, i * (MERGED / 4 / WANTED))).count();
+        let mut first = Duration::MAX;
+        for _ in 0..5 {
+            let rows = made();
+            let t = Instant::now();
+            assert_eq!(find(&rows), WANTED);
+            first = first.min(t.elapsed());
+        }
+        println!("row_of, {WANTED} lines of {MERGED} rows, the first time:   {first:>10.2?}");
+        let mut rows = made();
+        let (t, n) = best(10, || find(&rows));
+        println!("row_of, {WANTED} lines of {MERGED} rows, again:            {t:>10.2?}  [{n}]");
+        // A Live batch added to rows already looked in.
+        rows.extend((MERGED..MERGED + 5_000).map(|i| pack(i % 4, i / 4)).collect());
+        let t = Instant::now();
+        let n = find(&rows);
+        println!("row_of, {WANTED} lines after a batch of 5,000 rows:     {:>10.2?}  [{n}]", t.elapsed());
+    }
 }

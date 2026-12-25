@@ -180,7 +180,7 @@ pub fn go_local(w: Ws) {
                 }
                 Ok::<_, String>(got)
             });
-            let r = crate::spaces::open::unpacking(w, &progress, true, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
+            let r = crate::spaces::open::unpacking(w, &progress, true, None, &label, job).await.unwrap_or_else(|e| Err(e.to_string()));
             crate::spaces::set_status(w, String::new());
             match r {
                 Ok(log_core::files::archives::Opened { paths: more, names: more_names, reports }) => {

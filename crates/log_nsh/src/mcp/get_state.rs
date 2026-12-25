@@ -418,7 +418,7 @@ fn devices(w: Ws) -> Value {
                     "transfers": transfers,
                 });
                 // A connected Device Browser: its open tabs, to follow by URL (`devices.follow_browser`).
-                if d.kind == log_core::device::Kind::Browser {
+                if d.kind.has_tabs() {
                     let tabs: Vec<Value> = r
                         .and_then(|r| r.browser.state.as_ref())
                         .map(|s| s.tabs.iter().map(|t| json!({ "title": t.title, "url": t.url, "worker": t.kind.is_worker() })).collect())
@@ -436,7 +436,7 @@ fn devices(w: Ws) -> Value {
                     "default_logs": d.default_logs,
                     "variables": d.variables.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(),
                 });
-                if d.kind == log_core::device::Kind::Adb {
+                if d.kind.is_android() {
                     out["settings"]["adb_serial"] = json!(d.adb_serial);
                     out["settings"]["logcat_buffers"] = json!(crate::devices::adb_app::buffers_text(d));
                     out["settings"]["logcat_app"] = json!(d.apps());

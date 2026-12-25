@@ -365,7 +365,7 @@ pub fn install(w: Ws) {
             w.root.run(|| {
                 spawn(async move {
                     let (d2, dir2) = (d.clone(), dir.clone());
-                    let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+                    let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
                     // Only while this folder is still the one asked for.
                     if e.listing.with_untracked(|l| l.as_ref().is_some_and(|(n, p, r)| *n == d.name && *p == dir && r.is_none())) {
                         e.listing.set(Some((d.name.clone(), dir, Some(r))));
@@ -548,7 +548,7 @@ pub fn apply_file(w: Ws, id: u64, from_device: &str, from_path: &str, device: &s
         return Err(format!("{path} is already in {space}"));
     }
     let window = super::limits(w).window;
-    let handle = device::remote().follow_from(&d, &new, window, start.as_deref(), None).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
+    let handle = device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &new, window, start.as_deref(), None)).map_err(|e| format!("Could not follow {device}:{path}: {e}"))?;
     let same = device == from_device && path == from_path;
     let was = if same {
         super::with_space(id, |ls| ls.reread(i, handle));
@@ -615,7 +615,7 @@ pub fn apply_glob(w: Ws, id: u64, old: &GlobSpec, new: &GlobSpec, plan: GlobPlan
     let mut failed = Vec::new();
     for p in &plan.add {
         let base = base_of(p);
-        match device::remote().follow_from(&d, &Follow::File(p.clone()), window, None, None) {
+        match device::remote().need_follows(&d).and_then(|r| r.follow_from(&d, &Follow::File(p.clone()), window, None, None)) {
             Ok(handle) => {
                 let name = log_core::live::sources::suggest_name(&base, &crate::kit::os_words::shown_device_here(&new.device), &names);
                 names.push((name.clone(), crate::kit::os_words::shown_device_here(&new.device)));
@@ -713,7 +713,7 @@ pub fn edit_glob_to(w: Ws, id: u64, old: &GlobSpec, device: &str, pat: &str) -> 
     w.root.run(|| {
         spawn(async move {
             let (d2, dir2) = (d.clone(), dir.clone());
-            let r = blocking(move || device::remote().list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
+            let r = blocking(move || device::remote().need_files(&d2)?.list(&d2, &dir2)).await.unwrap_or_else(|err| Err(err.to_string()));
             let entries = match r {
                 Ok(v) => v,
                 Err(err) => return w.say(format!("Can't list {dir} on {}: {err}", new.device)),
@@ -772,7 +772,7 @@ fn start_row(w: Ws) -> impl IntoElement {
     let e = w.live.edit;
     dynamic(move || {
         // A file of an ADB Device has no Starting Time (openspec adb-files): the row is not there.
-        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind == device::Kind::Adb) {
+        if w.dev.get(&e.device.get()).is_some_and(|d| d.kind.newest_lines_only()) {
             return view();
         }
         let since = e.since.get();

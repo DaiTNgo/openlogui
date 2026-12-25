@@ -21,7 +21,7 @@ use std::time::Duration;
 use crate::files::picker::now_ms;
 use tokio::sync::mpsc;
 
-/// How often a running [`Remote::exec`] looks at its `stop` while the
+/// How often a running [`Exec::exec`] looks at its `stop` while the
 /// command prints nothing.
 const STOP_LOOK: Duration = Duration::from_millis(200);
 
@@ -58,7 +58,7 @@ pub fn last_boot_end(device: &str, lines: usize) -> String {
     if lines == 0 { format!("{device} kept no log of its last boot") } else { "last boot's log read".to_string() }
 }
 
-/// The ADB side of [`Remote`]: one ready device per Device, by name.
+/// The ADB side of [`Router`]: one ready device per Device, by name.
 pub struct AdbRemote {
     rt: tokio::runtime::Runtime,
     /// SSH Devices: an ADB Device that goes through one connects it first and dials over its session.
@@ -499,7 +499,7 @@ pub fn packages_text(packages: &[String]) -> String {
     packages.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
 }
 
-impl Remote for AdbRemote {
+impl Connection for AdbRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         let place = self.place(d);
         let server = self.server(d);
@@ -593,6 +593,46 @@ impl Remote for AdbRemote {
         self.chosen.lock().unwrap().remove(&d.name);
     }
 
+    /// The device left adb's list or stopped being ready (its session's
+    /// watcher on `track-devices-l` closed it); at once when not connected.
+    /// Watched on the adb runtime; the future handed back only waits for
+    /// its word, so any executor can await it. It never resolves once the
+    /// Device is disconnected (or connected again with a new session).
+    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
+        let (sessions, name) = (self.sessions.clone(), d.name.clone());
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        self.rt.spawn(async move {
+            loop {
+                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
+                if !current {
+                    return;
+                }
+                if s.is_closed() {
+                    let _ = tx.send(());
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        Some(Box::pin(async move {
+            if rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }))
+    }
+
+    /// Measured once, when it connects.
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
+
+    fn remember_secret(&self, name: &str, _secret: &str) -> Result<(), String> {
+        Err(format!("{name} keeps no password"))
+    }
+}
+
+impl Files for AdbRemote {
     /// `sync:` LIST (LIS2 where the device has `ls_v2`).
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         let s = self.session(d)?;
@@ -615,25 +655,29 @@ impl Remote for AdbRemote {
         let s = self.session(d)?;
         self.rt.block_on(adb::sync::pull(&s.server, &s.serial, remote, out, progress))
     }
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
-    }
 
-    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        use adb::bugreport::Failure;
-        let s = self.session(d)?;
-        let features = self.features(d);
-        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
-            Failure::Cancelled => crate::device::CANCELLED.to_string(),
-            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
-            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
-            Failure::Device(reason) => reason,
-        })
+    // What the app does not do over adb: its own words, said by `Files` of an ADB Device only.
+    fn rename(&self, d: &Device, _from: &str, _to: &str) -> Result<(), String> {
+        Err(format!("{} cannot rename files", d.name))
     }
+    fn stat_many(&self, d: &Device, _paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        Err(format!("{} cannot tell the sizes of its files", d.name))
+    }
+    fn chmod(&self, d: &Device, _path: &str, _mode: u32) -> Result<(), String> {
+        Err(format!("{} cannot change permissions", d.name))
+    }
+    fn set_mtime(&self, d: &Device, _path: &str, _secs: u64) -> Result<(), String> {
+        Err(format!("{} cannot set file times", d.name))
+    }
+    fn create_file(&self, d: &Device, _path: &str) -> Result<(), String> {
+        Err(format!("{} cannot make files", d.name))
+    }
+    fn home_dir(&self, d: &Device) -> Result<String, String> {
+        Err(format!("{} does not say where home is", d.name))
+    }
+}
 
+impl Exec for AdbRemote {
     /// `shell,v2,pty,TERM=xterm-256color:` with the window size; a resize
     /// is a window size packet. Its output is one stream (the terminal's).
     /// The pid stays 0 and the Shell has no folder to follow (`shell_cwd`).
@@ -681,10 +725,13 @@ impl Remote for AdbRemote {
         })
     }
 
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_from(d, what, window, None, None)
+    /// adb tells no process id of the shell, so not what runs in it.
+    fn shell_foreground(&self, _d: &Device, _pid: u32) -> Option<Foreground> {
+        None
     }
+}
 
+impl Follows for AdbRemote {
     fn follow_from(&self, d: &Device, what: &Follow, window: usize, _start: Option<&str>, _resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         let base = adb::AdbCommandSource {
             rt: self.rt.handle().clone(),
@@ -722,8 +769,57 @@ impl Remote for AdbRemote {
             Follow::Terminal => return Err("A Log Terminal runs on this computer, not on a Device".to_string()),
         })
     }
+}
 
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<Found>, String>>> {
+impl Android for AdbRemote {
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::install::install(&s.server, &s.serial, &features, local, progress, stop))
+    }
+
+    /// `bugreportz -p` (what `adb bugreport` runs); the zip is pulled by the caller.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        use adb::bugreport::Failure;
+        let s = self.session(d)?;
+        let features = self.features(d);
+        self.rt.block_on(adb::bugreport::take(&s.server, &s.serial, &features, progress, stop)).map_err(|f| match f {
+            Failure::Cancelled => crate::device::CANCELLED.to_string(),
+            Failure::Unsupported => format!("{} cannot make a bug report zip (Android 7 or newer is needed)", d.name),
+            Failure::Lost => format!("{} was lost while taking the bug report", d.name),
+            Failure::Device(reason) => reason,
+        })
+    }
+
+    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
+        self.info(d)
+    }
+
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
+        // The source works out the apps' processes itself; a missing package
+        // fails there ("<pkg> is not installed on <device>").
+        self.session(d)?;
+        Ok(replace_with(d, spec, window))
+    }
+
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        let s = self.session(d)?;
+        if s.found.reach != adb::Reach::Usb {
+            return Err(format!("{} is not connected over USB", d.name));
+        }
+        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
+        let said = adb::tcpip::result_words(&d.name, &done);
+        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    }
+
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
+        let s = self.session(d)?;
+        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    }
+}
+
+impl AdbServers for AdbRemote {
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<Found>, String>> {
         let (tx, rx) = mpsc::unbounded_channel();
         let server = self.server_of(on);
         let program = program_setting();
@@ -762,47 +858,7 @@ impl Remote for AdbRemote {
                 }
             }
         });
-        Some(rx)
-    }
-
-    /// The device left adb's list or stopped being ready (its session's
-    /// watcher on `track-devices-l` closed it); at once when not connected.
-    /// Watched on the adb runtime; the future handed back only waits for
-    /// its word, so any executor can await it. It never resolves once the
-    /// Device is disconnected (or connected again with a new session).
-    fn lost_signal(&self, d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
-        let s = self.sessions.lock().unwrap().get(&d.name).cloned()?;
-        let (sessions, name) = (self.sessions.clone(), d.name.clone());
-        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        self.rt.spawn(async move {
-            loop {
-                let current = sessions.lock().unwrap().get(&name).is_some_and(|c| Arc::ptr_eq(c, &s));
-                if !current {
-                    return;
-                }
-                if s.is_closed() {
-                    let _ = tx.send(());
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-        });
-        Some(Box::pin(async move {
-            if rx.await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }))
-    }
-
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        self.info(d)
-    }
-
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<crate::live::SourceCommand, String> {
-        // The source works out the apps' processes itself; a missing package
-        // fails there ("<pkg> is not installed on <device>").
-        self.session(d)?;
-        Ok(replace_with(d, spec, window))
+        rx
     }
 
     fn pair(&self, on: &AdbHost, addr: &str, code: &str, sure: bool) -> Result<Paired, PairError> {
@@ -863,19 +919,18 @@ impl Remote for AdbRemote {
         self.pair(on, &format!("{host}:{port}"), qr.password(), true)
     }
 
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        let s = self.session(d)?;
-        if s.found.reach != adb::Reach::Usb {
-            return Err(format!("{} is not connected over USB", d.name));
-        }
-        let done = self.rt.block_on(adb::tcpip::switch(&s.server, &s.serial, &d.name, s.v2, |t| step(t.to_string())))?;
-        let said = adb::tcpip::result_words(&d.name, &done);
-        Ok(WifiSwitch { host: done.host, port: done.port, serial: s.serial.clone(), said })
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        self.status_line(on)
     }
 
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        let s = self.session(d)?;
-        self.rt.block_on(adb::packages::installed(&s.server, &s.serial, s.v2)).map_err(|e| e.to_string())
+    /// The method of the same name in `adb_server.rs`.
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        AdbRemote::restart_adb_server(self, on, verbose)
+    }
+
+    /// The method of the same name in `adb_server.rs`.
+    fn adb_log_copy(&self, on: &AdbHost) -> Result<PathBuf, String> {
+        AdbRemote::adb_log_copy(self, on)
     }
 }
 

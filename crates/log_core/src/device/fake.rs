@@ -40,14 +40,14 @@ pub struct FakeRemote {
     down: std::sync::atomic::AtomicBool,
     /// How long an upload takes, in ms.
     upload_ms: std::sync::atomic::AtomicU64,
-    /// Every command [`Remote::exec`] ran, oldest first.
+    /// Every command [`Exec::exec`] ran, oldest first.
     pub ran: Arc<Mutex<Vec<String>>>,
-    /// Every command [`Remote::exec`] ended because its `stop` was turned
+    /// Every command [`Exec::exec`] ended because its `stop` was turned
     /// on (it was still running), oldest first.
     pub cancelled: Arc<Mutex<Vec<String>>>,
     /// The files and commands followed, newest last.
     follows: Mutex<Vec<FakeFollow>>,
-    /// The Devices whose connection was ended ([`Remote::disconnect`]), in order.
+    /// The Devices whose connection was ended ([`Connection::disconnect`]), in order.
     pub disconnected: Mutex<Vec<String>>,
     /// The connections up (not ADB), by Device name, with the settings each was made with.
     sessions: Arc<Mutex<HashMap<String, Device>>>,
@@ -61,7 +61,7 @@ pub struct FakeRemote {
     signed: Arc<Mutex<std::collections::HashSet<String>>>,
     /// The Devices whose host key was trusted (a host with `newkey` in it asks until then).
     trusted: Arc<Mutex<std::collections::HashSet<String>>>,
-    /// The Keychain: each Device name and secret kept by [`Remote::remember_secret`].
+    /// The Keychain: each Device name and secret kept by [`Connection::remember_secret`].
     pub remembered: Mutex<Vec<(String, String)>>,
     /// The connection drops halfway through every file read.
     cut: std::sync::atomic::AtomicBool,
@@ -71,23 +71,23 @@ pub struct FakeRemote {
     /// ([`FakeRemote::put`], [`FakeRemote::grow`], [`FakeRemote::rotate`]).
     mtimes: Mutex<HashMap<String, u64>>,
     clock: std::sync::atomic::AtomicU64,
-    /// Every [`Remote::stat_many`] asked: its Device and the paths, oldest first.
+    /// Every [`Files::stat_many`] asked: its Device and the paths, oldest first.
     pub stats: Mutex<Vec<(String, Vec<String>)>>,
     /// A file followed from now on reads on into its Rotated Files on Load
     /// more ([`FakeRemote::read_rotated`]).
     rotated: AtomicBool,
-    /// Permission bits set by [`Remote::chmod`] (others: 644 files, 755 folders).
+    /// Permission bits set by [`Files::chmod`] (others: 644 files, 755 folders).
     perms: Mutex<HashMap<String, u32>>,
     /// Symlinks, by their path (no `/` at the end), to what they point at.
     links: Mutex<HashMap<String, String>>,
-    /// Files and folders [`Remote::delete`], [`Remote::chmod`] and [`Remote::upload`] refuse ("Permission denied").
+    /// Files and folders [`Files::delete`], [`Files::chmod`] and [`Files::upload`] refuse ("Permission denied").
     refused: Mutex<std::collections::HashSet<String>>,
-    /// Files [`Remote::upload`] writes in place ([`Wrote::InPlace`]), as when
+    /// Files [`Files::upload`] writes in place ([`Wrote::InPlace`]), as when
     /// no `.part` file can be made next to them.
     in_place: Mutex<std::collections::HashSet<String>>,
     /// Upload fails ("Connection lost") once this many bytes are written.
     upload_cut: Mutex<Option<u64>>,
-    /// The Terminal's own shells ([`Remote::pipe`]) running now.
+    /// The Terminal's own shells ([`Exec::pipe`]) running now.
     pipes: Arc<Mutex<Vec<FakePipe>>>,
     /// How many Terminal shells were started, ever.
     pub pipes_started: Arc<std::sync::atomic::AtomicUsize>,
@@ -105,16 +105,16 @@ pub struct FakeRemote {
     /// Each file followed with a place to read on from (`resume`), and
     /// whether it was still the same file, oldest first.
     pub resumed: Mutex<Vec<(String, bool)>>,
-    /// Every Device [`Remote::probe`] tested, as the form held it, oldest first.
+    /// Every Device [`Connection::probe`] tested, as the form held it, oldest first.
     pub probed: Mutex<Vec<Device>>,
-    /// Every `address` and `code` [`Remote::pair`] was asked to pair with, oldest first.
+    /// Every `address` and `code` [`AdbServers::pair`] was asked to pair with, oldest first.
     pub paired: Mutex<Vec<(String, String)>>,
-    /// Every adb server [`Remote::restart_adb_server`] restarted, with whether it was the verbose
+    /// Every adb server [`AdbServers::restart_adb_server`] restarted, with whether it was the verbose
     /// restart, oldest first. Cancel in the question leaves it empty.
     pub restarted: Mutex<Vec<(AdbHost, bool)>>,
-    /// Every adb server [`Remote::discover`] was asked about, oldest first.
+    /// Every adb server [`AdbServers::discover`] was asked about, oldest first.
     pub discovered: Mutex<Vec<AdbHost>>,
-    /// What [`Remote::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
+    /// What [`Connection::probe`] says for a host (an ADB Device: its serial, or its `host:port`), set
     /// by [`FakeRemote::probe_says`]; the others are told as `host` and `serial` words say.
     probe_says: Mutex<HashMap<String, Result<String, String>>>,
 }
@@ -240,14 +240,14 @@ impl FakeRemote {
         self.files.lock().unwrap().get(path).map(|b| String::from_utf8_lossy(b).into_owned())
     }
 
-    /// The permission bits of `path` as [`Remote::list`] gives them.
+    /// The permission bits of `path` as [`Files::list`] gives them.
     pub fn perm_of(&self, path: &str) -> u32 {
         let p = path.trim_end_matches('/');
         let dir = self.dirs.lock().unwrap().contains(&format!("{p}/"));
         self.perms.lock().unwrap().get(p).copied().unwrap_or(if dir { 0o755 } else { 0o644 })
     }
 
-    /// [`Remote::delete`], [`Remote::chmod`] and [`Remote::upload`] of `path` fail from now on.
+    /// [`Files::delete`], [`Files::chmod`] and [`Files::upload`] of `path` fail from now on.
     pub fn refuse(&self, path: &str) {
         self.refused.lock().unwrap().insert(path.trim_end_matches('/').to_string());
     }
@@ -284,7 +284,7 @@ impl FakeRemote {
         self.mtimes.lock().unwrap().insert(path.to_string(), now);
     }
 
-    /// How many times [`Remote::stat_many`] asked the Device `device`.
+    /// How many times [`Files::stat_many`] asked the Device `device`.
     pub fn stat_calls(&self, device: &str) -> usize {
         self.stats.lock().unwrap().iter().filter(|(d, _)| d == device).count()
     }
@@ -499,7 +499,7 @@ impl FakeRemote {
         self.follows.lock().unwrap().iter().filter(|f| !f.events.is_closed() && !f.told.lock().unwrap().contains(&SourceCommand::Close)).count()
     }
 
-    /// [`Remote::follow`] from the Starting Time `start` (None: the last `window` lines).
+    /// [`Follows::follow`] from the Starting Time `start` (None: the last `window` lines).
     fn follow_since(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("Network is unreachable".into());
@@ -824,14 +824,14 @@ impl FakeRemote {
         Ok(format!("{model} · device"))
     }
 
-    /// What [`Remote::install`] answers on the Device `device` from now on:
+    /// What [`Android::install`] answers on the Device `device` from now on:
     /// `Ok("Installed")` (the default) or `Err` with the device's reason
     /// (`INSTALL_FAILED_VERSION_DOWNGRADE: …`).
     pub fn set_install(&self, device: &str, answer: Result<String, String>) {
         self.adb.install_answers.lock().unwrap().insert(device.to_string(), answer);
     }
 
-    /// What [`Remote::bug_report`] answers on `device` from now on: the path
+    /// What [`Android::bug_report`] answers on `device` from now on: the path
     /// of the zip on the Device (the default is `/bugreports/bugreport-<device>.zip`)
     /// or the words of a failure.
     pub fn set_bug_report(&self, device: &str, answer: Result<String, String>) {
@@ -843,13 +843,13 @@ impl FakeRemote {
         self.adb.bug_reports.lock().unwrap().clone()
     }
 
-    /// Every [`Remote::install`] asked so far, oldest first: the Device's
+    /// Every [`Android::install`] asked so far, oldest first: the Device's
     /// name and the name of the local file (not its folder).
     pub fn installs(&self) -> Vec<(String, String)> {
         self.adb.installs.lock().unwrap().clone()
     }
 
-    /// [`Remote::list`] of the folder `dir` fails from now on: on an ADB
+    /// [`Files::list`] of the folder `dir` fails from now on: on an ADB
     /// Device with "<device> does not let adb read <dir>" (the folder need
     /// not exist), on another with "Permission denied".
     pub fn unreadable(&self, dir: &str) {
@@ -930,86 +930,36 @@ impl FakeRemote {
 }
 
 impl Remote for FakeRemote {
-    fn adb_status_line(&self, on: &AdbHost) -> String {
-        match on.name() {
-            Some(n) => format!("fake adb server on {n}"),
-            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
-        }
+    fn connection(&self, d: &Device) -> Option<&dyn Connection> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Connection)
     }
 
-    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
-        self.restarted.lock().unwrap().push((on.clone(), verbose));
-        Ok(())
+    fn files(&self, d: &Device) -> Option<&dyn Files> {
+        d.kind.has_files().then_some(self as &dyn Files)
     }
 
-    fn discover(&self, on: &AdbHost) -> Option<mpsc::UnboundedReceiver<Result<Vec<crate::adb::Found>, String>>> {
-        self.discovered.lock().unwrap().push(on.clone());
-        let (tx, rx) = mpsc::unbounded_channel();
-        if let Some(now) = self.adb.found.lock().unwrap().clone() {
-            let _ = tx.send(now);
-        }
-        self.adb.finders.lock().unwrap().push(tx);
-        Some(rx)
+    fn commands(&self, d: &Device) -> Option<&dyn Exec> {
+        d.kind.runs_commands().then_some(self as &dyn Exec)
     }
 
-    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
-        self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
-        let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
-        match self.adb.pairing.lock().unwrap().get(&host) {
-            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone(), mdns_off: connect.is_none() && *self.adb.mdns_off.lock().unwrap() }),
-            None => Err(PairError::Failed(format!("Failed to pair to {addr}: no such device"))),
-        }
+    fn follows(&self, d: &Device) -> Option<&dyn Follows> {
+        matches!(d.kind, Kind::Ssh | Kind::Adb).then_some(self as &dyn Follows)
     }
 
-    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
-        self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
-        let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
-        let start = std::time::Instant::now();
-        loop {
-            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(PairError::Failed(crate::adb::pair::CANCELLED.to_string()));
-            }
-            if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
-                return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
-            }
-            if start.elapsed() >= waits {
-                return Err(PairError::Failed(format!("{} {}.", crate::adb::pair::NOT_SCANNED, crate::adb::pair::HOW_TO_SCAN)));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+    fn forwards(&self, d: &Device) -> Option<&dyn Forwards> {
+        (d.kind == Kind::Ssh).then_some(self as &dyn Forwards)
     }
 
-    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
-        step(format!("Reading the Wi-Fi address of {}", d.name));
-        let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
-        let ip = match answer {
-            Ok(ip) => ip,
-            Err(_) => return Err(crate::adb::tcpip::no_wifi_words(&d.name)),
-        };
-        step(format!("Putting {} on TCP port 5555", d.name));
-        step(format!("Connecting to {ip}:5555"));
-        self.adb.switched.lock().unwrap().push(d.name.clone());
-        let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
-        let done = crate::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
-        Ok(WifiSwitch { host: ip, port: 5555, serial, said: crate::adb::tcpip::result_words(&d.name, &done) })
+    fn android(&self, d: &Device) -> Option<&dyn Android> {
+        (d.kind == Kind::Adb).then_some(self as &dyn Android)
     }
 
-    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
-        if d.kind != Kind::Adb {
-            return Err(format!("{} has no apps to list", d.name));
-        }
-        Ok(self.adb.apps.lock().unwrap().clone())
+    fn adb_servers(&self) -> Option<&dyn AdbServers> {
+        Some(self)
     }
+}
 
-    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
-        self.adb.info.lock().unwrap().get(&d.name).cloned()
-    }
-
-    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<SourceCommand, String> {
-        self.adb.replaced.lock().unwrap().push(spec.clone());
-        Ok(super::adb::replace_with(d, spec, window))
-    }
-
+impl Connection for FakeRemote {
     fn connect(&self, d: &Device, events: mpsc::UnboundedSender<ConnEvent>) {
         if d.kind == Kind::Adb {
             return self.connect_adb(d.clone(), events);
@@ -1132,29 +1082,6 @@ impl Remote for FakeRemote {
         Ok(format!("Signed in as {}", d.user))
     }
 
-    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
-        if let Some(why) = rule.problem() {
-            return Err(why.to_string());
-        }
-        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != crate::remote::server::ForwardKind::Remote {
-            return Err(format!("Port {} is in use", rule.bind_port));
-        }
-        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), crate::remote::RuleState::On);
-        Ok(())
-    }
-
-    fn forward_off(&self, d: &Device, rule_id: &str) {
-        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
-    }
-
-    fn forward_off_all(&self, d: &Device) {
-        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
-    }
-
-    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
-        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
-    }
-
     fn disconnect(&self, d: &Device) {
         self.disconnected.lock().unwrap().push(d.name.clone());
         self.sessions.lock().unwrap().remove(&d.name);
@@ -1165,6 +1092,16 @@ impl Remote for FakeRemote {
         self.sessions.lock().unwrap().get(&d.name).cloned()
     }
 
+    fn latency(&self, _d: &Device) -> Option<u64> {
+        None
+    }
+
+    fn lost_signal(&self, _d: &Device) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        None
+    }
+}
+
+impl Files for FakeRemote {
     fn list(&self, d: &Device, dir: &str) -> Result<Vec<FileEntry>, String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("Connection lost".into());
@@ -1317,7 +1254,7 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
-    /// As [`Remote::upload`] on SSH: a file there is replaced only once the
+    /// As [`Files::upload`] on SSH: a file there is replaced only once the
     /// new one is whole (a Cancel or a cut leaves it as it was), the local
     /// file's time is kept, and a new file gets the local file's mode.
     fn upload(&self, _d: &Device, local: &Path, remote: &str, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<Wrote, String> {
@@ -1358,69 +1295,6 @@ impl Remote for FakeRemote {
         Ok(if self.in_place.lock().unwrap().contains(remote) { Wrote::InPlace } else { Wrote::Whole })
     }
 
-    /// Notes the call ([`FakeRemote::installs`]), then calls `progress` with
-    /// 0, half and all of the local file's size (at least 1), a pause
-    /// between (as long as an upload takes, split in two; a Cancel ends it
-    /// soon with "Cancelled"), and answers what [`FakeRemote::set_install`]
-    /// said (`Ok("Installed")` when nothing was).
-    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        if self.down.load(Ordering::SeqCst) {
-            return Err("Connection lost".into());
-        }
-        let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.adb.installs.lock().unwrap().push((d.name.clone(), name));
-        let total = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0).max(1);
-        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 2);
-        for (i, done) in [0, total / 2, total].into_iter().enumerate() {
-            if stop.load(Ordering::SeqCst) {
-                return Err(CANCELLED.into());
-            }
-            progress(done, total);
-            if i < 2 {
-                let until = std::time::Instant::now() + pause;
-                while std::time::Instant::now() < until {
-                    if stop.load(Ordering::SeqCst) {
-                        return Err(CANCELLED.into());
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-            }
-        }
-        self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
-    }
-
-    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
-    /// and 100 percent with a pause between (as long as an upload takes, in
-    /// three; a Cancel ends it soon with "Cancelled"), and answers what
-    /// [`FakeRemote::set_bug_report`] said.
-    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
-        if self.down.load(Ordering::SeqCst) {
-            return Err(format!("{} was lost while taking the bug report", d.name));
-        }
-        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
-        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
-        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
-        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
-            if stop.load(Ordering::SeqCst) {
-                return Err(CANCELLED.into());
-            }
-            if i == 3 && answer.is_err() {
-                break;
-            }
-            progress(pct);
-            if i < 3 {
-                let until = std::time::Instant::now() + pause;
-                while std::time::Instant::now() < until {
-                    if stop.load(Ordering::SeqCst) {
-                        return Err(CANCELLED.into());
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-            }
-        }
-        answer
-    }
-
     /// Half of the file, then (unless [`FakeRemote::cut_reads`] drops the
     /// connection there) the rest.
     fn read_file(&self, _d: &Device, remote: &str, out: &mut dyn std::io::Write, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), String> {
@@ -1441,6 +1315,19 @@ impl Remote for FakeRemote {
         Ok(())
     }
 
+    /// Each file's length and the time of its last write, from memory; a
+    /// Device that cannot be reached fails. Notes each call ([`FakeRemote::stats`]).
+    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
+        if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
+            return Err("Network is unreachable".into());
+        }
+        self.stats.lock().unwrap().push((d.name.clone(), paths.to_vec()));
+        let (files, mtimes) = (self.files.lock().unwrap(), self.mtimes.lock().unwrap());
+        Ok(paths.iter().map(|p| files.get(p).map(|b| (b.len() as u64, mtimes.get(p).copied()))).collect())
+    }
+}
+
+impl Exec for FakeRemote {
     fn shell(&self, d: &Device, cols: u32, rows: u32) -> Result<Shell, String> {
         let sizes = self.shell_sizes.clone();
         sizes.lock().unwrap().push((cols, rows));
@@ -1522,35 +1409,6 @@ impl Remote for FakeRemote {
         Ok(Pipe { output, input: itx })
     }
 
-    /// Like the real sources: the last `window` lines of the file at once,
-    /// older ones as the window grows (Load more), new ones as [`FakeRemote::grow`] writes them.
-    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
-        self.follow_since(d, what, window, None, None)
-    }
-
-    /// Notes the Starting Time asked, then follows as [`Remote::follow`] does,
-    /// from the first line since that time ([`first_since`]). With `resume`,
-    /// as the real source: the same file reads on from where the app's lines
-    /// end, another one gives its Break first.
-    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
-        let on = what.key().to_string();
-        if resume.is_none() {
-            self.starts.lock().unwrap().push((on, start.map(str::to_string)));
-        }
-        self.follow_since(d, what, window, start, resume)
-    }
-
-    /// Each file's length and the time of its last write, from memory; a
-    /// Device that cannot be reached fails. Notes each call ([`FakeRemote::stats`]).
-    fn stat_many(&self, d: &Device, paths: &[String]) -> Result<Vec<Option<FileStat>>, String> {
-        if self.down.load(Ordering::SeqCst) || d.host.contains("down") {
-            return Err("Network is unreachable".into());
-        }
-        self.stats.lock().unwrap().push((d.name.clone(), paths.to_vec()));
-        let (files, mtimes) = (self.files.lock().unwrap(), self.mtimes.lock().unwrap());
-        Ok(paths.iter().map(|p| files.get(p).map(|b| (b.len() as u64, mtimes.get(p).copied()))).collect())
-    }
-
     fn shell_cwd(&self, _d: &Device, _pid: u32) -> Option<String> {
         Some(self.cwd.lock().unwrap().clone())
     }
@@ -1613,5 +1471,201 @@ impl Remote for FakeRemote {
         }
         out(ExecOut::Stdout(format!("ran: {c}\n").into_bytes()));
         Ok(Some(0))
+    }
+}
+
+impl Follows for FakeRemote {
+    /// Like the real sources: the last `window` lines of the file at once,
+    /// older ones as the window grows (Load more), new ones as [`FakeRemote::grow`] writes them.
+    fn follow(&self, d: &Device, what: &Follow, window: usize) -> Result<SourceHandle, String> {
+        self.follow_since(d, what, window, None, None)
+    }
+
+    /// Notes the Starting Time asked, then follows as [`Follows::follow`] does,
+    /// from the first line since that time ([`first_since`]). With `resume`,
+    /// as the real source: the same file reads on from where the app's lines
+    /// end, another one gives its Break first.
+    fn follow_from(&self, d: &Device, what: &Follow, window: usize, start: Option<&str>, resume: Option<ResumeFrom>) -> Result<SourceHandle, String> {
+        let on = what.key().to_string();
+        if resume.is_none() {
+            self.starts.lock().unwrap().push((on, start.map(str::to_string)));
+        }
+        self.follow_since(d, what, window, start, resume)
+    }
+}
+
+impl Forwards for FakeRemote {
+    fn forward_on(&self, d: &Device, rule: &crate::remote::server::Forward) -> Result<(), String> {
+        if let Some(why) = rule.problem() {
+            return Err(why.to_string());
+        }
+        if self.busy_ports.lock().unwrap().contains(&rule.bind_port) && rule.kind != crate::remote::server::ForwardKind::Remote {
+            return Err(format!("Port {} is in use", rule.bind_port));
+        }
+        self.forwards_on.lock().unwrap().insert((d.name.clone(), rule.id.clone()), crate::remote::RuleState::On);
+        Ok(())
+    }
+
+    fn forward_off(&self, d: &Device, rule_id: &str) {
+        self.forwards_on.lock().unwrap().remove(&(d.name.clone(), rule_id.to_string()));
+    }
+
+    fn forward_off_all(&self, d: &Device) {
+        self.forwards_on.lock().unwrap().retain(|(n, _), _| n != &d.name);
+    }
+
+    fn forward_states(&self, d: &Device) -> Vec<(String, crate::remote::RuleState)> {
+        self.forwards_on.lock().unwrap().iter().filter(|((n, _), _)| n == &d.name).map(|((_, r), s)| (r.clone(), s.clone())).collect()
+    }
+}
+
+impl Android for FakeRemote {
+    fn switch_to_wifi(&self, d: &Device, step: &(dyn Fn(String) + Sync)) -> Result<WifiSwitch, String> {
+        step(format!("Reading the Wi-Fi address of {}", d.name));
+        let answer = self.adb.wifi.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("192.168.1.20".to_string()));
+        let ip = match answer {
+            Ok(ip) => ip,
+            Err(_) => return Err(crate::adb::tcpip::no_wifi_words(&d.name)),
+        };
+        step(format!("Putting {} on TCP port 5555", d.name));
+        step(format!("Connecting to {ip}:5555"));
+        self.adb.switched.lock().unwrap().push(d.name.clone());
+        let serial = if d.adb_serial.trim().is_empty() { self.adb.info.lock().unwrap().get(&d.name).and_then(|i| i.phone.clone()).and_then(|p| p.rsplit_once('(').map(|(_, s)| s.trim_end_matches(')').to_string())).unwrap_or_default() } else { d.adb_serial.trim().to_string() };
+        let done = crate::adb::tcpip::Switched { host: ip.clone(), port: 5555 };
+        Ok(WifiSwitch { host: ip, port: 5555, serial, said: crate::adb::tcpip::result_words(&d.name, &done) })
+    }
+
+    fn packages(&self, d: &Device) -> Result<Vec<String>, String> {
+        if d.kind != Kind::Adb {
+            return Err(format!("{} has no apps to list", d.name));
+        }
+        Ok(self.adb.apps.lock().unwrap().clone())
+    }
+
+    fn adb_info(&self, d: &Device) -> Option<AdbInfo> {
+        self.adb.info.lock().unwrap().get(&d.name).cloned()
+    }
+
+    fn logcat_replace(&self, d: &Device, spec: &LogcatSpec, window: usize) -> Result<SourceCommand, String> {
+        self.adb.replaced.lock().unwrap().push(spec.clone());
+        Ok(super::adb::replace_with(d, spec, window))
+    }
+
+    /// Notes the call ([`FakeRemote::installs`]), then calls `progress` with
+    /// 0, half and all of the local file's size (at least 1), a pause
+    /// between (as long as an upload takes, split in two; a Cancel ends it
+    /// soon with "Cancelled"), and answers what [`FakeRemote::set_install`]
+    /// said (`Ok("Installed")` when nothing was).
+    fn install(&self, d: &Device, local: &Path, progress: &(dyn Fn(u64, u64) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err("Connection lost".into());
+        }
+        let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.adb.installs.lock().unwrap().push((d.name.clone(), name));
+        let total = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0).max(1);
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 2);
+        for (i, done) in [0, total / 2, total].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            progress(done, total);
+            if i < 2 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        self.adb.install_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok("Installed".into()))
+    }
+
+    /// Notes the call ([`FakeRemote::bug_reports`]), then reports 0, 30, 60
+    /// and 100 percent with a pause between (as long as an upload takes, in
+    /// three; a Cancel ends it soon with "Cancelled"), and answers what
+    /// [`FakeRemote::set_bug_report`] said.
+    fn bug_report(&self, d: &Device, progress: &(dyn Fn(u32) + Sync), stop: &AtomicBool) -> Result<String, String> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(format!("{} was lost while taking the bug report", d.name));
+        }
+        self.adb.bug_reports.lock().unwrap().push(d.name.clone());
+        let pause = std::time::Duration::from_millis(self.upload_ms.load(Ordering::SeqCst) / 3);
+        let answer = self.adb.bug_answers.lock().unwrap().get(&d.name).cloned().unwrap_or_else(|| Ok(format!("/bugreports/bugreport-{}.zip", d.name)));
+        for (i, pct) in [0u32, 30, 60, 100].into_iter().enumerate() {
+            if stop.load(Ordering::SeqCst) {
+                return Err(CANCELLED.into());
+            }
+            if i == 3 && answer.is_err() {
+                break;
+            }
+            progress(pct);
+            if i < 3 {
+                let until = std::time::Instant::now() + pause;
+                while std::time::Instant::now() < until {
+                    if stop.load(Ordering::SeqCst) {
+                        return Err(CANCELLED.into());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+        answer
+    }
+}
+
+impl AdbServers for FakeRemote {
+    fn adb_status_line(&self, on: &AdbHost) -> String {
+        match on.name() {
+            Some(n) => format!("fake adb server on {n}"),
+            None => "Found /fake/platform-tools/adb · 1.0.41 · server 1.0.41 running on port 5037 · mDNS on (openscreen)".to_string(),
+        }
+    }
+
+    fn restart_adb_server(&self, on: &AdbHost, verbose: bool) -> Result<(), String> {
+        self.restarted.lock().unwrap().push((on.clone(), verbose));
+        Ok(())
+    }
+
+    fn discover(&self, on: &AdbHost) -> mpsc::UnboundedReceiver<Result<Vec<crate::adb::Found>, String>> {
+        self.discovered.lock().unwrap().push(on.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        if let Some(now) = self.adb.found.lock().unwrap().clone() {
+            let _ = tx.send(now);
+        }
+        self.adb.finders.lock().unwrap().push(tx);
+        rx
+    }
+
+    fn pair(&self, _on: &AdbHost, addr: &str, code: &str, _sure: bool) -> Result<Paired, PairError> {
+        self.paired.lock().unwrap().push((addr.to_string(), code.to_string()));
+        let host = addr.trim().rsplit_once(':').map_or(addr.trim(), |(h, _)| h).to_string();
+        match self.adb.pairing.lock().unwrap().get(&host) {
+            Some(connect) => Ok(Paired { said: format!("Paired with {host}"), connect: connect.clone(), mdns_off: connect.is_none() && *self.adb.mdns_off.lock().unwrap() }),
+            None => Err(PairError::Failed(format!("Failed to pair to {addr}: no such device"))),
+        }
+    }
+
+    fn pair_qr(&self, on: &AdbHost, qr: &crate::adb::pair::QrPairing, sure: bool, cancel: &AtomicBool) -> Result<Paired, PairError> {
+        self.adb.qr_texts.lock().unwrap().push(qr.qr_text());
+        let waits = std::time::Duration::from_millis(self.adb.scan_wait_ms.lock().unwrap().unwrap_or(120_000));
+        let start = std::time::Instant::now();
+        loop {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(PairError::Failed(crate::adb::pair::CANCELLED.to_string()));
+            }
+            if let Some((host, port)) = self.adb.scan.lock().unwrap().take() {
+                return self.pair(on, &format!("{host}:{port}"), qr.password(), sure);
+            }
+            if start.elapsed() >= waits {
+                return Err(PairError::Failed(format!("{} {}.", crate::adb::pair::NOT_SCANNED, crate::adb::pair::HOW_TO_SCAN)));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn adb_log_copy(&self, _on: &AdbHost) -> Result<std::path::PathBuf, String> {
+        Err("This has no adb log".into())
     }
 }
