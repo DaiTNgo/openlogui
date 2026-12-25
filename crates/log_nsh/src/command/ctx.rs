@@ -17,6 +17,10 @@
 use crate::ws::{ViewId, Ws, acting};
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
+use std::cell::OnceCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// Why a Command acting on a log has none.
 pub const NO_LOG: &str = "no Log Space shows in this tab";
@@ -42,6 +46,8 @@ pub struct Ctx {
     pub actor: Option<String>,
     /// The answer this run promised for later ([`Ctx::later`]); shared by the clones of one run.
     promised: std::rc::Rc<std::cell::Cell<Option<Later>>>,
+    /// Set once nobody waits for that answer ([`Ctx::while_waited`]); shared as `promised` is.
+    gone: Rc<OnceCell<Arc<AtomicBool>>>,
 }
 
 /// The answer a Command gives when its work ends later: `None` while it
@@ -63,14 +69,26 @@ impl Ctx {
         self.promised.take()
     }
 
+    /// For work that only gives its [`Ctx::later`] answer (a count) and is
+    /// not worth going on with when nobody gets it: a flag set once the caller has
+    /// the answer, stopped waiting (`timeout_s`) or went.
+    pub fn while_waited(&self) -> Arc<AtomicBool> {
+        self.gone.get_or_init(Default::default).clone()
+    }
+
+    /// The flag [`Ctx::while_waited`] gave, if this run asked for it (the MCP layer sets it).
+    pub fn gone(&self) -> Option<Arc<AtomicBool>> {
+        self.gone.get().cloned()
+    }
+
     /// The user's run: on the View shown, no `args` (a Shortcut, the Command Palette).
     pub fn shown(w: Ws) -> Ctx {
-        Ctx { w, view: w.shown.get_untracked(), args: Value::Null, actor: None, promised: Default::default() }
+        Ctx { w, view: w.shown.get_untracked(), args: Value::Null, actor: None, promised: Default::default(), gone: Default::default() }
     }
 
     /// A run on View `view` with `args` (MCP's `run_command`).
     pub fn on(w: Ws, view: ViewId, args: Value, actor: Option<String>) -> Ctx {
-        Ctx { w, view, args, actor, promised: Default::default() }
+        Ctx { w, view, args, actor, promised: Default::default(), gone: Default::default() }
     }
 
     /// The same run with `args`: a dialog confirmed calls its Command again with this.
