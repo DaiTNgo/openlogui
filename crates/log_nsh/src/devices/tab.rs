@@ -19,6 +19,7 @@ use nsh_base::{ContextMenuEvents, Terminal, TerminalEvent, TerminalProps, contex
 use crate::kit::ansi::ProgramModes;
 use crate::kit::overlay::{menu_list, menu_popup_style, menu_row, menu_sep};
 use log_core::files::picker::Platform;
+use log_core::keymap::TerminalPlace;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
@@ -331,6 +332,8 @@ fn shell(w: Ws, name: String) -> View {
             .child(menu_row("Clear", "", false, false, "dev-shell-clear", move || super::clear_shell(w, &d)))
             .child(menu_row("New Shell", "", false, false, "dev-shell-new", move || super::end_shell(w, &e, super::End::NewShell, super::EndFrom::Shell)))
     };
+    let at = element_ref();
+    w.palette.watch_terminal(at, TerminalPlace::Tab);
     let (wheel, wheel_modes, n8) = (super::wheel::WheelKeys::default(), modes_for_wheel, name.clone());
     let area = view()
         .flex_1()
@@ -348,7 +351,8 @@ fn shell(w: Ws, name: String) -> View {
                 super::send_text(w, &n8, &keys);
             }
         })
-        .child(term.flex_1());
+        // Around the Terminal alone: the menu's rows are not its keys.
+        .child(view().element_ref(&at).flex_1().min_h(px(0.0)).child(term.flex_1()));
     let menu = context_menu()
         .open(move || Some(devs.rt_with(&n4, |rt| rt.shell_menu)))
         .on_open_change(move |e: &ContextMenuEvents| {
