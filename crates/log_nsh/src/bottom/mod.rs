@@ -46,7 +46,7 @@
 //!
 //! Split in three: `layout` (the columns, their groups and sizes, and
 //! `bottom_view.tsv`), `dnd` (dropping a group, its preview, and the
-//! splitters); what is drawn is `shell/bottom_view.rs` (it holds the tabs of the groups' features). The Bookmarks lists themselves
+//! splitters); what is drawn is `shell/bottom_view.rs` and `shell/bottom_tabs.rs` (it holds the tabs of the groups' features). The Bookmarks lists themselves
 //! (open, new, close, rename, `bottom_tabs.tsv`) are the Bookmarks
 //! feature's (`bookmarks`).
 

@@ -28,7 +28,7 @@ pub(crate) mod selection;
 pub(crate) mod markers;
 mod markdown;
 
-pub(crate) use model::{Bookmark, Kept, RowMarks};
+pub(crate) use model::{Bookmark, Kept, LIST_NAME_MAX, RowMarks};
 #[cfg(test)]
 pub(crate) use model::Gone;
 pub(crate) use state::{GutterDrag, HoverCell, Marks, TextSel};

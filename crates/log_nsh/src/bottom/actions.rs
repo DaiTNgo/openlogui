@@ -169,6 +169,7 @@ pub fn open_on(w: Ws, k: FpTab) {
     if slot(w, k).col().is_some() {
         show(w, k);
         focus_part(w, k);
+        w.bottom.reveal(k);
     }
     if k == FpTab::Terminal {
         crate::live::console::show(w);
