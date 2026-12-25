@@ -3,6 +3,7 @@ use super::source::{
     LOCAL_POLL_INTERVAL,
 };
 use super::splitter::LineSplitter;
+use crate::fs_util::{FileId, id_of_open, id_of_path, is_rotated, is_unlinked};
 use async_channel::{Receiver, Sender};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -45,89 +46,6 @@ struct Open {
     /// another identity (even another unknown one).
     ino: Option<FileId>,
     offset: u64,
-}
-
-/// Identity of a file: its inode on Unix; on Windows its volume serial number
-/// and file index (the creation time is no identity there: a file created
-/// within ~15 s of another's rename inherits its creation time).
-pub(crate) type FileId = u128;
-
-#[cfg(unix)]
-pub(crate) fn id_of_open(_file: &File, meta: &std::fs::Metadata) -> Option<FileId> {
-    Some(std::os::unix::fs::MetadataExt::ino(meta) as FileId)
-}
-
-/// The identity of whatever `path` names now; `None` when that cannot be told.
-#[cfg(unix)]
-pub(crate) fn id_of_path(_path: &std::path::Path, meta: &std::fs::Metadata) -> Option<FileId> {
-    Some(std::os::unix::fs::MetadataExt::ino(meta) as FileId)
-}
-
-#[cfg(windows)]
-pub(crate) fn id_of_open(file: &File, _meta: &std::fs::Metadata) -> Option<FileId> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    };
-    // SAFETY: the handle is valid for the life of `file`; the struct is plain data.
-    unsafe {
-        let mut info: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
-        if GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) == 0 {
-            return None;
-        }
-        Some(
-            (FileId::from(info.dwVolumeSerialNumber) << 64)
-                | (FileId::from(info.nFileIndexHigh) << 32)
-                | FileId::from(info.nFileIndexLow),
-        )
-    }
-}
-
-/// std opens files with full sharing on Windows, so this does not block a rename.
-#[cfg(windows)]
-pub(crate) fn id_of_path(path: &std::path::Path, meta: &std::fs::Metadata) -> Option<FileId> {
-    let file = File::open(path).ok()?;
-    id_of_open(&file, meta)
-}
-
-/// Whether the file at the path is another file than the one open. Only two
-/// known, different identities say so: an unreadable identity is unknown,
-/// and unknown never equals (or differs from) anything, so no false rotation
-/// is reported. The size checks still catch a truncation or a swap that
-/// shrinks the file.
-pub(crate) fn is_rotated(open: Option<FileId>, at_path: Option<FileId>) -> bool {
-    matches!((open, at_path), (Some(a), Some(b)) if a != b)
-}
-
-/// Whether the open file has no name left on disk (`fstat` says no link):
-/// it was deleted or written over by a rename, not renamed itself.
-#[cfg(unix)]
-pub(crate) fn is_unlinked(file: &File) -> bool {
-    file.metadata().is_ok_and(|m| std::os::unix::fs::MetadataExt::nlink(&m) == 0)
-}
-
-/// Windows tells no link count through std: the handle's standard info does.
-/// A file deleted while open is delete-pending (it keeps its name until the
-/// last handle closes) unless POSIX delete semantics removed the name at
-/// once (no link left): either way it has no name to come back to.
-#[cfg(windows)]
-pub(crate) fn is_unlinked(file: &File) -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::Storage::FileSystem::{
-        FileStandardInfo, GetFileInformationByHandleEx, FILE_STANDARD_INFO,
-    };
-    // SAFETY: the handle is valid for the life of `file`; the struct is plain
-    // data, and the size given is its own.
-    unsafe {
-        let mut info: FILE_STANDARD_INFO = std::mem::zeroed();
-        let ok = GetFileInformationByHandleEx(
-            file.as_raw_handle() as _,
-            FileStandardInfo,
-            (&mut info as *mut FILE_STANDARD_INFO).cast(),
-            std::mem::size_of::<FILE_STANDARD_INFO>() as u32,
-        );
-        ok != 0 && (info.DeletePending != 0 || info.NumberOfLinks == 0)
-    }
 }
 
 impl LocalFileSource {
@@ -321,40 +239,5 @@ fn drain(current: &mut Open, splitter: &mut LineSplitter, events: &Sender<Source
         while events.len() >= 4 && !events.is_closed() {
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-}
-
-#[cfg(test)]
-mod identity_tests {
-    use super::{is_rotated, is_unlinked};
-    use std::fs::File;
-
-    #[test]
-    fn two_different_known_identities_are_a_rotation() {
-        assert!(is_rotated(Some(1), Some(2)));
-        assert!(!is_rotated(Some(7), Some(7)));
-    }
-
-    #[test]
-    fn an_unknown_identity_is_never_a_rotation_nor_equal_to_another_unknown() {
-        assert!(!is_rotated(None, None));
-        assert!(!is_rotated(None, Some(3)));
-        assert!(!is_rotated(Some(3), None));
-    }
-
-    /// Renamed away: the open file keeps a name. Deleted: it has none. The
-    /// same answer on every platform (Windows: delete-pending or no link).
-    #[test]
-    fn unlinked_only_when_the_open_file_lost_its_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("app.log");
-        std::fs::write(&path, "a\n").unwrap();
-        let file = File::open(&path).unwrap();
-        assert!(!is_unlinked(&file));
-        let moved = dir.path().join("app.log.1");
-        std::fs::rename(&path, &moved).unwrap();
-        assert!(!is_unlinked(&file), "renamed away is not unlinked");
-        std::fs::remove_file(&moved).unwrap();
-        assert!(is_unlinked(&file), "deleted while open is unlinked");
     }
 }

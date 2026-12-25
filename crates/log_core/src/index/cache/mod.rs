@@ -243,7 +243,7 @@ impl IndexCache {
         let absolute = std::path::absolute(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let fits = meta.path == absolute && meta.key == key && {
             let now = super::file::fingerprint_of(source, meta.len);
-            let identity = |id: Option<crate::live::local::FileId>| id.map(|i| i.to_string());
+            let identity = |id: Option<crate::fs_util::FileId>| id.map(|i| i.to_string());
             now.len == meta.len
                 && now.head == meta.head
                 && now.tail == meta.tail

@@ -69,7 +69,7 @@ pub(crate) struct GenerationStart {
 /// its first and last `FINGERPRINT_BYTES`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fingerprint {
-    pub(crate) identity: Option<crate::live::local::FileId>,
+    pub(crate) identity: Option<crate::fs_util::FileId>,
     pub(crate) len: u64,
     pub(crate) head: u64,
     pub(crate) tail: u64,
