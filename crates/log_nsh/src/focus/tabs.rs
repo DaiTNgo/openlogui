@@ -152,6 +152,8 @@ pub struct Fp {
     pub(in crate::focus) find_progress: Signal<Option<u8>>,
     /// Find's scan under way: a newer Find stops it.
     find_run: crate::filter::compute::Latest,
+    /// The first and last places of `list` in sight.
+    view_rows: Signal<Option<(usize, usize)>>,
     pub(in crate::focus) list: ElementRef,
     pub(in crate::focus) find_field: ElementRef,
 }
@@ -226,6 +228,16 @@ impl Fp {
     /// Percentage of the running Find.
     pub fn find_progress(self) -> ReadSignal<Option<u8>> {
         self.find_progress.read_only()
+    }
+    /// The first and last rows of the pane's list in sight, as it said last.
+    pub fn view_rows(self) -> Option<(usize, usize)> {
+        self.view_rows.get_untracked()
+    }
+    /// The pane's list says which rows are in sight.
+    pub fn set_view_rows(self, rows: Option<(usize, usize)>) {
+        if self.view_rows.get_untracked() != rows {
+            self.view_rows.set(rows);
+        }
     }
     /// The pane's list, to scroll it.
     pub fn list(self) -> ElementRef {
@@ -363,6 +375,7 @@ impl Fp {
             find_seq: signal(0),
             find_progress: signal(None),
             find_run: crate::filter::compute::Latest::new(),
+            view_rows: signal(None),
             list: element_ref(),
             find_field: element_ref(),
         }

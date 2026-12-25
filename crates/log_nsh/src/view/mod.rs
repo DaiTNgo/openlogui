@@ -1,8 +1,10 @@
 //! View — the Main View (rows, column headers, overview ruler, view bar, View Settings).
-//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, Copy/Paste View Settings, View commands, the test bridge, the Main View's tabs (`tabs.rs`: showing a tab, closing tabs, letting go of an Agent Tab's View), opening and closing Agent Tabs.
+//! Belongs here: the rows and column headers, Column Resize Handle and its guide line, the overview ruler and Ruler Lens, the view bar (Search field + Go to time), landmarks and the Time Gap mark, the keys that move the current line, Copy/Paste View Settings, View commands, the test bridge, the Main View's tabs (`tabs.rs`: showing a tab, closing tabs, letting go of an Agent Tab's View), opening and closing Agent Tabs.
 //! Not here: the Search itself → `search/`; the Filter → `filter/`; Highlight Rules → `highlight/`; the Inspector → `inspector/`; Line Selection, Markers, Bookmarks → `marks/`.
 //!
 mod undo;
+mod move_keys;
+pub(crate) use move_keys::{Step, focus_window_keys, line_keys, move_line};
 pub(crate) mod agent_groups;
 pub use undo::Undo;
 pub(crate) mod grid;
