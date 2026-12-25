@@ -17,7 +17,7 @@
 use log_core::files::config_file::unesc;
 #[cfg(test)]
 use log_core::files::config_file::esc;
-use crate::marks::Bookmark;
+use crate::marks::{Bookmark, Gone};
 use log_core::bookmarks::Saved;
 use crate::spaces::entry::{SourceSpec, SpaceEntry, SpaceKind};
 use crate::spaces::timeline::Space;
@@ -75,7 +75,7 @@ pub fn from_text(text: &str) -> Vec<Saved> {
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
         match f.as_slice() {
-            ["bookmark", list, note] => out.push(Saved { list: list.parse().unwrap_or(1).max(1), note: unesc(note), paths: Vec::new(), lines: Vec::new(), by: None }),
+            ["bookmark", list, note] => out.push(Saved { list: list.parse().unwrap_or(1).max(1), note: unesc(note), paths: Vec::new(), lines: Vec::new(), ..Saved::default() }),
             ["file", p] => {
                 if let Some(b) = out.last_mut() {
                     b.paths.push(PathBuf::from(unesc(p)));
@@ -95,17 +95,40 @@ pub fn from_text(text: &str) -> Vec<Saved> {
     out
 }
 
-/// The Bookmark `b` of the view `view` (a Log Space, or one file alone), as kept.
-fn saved_of(view: &Space, b: &Bookmark) -> Option<Saved> {
-    let lines: Vec<(usize, usize)> = b.rows.iter().filter_map(|&r| view.at(r)).collect();
-    (!lines.is_empty()).then(|| Saved { list: b.list, note: b.note.clone(), paths: view.files.iter().map(|f| f.path.clone()).collect(), lines, by: b.by.clone() })
+/// A line with no row, as one number for its card: its line number and record.
+/// Only Static Log Spaces make these (a Live one's `seq` is its place in the file).
+fn lost_seq(line: usize, record: Option<u32>) -> i64 {
+    ((line as i64) << 32) | record.map_or(0, |r| i64::from(r) + 1)
 }
 
-/// Where `s` goes in the Log Space `sp` (id `id`): the key of its view and
-/// its rows there. A Bookmark of one file of several is the File View's; any
-/// other is the Log Space's, its lines found by file (files added since
-/// keep it; a line of a file no longer there leaves it).
-fn place_in(id: u64, sp: &Space, s: &Saved) -> Option<(u64, Vec<usize>)> {
+fn lost_record(seq: i64) -> Option<u32> {
+    (seq as u32).checked_sub(1)
+}
+
+/// The Bookmark `b` of the view `view` (a Log Space, or one file alone), as kept.
+fn saved_of(view: &Space, b: &Bookmark) -> Option<Saved> {
+    let (lines, at): (Vec<(usize, usize)>, Vec<(usize, Option<u32>)>) = b
+        .rows
+        .iter()
+        .filter_map(|&r| {
+            let (file, pos) = view.at(r)?;
+            Some(((file, pos), (view.line_in_file(r).unwrap_or(pos + 1), view.record_number(r).map(|(n, _)| n))))
+        })
+        .unzip();
+    let lost: Vec<(usize, usize, Option<u32>)> = b.gone.iter().map(|g| (g.file, (g.seq >> 32) as usize, lost_record(g.seq))).collect();
+    (!lines.is_empty() || !lost.is_empty()).then(|| Saved { list: b.list, note: b.note.clone(), paths: view.files.iter().map(|f| f.path.clone()).collect(), lines, at, lost, by: b.by.clone() })
+}
+
+/// Where `s` goes in the Log Space `sp` (id `id`): the key of its view, its
+/// rows there, and its lines that have none. A Bookmark of one file of several
+/// is the File View's; any other is the Log Space's, its lines found by file
+/// (files added since keep it; a line of a file no longer there leaves it).
+///
+/// A line is found by its number and record. One kept before that was written
+/// is found by its row, or by the first record of its line where lines became
+/// several rows; where that cannot be told it has no row, and is not put on
+/// another line.
+fn place_in(id: u64, sp: &Space, s: &Saved) -> Option<(u64, Vec<usize>, Vec<Gone>)> {
     let mine: Vec<&PathBuf> = sp.files.iter().map(|f| &f.path).collect();
     let alone = (s.paths.len() == 1 && mine.len() > 1).then(|| mine.iter().position(|m| **m == s.paths[0])).flatten();
     let (key, view, files): (u64, Option<Arc<Space>>, Vec<Option<usize>>) = match alone {
@@ -113,10 +136,43 @@ fn place_in(id: u64, sp: &Space, s: &Saved) -> Option<(u64, Vec<usize>)> {
         None => (id << 16, None, s.paths.iter().map(|p| mine.iter().position(|m| *m == p)).collect()),
     };
     let view: &Space = view.as_deref().unwrap_or(sp);
-    let mut rows: Vec<usize> = s.lines.iter().filter_map(|&(f, l)| view.row_of((*files.get(f)?)?, l)).collect();
+    let mut rows: Vec<usize> = Vec::new();
+    let mut gone: Vec<Gone> = Vec::new();
+    let mut lose = |file: usize, line: usize, record: Option<u32>| {
+        gone.push(Gone { file, seq: lost_seq(line, record), line, name: view.files[file].name.clone() });
+    };
+    // Kept by its row alone; None: nothing says where it is now.
+    let by_row = |file: usize, pos: usize| view.row_of_unsplit(file, pos);
+    for (i, &(f, pos)) in s.lines.iter().enumerate() {
+        let Some(file) = files.get(f).copied().flatten() else { continue };
+        match s.at.get(i) {
+            Some(&(line, record)) => match view.row_of_file_line(file, line, record) {
+                Some(row) => rows.push(row),
+                None => lose(file, line, record),
+            },
+            None => match by_row(file, pos) {
+                // Past the end of the file: left out.
+                Some(pos) => rows.extend(view.row_of(file, pos)),
+                None => lose(file, pos + 1, Some(0)),
+            },
+        }
+    }
+    for &(f, line, record) in &s.lost {
+        let Some(file) = files.get(f).copied().flatten() else { continue };
+        let row = match record {
+            Some(0) => line.checked_sub(1).and_then(|pos| by_row(file, pos)).and_then(|pos| view.row_of(file, pos)),
+            _ => view.row_of_file_line(file, line, record),
+        };
+        match row {
+            Some(row) => rows.push(row),
+            None => lose(file, line, record),
+        }
+    }
     rows.sort_unstable();
     rows.dedup();
-    (!rows.is_empty()).then_some((key, rows))
+    gone.sort_by_key(|g| (g.file, g.seq));
+    gone.dedup();
+    (!rows.is_empty() || !gone.is_empty()).then_some((key, rows, gone))
 }
 
 /// The Bookmarks of the Log Space `id` now, as kept, in their order.
@@ -219,11 +275,11 @@ fn sync(w: Ws) {
         // As kept the last time (read again), else as the entry holds them (read first).
         let held = crate::spaces::bookmark_mirror::take(e.id).unwrap_or_else(|| e.bookmarks.clone());
         for saved in &held {
-            if let Some((key, rows)) = place_in(e.id, sp, saved) {
+            if let Some((key, rows, gone)) = place_in(e.id, sp, saved) {
                 let id = kept.next_id;
                 kept.next_id += 1;
                 lists.push(saved.list);
-                kept.bookmarks.push(Bookmark { id, space: key, rows: rows.into(), note: saved.note.clone(), list: saved.list, gone: Default::default(), by: saved.by.clone() });
+                kept.bookmarks.push(Bookmark { id, space: key, rows: rows.into(), note: saved.note.clone(), list: saved.list, gone: gone.into(), by: saved.by.clone() });
             }
         }
     }
@@ -326,8 +382,8 @@ mod tests {
     #[test]
     fn text_round_trip() {
         let v = vec![
-            Saved { list: 2, note: "a\tnote\nhere".into(), paths: vec!["/x/api.log".into(), "/x/db.log".into()], lines: vec![(0, 3), (1, 4)], by: None },
-            Saved { list: 1, note: String::new(), paths: vec!["/y/one.log".into()], lines: vec![(0, 0)], by: None },
+            Saved { list: 2, note: "a\tnote\nhere".into(), paths: vec!["/x/api.log".into(), "/x/db.log".into()], lines: vec![(0, 3), (1, 4)], ..Saved::default() },
+            Saved { list: 1, note: String::new(), paths: vec!["/y/one.log".into()], lines: vec![(0, 0)], ..Saved::default() },
         ];
         assert_eq!(from_text(&to_text(&v)), v);
         // No line, or a line of a file not listed: left out.
@@ -336,13 +392,36 @@ mod tests {
 
     #[test]
     fn who_made_a_bookmark_is_kept_and_old_files_read_as_the_user() {
-        let s = Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into()], lines: vec![(0, 3)], by: Some("Claude Code".into()) };
+        let s = Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into()], lines: vec![(0, 3)], by: Some("Claude Code".into()), ..Saved::default() };
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Saved>(&json).unwrap(), s);
         // Made by the user: not written.
         assert!(!serde_json::to_string(&Saved { by: None, ..s }).unwrap().contains("\"by\""));
         let old: Saved = serde_json::from_str(r#"{"list":1,"note":"","paths":["/a"],"lines":[[0,1]]}"#).unwrap();
         assert_eq!(old.by, None);
+        assert!(old.at.is_empty() && old.lost.is_empty());
+    }
+
+    #[test]
+    fn bookmarks_kept_by_row_go_to_the_first_record_and_new_ones_keep_theirs() {
+        use crate::spaces::timeline::{Reading, SpaceFile};
+        use log_core::space_view::ParsedFile;
+        let line = r#"{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"one"}},{"body":{"stringValue":"two"}}]}]}]}"#;
+        let files = vec![SpaceFile::read("api.log".to_string(), "/x/api.log".into(), ParsedFile::from_text(&format!("plain\n{line}\nlast\n")))];
+        let sp = Space::of_read("s".into(), files, Reading::default(), 4, 2);
+        let kept = |lines: Vec<(usize, usize)>, at: Vec<(usize, Option<u32>)>| Saved { list: 1, paths: vec!["/x/api.log".into()], lines, at, ..Saved::default() };
+        // Before records were rows: rows 1 and 2 were the lines 2 and 3.
+        let (_, rows, gone) = place_in(1, &sp, &kept(vec![(0, 1), (0, 2)], Vec::new())).unwrap();
+        assert_eq!((rows, gone.len()), (vec![1, 3], 0));
+        // Kept now: the second record of line 2, and a line the file does not have.
+        let (_, rows, gone) = place_in(1, &sp, &kept(vec![(0, 9), (0, 9)], vec![(2, Some(2)), (7, None)])).unwrap();
+        assert_eq!(rows, vec![2]);
+        assert_eq!(gone.iter().map(|g| (g.line, lost_record(g.seq))).collect::<Vec<_>>(), vec![(7, None)]);
+        // As written again: the lost line stays with its Bookmark.
+        let mut b = Bookmark::new(1, 1 << 16, rows, String::new(), 1, None);
+        b.gone = gone.into();
+        let again = saved_of(&sp, &b).unwrap();
+        assert_eq!((again.at.clone(), again.lost.clone()), (vec![(2, Some(2))], vec![(0, 7, None)]));
     }
 
     #[test]
@@ -359,8 +438,8 @@ mod tests {
             entry(3, SpaceKind::Static, &["/x/worker.log", "/x/api.log"]),
             entry(4, SpaceKind::Static, &["/x/api.log", "/x/worker.log"]),
         ];
-        let both = Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into(), "/x/worker.log".into()], lines: vec![(1, 2)], by: None };
-        let other = Saved { list: 1, note: String::new(), paths: vec!["/x/db.log".into()], lines: vec![(0, 0)], by: None };
+        let both = Saved { list: 1, note: "n".into(), paths: vec!["/x/api.log".into(), "/x/worker.log".into()], lines: vec![(1, 2)], ..Saved::default() };
+        let other = Saved { list: 1, note: String::new(), paths: vec!["/x/db.log".into()], lines: vec![(0, 0)], ..Saved::default() };
         ST.with(|st| st.borrow_mut().waiting = vec![both.clone(), other.clone()]);
         // Not read: nothing to put back now.
         assert!(place_waiting(&mut spaces).is_empty());

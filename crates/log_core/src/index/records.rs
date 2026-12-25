@@ -75,6 +75,11 @@ impl RecordTable {
         self.lines.is_empty()
     }
 
+    /// Whether every record of every split line is a row: the Scope dropped none.
+    pub(super) fn all_kept(&self) -> bool {
+        self.lines.iter().all(|l| l.rows == l.records as usize)
+    }
+
     /// Add a line after those there are.
     pub(crate) fn push(&mut self, mut line: SplitLine) {
         line.extra = self.total();

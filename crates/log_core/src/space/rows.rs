@@ -111,6 +111,39 @@ impl Space {
         self.files.get(f)?.parsed.indexed.as_ref()?.record_number(pos)
     }
 
+    /// The number of row `n`'s line in its file (1-based), as the Gutter and the agents give it.
+    pub fn line_in_file(&self, n: usize) -> Option<usize> {
+        self.numbering(n).map(|(number, _)| number).or_else(|| self.at(n).map(|(_, pos)| pos + 1))
+    }
+
+    /// "12", or "12, record 3 of 8" for a row that is a record of a line.
+    pub fn line_label(&self, n: usize) -> Option<String> {
+        let number = self.line_in_file(n)?;
+        Some(match self.record_number(n) {
+            Some((record, of)) => format!("{number}, record {record} of {of}"),
+            None => number.to_string(),
+        })
+    }
+
+    /// The row of line `line` of file `file` (1-based) that is record `record` of it
+    /// ([`crate::index::file::IndexedFile::row_of_file_line`]).
+    pub fn row_of_file_line(&self, file: usize, line: usize, record: Option<u32>) -> Option<usize> {
+        let pos = match &self.files.get(file)?.parsed.indexed {
+            Some(indexed) => indexed.row_of_file_line(line, record)?,
+            None => line.checked_sub(1)?,
+        };
+        self.row_of(file, pos)
+    }
+
+    /// The place among its file's rows of the line that was at `pos` while each line was one row
+    /// ([`crate::index::file::IndexedFile::row_of_unsplit`]); None when that cannot be told.
+    pub fn row_of_unsplit(&self, file: usize, pos: usize) -> Option<usize> {
+        match &self.files.get(file)?.parsed.indexed {
+            Some(indexed) => indexed.row_of_unsplit(pos),
+            None => Some(pos),
+        }
+    }
+
     /// The whole line row `n` is a record of ([`crate::index::file::IndexedFile::record_line`]; blocking).
     pub fn record_line(&self, n: usize) -> std::io::Result<Option<crate::index::records::RecordLine>> {
         let Some(indexed) = self.at(n).and_then(|(f, pos)| Some((self.files.get(f)?.parsed.indexed.as_ref()?, pos))) else { return Ok(None) };

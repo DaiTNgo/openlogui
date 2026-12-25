@@ -1279,7 +1279,9 @@ impl LiveSpace {
             None => space.place(row)?,
         };
         let seq = self.built_first.get(i)? + line as i64;
-        Some((self.same_file(i)?, seq, line + 1))
+        // The number it shows with: the records of a line share theirs.
+        let number = space.files.get(i).and_then(|f| f.parsed.indexed.as_ref()?.numbering(line)).map_or(line + 1, |(n, _)| n);
+        Some((self.same_file(i)?, seq, number))
     }
 
     /// File `i` of the last build: its place now, while it is still the same

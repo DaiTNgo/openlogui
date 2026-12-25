@@ -55,8 +55,6 @@ pub(super) struct OtlpLine<'a> {
     pub(super) level: Option<OtlpLevel<'a>>,
     /// A stretch of the line, escapes as written; None when no record says anything.
     pub(super) message: Option<&'a str>,
-    /// The records of the line: log records, spans and metrics.
-    pub(super) records: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -149,7 +147,7 @@ impl<'a> OtlpLine<'a> {
             found.says(r.level.map_or(0, OtlpLevel::rank), r.says);
         }
         let time = found.time.map(|(ns, text)| ((ns / 1_000_000_000) as f64 + (ns / 1_000 % 1_000_000) as f64 / 1e6, text));
-        Self { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m), records: records.len() as u32 }
+        Self { time, level: found.level.map(|(_, l)| l), message: found.message.map(|(_, m)| m) }
     }
 }
 
@@ -458,18 +456,6 @@ mod tests {
         // The text is all still there.
         assert_eq!(entry(&line).raw_line.as_str(), line);
         assert_eq!(message(&logs(r#"{"severityNumber":17},{"body":{"stringValue":"two"}}"#)), "two");
-    }
-
-    #[test]
-    fn a_line_counts_the_records_its_message_leaves_out() {
-        let more = |line: &str| entry(line).more_records();
-        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}}"#)), 0);
-        assert_eq!(more(&logs(r#"{"body":{"stringValue":"one"}},{},{"severityNumber":17,"body":{"stringValue":"three"}}"#)), 2);
-        assert_eq!(more(r#"{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"}]},{"spans":[{"name":"b"}]}]}]}"#), 1);
-        assert_eq!(more(r#"{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"a"},{"name":"b"}]}]}]}"#), 1);
-        // None says anything: the message is the whole line, and nothing is left out.
-        assert_eq!(more(&logs("{},{}")), 0);
-        assert_eq!(more("2026-12-08 10:00:01.000 INFO api heartbeat ok"), 0);
     }
 
     #[test]

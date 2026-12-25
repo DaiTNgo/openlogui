@@ -686,7 +686,6 @@ pub(crate) fn otlp_event<'a>(index: usize, records: &[otlp_line::Record<'a>], ra
         None => {}
     }
     event.counted_time = found.time.is_some();
-    event.more_records = found.message.map_or(0, |_| found.records.saturating_sub(1));
     if found.time.is_some() { event } else { event.without_time() }
 }
 

@@ -42,7 +42,7 @@ pub fn lines_text_in(sp: &SharedSpace, rows: &[usize]) -> String {
 
 /// A Bookmark's file and its first and last line numbers ([`crate::marks::actions::range_of`]).
 pub fn range_in(sp: &SharedSpace, b: &Bookmark) -> (String, usize, usize) {
-    let line = |r: usize| sp.space.place(r).map_or(r + 1, |(_, l)| l + 1);
+    let line = |r: usize| sp.space.line_in_file(r).unwrap_or(r + 1);
     let mut nums: Vec<usize> = b.gone.iter().map(|g| g.line).chain(b.rows.iter().map(|&r| line(r))).collect();
     nums.sort_unstable();
     let file = match b.rows.first() {
@@ -92,6 +92,11 @@ pub fn bookmarks_markdown_in(sp: &SharedSpace, list: &[Bookmark], title: &str, i
     for (i, b) in list.iter().enumerate() {
         let (file, lo, hi) = range_in(sp, b);
         let range = if hi != lo { format!("{lo}–{hi}") } else { lo.to_string() };
+        // One record of a line: the heading says which.
+        let range = match b.rows.as_slice() {
+            [row] if b.gone.is_empty() => sp.space.line_label(*row).unwrap_or(range),
+            _ => range,
+        };
         out.push_str(&format!("## Step {} · {file} : {range}", i + 1));
         let time = card_time_in(sp, b);
         if !time.is_empty() {
@@ -109,8 +114,8 @@ pub fn bookmarks_markdown_in(sp: &SharedSpace, list: &[Bookmark], title: &str, i
             out.push('\n');
         }
         if !b.rows.is_empty() {
-            let numbered: Vec<(usize, String)> = b.rows.iter().filter_map(|&r| sp.space.raw(r).map(|(t, _)| (sp.space.place(r).map_or(r + 1, |(_, l)| l + 1), t.to_string()))).collect();
-            let width = numbered.iter().map(|(n, _)| n.to_string().len()).max().unwrap_or(1);
+            let numbered: Vec<(String, String)> = b.rows.iter().filter_map(|&r| sp.space.raw(r).map(|(t, _)| (sp.space.line_label(r).unwrap_or_else(|| (r + 1).to_string()), t))).collect();
+            let width = numbered.iter().map(|(n, _)| n.len()).max().unwrap_or(1);
             let body = numbered.iter().map(|(n, t)| format!("{n:>width$}  {t}")).collect::<Vec<_>>().join("\n");
             let fence = fence_for(&body);
             out.push_str(&format!("{fence}\n{body}\n{fence}\n\n"));

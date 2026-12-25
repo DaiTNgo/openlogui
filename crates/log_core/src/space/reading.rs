@@ -28,8 +28,6 @@ pub struct ParsedRow {
     pub marker: Option<u32>,
     pub tag: Cell,
     pub message: Cell,
-    /// How many records of the line `message` leaves out (`LogEntry::more_records`).
-    pub more_records: u32,
     /// The name of the row's file (the SOURCE column of a merged Log Space),
     /// one for the whole file.
     pub source: Arc<str>,
@@ -140,7 +138,6 @@ impl ParsedRow {
             marker: level_marker(e.level),
             tag: Cell::of(line, e.tag()),
             message: Cell::of(line, e.payload()),
-            more_records: e.more_records(),
             source,
             fields: e.fields().map(|(k, v)| (k.as_str(), Cell::of(line, v))).collect(),
             raw: e.raw_line.clone(),

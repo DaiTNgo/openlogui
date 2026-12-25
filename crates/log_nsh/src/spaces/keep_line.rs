@@ -6,8 +6,9 @@ use crate::ws::Ws;
 
 /// A line by its place in its file: the file (its place in the Log Space) and
 /// its number there (1-based, the lines the Scope dropped counted), which
-/// does not change when the Scope does.
-pub type Place = (usize, usize);
+/// does not change when the Scope does; with it the record of the line (1-based;
+/// 0: the row is the whole line), for the rows of one line share its number.
+pub type Place = (usize, (usize, u32));
 
 /// How many rows [`nearest_row`] looks through one by one (about a tenth of a
 /// second); a longer list of rows is bisected.
@@ -17,14 +18,27 @@ const SCAN_CAP: usize = 1_000_000;
 pub fn place_of(space: &Space, n: usize) -> Option<Place> {
     let (file, _) = space.place(n)?;
     let (number, _) = space.numbering(n)?;
-    Some((file, number))
+    let record = space.record_number(n).map_or(0, |(r, _)| r);
+    Some((file, (number, record)))
 }
 
 /// The row of `space` for `want`, or for the nearest kept line after it in
 /// the same file (the line itself if it is kept). With none after it, the
-/// nearest kept line before it.
+/// nearest kept line before it. A record the new rows lack gives the next record
+/// of its line, else the first one left of it.
 pub fn row_for(space: &Space, want: Place) -> Option<usize> {
-    nearest_row(space.len(), |n| place_of(space, n), want, SCAN_CAP)
+    row_among(space.len(), |n| place_of(space, n), want, SCAN_CAP)
+}
+
+/// [`row_for`] among `len` rows whose [`Place`] `at` gives.
+fn row_among(len: usize, at: impl Fn(usize) -> Option<Place>, want: Place, scan_cap: usize) -> Option<usize> {
+    let (file, (line, _)) = want;
+    let found = nearest_row(len, &at, want, scan_cap)?;
+    let of_line = |n: usize| at(n).is_some_and(|p| p.1.0 == line);
+    if of_line(found) {
+        return Some(found);
+    }
+    nearest_row(len, &at, (file, (line, 0)), scan_cap).filter(|&n| of_line(n)).or(Some(found))
 }
 
 /// The row of the line `want` among `len` rows whose [`Place`] `at` gives:
@@ -33,7 +47,7 @@ pub fn row_for(space: &Space, want: Place) -> Option<usize> {
 /// passed over. Up to `scan_cap` rows are looked through one by one (the
 /// rows of a Log Space may not be in line order: merged by time); more are
 /// taken to be one file in line order, either way round, and bisected.
-pub fn nearest_row(len: usize, at: impl Fn(usize) -> Option<Place>, want: Place, scan_cap: usize) -> Option<usize> {
+pub fn nearest_row<N: Ord + Copy>(len: usize, at: impl Fn(usize) -> Option<(usize, N)>, want: (usize, N), scan_cap: usize) -> Option<usize> {
     if len == 0 {
         return None;
     }
@@ -43,7 +57,7 @@ pub fn nearest_row(len: usize, at: impl Fn(usize) -> Option<Place>, want: Place,
         return bisect(len, &num, want.1, first <= last);
     }
     // (number, row) of the smallest number at or after `want`, and of the largest below it.
-    let (mut after, mut before): (Option<(usize, usize)>, Option<(usize, usize)>) = (None, None);
+    let (mut after, mut before): (Option<(N, usize)>, Option<(N, usize)>) = (None, None);
     for n in 0..len {
         let Some(x) = num(n) else { continue };
         if x >= want.1 {
@@ -59,7 +73,7 @@ pub fn nearest_row(len: usize, at: impl Fn(usize) -> Option<Place>, want: Place,
 
 /// [`nearest_row`] for rows of one file in line order (`ascending`, or
 /// from the largest number down). None: the rows are not in that order.
-fn bisect(len: usize, num: &impl Fn(usize) -> Option<usize>, want: usize, ascending: bool) -> Option<usize> {
+fn bisect<N: Ord + Copy>(len: usize, num: &impl Fn(usize) -> Option<N>, want: N, ascending: bool) -> Option<usize> {
     // The first row that is "ahead": ascending, number >= want; descending, number < want.
     let (mut lo, mut hi) = (0, len);
     while lo < hi {
@@ -111,7 +125,7 @@ mod tests {
     use super::*;
 
     /// The rows of one file 0 numbered `numbers` (the lines the Scope kept).
-    fn rows(numbers: &[usize]) -> impl Fn(usize) -> Option<Place> + '_ {
+    fn rows(numbers: &[usize]) -> impl Fn(usize) -> Option<(usize, usize)> + '_ {
         move |n| numbers.get(n).map(|&x| (0, x))
     }
 
@@ -154,5 +168,18 @@ mod tests {
         assert_eq!(nearest_row(4, at, (0, 6), 1000), Some(2), "file 1's line 6 is not file 0's");
         assert_eq!(nearest_row(4, at, (0, 3), 1000), Some(0));
         assert_eq!(nearest_row(4, at, (0, 99), 1000), Some(2), "none after it: the largest below");
+    }
+
+    #[test]
+    fn the_current_record_stays_among_the_rows_of_its_line() {
+        // Line 1, records 1, 2 and 4 of line 2, line 3.
+        let kept = [(1, 0), (2, 1), (2, 2), (2, 4), (3, 0)];
+        let at = |n: usize| kept.get(n).map(|&p| (0, p));
+        let go = |want: (usize, u32)| row_among(kept.len(), at, (0, want), 1000);
+        assert_eq!(go((2, 2)), Some(2), "still kept: the same record");
+        assert_eq!(go((2, 3)), Some(3), "not kept: the next record of the line");
+        assert_eq!(go((2, 5)), Some(1), "none after it in the line: still that line");
+        assert_eq!(go((2, 0)), Some(1), "was the whole line: its first record");
+        assert_eq!(go((3, 2)), Some(4), "is the whole line now");
     }
 }
