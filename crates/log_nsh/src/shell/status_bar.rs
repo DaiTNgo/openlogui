@@ -117,12 +117,14 @@ fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
         .child(when(move || live.get(), move || view().flex_none().flex_row().items_center().ml_3().child(crate::live::ui::follow_chip(w, short_follow))))
         // The Log Format of the shown space, like a language picker: opens a menu of formats, with Log Format settings… at its end.
         .child(when(move || !no_format.get(), move || {
+            let me = element_ref();
             btn(move || SharedString::from(crate::live::format_apply::space_format(w).unwrap_or_else(|| "Auto-detect".to_string())), "log-format")
                 .appearance(Appearance::Subtle)
                 .size(BtnSize::Xs)
                 .name("The Log Format this Log Space reads with")
-                .on_press(move || crate::live::format_apply::choose_shown_format(w))
+                .on_press(move || crate::live::format_apply::choose_shown_format_from(w, me))
                 .says_popup()
+                .element_ref(&me)
                 .ml_3()
         }))
         .child(vsep())

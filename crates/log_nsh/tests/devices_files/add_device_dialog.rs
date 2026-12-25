@@ -594,16 +594,27 @@ fn add_device_dialog() {
     assert_eq!(saved("lab-1").map(|d| d.host), Some("10.0.0.5".to_string()), "the Device is as it was");
     // Rename…: an emptied name is refused there, a typed one renames the Device.
     app.type_text("id:set-host", "10.0.0.5").unwrap();
+    let top = |app: &Headless, id: &str| app.screen().layout(id).unwrap().unwrap().bounds.origin.y.0;
+    let below = top(&app, "id:set-host");
     app.press("id:set-rename").unwrap();
-    until(&mut app, "Rename Device", |a| has_part(a, "Rename Device"));
-    assert!(shows(&app, "id:set-agents"), "Settings keeps both sections");
-    assert!(!shows(&app, "id:name-dialog >> id:set-agents") && !shows(&app, "id:name-dialog >> id:set-tag-new"), "Rename… has only Name");
+    until(&mut app, "the name is a field", |a| shows(a, "id:set-name"));
+    assert!(!shows(&app, "id:name-dialog-backdrop") && !shows(&app, "id:set-rename"), "in the head, no dialog: {:?}", texts(&app));
+    assert_eq!(top(&app, "id:set-host"), below, "nothing under the head moves");
+    // Esc puts the name back.
     app.clear("id:set-name").unwrap();
-    app.press("id:name-dialog-save").unwrap();
+    app.type_text("id:set-name", "other").unwrap();
+    app.press_key("escape").unwrap();
+    until(&mut app, "the name as it was", |a| !shows(a, "id:set-name") && shows(a, "id:set-rename"));
+    assert!(saved("lab-1").is_some() && saved("other").is_none());
+    app.press("id:set-rename").unwrap();
+    until(&mut app, "the field again", |a| shows(a, "id:set-name"));
+    app.clear("id:set-name").unwrap();
+    app.submit("id:set-name").unwrap();
     until(&mut app, "an emptied name is refused", |a| has_part(a, "A Device needs a name"));
+    assert_eq!(top(&app, "id:set-host"), below, "nor does the refusal move it");
     assert!(saved("lab-1").is_some(), "the Device is as it was");
     app.type_text("id:set-name", "lab-one").unwrap();
-    app.press("id:name-dialog-save").unwrap();
-    until(&mut app, "renamed", |a| !shows(a, "id:name-dialog") && shows(a, "id:dev-lab-one"));
+    app.submit("id:set-name").unwrap();
+    until(&mut app, "renamed", |a| !shows(a, "id:set-name") && shows(a, "id:dev-lab-one"));
     assert!(saved("lab-1").is_none() && saved("lab-one").is_some());
 }

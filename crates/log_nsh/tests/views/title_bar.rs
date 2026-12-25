@@ -180,7 +180,8 @@ fn device_prod_2(root: &Path) -> Arc<FakeRemote> {
 fn rename_from_title(app: &mut Headless, to: &str) {
     title_menu(app);
     app.choose_menu_item("Rename…").unwrap();
-    until(app, "the Rename card", |a| shows(a, "id:space-ask-input"));
+    // A dialog, not the field in the sidebar's row: that may be out of sight.
+    until(app, "the Rename card", |a| shows(a, "id:space-ask") && shows(a, "id:space-ask-input"));
     app.clear("id:space-ask-input").unwrap();
     app.type_text("id:space-ask-input", to).unwrap();
     app.submit("id:space-ask-input").unwrap();

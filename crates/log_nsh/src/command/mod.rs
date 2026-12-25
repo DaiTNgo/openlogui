@@ -50,6 +50,8 @@ pub struct Command {
     pub log_only: bool,
     /// A command that switches something on and off: whether it is on now (the row says On or Off).
     pub on: Option<fn(Ws) -> bool>,
+    /// Why it has nothing to do now, if so: the Command Palette stays open and says it there (ADR-0054).
+    pub refuses: Option<fn(Ws) -> Option<Refusal>>,
     /// What it takes instead of asking (MCP's `run_command`; `list_commands`
     /// shows them as a JSON schema, `cmd_args::schema`).
     pub args: &'static [Arg],
@@ -69,6 +71,13 @@ pub struct Command {
     pub device_arg: Option<&'static str>,
     pub scope: Scope,
     pub run: Run,
+}
+
+/// Why a Command has nothing to do now, and the next step when there is one.
+pub struct Refusal {
+    pub why: String,
+    /// The label of its button, and what that runs.
+    pub next: Option<(&'static str, fn(Ws))>,
 }
 
 /// Commands compare by id (the registry is a signal).
@@ -99,6 +108,7 @@ impl Command {
             keymap: None,
             log_only: false,
             on: None,
+            refuses: None,
             args: &[],
             asks: false,
             needs: Level::Control,

@@ -11,6 +11,7 @@ use super::card::rows;
 use super::state::MAX_RECENT;
 use super::state::save_recent;
 use crate::ws::*;
+use nsh_core::prelude::*;
 
 pub fn open(w: Ws) {
     let p = w.palette;
@@ -24,6 +25,7 @@ pub fn open(w: Ws) {
 /// Closing forgets what was typed.
 pub fn close(w: Ws) {
     w.palette.open.set(false);
+    w.palette.refused.set(None);
     w.palette.q.set(String::new());
 }
 
@@ -31,8 +33,13 @@ pub(super) fn toggle(w: Ws) {
     if w.palette.open.get() { close(w) } else { open(w) }
 }
 
-/// Runs `c` from the palette: it closes, and `c` becomes the newest of Recently used.
+/// Runs `c` from the palette: it closes, and `c` becomes the newest of Recently used. A command with nothing to do
+/// now leaves it open: its row says why.
 pub fn run(w: Ws, c: &Command) {
+    if c.refuses.is_some_and(|f| untracked(|| f(w)).is_some()) {
+        w.palette.refused.set(Some(c.clone()));
+        return;
+    }
     close(w);
     let mut r = w.palette.recent.get();
     r.retain(|id| *id != *c.id);

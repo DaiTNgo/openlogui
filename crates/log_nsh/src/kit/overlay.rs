@@ -9,24 +9,102 @@ use crate::kit::*;
 use crate::kit::tokens::AppTheme;
 use nsh_core::element::StyleRefinement;
 use nsh_base::theme;
-use nsh_base::{PopoverElement, PopoverEvent, popover};
+use nsh_base::{OpenChangeReason, PopoverElement, PopoverEvent, popover};
 use nsh_core::overlay::{Align, Placement};
 use nsh_core::prelude::*;
 
 /// A card of ours as a `Popover` placed against `anchor`, open while it is mounted.
 pub(crate) fn popover_at(anchor: &ElementRef, placement: Placement, align: Align, offset: f32, close: impl Fn() + 'static, card: impl IntoElement) -> PopoverElement {
-    popover()
-        .open(|| Some(true))
-        .anchor(*anchor)
-        .placement(placement)
-        .align(align)
-        .offset(Points(offset))
-        .on_open_change(move |e: &PopoverEvent| {
-            if let PopoverEvent::OpenChange(false, _) = e {
-                close();
-            }
-        })
-        .child(card)
+    popover_on(anchor, placement, align, offset, move |e| {
+        if let PopoverEvent::OpenChange(false, _) = e {
+            close();
+        }
+    })
+    .child(card)
+}
+
+fn popover_on(anchor: &ElementRef, placement: Placement, align: Align, offset: f32, event: impl Fn(&PopoverEvent) + 'static) -> PopoverElement {
+    popover().open(|| Some(true)).anchor(*anchor).placement(placement).align(align).offset(Points(offset)).on_open_change(move |e: &PopoverEvent| event(e))
+}
+
+/// How the user left a [`question_at`] without pressing one of its buttons.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Left {
+    /// Escape.
+    Escape,
+    /// A press outside, which goes on to what is under it: do not move the keyboard focus.
+    Outside,
+}
+
+/// A question at the control that asks it (ADR-0054): `card` (a [`question_card`]) hangs from `anchor`, and `keep`,
+/// the button that changes nothing, takes the keyboard focus, so Enter is the safe answer. `leave` is Escape or a
+/// press outside, told once. Put it in a `when`: it is open while it is mounted.
+pub(crate) fn question_at(anchor: &ElementRef, placement: Placement, align: Align, keep: ElementRef, leave: impl Fn(Left) + 'static, card: impl IntoElement) -> PopoverElement {
+    let left = std::cell::Cell::new(false);
+    let leave: std::rc::Rc<dyn Fn(Left)> = std::rc::Rc::new(move |how| {
+        if !left.replace(true) {
+            leave(how);
+        }
+    });
+    let escape = leave.clone();
+    // The app's own Escape (`lib.rs`) would hear the key before the popover.
+    on_key_with("escape", KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() }, move |_| escape(Left::Escape));
+    set_timeout(FOCUS_WAIT, move || keep.focus());
+    popover_on(anchor, placement, align, sp::XS, move |e| {
+        if let PopoverEvent::OpenChange(false, why) = e {
+            leave(if *why == OpenChangeReason::PressOutside { Left::Outside } else { Left::Escape });
+        }
+    })
+    .child(card)
+}
+/// Until the popover is laid out: a button not on screen takes no focus.
+const FOCUS_WAIT: std::time::Duration = std::time::Duration::from_millis(30);
+
+/// A short note at the control it is about (ADR-0054), with at most one `button`: the next step. It floats, so
+/// nothing moves, takes no keyboard focus, and screen readers hear it in turn. `close` is Escape, a press outside
+/// or, with no button, its time. Put it in a `when` beside the control: it goes with it. Do not say the same in the
+/// status bar.
+pub(crate) fn note_at(anchor: &ElementRef, placement: Placement, align: Align, id: &str, said: impl Into<SharedString>, button: Option<View>, close: impl Fn() + Clone + 'static) -> PopoverElement {
+    let escape = close.clone();
+    on_key_with("escape", KeyOptions { when: nsh_core::keymap::When::Always, ..KeyOptions::default() }, move |_| escape());
+    if button.is_none() {
+        let late = close.clone();
+        set_timeout(NOTE_FOR, late);
+    }
+    popover_at(anchor, placement, align, sp::XS, close, note_card(id, said, button))
+}
+/// How long a note with nothing to press stays: as long as one in the status bar.
+const NOTE_FOR: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// What a field being typed in says of itself, hung under `anchor` while the field is there. Being on top, it hears
+/// Escape before the field does: `escape` is the field's own. A press outside is the field's blur.
+pub(crate) fn hint_at(anchor: &ElementRef, id: &str, said: impl Into<SharedString>, escape: impl Fn() + 'static) -> PopoverElement {
+    popover_on(anchor, Placement::Bottom, Align::Start, sp::XS, move |e| {
+        if matches!(e, PopoverEvent::OpenChange(false, why) if *why != OpenChangeReason::PressOutside) {
+            escape();
+        }
+    })
+    .child(note_card(id, said, None))
+}
+
+/// The card of a note: its words, and its button on a line of their own.
+fn note_card(id: &str, said: impl Into<SharedString>, button: Option<View>) -> View {
+    popover_card(size::DIALOG_SM)
+        .test_id(id)
+        .on_press(|| {})
+        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
+        .child(view().px_2p5().py_1().gap_1p5().child(note(said.into(), NoteTone::Muted)).children(button.map(|b| view().flex_row().child(b))))
+}
+
+/// The card of a [`question_at`]: the question, what it is about, and its buttons.
+pub(crate) fn question_card(id: &str, question: impl Into<SharedString>, about: Vec<View>, buttons: Vec<View>) -> View {
+    let question: SharedString = question.into();
+    popover_card(size::DIALOG_SM)
+        .role(AccessibilityRole::Dialog)
+        .label(question.clone())
+        .test_id(id)
+        .on_press(|| {})
+        .child(view().px_2p5().py_1().gap_1p5().child(ui(question).whitespace_normal().font_weight(FontWeight::MEDIUM)).children(about).child(dialog_foot(buttons).flex_wrap()))
 }
 
 /// The bubble of every tooltip: an `nsh_base::Tooltip` (grace period, shown for keyboard focus too)
@@ -78,6 +156,9 @@ pub(crate) fn menu_popup_style(w: f32) -> impl Fn(StyleRefinement) -> StyleRefin
 /// The width of a left dock ▾ menu (and of Quick Connect's card): room for the
 /// longest item ("Import from ~/.ssh/config…") and its hint.
 pub(crate) const MENU_CARD_W: f32 = 234.0;
+
+/// The width of a popover that asks to confirm: room for a sentence on three lines.
+pub(crate) const CONFIRM_CARD_W: f32 = 260.0; // token-ok: a reading width for a popover
 
 /// The column the items of a menu stand in: no padding (the rows meet the border), and the id tests look for.
 pub(crate) fn menu_list(id: &str) -> View {

@@ -188,11 +188,35 @@ fn start_page_then_spaces_sidebar() {
     app.choose_menu_item("Rename…").unwrap();
     settle(&mut app, 200);
     assert_eq!(app.screen().input_text("id:space-ask-input"), Ok(Some("payments")), "{:?}", texts(&app));
+    // The name is edited in its row: no dialog, and the row keeps its height.
+    let rows = (bounds(&app, "id:space-1"), bounds(&app, "id:space-1-file-0"));
+    let field = bounds(&app, "id:space-ask-input");
+    assert!(!on(&app, "id:space-ask") && field.origin.y >= rows.0.origin.y && field.origin.y.0 + field.size.height.0 <= rows.0.origin.y.0 + rows.0.size.height.0, "{field:?} {rows:?}");
+    // Esc puts the old name back; a press elsewhere keeps the new one.
+    app.clear("id:space-ask-input").unwrap();
+    app.type_text("id:space-ask-input", "no").unwrap();
+    app.press_key("escape").unwrap();
+    settle(&mut app, 200);
+    assert!(!on(&app, "id:space-ask-input") && has(&app, "payments") && !has(&app, "no"), "{:?}", texts(&app));
+    assert_eq!((bounds(&app, "id:space-1"), bounds(&app, "id:space-1-file-0")), rows, "no row moved");
+    app.right_click("id:space-1").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Rename…").unwrap();
+    settle(&mut app, 200);
     app.clear("id:space-ask-input").unwrap();
     app.type_text("id:space-ask-input", "payments-eu").unwrap();
-    app.press("id:space-ask-go").unwrap();
+    app.submit("id:space-ask-input").unwrap();
     settle(&mut app, 1500);
-    assert!(has(&app, "payments-eu") && !on(&app, "id:space-ask"), "{:?}", texts(&app));
+    assert!(has(&app, "payments-eu") && !on(&app, "id:space-ask-input"), "{:?}", texts(&app));
+    // Rename… of a file, in its row, says what does not change.
+    app.right_click("id:space-1-file-0").unwrap();
+    settle(&mut app, 100);
+    app.choose_menu_item("Rename…").unwrap();
+    settle(&mut app, 200);
+    assert!(on(&app, "id:space-ask-hint") && has(&app, "Only its name here changes; the file on disk keeps its name."), "{:?}", texts(&app));
+    app.press_key("escape").unwrap();
+    settle(&mut app, 200);
+    assert!(!on(&app, "id:space-ask-input") && !on(&app, "id:space-ask-hint"), "{:?}", texts(&app));
     // A file of it: Open in new Log Space, Reveal in Finder, Copy path, Log Format…, Rename…, Remove from Log Space.
     app.press("id:space-1-file-0").unwrap();
     settle(&mut app, 800);

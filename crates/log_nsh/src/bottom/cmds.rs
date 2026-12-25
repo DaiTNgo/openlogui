@@ -2,7 +2,7 @@
 
 use crate::ws::*;
 use crate::bottom::MoveTo;
-use crate::bottom::absent_text;
+use super::actions::say_absent;
 use crate::bottom::move_to;
 use crate::bottom::present;
 use super::layout::FpTab;
@@ -23,7 +23,7 @@ pub(super) const COMMANDS: [(&str, &str, FpTab, MoveTo); 8] = [
 
 pub(super) fn move_command(w: Ws, k: FpTab, to: MoveTo) {
     if !present(w, k) {
-        w.say(absent_text(k).to_string());
+        say_absent(w, k);
         return;
     }
     move_to(w, k, to);

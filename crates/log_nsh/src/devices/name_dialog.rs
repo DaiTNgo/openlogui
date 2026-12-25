@@ -1,5 +1,5 @@
-//! "Name this Device", which Add opens before it writes, and "Rename Device", the head of Device
-//! Settings' Rename…: the Name field, filled and selected. A name already taken is said under it,
+//! "Name this Device", which Add opens before it writes, and Rename… in the head of Device
+//! Settings, where the name itself becomes the field (ADR-0054): the Name field, filled and selected. A name already taken is said under it,
 //! with the free one to use. Add's also asks Tags and whether agents may use the Device; both are
 //! edits of the draft, so Back keeps them.
 
@@ -9,6 +9,7 @@ use crate::files::picker::DIALOG_TOP;
 use crate::kit::*;
 use crate::ws::*;
 use log_core::device::Store;
+use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
 /// Opens the dialog with `initial` in the field: `rename` is the saved Device renamed, None the
@@ -28,6 +29,7 @@ pub(super) fn rename(w: Ws, name: &str) {
 pub(crate) fn back(w: Ws) {
     let Some(n) = w.dev.naming.get_untracked() else { return };
     w.dev.naming.set(None);
+    w.dev.renamed.set(n.rename.clone());
     let typed = w.dev.name_text.get_untracked().trim().to_string();
     if n.rename.is_none() && typed != n.initial {
         settings::edit(w, ADDING, |d| d.name = typed);
@@ -64,6 +66,7 @@ pub(crate) fn confirm(w: Ws) {
 fn write_rename(w: Ws, old: &str, name: &str) -> Result<(), String> {
     if old == name {
         w.dev.naming.set(None);
+        w.dev.renamed.set(Some(name.to_string()));
         return Ok(());
     }
     let Some(mut d) = w.dev.get(old) else { return Err(format!("{old} is not a saved Device any more")) };
@@ -86,17 +89,17 @@ fn write_rename(w: Ws, old: &str, name: &str) -> Result<(), String> {
     }
     saved?;
     w.dev.naming.set(None);
+    w.dev.renamed.set(Some(name.to_string()));
     w.say(format!("Renamed {old} to {name}"));
     Ok(())
 }
 
 /// The dialog's layer, mounted over the Add Device card's.
 pub(crate) fn overlay(w: Ws) -> impl IntoElement {
-    when(move || w.dev.naming.with(|n| n.is_some()), move || dialog(DIALOG_TOP, Scrim::new().inert().backdrop_id("name-dialog-backdrop"), move || back(w), card(w)))
+    when(move || w.dev.naming.with(|n| n.as_ref().is_some_and(|n| n.rename.is_none())), move || dialog(DIALOG_TOP, Scrim::new().inert().backdrop_id("name-dialog-backdrop"), move || back(w), card(w)))
 }
 
 fn card(w: Ws) -> View {
-    let renaming = w.dev.naming.with_untracked(|n| n.as_ref().is_some_and(|n| n.rename.is_some()));
     let value = w.dev.name_text;
     let free = dynamic(move || match w.dev.name_error.get().and_then(|(_, free)| free) {
         None => view(),
@@ -115,7 +118,7 @@ fn card(w: Ws) -> View {
         .child(view().flex_none().child(free));
     dialog_card(size::DIALOG_SM)
         .test_id("name-dialog")
-        .child(dialog_title(if renaming { "Rename Device" } else { "Name this Device" }))
+        .child(dialog_title("Name this Device"))
         .child(
             field()
                 .words()
@@ -135,9 +138,74 @@ fn card(w: Ws) -> View {
                 .test_id("set-name"),
         )
         .child(error)
-        .children((!renaming).then(|| view().child(settings::tags_and_agents(w, w.dev.tag_text))))
+        .child(settings::tags_and_agents(w, w.dev.tag_text))
         .child(dialog_foot(vec![
-            btn(if renaming { "Cancel" } else { "Back" }, "name-dialog-back").on_press(move || back(w)),
+            btn("Back", "name-dialog-back").on_press(move || back(w)),
             btn("Save", "name-dialog-save").primary(true).on_press(move || confirm(w)),
         ]))
+}
+
+/// Whether the name of the saved Device `name` is being edited.
+pub(super) fn renaming(w: Ws, name: &str) -> bool {
+    w.dev.naming.with(|n| n.as_ref().is_some_and(|n| n.rename.as_deref() == Some(name)))
+}
+
+/// The name of a Device as a field, in the head of its Settings. Enter and a press elsewhere keep it, as in Device
+/// Files; Esc puts the old one back. A name refused stays, with why and the free one beside it.
+pub(super) fn head_field(w: Ws) -> View {
+    // The app's own Esc (`lib.rs`) is not asked while a field has the focus.
+    on_key_with("escape", KeyOptions { when: When::Always, ..KeyOptions::default() }, move |_| back(w));
+    let value = w.dev.name_text;
+    let refused = move || w.dev.name_error.with(|e| e.is_some());
+    let free = dynamic(move || match w.dev.name_error.get().and_then(|(_, free)| free) {
+        None => view(),
+        Some(free) => link_btn(format!("Use {free}"), "name-dialog-use-free").on_press(move || {
+            value.set(free.clone());
+            confirm(w)
+        }),
+    });
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            field()
+                .words()
+                .sized(FieldSize::Medium)
+                .title()
+                .flex_1()
+                .min_w(px(0.0))
+                .error_when(refused)
+                .label("Name: Enter saves, Esc cancels")
+                .value(value)
+                .auto_focus(true)
+                .select_text_on_focus(true)
+                .on_change(move |s: &str| {
+                    value.set(s.to_string());
+                    w.dev.name_error.set(None);
+                })
+                .on_submit(move |s: &str| {
+                    value.set(s.to_string());
+                    confirm(w)
+                })
+                .on_blur(move || {
+                    // The name just refused is not tried again.
+                    if w.dev.naming.with_untracked(|n| n.as_ref().is_some_and(|n| n.rename.is_some())) && !untracked(refused) {
+                        confirm(w)
+                    }
+                })
+                .test_id("set-name"),
+        )
+        .child(view().flex_shrink(1.0).min_w(px(0.0)).child(message_slot("name-dialog", move || w.dev.name_error.with(|e| e.as_ref().map(|(why, _)| why.clone())), || None)))
+        .child(view().flex_none().child(free))
+}
+
+/// Gives `button` (Rename…) the focus once the name of `name` was edited.
+pub(super) fn focus_after(w: Ws, name: &str, button: ElementRef) {
+    if w.dev.renamed.with_untracked(|r| r.as_deref() == Some(name)) {
+        w.dev.renamed.set(None);
+        set_timeout(std::time::Duration::from_millis(30), move || button.focus());
+    }
 }

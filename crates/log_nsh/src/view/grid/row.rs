@@ -32,6 +32,12 @@ pub(crate) fn cell(body: Text, w: f32) -> Text {
 /// stretched over the row). The renderer draws a text into a picture as wide
 /// as its view: stretched to the widest MESSAGE of the file (100,000 points
 /// for one long line), every row cost tens of MB however short its own text.
+/// What the "+2" before the MESSAGE of an OTLP line says: the message is one record's.
+fn more_tip(more: u32) -> String {
+    let (records, them) = if more == 1 { ("record", "it") } else { ("records", "them") };
+    format!("{more} more {records} in this line: the Inspector shows {them}")
+}
+
 pub(crate) fn message_cell(body: Text) -> Text {
     body.flex_none().px_2()
 }
@@ -233,6 +239,14 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         };
         let hit_id = || if in_pane { format!("fp-{}", n + 1) } else { format!("hit-{n}") };
         let id = || if in_pane { format!("fp-msg-{}", n + 1) } else { format!("msg-{}", n + 1) };
+        // Before the message, where a long one does not push it out of sight.
+        if !cont && r.more_records > 0 {
+            let more = chip(format!("+{}", r.more_records), theme().muted_foreground, theme().muted)
+                .label(more_tip(r.more_records))
+                .tooltip(crate::kit::overlay::tip(more_tip(r.more_records)))
+                .test_id(&if in_pane { format!("fp-more-{}", n + 1) } else { format!("more-{}", n + 1) });
+            row = row.child(view().flex_none().pl_2().child(more));
+        }
         if msg.len() <= crate::search::PIECES_AFTER {
             let body = painted_message(&pal, msg, crate::kit::data_font::size(), &syn, hl, selected, hit_id, &marks(at, msg), finds);
             // The pointer is on the MESSAGE: no column's value to hide from here.

@@ -49,6 +49,8 @@ pub struct Palette {
     pub(in crate::palette) q: Signal<String>,
     /// The picked row, among the commands and settings listed.
     pub(in crate::palette) sel: Signal<usize>,
+    /// The command chosen that has nothing to do now: its row says why.
+    pub(in crate::palette) refused: Signal<Option<Command>>,
     /// Ids of the commands run last, newest first.
     pub(in crate::palette) recent: Signal<Vec<String>>,
     /// Every command, in the order "All commands" lists them.
@@ -84,6 +86,7 @@ impl Palette {
             open: signal(false),
             q: signal(String::new()),
             sel: signal(0),
+            refused: signal(None),
             recent: signal(load_recent()),
             commands: signal(commands),
             keymap: signal(Keymap::load(&config_dir().join("keymap.json")).unwrap_or_default()),

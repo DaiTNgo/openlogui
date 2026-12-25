@@ -116,13 +116,13 @@ fn state_menu(w: Ws, name: String, conn: Memo<Conn>) -> View {
             v = match conn {
                 Conn::Off => v.child(menu_row("Connect", "", false, false, "dev-m-connect", act(super::open))),
                 Conn::Lost => v.child(menu_row("Retry now", "", false, false, "dev-m-reconnect", act(super::open))),
-                Conn::On => v.child(menu_row("Reconnect", "", false, false, "dev-m-reconnect", act(|w, n| super::end_shell(w, n, super::End::Reconnect)))),
+                Conn::On => v.child(menu_row("Reconnect", "", false, false, "dev-m-reconnect", act(|w, n| super::end_shell(w, n, super::End::Reconnect, super::EndFrom::State)))),
                 Conn::Connecting => v,
             };
             if conn != Conn::Off {
                 let label = if conn == Conn::Connecting { "Cancel" } else { "Disconnect" };
                 let rules = devs.rt_with(&name, |rt| rt.rules.len());
-                let go = act(|w, n| super::end_shell(w, n, super::End::Disconnect));
+                let go = act(|w, n| super::end_shell(w, n, super::End::Disconnect, super::EndFrom::State));
                 // The rules hold the connection: they go with it, which the row says.
                 v = v.child(if rules > 0 {
                     menu_row_with(label, format!("Also turns off {}", plural(rules, "port forward")), "", false, false, "dev-m-disconnect", go)
@@ -343,7 +343,9 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         },
     );
     let ssh = devs.get(&name).is_some_and(|d| d.kind == Kind::Ssh);
-    let mut at_left = view().child(state_item).child(addr);
+    // Disconnect and Reconnect ask above the state, whose menu held them.
+    let state_at = element_ref();
+    let mut at_left = view().child(view().flex_none().element_ref(&state_at).child(state_item).child(super::ending_at(w, &name, super::EndFrom::State, state_at))).child(addr);
     if ssh {
         at_left = at_left.child(forwards_chip(w, name.clone(), no_addr));
     }

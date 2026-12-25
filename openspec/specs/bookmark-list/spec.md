@@ -38,7 +38,7 @@ Khi Log Space có từ hai danh sách Bookmarks, menu chuột phải của một
 - **THEN** menu không có "Move to"
 
 ### Requirement: Đóng danh sách Bookmarks
-"Close list" SHALL đóng danh sách của tab. Khi danh sách còn Bookmark, các Bookmark SHALL được chuyển xuống cuối danh sách đầu tiên còn lại, giữ thứ tự, và status bar SHALL báo số Bookmark đã chuyển và tên danh sách nhận. Đóng danh sách SHALL NOT xoá Bookmark nào và SHALL NOT hỏi xác nhận. Undo SHALL mở lại danh sách với tên và các Bookmark của nó. Danh sách duy nhất còn lại SHALL NOT đóng được.
+"Close list" SHALL đóng danh sách của tab. Khi danh sách còn Bookmark, các Bookmark SHALL được chuyển xuống cuối danh sách đầu tiên còn lại, giữ thứ tự, và status bar SHALL báo số Bookmark đã chuyển và tên danh sách nhận. Đóng danh sách đang mở SHALL mở danh sách nhận Bookmark; khi không có Bookmark nào để chuyển, SHALL mở danh sách liền sau, hoặc liền trước nếu nó ở cuối. Đóng danh sách SHALL NOT xoá Bookmark nào và SHALL NOT hỏi xác nhận. Undo SHALL mở lại danh sách với tên và các Bookmark của nó. Danh sách duy nhất còn lại SHALL NOT đóng được.
 
 #### Scenario: Danh sách rỗng
 - **WHEN** người dùng chọn "Close list" trên một danh sách không có Bookmark

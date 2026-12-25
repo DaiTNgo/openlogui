@@ -21,7 +21,7 @@ pub enum LeftPanel {
 }
 
 /// What a tab shows when it is not a Log Space: Settings, a Log Format's
-/// editor, or a Device (by name). Each has its own tab after the Log Spaces'.
+/// editor, or a Device (by name). Each has its own tab, after the Log Spaces' until dragged.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Page {
     Settings,
@@ -31,6 +31,26 @@ pub enum Page {
     Command(String),
     /// A Compare tab of two Runs, by its id (`compare`).
     Compare(u64),
+}
+
+/// A tab of the user's in the tab bar: a Log Space's or a File View's (its Log Space and
+/// file part, as `TabRef` keys), or a page's.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum StripTab {
+    Log(u64, Option<usize>),
+    Page(Page),
+}
+
+impl StripTab {
+    /// This tab once file `gone` was taken out of the Log Space `space`: a File View of a file
+    /// after it follows it up, that of the file itself is none.
+    pub fn without_file(self, space: u64, gone: usize) -> Option<StripTab> {
+        match self {
+            StripTab::Log(s, Some(p)) if s == space && p == gone => None,
+            StripTab::Log(s, Some(p)) if s == space && p > gone => Some(StripTab::Log(s, Some(p - 1))),
+            t => Some(t),
+        }
+    }
 }
 
 impl Page {
@@ -76,6 +96,37 @@ pub fn close_page(w: Ws, p: &Page) {
     if w.page.with(|s| s.as_ref() == Some(p)) {
         w.page.set(None);
     }
+}
+
+/// What the tab of `old` shows is now called `new`: the tab keeps its place, and shows if it did.
+pub fn rename_page(w: Ws, old: &Page, new: Page) {
+    // Together: the order lets go of a tab that is not open (`shell::tab_order::install`).
+    batch(|| {
+        w.tab_order.update(|v| {
+            for t in v.iter_mut().filter(|t| matches!(t, StripTab::Page(p) if p == old)) {
+                *t = StripTab::Page(new.clone());
+            }
+        });
+        w.pages.update(|v| {
+            for p in v.iter_mut().filter(|p| *p == old) {
+                *p = new.clone();
+            }
+        });
+        if w.page.with_untracked(|p| p.as_ref() == Some(old)) {
+            w.page.set(Some(new));
+        }
+    });
+}
+
+/// Keeps `order` as the order of the user's tabs.
+pub fn set_tab_order(w: Ws, order: Vec<StripTab>) {
+    w.tab_order.set(order);
+}
+
+/// File `gone` was taken out of the Log Space `space`: its File Views keep their places in the
+/// order. In one `batch` with the change of `Ws::tabs`.
+pub fn tab_order_without_file(w: Ws, space: u64, gone: usize) {
+    w.tab_order.update(|v| *v = std::mem::take(v).into_iter().filter_map(|t| t.without_file(space, gone)).collect());
 }
 
 /// A panel of the right dock: one shows at a time, picked by the buttons of the dock's footer.

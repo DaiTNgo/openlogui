@@ -12,6 +12,8 @@ use super::layout::Layout;
 pub struct Bottom {
     /// Whether the Bottom View shows (written by `bottom/` only: others call `bottom::set_open`).
     pub(in crate::bottom) open: Signal<bool>,
+    /// The group asked for that is not there: a note at the Bottom View's edge says why.
+    pub(in crate::bottom) absent: Signal<Option<FpTab>>,
     pub(in crate::bottom) layout: Signal<Layout>,
     /// The columns and order of the layout, without its sizes and open
     /// groups: what is built from them is not built again while a splitter
@@ -70,6 +72,11 @@ pub struct Bottom {
 }
 
 impl Bottom {
+    /// See [`Bottom::absent`].
+    pub fn absent(self) -> Signal<Option<FpTab>> {
+        self.absent
+    }
+
     /// How far group `k`'s box is slid along the tab row while a drag there shows a new order.
     pub fn rail_dx_of(self, k: FpTab) -> f32 {
         self.rail_dx.with(|a| a[idx(k)])
@@ -194,6 +201,7 @@ impl Bottom {
             restoring: signal(false),
             otel_here: signal(false),
             open_asked: signal(0),
+            absent: signal(None),
             otel_widths: signal(crate::otel::traces::load_widths()),
             otel_filter: signal(crate::otel::ListFilter::default()),
             otel_sort: signal(crate::otel::SortBy::default()),

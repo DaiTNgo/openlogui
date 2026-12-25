@@ -90,6 +90,12 @@ fn shells(fake: &FakeRemote) -> usize {
     fake.shell_sizes.lock().unwrap().len()
 }
 
+/// Where `id` is in the window: left, top, right, bottom.
+fn frame(app: &Headless, id: &str) -> (f32, f32, f32, f32) {
+    let b = app.screen().layout(&format!("id:{id}")).unwrap().unwrap_or_else(|| panic!("{id} is not shown")).bounds;
+    (b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0)
+}
+
 /// New Shell in the Shell's right-click menu.
 fn new_shell(app: &mut Headless) {
     app.right_click("id:dev-shell").unwrap();
@@ -116,6 +122,8 @@ fn closing_the_tab_of_a_busy_shell_asks() {
         app.press(CLOSE).unwrap();
         until(&mut app, "asked", |a| shows(a, "id:dev-ending"));
         assert!(says(&app, "Close the tab of prod-2?") && says(&app, "make is running in its shell and will be cut."), "{:?}", texts(&app));
+        let (card, x) = (frame(&app, "dev-ending"), frame(&app, "close-tab-page-device-prod-2"));
+        assert!(card.1 >= x.3 && card.1 - x.3 < 16.0 && card.0 < x.2 && card.2 > x.0, "under the tab's ×: {card:?} {x:?}");
         settle(&mut app, 100);
         match keep {
             "press" => app.press("id:dev-ending-cancel").unwrap(),
@@ -152,6 +160,8 @@ fn disconnect_and_reconnect_in_the_states_menu_ask() {
     for (item, question) in [("id:dev-m-disconnect", "Disconnect prod-2?"), ("id:dev-m-reconnect", "Reconnect prod-2?")] {
         choose(&mut app, item);
         assert!(says(&app, question), "{:?}", texts(&app));
+        let (card, state) = (frame(&app, "dev-ending"), frame(&app, "dev-state"));
+        assert!(card.3 <= state.1 && state.1 - card.3 < 16.0 && card.0 < state.2, "above the state: {card:?} {state:?}");
         app.press("id:dev-ending-cancel").unwrap();
         until(&mut app, "kept", |a| !shows(a, "id:dev-ending"));
         assert!(fake.disconnected.lock().unwrap().is_empty(), "{item}");
@@ -191,6 +201,9 @@ fn a_new_shell_over_a_busy_one_asks() {
     new_shell(&mut app);
     until(&mut app, "asked", |a| shows(a, "id:dev-ending"));
     assert!(says(&app, "Start a new shell on prod-2?") && says(&app, "A command is running in its shell and will be cut."), "{:?}", texts(&app));
+    let (card, shell) = (frame(&app, "dev-ending"), frame(&app, "dev-shell"));
+    let middle = ((shell.0 + shell.2) / 2.0, (shell.1 + shell.3) / 2.0);
+    assert!((card.0 - middle.0).abs() < 24.0 && (card.1 - middle.1).abs() < 24.0, "at the pointer: {card:?} {middle:?}");
     app.press("id:dev-ending-cancel").unwrap();
     until(&mut app, "kept", |a| !shows(a, "id:dev-ending"));
     goes_on(&mut app, "still-here");

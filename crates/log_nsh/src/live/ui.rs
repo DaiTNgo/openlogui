@@ -552,7 +552,7 @@ pub fn state_text(info: &Info) -> (String, AdaptiveColor) {
 ///
 /// `remove_space` is what Remove Log Space does (the window's, `shell::close::remove_space`: it
 /// closes Compare tabs too), given by the caller.
-pub fn menu_items(w: Ws, t: Target, remove_space: fn(Ws, u64)) -> Option<Vec<Item>> {
+pub fn menu_items(w: Ws, t: Target, asks: crate::spaces::ask::Place, remove_space: fn(Ws, u64)) -> Option<Vec<Item>> {
     let id = match t {
         Target::Space(id) | Target::File(id, _) => id,
     };
@@ -748,7 +748,7 @@ pub fn menu_items(w: Ws, t: Target, remove_space: fn(Ws, u64)) -> Option<Vec<Ite
     }
     // Log Format ▸, as on a Static Log Space's rows: the Log Space's of several files, else the file's own.
     let formats = match (t, info.files.len() > 1) {
-        (Target::Space(id), true) => Some(crate::live::format_apply::space_format_items(w, id)),
+        (Target::Space(id), true) => Some(crate::live::format_apply::space_format_items(w, id, asks)),
         // A file of several: the format it reads alone with in this Log Space (ADR-0029).
         (Target::File(id, i), true) => Some(crate::live::format_apply::source_format_items(w, id, i)),
         _ => one.as_ref().map(|f| {
@@ -818,7 +818,7 @@ pub fn menu_items(w: Ws, t: Target, remove_space: fn(Ws, u64)) -> Option<Vec<Ite
         sub: None,
         label: "Rename…",
         sep,
-        run: Box::new(move || crate::spaces::ask::rename(w, rename_t)),
+        run: Box::new(move || crate::spaces::ask::rename(w, rename_t, asks)),
     });
     match t {
         Target::File(id, i) if info.files.len() > 1 => out.push(Item {

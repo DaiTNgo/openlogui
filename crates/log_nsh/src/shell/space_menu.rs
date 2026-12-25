@@ -3,15 +3,16 @@
 //! compare, live, devices and formats, so it is the window's; the actions it runs are the features'.
 
 use crate::spaces::actions::{Item, Target};
+use crate::spaces::ask::Place;
 use crate::ws::*;
 use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::geometry::{Point, Points};
 use nsh_core::prelude::*;
 
 /// The menu of `t`, in the order it shows: Compare… first on a Log
-/// Space's row (the Log Space is the left side of the picker).
-pub fn menu_items(w: Ws, t: Target) -> Vec<Item> {
-    let mut items = menu_items_of(w, t);
+/// Space's row (the Log Space is the left side of the picker). `asks`: where its questions show.
+pub fn menu_items(w: Ws, t: Target, asks: Place) -> Vec<Item> {
+    let mut items = menu_items_of(w, t, asks);
     if let Target::Space(id) = t {
         if let Some(first) = items.first_mut() {
             first.sep = true;
@@ -21,9 +22,9 @@ pub fn menu_items(w: Ws, t: Target) -> Vec<Item> {
     items
 }
 
-fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
+fn menu_items_of(w: Ws, t: Target, asks: Place) -> Vec<Item> {
     // A Live Log Space has its own: Follow other files…, Reconnect, Open Device, Download…
-    if let Some(items) = crate::live::ui::menu_items(w, t, crate::shell::close::remove_space) {
+    if let Some(items) = crate::live::ui::menu_items(w, t, asks, crate::shell::close::remove_space) {
         return items;
     }
     let mut out: Vec<Item> = Vec::new();
@@ -41,7 +42,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         out.extend(crate::live::ui::glob_items(w, id, crate::live::edit::globs(w, id)).into_iter().filter(|it| !it.label.starts_with("Edit")));
         if crate::spaces::show::name_of(w, id).is_some() {
             let sep = !out.is_empty();
-            out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, Target::Space(id))) });
+            out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, Target::Space(id), asks)) });
             out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) });
         }
         return out;
@@ -132,7 +133,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     }
     // Log Format ▸: a file's own (a Log Space of one file), a Log Space's of several files (ADR-0022) or what a file of one reads alone with (ADR-0029), picked from the list.
     let formats = match t {
-        Target::Space(id) if many => Some(crate::live::format_apply::space_format_items(w, id)),
+        Target::Space(id) if many => Some(crate::live::format_apply::space_format_items(w, id, asks)),
         // A file of a Log Space of several files: the format it reads alone with here (ADR-0029).
         Target::File(id, i) if many => sp.space.files.get(i).map(|_| crate::live::format_apply::source_format_items(w, id, i)),
         Target::File(_, i) => sp.space.files.get(i).map(|f| crate::live::format_apply::file_format_items(w, &f.path)),
@@ -155,7 +156,7 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
         Target::File(id, i) if many => Target::File(id, i),
         Target::Space(id) | Target::File(id, _) => Target::Space(id),
     };
-    out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, rename_t)) });
+    out.push(Item { sub: None, label: "Rename…", sep, run: Box::new(move || crate::spaces::ask::rename(w, rename_t, asks)) });
     match t {
         Target::File(id, i) if many => out.push(Item { sub: None, label: "Remove from Log Space", sep: false, run: Box::new(move || crate::spaces::actions::remove_file(w, id, i)) }),
         Target::Space(id) | Target::File(id, _) => out.push(Item { sub: None, label: "Remove Log Space", sep: false, run: Box::new(move || crate::shell::close::remove_space(w, id)) }),
@@ -163,10 +164,17 @@ fn menu_items_of(w: Ws, t: Target) -> Vec<Item> {
     out
 }
 
+/// What the Log Spaces menu's questions run (`live` is above `spaces`).
+pub(crate) const ASKS: crate::spaces::ask::Runs = crate::spaces::ask::Runs {
+    rename: crate::live::space_group::rename,
+    every: crate::live::format_apply::apply_every,
+    kept: crate::live::format_apply::every_kept,
+};
+
 /// [`menu_items`] as the items of a native menu.
-fn popup_items(w: Ws, t: Target) -> Vec<MenuItem> {
+fn popup_items(w: Ws, t: Target, asks: Place) -> Vec<MenuItem> {
     let mut items = Vec::new();
-    for it in menu_items(w, t) {
+    for it in menu_items(w, t, asks) {
         if it.sep {
             items.push(MenuItem::separator());
         }
@@ -180,17 +188,18 @@ fn popup_items(w: Ws, t: Target) -> Vec<MenuItem> {
     items
 }
 
-/// Shows the menu of `t` at the pointer.
+/// Shows the menu of `t`, a row of the sidebar, at the pointer: the row asks.
 pub fn popup_actions(w: Ws, t: Target) {
-    let items = popup_items(w, t);
+    let items = popup_items(w, t, Place::Row);
     if !items.is_empty() {
         let _ = popup_menu(items);
     }
 }
 
-/// Shows the menu of `t` at `at` (the window's coordinates); ends once it closes.
+/// Shows the menu of `t` at `at` (the window's coordinates); ends once it closes. It asks in a dialog:
+/// the row may be out of sight (the left dock closed).
 pub async fn popup_actions_at(w: Ws, t: Target, at: Point<Points>) {
-    let items = popup_items(w, t);
+    let items = popup_items(w, t, Place::Window);
     if !items.is_empty() {
         popup_menu_at(items, at).await;
     }
