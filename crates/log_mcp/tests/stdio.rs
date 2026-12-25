@@ -196,6 +196,28 @@ fn count_by_one_and_two_adds_up() {
     assert!(trace.starts_with("1 rows counted"), "{trace}");
 }
 
+/// The first `cells` cells of each line of the table in `answer`, its header left out.
+fn groups(answer: &str, header: &str, cells: usize) -> Vec<String> {
+    answer.lines().skip_while(|l| !l.starts_with(header)).skip(1).map(|l| l.split('\t').take(cells).collect::<Vec<_>>().join(" ")).collect()
+}
+
+/// The app's `rows.count` gives the same for the same file: `rows_are_counted_by_group` in
+/// `crates/log_nsh/tests/mcp_otel/mcp_agent_group.rs`. Change both.
+#[test]
+fn count_says_the_same_as_the_app() {
+    let mut s = Server::start();
+    let path = s.file("svc.log", LOG);
+    let log = s.open(json!({ "paths": [path] }));
+    let v = s.ok("count", json!({ "log": log, "by": ["level", "module"] }));
+    assert_eq!(groups(&v, "level\t", 3), ["INFO DB 2", "ERROR API 1", "ERROR DB 1", "INFO API 1", "WARN API 1"], "{v}");
+    let v = s.ok("count", json!({ "log": log, "by": ["1m"] }));
+    assert_eq!(groups(&v, "time\t", 2), ["2026-12-08 10:00 4", "2026-12-08 10:01 2"], "{v}");
+    let v = s.ok("count", json!({ "log": log, "by": ["module"], "where": { "level": { "show": ["ERROR"] } } }));
+    assert_eq!(groups(&v, "module\t", 2), ["API 1", "DB 1"], "{v}");
+    let v = s.ok("count", json!({ "log": log, "by": ["module"], "query": "Pool.run || slow" }));
+    assert_eq!(groups(&v, "module\t", 2), ["API 1", "DB 1"], "{v}");
+}
+
 #[test]
 fn a_template_given_in_the_call() {
     let mut s = Server::start();

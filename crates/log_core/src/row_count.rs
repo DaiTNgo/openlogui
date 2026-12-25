@@ -174,6 +174,11 @@ pub struct Table {
 }
 
 impl Counter {
+    /// A counter by what a caller names (see [`parse_by`]).
+    pub fn parse(by: &[String], fields: &[String]) -> Result<Counter, String> {
+        Counter::new(by.iter().map(|b| parse_by(b, fields)).collect::<Result<_, _>>()?)
+    }
+
     /// At most two; two `Every` are refused.
     pub fn new(by: Vec<By>) -> Result<Counter, String> {
         if by.len() > 2 {

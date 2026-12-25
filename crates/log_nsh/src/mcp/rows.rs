@@ -16,9 +16,8 @@ use crate::mcp::bridge::WsHandle;
 use crate::mcp::space::find_space;
 use crate::mcp::target::{Who, enter, resolve};
 use crate::ws::ViewId;
-use log_core::filter::FilterPass;
 use log_core::row_set::RowSet;
-use log_core::row_text::{self, COLUMNS, Fold, Format, Options};
+use log_core::row_text::{self, Fold, Format, Options};
 use crate::search::{self, Compiled};
 use crate::spaces::timeline::Space;
 use serde_json::{Map, Value, json};
@@ -191,16 +190,7 @@ async fn take(ui: &WsHandle, space: Option<u64>, target: Option<String>, group: 
         let sp = v.file.get_untracked().ok_or("This tab has no lines yet: its Log Space is still being read")?;
         let at = Where { space: sp.id, view: Some(on.view) };
         let key = sp.key();
-        let pass = if filtered {
-            let pass = v.passing.with_untracked(|p| p.as_ref().filter(|p| p.space == key).map(|p| p.rows.clone()));
-            match pass {
-                Some(FilterPass::All { .. }) => None,
-                Some(FilterPass::Rows(r)) => Some(r),
-                None => return Err("The rows passing this View's Filter are still being worked out: call again in a moment".into()),
-            }
-        } else {
-            None
-        };
+        let pass = if filtered { v.passing_rows(key)? } else { None };
         if !searched {
             return Ok((sp.space, pass, at));
         }
@@ -282,20 +272,9 @@ impl Shape {
 
     /// The columns checked against those `space` has (blocking).
     fn check(&mut self, space: &Space) -> Result<(), String> {
-        self.columns = row_text::check_columns(&self.columns, &fields_of(space))?;
+        self.columns = row_text::check_columns(&self.columns, &space.field_names())?;
         Ok(())
     }
-}
-
-/// The columns of `space` beyond the fixed ones: its Log Format's and the
-/// Detected Fields (blocking).
-fn fields_of(space: &Space) -> Vec<String> {
-    let mut fields = space.reading.fields.clone();
-    fields.extend(space.with_rows(|_, index| index.columns_in_use().map(|c| c.key.clone()).collect::<Vec<_>>()));
-    // `timestamp` is the column `time`.
-    let mut seen = std::collections::HashSet::new();
-    fields.retain(|f| f != "timestamp" && !COLUMNS.contains(&f.as_str()) && seen.insert(f.clone()));
-    fields
 }
 
 /// The numbers of rows `from..from + count` (count cut to [`MAX_COUNT`]) and

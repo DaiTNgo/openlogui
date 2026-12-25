@@ -1,13 +1,24 @@
 //! The cells of rows for a chosen list of columns, as text (`row_text` writes them out).
 
 use super::space::Space;
-use crate::row_text::OutRow;
+use crate::row_text::{COLUMNS, OutRow};
 use std::collections::HashSet;
 
 /// The most rows of one block (a Parent Line and its Continuation Lines) read together.
 const BLOCK_MAX: usize = 500;
 
 impl Space {
+    /// The columns beyond the fixed ones: the Log Format's and the Detected
+    /// Fields (blocking).
+    pub fn field_names(&self) -> Vec<String> {
+        let mut fields = self.reading.fields.clone();
+        fields.extend(self.with_rows(|_, index| index.columns_in_use().map(|c| c.key.clone()).collect::<Vec<_>>()));
+        // `timestamp` is the column `time`.
+        let mut seen = HashSet::new();
+        fields.retain(|f| f != "timestamp" && !COLUMNS.contains(&f.as_str()) && seen.insert(f.clone()));
+        fields
+    }
+
     /// The cells of `rows` for `columns` (names as `row_text::check_columns` gives them), and with
     /// `with_block` the Continuation Lines of a Parent Line (stored text), each row once.
     ///
