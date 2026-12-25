@@ -302,6 +302,12 @@ pub async fn run_command(view: Option<u32>, id: &str, args: serde_json::Value) -
     .await
 }
 
+/// The tool `get_state` with `args`, as a client sends them.
+pub async fn get_state(args: serde_json::Value) -> Result<serde_json::Value, String> {
+    let a = serde_json::from_value(args).map_err(|e| e.to_string())?;
+    super::get_state::get_state(&handle(), a, &super::target::Who::default()).await
+}
+
 // ----- Commands with args on a View (tests/view_commands.rs, task 5.11) ------
 
 /// One column of a View's Filter: its key, the Filter Values it shows and

@@ -140,6 +140,7 @@ highlight_template.pick <- highlight/panel.rs: format!("{}{}", if star { "★ " 
 highlight_template.only_here <- highlight/panel.rs: "Only this Log Space"
 highlight_template.save_as <- highlight/panel.rs: "Save as new template…"
 highlight_template.rename highlight_template.set_default highlight_template.delete <- highlight/panel.rs: format!("Manage templates of {name}…")
+# Copy all, Paste and Paste and replace all are also get_view_settings and apply_view_settings (`parts` highlights, `mode` add or replace).
 view_settings.copy_highlights <- highlight/panel.rs: "Copy all"
 highlight.add_rule <- highlight/panel.rs: "Paste"
 highlight.remove_rule highlight.add_rule <- highlight/panel.rs: "Paste and replace all"

@@ -76,7 +76,7 @@ mod install;
 pub(crate) mod cmds;
 
 pub use state::{FileInfo, Info, Live, limits, shown, devices_of, follows_on, follow_into, device_states_of, device_waits, lost_devices, followed_files_on, is_live, waits_to_reconnect, can_reconnect, SidebarInfo, sidebar, spaces};
-pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, device_of_row};
+pub(crate) use state::{stops, apply_scope, drop_outside, scope_counts, waiting_by_file, device_of_row};
 use state::{lock, SPACES, BUSY, shared, with_space, sign_ins, read_space};
 pub use follow::{follow, follow_since, follow_local};
 pub(crate) use follow::{follow_with};
