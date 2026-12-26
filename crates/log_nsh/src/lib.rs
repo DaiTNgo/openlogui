@@ -16,8 +16,8 @@
 //! Each folder's `mod.rs` says what belongs there. `App` below is the root component.
 
 /// The app's name: the window's title (`main.rs`: the Dock, the window
-/// list). It is the display name only: the crate, the binary and `name` in
-/// `nsh.json` stay `log_nsh`.
+/// list), and `name` in `nsh.json` (the packaged app). The crate and its
+/// binary stay `log_nsh`.
 pub const APP_NAME: &str = "openlogui";
 
 // L4
