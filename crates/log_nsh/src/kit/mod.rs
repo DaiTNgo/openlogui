@@ -87,7 +87,7 @@ pub(crate) use bar_tier::{BarTier, FILES_WORDS_MIN_W, FILES_WORDS_WITH_WIFI_MIN_
 pub(crate) use status_frame::status_frame;
 pub(crate) use sizes::{DIALOG_MAX_H, FIELD_BAR_H, LIST_H, OVERLAY_TOP, alpha, font, no_ground, size, soft_ground, sp};
 pub use text::{Span, level_color, spans_of};
-pub(crate) use text::{cap, colored, cut_middle, keyed, log_mono, mono, on_count, shortcut_in, shortcut_label, stroke_keys, stroke_of, token_color, ui, with_key};
+pub(crate) use text::{SelectableArea, cap, colored, cut_middle, keyed, log_mono, mono, on_count, selectable_area, shortcut_in, shortcut_label, stroke_keys, stroke_of, token_color, ui, with_key};
 // Explicit: nsh_core's prelude has a `key_label` of its own.
 pub use text::key_label;
 

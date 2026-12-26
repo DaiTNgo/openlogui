@@ -6,6 +6,7 @@
 
 use crate::settings::font_picker::{self, Family, Group};
 use log_core::files::archives::{self, Known};
+use log_core::local_path::plain;
 use log_core::prefs::{DATA_FONT, MCP_PORT};
 use crate::ws::Ws;
 use serde_json::{Value, json};
@@ -131,7 +132,7 @@ fn unpacked(known: &[Known]) -> Value {
         .take(ARCHIVES)
         .map(|k| {
             let there: Vec<u64> = k.files.iter().filter_map(|f| std::fs::metadata(f).ok()).filter(|m| m.is_file()).map(|m| m.len()).collect();
-            json!({ "archive": k.archive.display().to_string(), "folder": k.folder.display().to_string(), "files": there.len(), "gone": k.files.len() - there.len(), "bytes": there.iter().sum::<u64>() })
+            json!({ "archive": plain(&k.archive.to_string_lossy()), "folder": plain(&k.folder.to_string_lossy()), "files": there.len(), "gone": k.files.len() - there.len(), "bytes": there.iter().sum::<u64>() })
         })
         .collect();
     json!({ "archives": known.len(), "list": list })
@@ -181,6 +182,8 @@ mod tests {
         let v = unpacked(&vec![k; ARCHIVES + 1]);
         assert_eq!(v["archives"], json!(ARCHIVES + 1));
         assert_eq!(v["list"].as_array().unwrap().len(), ARCHIVES);
+        let on_windows = Known { archive: r"\\?\C:\logs\bundle.zip".into(), folder: r"C:\logs\bundle".into(), files: vec![] };
+        assert_eq!(unpacked(&[on_windows])["list"][0]["archive"], json!(r"C:\logs\bundle.zip"));
         assert_eq!(v["list"][0], json!({ "archive": "/x/bundle.zip", "folder": dir.display().to_string(), "files": 1, "gone": 1, "bytes": 3 }));
         let _ = std::fs::remove_dir_all(&dir);
     }

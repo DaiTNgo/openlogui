@@ -25,6 +25,24 @@ pub(crate) fn ui(s: impl IntoReactive<SharedString>) -> Text {
     text(s).font_family(sans()).text_xs().whitespace_nowrap()
 }
 
+/// The view that is the selectable area of one text ([`selectable_area`]).
+#[cfg(target_os = "windows")]
+pub(crate) type SelectableArea = View;
+#[cfg(not(target_os = "windows"))]
+pub(crate) type SelectableArea = Text;
+
+/// What to call `.selectable(true)` on to select in `t` alone. The text itself, so a log row has no view more; but
+/// on Windows a view around it: nsh 0.11 looks for an area's texts among its children there
+/// (`selectable_view.rs`, `Texts::of`), so a text that is its own area has nothing to select.
+#[cfg(target_os = "windows")]
+pub(crate) fn selectable_area(t: Text) -> SelectableArea {
+    view().flex_none().child(t)
+}
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn selectable_area(t: Text) -> SelectableArea {
+    t
+}
+
 /// `s` as it is, or cut in the middle with `…` so that it holds `max` characters: for a name inside a
 /// sentence or a label, where the text's own ellipsis cannot reach.
 pub(crate) fn cut_middle(s: &str, max: usize) -> String {

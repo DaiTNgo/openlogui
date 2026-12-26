@@ -80,3 +80,18 @@ Looked at and left as is:
   whole Job Object goes and a new shell starts in the same folder, so its variables are lost. The app says so.
 - Selection by Ctrl-click, Shift + wheel, the menu on selected text, live tail's file identity, the SSH agent
   and ProxyCommand each have a Windows branch that reads right.
+
+## Second look at Windows (review 2026-12-26)
+
+Read in the source, log_nsh, log_core, log_mcp and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 21–23. 22 and 23 are built; 21 is open.
+Two bugs the user met on Windows came first: text could not be selected in a log cell (nsh's Windows
+`selectable_view.rs` finds only the texts inside a selectable view, not the view itself: `kit::selectable_area`),
+and the ⋯ menu of a Log Space closed at once (`kit::overlay::native_menu`, in main since 2026-12-25).
+
+Looked at and left as is:
+- The menus still opened with `popup_menu` (Keymap, Plugins, the Log Format editor, the SSH key picker): their
+  buttons do not depend on hover, so opening the menu does not remove them.
+- The secondary click on selectable text takes the same rule on Windows as on macOS (`context_menu_target`).
+- Reading a file while it is written or rotated, its identity, free disk space, starting the browser, ending the
+  shell's processes: each has a Windows branch that reads right.
+- The compiled plugin's cache file is named by its content, so one in use is not written over.

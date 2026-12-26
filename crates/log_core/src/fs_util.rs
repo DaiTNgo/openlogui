@@ -75,7 +75,14 @@ fn write_whole<E: From<io::Error>>(
     if sync {
         temp.as_file().sync_all()?;
     }
-    temp.persist(path).map_err(|e| E::from(e.error))?;
+    let mut held = Some(temp);
+    crate::rename::while_held(|| match held.take().expect("put back by a refusal").persist(path) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            held = Some(e.file);
+            Err(e.error)
+        }
+    })?;
     Ok(())
 }
 

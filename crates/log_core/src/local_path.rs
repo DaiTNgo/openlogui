@@ -73,3 +73,35 @@ pub(crate) fn is_absolute(path: &str, style: PathStyle) -> bool {
         }
     }
 }
+
+/// `path` without the `\\?\` that `std::fs::canonicalize` puts before it on
+/// Windows: `\\?\C:\x` is `C:\x`, `\\?\UNC\srv\share` is `\\srv\share`. For
+/// what is shown or typed; a path with no plainer form (`\\?\Volume{…}`), and
+/// any other, stays as it is.
+pub fn plain(path: &str) -> std::borrow::Cow<'_, str> {
+    let Some(rest) = path.strip_prefix(r"\\?\") else { return path.into() };
+    if let Some(share) = rest.strip_prefix(r"UNC\") {
+        return format!(r"\\{share}").into();
+    }
+    let b = rest.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\' { rest.into() } else { path.into() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_canonical_windows_path_is_made_plain() {
+        assert_eq!(plain(r"\\?\C:\logs\app.log"), r"C:\logs\app.log");
+        assert_eq!(plain(r"\\?\C:\"), r"C:\");
+        assert_eq!(plain(r"\\?\UNC\server\share\logs"), r"\\server\share\logs");
+    }
+
+    #[test]
+    fn any_other_path_stays_as_it_is() {
+        for p in [r"C:\logs", r"\\server\share", r"\\?\Volume{1234}\logs", r"\\?\C:", "/var/log", ""] {
+            assert_eq!(plain(p), p);
+        }
+    }
+}
