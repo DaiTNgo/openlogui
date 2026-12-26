@@ -1,6 +1,6 @@
 # A tab in a window of its own
 
-Status: ready-for-agent
+Status: done
 Found: 2026-12-26, asked for by the user; the source read at 78e7ff07. Nothing was run or measured.
 
 ## What is missing

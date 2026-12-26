@@ -154,6 +154,8 @@ fn adb_over_wifi() {
     app.press("id:dev-pixel").unwrap();
     app.press("id:dev-pixel").unwrap();
     until(&mut app, "connected over USB", |a| shows(a, "id:dev-files-panel") && shows(a, "id:dev-wifi"));
+    let all = ["dev-upload", "dev-download", "dev-mkdir", "dev-delete", "dev-install", "dev-bugreport", "dev-wifi", "dev-hidden", "dev-refresh"];
+    crate::device_window::toolbar_is_whole(&app, "id:", &all);
     app.press("id:dev-wifi").unwrap();
     until(&mut app, "the result", |a| has_part(a, "pixel is now on Wi-Fi at 192.168.1.20:5555. You can unplug it. This channel is not encrypted, and the phone stops listening when it restarts: Switch to Wi-Fi again then."));
     let moved = Store::load().devices().into_iter().find(|d| d.name == "pixel").unwrap();

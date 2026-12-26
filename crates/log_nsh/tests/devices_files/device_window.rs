@@ -48,6 +48,20 @@ fn width(app: &Headless, sel: &str) -> f32 {
     app.screen().layout(sel).unwrap().unwrap_or_else(|| panic!("no {sel}")).bounds.size.width.0
 }
 
+/// Every button of Files' toolbar (`ids`) is there, inside the toolbar and in one row.
+pub fn toolbar_is_whole(app: &Headless, of: &str, ids: &[&str]) {
+    let at = |id: &str| app.screen().layout(&format!("{of}{id}")).unwrap().unwrap_or_else(|| panic!("no {id}")).bounds;
+    let bar = at("dev-files-toolbar");
+    let (left, right) = (bar.origin.x.0, bar.origin.x.0 + bar.size.width.0);
+    let mut last = left;
+    for id in ids {
+        let b = at(id);
+        assert!(b.origin.x.0 >= last - 0.5 && b.origin.x.0 + b.size.width.0 <= right + 0.5, "{id} in {} pt: {b:?}, the bar ends at {right}", bar.size.width.0);
+        assert!(b.size.width.0 >= 23.5, "{id} is not squeezed: {b:?}");
+        last = b.origin.x.0 + b.size.width.0;
+    }
+}
+
 /// The menu of the state in the window's status bar.
 fn state_menu(app: &mut Headless, item: &str) {
     app.press(&within("dev-state")).unwrap();
