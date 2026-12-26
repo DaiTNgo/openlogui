@@ -16,7 +16,7 @@ cargo run --release -- file.log    # as shipped: thin LTO (dev builds optimize t
 nsh check                          # cargo check of the crate and its tests
 nsh test                           # unit tests and the six binaries in tests/ (nsh-testing, headless)
 cargo test --test views smoke      # only the smoke test (a module of the `views` binary)
-nsh package --target macos         # (not run for this crate yet)
+../../scripts/package-macos.sh     # openlogui.app; plain `nsh package` fails on `rsa` (see the script)
 ```
 
 `nsh` is the CLI (`nsh --version`: 0.11.0). Keep the `nsh-*` crates in `Cargo.toml` at its version.

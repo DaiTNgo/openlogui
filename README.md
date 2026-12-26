@@ -118,5 +118,6 @@ machine, and much more where each worktree has its own `crates/log_nsh/target`.
 
 ## Status
 
-Early. Not packaged yet; build from source. The app is called openlogui, but its crate, folder
-and binary still use the old working name `log_nsh` (and the engine `log_core`).
+Early. No download yet; build from source, or package the macOS app with
+`scripts/package-macos.sh`. The app is called openlogui, but its crate, folder and binary still
+use the old working name `log_nsh` (and the engine `log_core`).
