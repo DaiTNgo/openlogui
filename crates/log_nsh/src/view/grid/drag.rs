@@ -3,6 +3,7 @@
 //! meanwhile (the wheel, or by itself with the pointer near or past its top or bottom edge).
 
 use super::gutter::Gutter;
+use super::held_mouse::held_y;
 use super::list::ListKind;
 use crate::kit::*;
 use crate::marks::GutterDrag;
@@ -20,7 +21,7 @@ const TICK: Duration = Duration::from_millis(16);
 /// modifier (not `plain`) no drag starts: the press is a range or one line more.
 pub(super) fn start(g: Gutter, at: usize, y: f32, plain: bool) {
     let id = g.drag.get_untracked().map_or(0, |d| d.id + 1);
-    g.drag.set(plain.then_some(GutterDrag { id, y0: y, y, held: true, moved: false }));
+    g.drag.set(plain.then_some(GutterDrag { id, y0: y, y, held: true, moved: false, asks: false }));
     if plain {
         g.anchor.set(Some(at));
     }
@@ -36,7 +37,12 @@ pub(super) fn touch(w: Ws, kind: ListKind, row_h: f32, e: &TouchEvent) {
             spawn(follow(w, kind, row_h, d.id));
         }
         TouchPhase::Move => g.drag.set(Some(GutterDrag { y, ..d })),
-        TouchPhase::End | TouchPhase::Cancel => g.drag.set(Some(GutterDrag { y, held: false, ..d })),
+        TouchPhase::End => g.drag.set(Some(GutterDrag { y, held: false, ..d })),
+        // The row it began in may only have scrolled away (`held_mouse`): then it goes on.
+        TouchPhase::Cancel => {
+            let still = held_y();
+            g.drag.set(Some(GutterDrag { y: still.unwrap_or(y), held: still.is_some(), asks: still.is_some(), ..d }));
+        }
     }
 }
 
@@ -50,6 +56,11 @@ async fn follow(w: Ws, kind: ListKind, row_h: f32, id: u64) {
     let mut last = None;
     loop {
         let (Some(frame), Some(top)) = (list.measure().await, list.measure_scroll_position().await) else { break };
+        // No touch says where the pointer is any more, nor that the button is up.
+        if let Some(d) = g.drag.get_untracked().filter(|d| d.id == id && d.held && d.asks) {
+            let still = held_y();
+            g.drag.set(Some(GutterDrag { y: still.unwrap_or(d.y), held: still.is_some(), ..d }));
+        }
         // Read after the measures: the newest place of the pointer.
         let Some(d) = g.drag.get_untracked().filter(|d| d.id == id) else { return };
         let (len, Some(from)) = (g.len(w), g.anchor.get_untracked()) else { break };

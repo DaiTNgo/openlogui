@@ -83,7 +83,7 @@ Looked at and left as is:
 
 ## Second look at Windows (review 2026-12-26)
 
-Read in the source, log_nsh, log_core, log_mcp and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 21–23. All are built.
+Read in the source, log_nsh, log_core, log_mcp and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 21–25. All are built.
 Two bugs the user met on Windows came first: text could not be selected in a log cell (nsh's Windows
 `selectable_view.rs` finds only the texts inside a selectable view, not the view itself: `kit::selectable_area`),
 and the ⋯ menu of a Log Space closed at once (`kit::overlay::native_menu`, in main since 2026-12-25).
@@ -95,3 +95,7 @@ Looked at and left as is:
 - Reading a file while it is written or rotated, its identity, free disk space, starting the browser, ending the
   shell's processes: each has a Windows branch that reads right.
 - The compiled plugin's cache file is named by its content, so one in use is not written over.
+- Drags: the Column Resize Handle and the splitters (docks, Bottom View, its columns) stay in the tree while held,
+  so nothing cancels them; groups of the Bottom View, spaces, files and Highlight Rules use nsh-core's drag and drop, the same
+  code on every OS; Bookmark cards move by mouse-enter, which Windows still sends while a button is held.
+  Windows has no closed hand: a dragged tab shows the four arrows.

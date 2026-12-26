@@ -222,6 +222,10 @@ fn a_tab_shows_one_sign() {
     fake.grow(APP, &(line(12, "ERROR") + &line(13, "INFO") + &line(14, "ERROR")));
     until(&mut app, "2 new ERRORs", |a| shows(a, &format!("id:tab-errors-{p2}")) && shows(a, "label:prod-2 — on Watch · 2 new ERRORs"));
     assert!(has(&app, "2"), "the count: {:?}", texts(&app));
+    // The slot, which stays while the count changes, says the tooltip.
+    app.hover(&format!("id:tab-sign-{p2}")).unwrap();
+    until(&mut app, "the sign's tooltip", |a| has(a, "On Watch — reads while another tab is shown · 2 new ERRORs"));
+    app.hover("id:status").or_else(|_| app.hover("id:grid")).unwrap();
     // A whole round: still no New Lines Sign.
     settle(&mut app, 5500);
     assert!(!new_lines(&app, p2), "Watch beats New Lines");
