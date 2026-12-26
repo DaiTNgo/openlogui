@@ -38,7 +38,7 @@ fn the_buttons_say_the_shortcut_of_their_command() {
     let path = root.join("api.log");
     std::fs::write(&path, LOG).unwrap();
     // The user's own key for Settings.
-    std::fs::write(root.join("cfg/keymap.json"), r#"{"shortcuts":{"app.settings":["cmd-alt-j"]}}"#).unwrap();
+    std::fs::write(root.join("cfg/keymap.json"), r#"{"shortcuts":{"app.settings":["cmd-alt-j"],"focus_pane.toggle_search_highlight":["cmd-alt-y"]}}"#).unwrap();
     // SAFETY: set before the engine starts, under `serial()`.
     unsafe { std::env::set_var("LOG_NSH_CONFIG_DIR", root.join("cfg")) };
     log_nsh::set_open_path(Some(path));
@@ -58,6 +58,12 @@ fn the_buttons_say_the_shortcut_of_their_command() {
     // The counts, the title bar, Search.
     tooltip_says(&mut app, "errors", "Errors  F8 — go to the next one");
     tooltip_says(&mut app, "settings", "Settings  ⌥⌘J");
+    // A setting's switch outside Settings: its key, then what it does.
+    app.press_key("mod+j").unwrap();
+    settle(&mut app, 300);
+    app.hover("id:fp-search-highlight").unwrap();
+    settle(&mut app, 900);
+    assert!(texts(&app).iter().any(|t| t.starts_with("Search Highlight  ⌥⌘Y — ") && t.ends_with("Applies to all Log Spaces.")), "{:?}", texts(&app));
     // The arrows show once there is something to step through.
     app.press_key("mod+f").unwrap();
     settle(&mut app, 300);

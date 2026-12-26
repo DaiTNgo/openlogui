@@ -162,11 +162,13 @@ fn row(w: Ws, d: Device, rf: &crate::kit::row_focus::RowFocus<String>) -> View {
             Conn::Off if !error.is_empty() => format!("{} · {error}", d.full()),
             Conn::Off => d.full(),
         };
+        let tip = format!("{tip}\nClick: Settings · Double-click: connect");
         let row = list_row(format!("dev-look-{}", d.name))
             .appearance(RowAppearance::Sidebar)
             .selected(on)
             .face()
-            .label(format!("{tip}\nClick: Settings · Double-click: connect"))
+            .label(tip.clone())
+            .tooltip(crate::kit::overlay::tip_wrapped(tip))
             .child(
                 view()
                     .relative()

@@ -96,7 +96,7 @@ fn find_bar(w: Ws) -> View {
                 .flex_shrink_0(),
         )
         // Search Highlight (Settings › Log view): whether Search's Matches are painted in the Bottom View.
-        .child(crate::settings::setting_control(w, search_highlight_def(), Lucide::Highlighter, "fp-search-highlight"))
+        .child(crate::settings::setting_control(w, search_highlight_def(), log_core::keymap::Command::ToggleSearchHighlight, Lucide::Highlighter, "fp-search-highlight"))
 }
 
 /// The Find field: Search's field (`view_bar::query_field`) bound to the open

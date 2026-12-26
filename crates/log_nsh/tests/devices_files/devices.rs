@@ -130,6 +130,10 @@ fn devices_dock_and_device_tab() {
     app.clear("id:dev-filter").unwrap();
     settle(&mut app, 150);
 
+    // ---- The pointer on a row says its address, and what a press does.
+    app.hover("id:dev-look-prod-2").unwrap();
+    until(&mut app, "the row's tooltip", |a| texts(a).iter().any(|t| t.contains("Click: Settings · Double-click: connect")));
+
     // ---- A click opens the Device's tab on its Settings: nothing connects.
     assert!(shows(&app, "id:statusbar"));
     app.press("id:dev-prod-2").unwrap();
