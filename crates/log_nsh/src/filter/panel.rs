@@ -69,7 +69,6 @@ pub(crate) fn filter_panel(w: Ws, merged: Memo<bool>, up: Up) -> View {
         let paused = fh.paused();
         ibtn(if paused { Lucide::Play } else { Lucide::Pause }, if paused { "Resume Filter" } else { "Pause Filter — every line goes to the Bottom View, conditions are kept" }, "filter-pause")
             .checked(paused)
-            .no_tip()
             .on_press(move || fh.set_paused(!fh.paused()))
             .ml_1()
     });
@@ -143,7 +142,7 @@ pub(crate) fn pattern_card(prefix: &str, remove_label: &'static str, patterns: V
                         .min_w(px(0.0))
                         .child(mono(text).text_xs().text_color(theme().muted_foreground).flex_none()),
                 )
-                .child(remove_btn(remove_label, format!("{prefix}-pattern-remove-{i}")).on_press(move || remove(&p))),
+                .child(remove_btn(remove_label, format!("{prefix}-pattern-remove-{i}")).tip(remove_label).on_press(move || remove(&p))),
         );
     }
     view().test_id(&format!("{prefix}-patterns")).child(cap("Patterns").in_dock()).child(card)

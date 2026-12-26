@@ -255,6 +255,9 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     assert!(bar_says(&app, "5 lines"), "{:?}", texts(&app));
 
     // Paused: the head says "paused", every line passes; Resume.
+    app.hover("id:filter-pause").unwrap();
+    settle(&mut app, 900);
+    assert!(texts(&app).iter().any(|t| t.starts_with("Pause Filter — ")), "its tooltip: {:?}", texts(&app));
     app.press("id:filter-pause").unwrap();
     until_paused(&mut app);
     app.press("id:filter-pause").unwrap();

@@ -276,6 +276,8 @@ fn lines_above_are_saved_with_it() {
     let three = taken(&app);
     assert_eq!(three.len(), 3);
     // uptime is left out.
+    app.hover(&format!("id:term-save-out-{}", three[2])).unwrap();
+    until(&mut app, "a × given a tip shows it", |a| texts(a).iter().any(|t| t == "Leave this line out"));
     app.press(&format!("id:term-save-out-{}", three[2])).unwrap();
     until(&mut app, "left out", |a| taken(a) == three[..2]);
 

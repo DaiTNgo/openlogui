@@ -106,6 +106,8 @@ fn compare_two_runs_of_a_log() {
     let card = &all[all.iter().position(|t| t == "Compare Runs").unwrap()..];
     assert_eq!(card.iter().filter(|t| *t == "ERROR").count(), 2, "one mark in each list: {all:?}");
 
+    app.hover("id:compare-open").unwrap();
+    until(&mut app, "its key in the tooltip", |a| texts(a).iter().any(|t| t == "Compare  ⌘↩"));
     app.press("id:compare-open").unwrap();
     until(&mut app, "the Compare tab", |a| shows(a, "id:compare-summary"));
     // The tab sits after the Log Space's, named by the two Runs (the defaults: #2 and #3).

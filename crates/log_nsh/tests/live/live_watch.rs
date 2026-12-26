@@ -144,6 +144,8 @@ fn watch_and_the_warm_tab_budget() {
         std::env::set_var("LOG_NSH_DOWNLOAD_DIR", root.join("downloads"));
     }
     seed(&root);
+    // The user's own Shortcut for Watch, which has none by default.
+    std::fs::write(root.join("cfg/keymap.json"), r#"{"shortcuts":{"live.watch":["cmd-alt-w"]}}"#).unwrap();
     let fake = FakeRemote::new();
     const APP: &str = "/var/log/api/app.log";
     const DB: &str = "/var/log/db/db.log";
@@ -203,12 +205,15 @@ fn watch_and_the_warm_tab_budget() {
 
     // ---- Watch from the status bar, up to 3; a fourth is refused with a note.
     assert!(shows(&app, "id:live-watch"), "{:?}", texts(&app));
+    app.hover("id:live-watch").unwrap();
+    until(&mut app, "Watch says what it does", |a| texts(a).iter().any(|t| t.starts_with("Watch  ") && t.contains("W — keep reading this tab")));
     app.press("id:live-watch").unwrap();
     settle(&mut app, 150);
     assert_eq!(watch_item(&mut app, b), Some(true));
     choose(&mut app, a);
     let c = follow_prod3(&mut app, C, "1 lines");
-    app.press("id:live-watch").unwrap();
+    // The user's own Shortcut does what the button does.
+    app.press_key("mod+alt+w").unwrap();
     settle(&mut app, 150);
     choose(&mut app, a);
     let d = follow_prod3(&mut app, D, "4 lines");

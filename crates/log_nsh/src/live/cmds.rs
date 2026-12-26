@@ -42,11 +42,11 @@ pub fn register(w: Ws) {
     use crate::command::Command;
     use log_core::keymap::Command as K;
     w.palette.add(Command { keymap: Some(K::TogglePause), log_only: true, on: Some(is_paused), ..Command::view("live.pause", "Live", "Pause / Resume", pause_cmd) });
-    w.palette.add(Command { log_only: true, ..Command::view("live.clear", "Live", "Clear", clear_cmd) });
+    w.palette.add(Command { keymap: Some(K::ClearLive), log_only: true, ..Command::view("live.clear", "Live", "Clear", clear_cmd) });
     w.palette.add(Command { log_only: true, args: LOAD_MORE_ARGS, ..Command::view("live.load_more", "Live", "Load more", load_more_cmd) });
     w.palette.add(Command { keymap: Some(K::ToggleFollow), log_only: true, ..Command::window("live.follow", "Live", "Follow newest lines", follow_end) });
     w.palette.add(Command { log_only: true, asks: true, args: FOLLOW_OTHER_ARGS, ..Command::view("live.follow_other", "Live", "Follow other files…", follow_other_cmd) });
-    w.palette.add(Command { log_only: true, on: Some(watch::shown_watched), args: WATCH_ARGS, ..Command::view("live.watch", "Live", "Watch", watch_cmd) });
+    w.palette.add(Command { keymap: Some(K::ToggleWatch), log_only: true, on: Some(watch::shown_watched), args: WATCH_ARGS, ..Command::view("live.watch", "Live", "Watch", watch_cmd) });
     // What the Live Log Space menu, its Breaks and Sources do: for agents (no
     // row in the Command Palette); each acts on the Live Log Space of the View.
     let agent = |c: Command| Command { log_only: true, palette: false, ..c };

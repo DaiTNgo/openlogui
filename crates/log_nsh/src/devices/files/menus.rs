@@ -40,7 +40,7 @@ pub(super) fn cols_menu(w: Ws, open: Signal<bool>) -> View {
     let list = menu_list("dev-cols-menu")
         .child(item("Permissions", "dev-col-perm", |v| v.perm, |v| v.perm = !v.perm))
         .child(item("Owner", "dev-col-owner", |v| v.owner, |v| v.owner = !v.owner));
-    let trigger = ibtn(Lucide::Columns3, "Columns", "dev-cols").no_tip().face();
+    let trigger = ibtn(Lucide::Columns3, "Columns", "dev-cols").face();
     view().flex_none().child(
         menu()
             .open(move || Some(open.get()))

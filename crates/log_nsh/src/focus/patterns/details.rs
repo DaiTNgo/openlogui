@@ -372,8 +372,8 @@ fn actions(w: Ws, tab: Tab, a: About) -> View {
             close_details(tab);
         }));
     }
-    row.child(ibtn(Lucide::ArrowUp, "Previous line of this pattern", "patterns-details-prev").on_press(move || { step(w, tab, false); take_keys(tab); }))
-        .child(ibtn(Lucide::ArrowDown, "Next line of this pattern", "patterns-details-next").on_press(move || { step(w, tab, true); take_keys(tab); }))
+    row.child(ibtn(Lucide::ArrowUp, "Previous line of this pattern", "patterns-details-prev").tip(crate::kit::with_key("Previous line of this pattern", &crate::kit::key_label("shift+n"))).on_press(move || { step(w, tab, false); take_keys(tab); }))
+        .child(ibtn(Lucide::ArrowDown, "Next line of this pattern", "patterns-details-next").tip(crate::kit::with_key("Next line of this pattern", &crate::kit::key_label("n"))).on_press(move || { step(w, tab, true); take_keys(tab); }))
         .child(dynamic(move || {
             // A recount moves the lines counted.
             tab.snap.with(|_| ());

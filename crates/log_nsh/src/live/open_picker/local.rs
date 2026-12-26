@@ -314,7 +314,6 @@ pub(crate) fn local_list(w: Ws) -> View {
                                 .icon_size(size::ICON_SM)
                                 .icon_color(theme().hint())
                                 .in_row()
-                                .no_tip()
                             .on_press(move || {
                                 let mut z = o.zips().get_untracked();
                                 if let Some(i) = z.iter().position(|(p, _)| *p == zp) {

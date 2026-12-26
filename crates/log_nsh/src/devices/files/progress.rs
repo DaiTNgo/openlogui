@@ -223,7 +223,7 @@ pub(super) fn meta(w: Ws, name: &str, mark: Memo<Option<Mark>>, id: String, know
 /// × while copying: cancels as Transfers does (the files already copied stay).
 fn cancel_btn(w: Ws, name: &str, mark: Memo<Option<Mark>>, label: &str, id: &str) -> impl IntoElement {
     let n = name.to_string();
-    ibtn(Lucide::X, format!("Cancel {label}"), format!("dev-row-cancel-{id}")).no_tip().icon_size(size::ICON).in_row().on_press(move || {
+    ibtn(Lucide::X, format!("Cancel {label}"), format!("dev-row-cancel-{id}")).icon_size(size::ICON).in_row().on_press(move || {
         let ids = mark.with_untracked(|m| m.as_ref().map(|m| m.ids.clone()).unwrap_or_default());
         ids.into_iter().for_each(|t| xfer::cancel(w, &n, t));
     })
