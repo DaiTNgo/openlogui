@@ -337,7 +337,7 @@ pub(super) fn row_menu(w: Ws, name: &str, full: &str, is_dir: bool, archive: boo
             m = m.child(item("Rename…", "F2", false, false, "dev-m-rename", Box::new(move || crate::devices::start_rename(w, &e, &k_rename))));
         }
     }
-    m.child(menu_sep()).child(item("Delete…", "", true, false, "dev-m-delete", Box::new(move || crate::devices::ask_delete(w, &d, t_del.clone()))))
+    m.child(menu_sep()).child(item("Delete…", &crate::kit::key_label(if apple_keys() { "mod+backspace" } else { "delete" }), true, false, "dev-m-delete", Box::new(move || crate::devices::ask_delete(w, &d, t_del.clone()))))
 }
 
 #[cfg(test)]

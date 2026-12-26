@@ -110,7 +110,7 @@ fn moves_by_landmarks_and_marks_time_gaps() {
     app.hold_keys("shift", false).unwrap();
     app.right_click("id:row-1").unwrap();
     settle(&mut app, 100);
-    app.choose_menu_item("Copy 2 lines").unwrap();
+    app.choose_menu_item("Copy 2 lines  ⌘C").unwrap();
     settle(&mut app, 100);
     let clip = app.screen().clipboard().unwrap_or_default().to_string();
     assert_eq!(clip, "2026-12-08 10:00:00.100 INFO api first\n2026-12-08 10:00:12.500 INFO api after a pause");

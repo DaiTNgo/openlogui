@@ -282,6 +282,7 @@ fn card_head(w: Ws, c: Card, rf: &crate::kit::row_focus::RowFocus<u64>) -> View 
                         }
                     })
                     .label("Drag to reorder")
+                    .tooltip(overlay::tip(format!("Drag to reorder  {} {}", crate::kit::key_label("alt+up"), crate::kit::key_label("alt+down"))))
                     .test_id(&format!("bm-{k}-grip"))
                     .on_press_down(move || marks.card_drag.set(Some(id)))
                     .child(icon(Lucide::GripVertical, size::ICON_SM).text_color(theme().faint()));

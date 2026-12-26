@@ -304,7 +304,7 @@ fn terminal_commands_shell_and_shortcuts() {
     until(&mut app, "checkout counted", |a| has_start(a, "ran on prod-2 · "));
     app.right_click("id:term-console").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Copy all", "Clear"]);
+    assert_eq!(menu(&app), vec!["Copy all", "Clear  ⌃L"]);
     app.choose_menu_item("Copy all").unwrap();
     settle(&mut app, 100);
     let clip = app.screen().clipboard().unwrap_or_default().to_string();
@@ -316,7 +316,7 @@ fn terminal_commands_shell_and_shortcuts() {
     assert!(clip[3].starts_with("ran on prod-2 · "), "{clip:?}");
     app.right_click("id:term-console").unwrap();
     settle(&mut app, 100);
-    app.choose_menu_item("Clear").unwrap();
+    app.choose_menu_item("Clear  ⌃L").unwrap();
     settle(&mut app, 150);
     assert!(!has_start(&app, "ran: curl") && !has_start(&app, "ran on prod-2"), "cleared: {:?}", texts(&app));
 
@@ -338,7 +338,7 @@ fn terminal_commands_shell_and_shortcuts() {
     assert!(clip.lines().any(|l| l == "many 0") && clip.lines().any(|l| l == "many 29"), "{clip}");
     app.right_click("id:term-console").unwrap();
     settle(&mut app, 100);
-    app.choose_menu_item("Clear").unwrap();
+    app.choose_menu_item("Clear  ⌃L").unwrap();
     settle(&mut app, 150);
 
     // "2 new lines in prod-2": a press shows the first of them as the current line.

@@ -280,6 +280,7 @@ fn device_files_transfer() {
     until(&mut app, "old listed", |a| shows(a, "id:dev-more-old"));
     app.press("id:dev-more-old").unwrap();
     settle(&mut app, 150);
+    assert!(app.screen().texts().iter().any(|t| *t == "⌘⌫"), "Delete says its key");
     app.press("id:dev-m-delete").unwrap();
     until(&mut app, "counted", |a| has_part(a, "Delete old/ (2 files, 1 folder) from prod-2?"));
     app.press("id:dev-delete-go").unwrap();

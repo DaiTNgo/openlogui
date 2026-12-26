@@ -17,7 +17,8 @@ The app's users work in VS Code. Several shortcuts did something else here than 
 
 ## Consequences
 
-- No two-stroke Shortcuts (⌘K ⌘S): NSH binds one stroke. Keymap, Devices and Commands have no default Shortcut and are run from the Command Palette.
+- No two-stroke Shortcuts (⌘K ⌘S): NSH binds one stroke. The Keymap page has no default Shortcut and is run from the Command Palette.
+- Devices ⇧⌘D and Commands ⇧⌘X (2026-12-26; before, they had none): VS Code has neither, so they take the keys of its Run and Debug and its Extensions, views of the same left sidebar as its Explorer, whose key Log Spaces has.
 - Clear and Watch of a Live log have no default Shortcut either: ⌘K, which clears a terminal in VS Code, is the Command Palette here, and a slip must not drop the lines in view.
 - A New Focus Tab has no default Shortcut: + and the Command Palette make one.
 - ⌘E and ⇧⌘E no longer jump between errors. A Shortcut the user set in `keymap.json` stays as it is.

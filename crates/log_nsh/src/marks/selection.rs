@@ -63,7 +63,7 @@ pub fn lines_menu(w: Ws, n: usize, at: Point<Points>) {
     }
     let count = w.marks.lines().with(|v| v.len());
     let mut items = vec![
-        MenuItem::new(if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }).on_select(move || copy_lines(w)),
+        MenuItem::new(crate::kit::with_key(&if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }, &crate::kit::key_label("mod+c"))).on_select(move || copy_lines(w)),
         MenuItem::separator(),
         MenuItem::new(w.palette.named("Bookmark", log_core::keymap::Command::AddBookmark)).on_select(move || crate::marks::actions::bookmark_lines(w, None)),
     ];
