@@ -478,7 +478,7 @@ pub(super) fn path_row(w: Ws, name: &str) -> View {
                 .child(dynamic(move || {
                     let n = n3.clone();
                     let up = nav.get().0 != "/";
-                    tool(Lucide::CornerLeftUp, if up { "Up one folder".to_string() } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
+                    tool(Lucide::CornerLeftUp, if up { crate::kit::with_key("Up one folder", &crate::kit::key_label(if apple_keys() { "mod+up" } else { "alt+up" })) } else { "At the top folder".to_string() }, "dev-up", up, false, move || crate::devices::go_up(w, &n))
                 }))
                 .child(tool(Lucide::House, "Home folder".to_string(), "dev-home", true, false, move || crate::devices::go_home(w, &nh)))
                 .child(path_box)

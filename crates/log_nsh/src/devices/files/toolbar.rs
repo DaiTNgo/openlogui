@@ -85,7 +85,7 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             })
             .child(tool(
                 Lucide::Trash,
-                if names.is_empty() { "Select files or folders to delete them".to_string() } else { format!("Delete {} selected — asks first", names.len()) },
+                if names.is_empty() { "Select files or folders to delete them".to_string() } else { crate::kit::keyed(&format!("Delete {} selected — asks first", names.len()), &crate::kit::key_label(if apple_keys() { "mod+backspace" } else { "delete" })) },
                 "dev-delete",
                 !picks2.is_empty(),
                 false,

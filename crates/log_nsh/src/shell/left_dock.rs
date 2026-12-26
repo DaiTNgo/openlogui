@@ -571,7 +571,7 @@ pub fn left_dock(w: Ws) -> View {
                 // ▾: Add Device, Import, Quick Connect. It is the trigger of the dock's `Menu`
                 // ([`crate::devices::dock::add_menu`]), which opens it.
                 let more = more.clone();
-                split_btn(btn("Add Device", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus), "More ways to open logs", "open-more").on_press(
+                split_btn(btn("Add Device", "open-files").tone(BtnTone::Accent).size(BtnSize::Bar).icon(Lucide::Plus), "More ways to add Devices", "open-more").on_press(
                     move || crate::devices::add_device(w),
                     move |arrow| {
                         let trigger = arrow.popup(move || open_menu.get()).face().element_ref(&more);
