@@ -319,7 +319,7 @@ fn card(w: Ws) -> View {
         .child(
             dialog_foot_bar(vec![
                 btn("Cancel", "compare-cancel").on_press(move || close(w)),
-                btn("Compare", "compare-open").primary(true).disabled(move || !ready(p)).on_press(move || commit(w)),
+                btn("Compare", "compare-open").tip(crate::kit::with_key("Compare", &crate::kit::key_label("mod+enter"))).primary(true).disabled(move || !ready(p)).on_press(move || commit(w)),
             ]),
         )
 }

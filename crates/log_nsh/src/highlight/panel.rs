@@ -779,7 +779,6 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
                 .icon_size(size::ICON_XS)
                 .icon_color(if pinned { theme().primary } else { theme().faint() })
                 .in_row()
-                .no_tip()
                 .on_press(move || fh.pin_rule(w, up.put, id)),
         )
         .child(

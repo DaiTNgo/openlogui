@@ -199,6 +199,8 @@ fn live_log_spaces() {
     assert!(!shows(&app, "id:live-paused"));
 
     // ---- Clear: only new lines show; the source is told to stop reading older ones.
+    app.hover("id:live-clear").unwrap();
+    until(&mut app, "Clear says what it does", |a| has_start(a, "Clear — drop the lines"));
     app.press("id:live-clear").unwrap();
     until(&mut app, "cleared", |a| bar_says(a, "0 lines"));
     assert!(texts(&app).iter().any(|t| t.starts_with("prod-2:/var/log/api/app.log cleared") && t.contains("7 lines freed; the file on prod-2 is unchanged")), "{:?}", texts(&app));

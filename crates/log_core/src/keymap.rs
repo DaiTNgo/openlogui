@@ -80,6 +80,8 @@ pub enum Command {
     AddToLastBookmark,
     ToggleFollow,
     TogglePause,
+    ClearLive,
+    ToggleWatch,
     ZoomIn,
     ZoomOut,
     ResetZoom,
@@ -87,7 +89,7 @@ pub enum Command {
 
 impl Command {
     /// In the order the Keymap settings list them.
-    pub const ALL: [Command; 61] = [
+    pub const ALL: [Command; 63] = [
         Command::CommandPalette,
         Command::NewLogSpace,
         Command::QuickConnect,
@@ -146,6 +148,8 @@ impl Command {
         Command::AddToLastBookmark,
         Command::ToggleFollow,
         Command::TogglePause,
+        Command::ClearLive,
+        Command::ToggleWatch,
         Command::ZoomIn,
         Command::ZoomOut,
         Command::ResetZoom,
@@ -248,6 +252,10 @@ impl Command {
             Command::AddToLastBookmark => ("bookmark.add_to_last", "Bookmark: Add to Last Used", &["shift-b"]),
             Command::ToggleFollow => ("live.follow", "Live: Follow newest lines", &["cmd-alt-f"]),
             Command::TogglePause => ("live.pause", "Live: Pause / Resume", &["f5", "cmd-alt-p"]),
+            // No default: VS Code clears a terminal with ⌘K, which is the Command Palette here,
+            // and a slip must not drop the lines in view.
+            Command::ClearLive => ("live.clear", "Live: Clear", &[]),
+            Command::ToggleWatch => ("live.watch", "Live: Watch", &[]),
             Command::ZoomIn => ("view.zoom_in", "View: Larger Text", &["cmd-=", "cmd-shift-="]),
             Command::ZoomOut => ("view.zoom_out", "View: Smaller Text", &["cmd--"]),
             Command::ResetZoom => ("view.zoom_reset", "View: Reset Text Size", &["cmd-0"]),

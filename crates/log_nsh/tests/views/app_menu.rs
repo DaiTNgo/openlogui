@@ -75,7 +75,7 @@ const ITEMS: &[(&str, &str, Option<K>, Option<&str>)] = &[
     ("Log", "Clear Filter", None, None),
     ("Log", "Follow newest lines", Some(K::ToggleFollow), Some("mod+alt+f")),
     ("Log", "Pause Live Log", Some(K::TogglePause), Some("f5")),
-    ("Log", "Clear Live Log", None, None),
+    ("Log", "Clear Live Log", Some(K::ClearLive), None),
     ("Window", "Move Tab to New Window", Some(K::MoveTabToWindow), None),
     ("Help", "Save Diagnostics…", None, None),
 ];
@@ -94,6 +94,7 @@ const NOT_IN_A_MENU: &[(K, &str)] = &[
     (K::ShowFindHistory, "opens from the Find field"),
     (K::ToggleFindFilter, "a switch beside the Find field"),
     (K::ToggleSearchHighlight, "a switch of the Bottom View"),
+    (K::ToggleWatch, "a switch in the status bar and the tab's menu"),
     (K::HighlightEverywhere, "acts on the text under the pointer or selected"),
     (K::AddToLastBookmark, "the short way of Add Bookmark"),
     (K::PageUp, "moves the current line: its keys have no ⌘ or ⌃ to put in a menu"),

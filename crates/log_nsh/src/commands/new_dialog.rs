@@ -165,6 +165,6 @@ fn card(w: Ws) -> View {
         )
         .child(dialog_foot(vec![
             btn("Cancel", "cmds-new-cancel").on_press(move || close(w)),
-            btn("Create", "cmds-new-create").primary(true).disabled(move || !ready(w)).on_press(move || create(w)),
+            btn("Create", "cmds-new-create").tip(crate::kit::with_key("Create", &crate::kit::key_label("mod+enter"))).primary(true).disabled(move || !ready(w)).on_press(move || create(w)),
         ]))
 }

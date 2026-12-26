@@ -125,6 +125,7 @@ pub fn options_button(w: Ws) -> View {
         .checked(move || adv.get())
         .icon(Lucide::SlidersHorizontal)
         .name(format!("Options ({})", crate::kit::key_label("mod+.")))
+        .tip(crate::kit::with_key("Options", &crate::kit::key_label("mod+.")))
         .on_press(move || {
             adv.set(!adv.get_untracked());
             w.pk.opt.pop.set(None);

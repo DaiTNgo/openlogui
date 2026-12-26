@@ -62,7 +62,7 @@ pub(crate) fn top_buttons(w: Ws, tight: Memo<bool>) -> View {
                 .child(
                     ibtn(Lucide::Eraser, "Clear — drop the lines received so far from this view; the file is unchanged", "live-clear")
                         .size(BtnSize::Medium)
-                        .no_tip()
+                        .command(w.palette.keymap(), log_core::keymap::Command::ClearLive)
                         .on_press(move || super::clear(w)),
                 )
         })))
@@ -483,7 +483,7 @@ fn watch_button(w: Ws) -> View {
                         "Watch — keep reading this tab while you look at another (3 at most)"
                     })
                 })
-                .no_tip()
+                .command(w.palette.keymap(), log_core::keymap::Command::ToggleWatch)
                 .size(BtnSize::Medium)
                 .appearance(Appearance::Transparent)
                 .checked(move || super::watch::shown_watched(w))

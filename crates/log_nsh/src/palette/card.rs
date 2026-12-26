@@ -287,7 +287,6 @@ fn cmd_row(w: Ws, c: Command, mask: &[bool], on_row: bool) -> View {
             ibtn(Lucide::Keyboard, "Change shortcut", format!("pal-rebind-{}", c.id.replace('.', "-")))
                 .icon_size(size::ICON)
                 .icon_color(theme().hint())
-                .no_tip()
                 .in_row()
                 .on_press(move || to_settings(w, SettingsJump::Rebind(c.id.clone()))),
         ),

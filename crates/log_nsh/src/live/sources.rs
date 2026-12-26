@@ -466,7 +466,7 @@ fn group(w: Ws, id: u64, g: Group, raw: bool, time: bool) -> View {
     };
     let (down_key, up_key) = (key.clone(), key.clone());
     let step = |id_: String, tip: &'static str, up: bool, k: String, off: bool| {
-        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).icon_color(theme().fg_2()).no_tip().disabled(off).on_press(move || {
+        ibtn(if up { Lucide::Plus } else { Lucide::Minus }, tip, id_).icon_color(theme().fg_2()).disabled(off).on_press(move || {
             nudge(w, id, &k, up);
         })
     };

@@ -530,8 +530,10 @@ impl Btn {
         self
     }
 
+    /// What the tooltip says, also on a button made with none ([`remove_btn`]).
     pub(crate) fn tip(mut self, tip: impl Into<SharedString>) -> Self {
         self.tip = Some(tip.into());
+        self.no_tip = false;
         self
     }
 
@@ -671,7 +673,8 @@ impl Btn {
         if self.no_tip {
             return None;
         }
-        let given = self.tip.clone().or_else(|| self.title.clone()).map(Reactive::Static);
+        // An [`ibtn`] made with no name says it in a bound [`Btn::name`].
+        let given = self.tip.clone().or_else(|| self.title.clone().filter(|t| !t.is_empty())).map(Reactive::Static);
         // A text button has a tooltip only for its Command.
         let text = given.or_else(|| self.command.and_then(|_| self.name.clone().or_else(|| self.label.clone())))?;
         Some(self.with_shortcut(text))

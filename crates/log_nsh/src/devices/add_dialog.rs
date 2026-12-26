@@ -229,7 +229,7 @@ fn card(w: Ws) -> View {
             dialog_foot_bar(vec![
                 settings::test_and_status(w, ADDING, "add-dialog-error"),
                 btn("Cancel", "add-dialog-cancel").on_press(move || cancel(w)),
-                btn("Add", "add-dialog-add").primary(true).on_press(move || add(w)),
+                btn("Add", "add-dialog-add").tip(crate::kit::with_key("Add", &crate::kit::key_label("mod+enter"))).primary(true).on_press(move || add(w)),
             ]),
         )
 }

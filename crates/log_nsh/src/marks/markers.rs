@@ -839,6 +839,7 @@ pub fn text_highlights_section(w: Ws) -> AnyElement {
                     .child(switch("Text Highlight", format!("hl-text-{key}")).checked(on).on_change(move |_| flip_text_highlight(w, &k1)))
                     .child(
                         remove_btn("Remove the highlight everywhere", format!("hl-text-remove-{key}"))
+                            .tip("Remove the highlight everywhere")
                             .in_row()
                             .on_press(move || remove_text_highlight(w, &k2)),
                     ),
