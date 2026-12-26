@@ -15,13 +15,23 @@ use super::super::picked;
 use super::tool;
 use super::tool_text;
 
-/// The icon-only toolbar: Upload, Download, New folder, New file, Delete;
-/// then Open in Shell, Follow the Shell's folder, Refresh.
+/// The toolbar: Upload, Download, New folder, New file, Delete; then Open in Shell, Follow the Shell's folder,
+/// Hidden files, Refresh. No button is ever cut (ADR-0050): by the toolbar's own width the words give way to their
+/// icons, and with text so large that the icons do not fit either, they go on to a second row.
 pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
     let devs = w.dev;
     let n = name.to_string();
-    dynamic(move || {
+    // Without words until it is laid out: the right dock's first width has no room for them.
+    let width = signal(0.0_f32);
+    let room = computed(move || width.get() >= size::text_h(FILES_WORDS_MIN_W));
+    let room_with_wifi = computed(move || width.get() >= size::text_h(FILES_WORDS_WITH_WIFI_MIN_W));
+    let buttons = dynamic(move || {
         let rt = files.get();
+        // Asked again with every change of Files: how a phone is reached is known only some time after it connects.
+        let usb = is_adb(devs, &n) && crate::devices::settings::connected_over_usb(w, &n);
+        let words = if usb { room_with_wifi.get() } else { room.get() };
+        // A button used most: with its word where there is room, else as the others.
+        let tool_text = |path, text, tip: String, id, enabled, go: Box<dyn Fn()>| if words { tool_text(path, text, tip, id, enabled, go) } else { tool(path, tip, id, enabled, false, go) };
         let picks = picked(&rt);
         let names: Vec<String> = picks.iter().map(|p| short(p)).collect();
         let (a, b, c, d, e) = (n.clone(), n.clone(), n.clone(), n.clone(), n.clone());
@@ -31,15 +41,17 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
         let adb = is_adb(devs, &n);
         let nin = n.clone();
         view()
-            .h(px(size::text_h(size::TITLE_BAR_H)))
+            .min_h(px(size::text_h(size::TITLE_BAR_H)))
             .flex_none()
             .flex_row()
+            .flex_wrap()
             .items_center()
-            .gap_0p5()
+            .gap(px(if words { sp::XXS } else { 0.0 }))
             .px_2()
+            .test_id("dev-files-toolbar")
             .border_b(px(1.0))
             .border_color(theme().cell_line())
-            .child(tool_text(Lucide::Upload, "Upload", format!("Upload files from this computer to {dir} — or drop files and folders on the list"), "dev-upload", true, move || {
+            .child(tool_text(Lucide::Upload, "Upload", format!("Upload files from this computer to {dir} — or drop files and folders on the list"), "dev-upload", true, Box::new(move || {
                 let n = a.clone();
                 w.root.run(|| {
                     spawn(async move {
@@ -49,14 +61,14 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                         }
                     })
                 });
-            }))
+            })))
             .child(tool_text(
                 Lucide::Download,
                 "Download",
                 if names.is_empty() { "Select files or folders to download them".to_string() } else { format!("Download {} to the Download folder", names.join(", ")) },
                 "dev-download",
                 !picks.is_empty(),
-                move || crate::devices::download(w, &b, picks.clone()),
+                Box::new(move || crate::devices::download(w, &b, picks.clone())),
             ))
             .child(tool(Lucide::FolderPlus, "New folder".to_string(), "dev-mkdir", true, false, {
                 let n = n.clone();
@@ -88,9 +100,9 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
             // Take bug report: an ADB Device's, with its percentage and Cancel while the phone makes it.
             .child(if adb { bug_report_tool(w, &n, rt.bug.clone()) } else { view() })
             // Switch to Wi-Fi: only while the phone is connected over USB (it is also in Settings).
-            .child(if adb && crate::devices::settings::connected_over_usb(w, &n) {
+            .child(if usb {
                 let nw = n.clone();
-                tool_text(Lucide::Wifi, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, move || switch_to_wifi(w, &nw))
+                tool_text(Lucide::Wifi, "Switch to Wi-Fi", "Switch to Wi-Fi: puts the phone on TCP port 5555 and moves this Device to its Wi-Fi address, so you can unplug it. The channel is not encrypted; Pair with code or QR code (Settings) is the encrypted way on Android 11 and newer".to_string(), "dev-wifi", true, Box::new(move || switch_to_wifi(w, &nw)))
             } else {
                 view()
             })
@@ -136,7 +148,9 @@ pub(super) fn toolbar(w: Ws, name: &str, files: Memo<Rt>) -> impl IntoElement {
                 )
             })
             .child(tool(Lucide::RefreshCw, format!("Refresh  {}", crate::kit::key_label(if apple_keys() { "mod+r" } else { "f5" })), "dev-refresh", true, false, move || crate::devices::refresh(w, &d)))
-    })
+    });
+    // The width comes from the dock, never from the buttons, so what they show cannot change it.
+    view().flex_none().on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0)).child(buttons)
 }
 
 /// Take bug report: an icon in the toolbar, greyed with its reason while one runs.

@@ -82,13 +82,7 @@ fn kind(k: SpaceKind) -> &'static str {
 }
 
 fn page_json(p: &Page) -> Value {
-    let (kind, name) = match p {
-        Page::Settings => ("settings", None),
-        Page::LogFormat(n) => ("log_format", Some(n.clone())),
-        Page::Device(n) => ("device", Some(n.clone())),
-        Page::Command(n) => ("command", Some(n.clone())),
-        Page::Compare(id) => ("compare", Some(id.to_string())),
-    };
+    let (kind, name) = p.kind_and_name();
     json!({ "kind": kind, "name": name, "title": p.label() })
 }
 
@@ -221,6 +215,8 @@ fn state_of(w: Ws, a: GetState, include: &[String], slow: Slow) -> Result<Value,
             .map(|p| {
                 let mut j = page_json(p);
                 j["preview"] = json!(preview.as_ref() == Some(&StripTab::Page(p.clone())));
+                // Not in the tab strip, and never `shown`, which is the main window's.
+                j["in_window"] = json!(w.windows.has(p));
                 j
             })
             .collect()

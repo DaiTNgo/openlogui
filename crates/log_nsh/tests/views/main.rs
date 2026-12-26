@@ -27,6 +27,7 @@ mod columns;
 mod columns_line_up;
 mod columns_panel;
 mod compare_runs_ui;
+mod compare_window;
 mod diagnostics;
 mod dock_columns;
 mod dock_conditions;

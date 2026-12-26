@@ -69,7 +69,7 @@ fn moved(strip: &[StripTab], from: &StripTab, at: &DropAt) -> Option<Vec<StripTa
 
 /// Whether dropping `from` at `at` moves it.
 pub(super) fn moves(w: Ws, from: &StripTab, at: &DropAt) -> bool {
-    moved(&untracked(|| user_strip(w)), from, at).is_some()
+    moved(&untracked(|| drawn_strip(w)), from, at).is_some()
 }
 
 /// Moves the user's tab `from` to `at`. `Ws::tabs` (kept across

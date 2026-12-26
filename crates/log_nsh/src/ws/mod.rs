@@ -1,5 +1,5 @@
 //! Ws — the window's state: the `Ws` handle, shared ids, Undo, Toast.
-//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast; which tab is the Preview Tab. This is R13's closed list (ADR 0048).
+//! Belongs here: the `Ws` handle composing every feature's state; ids and enums shared by several features (`ViewId`, `GroupId`, `TabView`, `Page`, `Panel`, `LeftPanel`, `SettingsJump`); the Undo stack; the Toast; which tab is the Preview Tab; which pages are in a window of their own. This is R13's closed list (ADR 0048).
 //! Not here: logic of a feature → its feature folder; drawing → `shell/` or the feature; building blocks → `kit/`.
 //!
 //! The `Ws` handle is every signal of the window in one `Copy` handle. What
@@ -12,6 +12,7 @@ mod ids;
 mod preview;
 mod toast;
 mod undo;
+mod windows;
 
 use crate::spaces::{Build, SharedSpace};
 pub(crate) use crate::view::TabView;
@@ -19,6 +20,7 @@ pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripT
 pub(crate) use preview::{Asked, Preview, PressedOn, hold_preview, keep_tab, open_kept, overtaken, pressed_twice, preview_page, replace_in_order, replace_page, set_preview, take_wish, wish_preview, wished};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
+pub(crate) use windows::{PageWindows, ask_main, back_to_tab, drawn_strip, moved_to_window, page_in_hand, window_closed};
 
 use crate::files::paths::Recent;
 use crate::files::reading::Stats;
@@ -99,6 +101,8 @@ pub struct Ws {
     pub page: Signal<Option<Page>>,
     /// The Preview Tab, if there is one (`ws/preview.rs`).
     pub preview: Preview,
+    /// The pages in a window of their own (`ws/windows.rs`).
+    pub windows: PageWindows,
     /// The Compare tabs: their two sides, what they worked out, and the picker.
     pub cmp: crate::compare::Compares,
     /// The Device whose tab shows (None: a Log Space or another page). A memo,
@@ -208,6 +212,7 @@ impl Ws {
             pages: signal(Vec::new()),
             tab_order: signal(Vec::new()),
             preview: Preview::new(),
+            windows: PageWindows::new(),
             cmp: crate::compare::Compares::new(),
             page,
             shown_dev: computed(move || match page.get() {

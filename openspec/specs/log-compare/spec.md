@@ -67,3 +67,14 @@ Compare SHALL mở trong một tab riêng có dấu Compare, tên dạng "#11 �
 #### Scenario: Xoá Log Space
 - **WHEN** tab Compare so "checkout-ok" với "checkout-prod", người dùng xoá "checkout-ok" rồi chọn hoàn tác
 - **THEN** tab Compare đóng khi xoá và mở lại khi hoàn tác
+
+### Requirement: Compare ở cửa sổ riêng
+Menu chuột phải của tab Compare SHALL có "Open in New Window", chuyển tab sang một cửa sổ riêng. Kết quả, các hàng đã mở, chỗ khác đang chọn và chỗ đang cuộn tới SHALL giữ nguyên khi chuyển đi và khi quay về, và SHALL NOT đọc lại hai Log Space. N, ⇧N và ⏎ SHALL chỉ tác động lên Compare của cửa sổ đang dùng. "Mở dòng" SHALL hiện dòng ở cửa sổ chính, đưa cửa sổ đó lên trước (mở lại nếu nó đã đóng), và SHALL giữ Compare ở cửa sổ của nó. Khi một Log Space của nó bị xoá, cửa sổ SHALL đóng, và hoàn tác SHALL đưa tab về thanh tab. Sau khi khởi động lại, Compare SHALL là một tab ở chỗ cũ trên thanh tab.
+
+#### Scenario: Xem Compare cạnh log
+- **WHEN** Compare ở cửa sổ riêng đang chọn "3 / 20" và người dùng nhấn ⏎
+- **THEN** cửa sổ chính lên trước với dòng đó được chọn, và Compare vẫn mở ở "3 / 20"
+
+#### Scenario: Hai Compare ở hai cửa sổ
+- **WHEN** hai Compare ở hai cửa sổ và người dùng nhấn N trong một cửa sổ
+- **THEN** chỉ Compare của cửa sổ đó sang chỗ khác tiếp theo

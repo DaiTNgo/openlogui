@@ -57,6 +57,21 @@ Commands tab của một Terminal Command SHALL có hai view: view sửa (script
 - **WHEN** người dùng mở tab bằng click rồi chuyển sang view kết quả
 - **THEN** view kết quả ghi lệnh chưa chạy, và đầu tab có nút Run
 
+### Requirement: Commands tab ở cửa sổ riêng
+Menu chuột phải của Commands tab SHALL có "Open in New Window", chuyển tab sang một cửa sổ riêng: tab rời thanh tab, và lần chạy đang diễn ra SHALL chạy tiếp với output của nó. Đóng cửa sổ (nút đóng, ⌘W, hoặc Ctrl+W trên Windows và Linux) hoặc "Back to Tab" SHALL đưa tab về chỗ cũ trên thanh tab, không hiện lên trước, và SHALL NOT dừng lệnh. Nút × của tab trong cửa sổ SHALL đóng tab như trên thanh tab. Mở lệnh đó từ bất cứ đâu SHALL đưa cửa sổ của nó lên trước và SHALL NOT đổi cửa sổ chính. Close Other Tabs, Close All Tabs, ⌃Tab và số thứ tự tab SHALL NOT tính tab ở cửa sổ riêng. Hộp thoại hỏi từ cửa sổ nào SHALL hiện ở cửa sổ đó, một lần. Cửa sổ SHALL NOT được giữ qua lần khởi động lại.
+
+#### Scenario: Lệnh đang chạy
+- **WHEN** `/follow` đang chạy và người dùng chọn "Open in New Window", rồi đóng cửa sổ đó
+- **THEN** `/follow` vẫn chạy trên Device, và tab của nó ở lại chỗ cũ trên thanh tab với đủ output
+
+#### Scenario: Đóng tab trong cửa sổ
+- **WHEN** người dùng bấm × của tab trong cửa sổ khi lệnh đang chạy
+- **THEN** lệnh dừng trên Device, tab đóng và cửa sổ đóng theo
+
+#### Scenario: Đổi tên trong cửa sổ
+- **WHEN** người dùng chọn "Rename…" trong menu ⋯ ở cửa sổ riêng
+- **THEN** hộp thoại hiện trong cửa sổ đó, và sau khi lưu cửa sổ mang tên mới
+
 ### Requirement: Kết quả tách khỏi tab Device và Terminal
 Chạy một Terminal Command từ mục Commands hoặc từ Commands tab SHALL hiện kết quả chỉ trong view kết quả của Commands tab của lệnh đó. Nó SHALL NOT ghi gì vào Shell của tab Device, SHALL NOT ghi gì vào Terminal của Log Space, và SHALL NOT mở tab Device. Nó SHALL NOT cần một Live Log Space đang mở.
 

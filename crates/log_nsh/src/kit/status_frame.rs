@@ -6,7 +6,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 use nsh_icon_lucide::Lucide;
 
-/// The status bar of the test id `id`: the three left dock buttons, then `left`, then `note` and `right` at
+/// The status bar of the test id `id`: the three left dock buttons (none in a window with no left dock: `panels` None), then `left`, then `note` and `right` at
 /// the far end. A press on a dock button shows its panel in `open`, or closes the one that shows; `panels`
 /// are the values for Log Spaces, Devices and Commands.
 ///
@@ -22,7 +22,7 @@ use nsh_icon_lucide::Lucide;
 pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     id: &'static str,
     open: Signal<Option<P>>,
-    panels: [P; 3],
+    panels: Option<[P; 3]>,
     // The dock is asked for and not on screen: no button is on, and a press shows it.
     hidden: impl Fn() -> bool + Copy + 'static,
     keymap: ReadSignal<Keymap>,
@@ -35,14 +35,17 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
         let shows = move || open.get() == Some(p) && !hidden();
         dock_btn(path, label, id, shows).command(keymap, command).on_press(move || open.set(if shows() { None } else { Some(p) }))
     };
-    let [spaces, devices, commands] = panels;
     let mut bar = small_toolbar(true)
         .accessibility_label("Status Bar")
         .test_id(id)
-        .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0))
-        .child(dock(spaces, Lucide::Layers, "Log Spaces", "dock-spaces", Command::ShowLogSpaces))
-        .child(dock(devices, Lucide::Server, "Devices", "dock-devices", Command::ShowDevices))
-        .child(dock(commands, Lucide::ListVideo, "Commands", "dock-commands", Command::ShowCommands));
+        .on_layout(move |b: &Bounds<Points>| width.measured(b.size.width.0));
+    let docks = panels.is_some();
+    if let Some([spaces, devices, commands]) = panels {
+        bar = bar
+            .child(dock(spaces, Lucide::Layers, "Log Spaces", "dock-spaces", Command::ShowLogSpaces))
+            .child(dock(devices, Lucide::Server, "Devices", "dock-devices", Command::ShowDevices))
+            .child(dock(commands, Lucide::ListVideo, "Commands", "dock-commands", Command::ShowCommands));
+    }
     // For a harness, which resizes the window and reads the tier here; not said in a release build.
     #[cfg(debug_assertions)]
     {
@@ -50,7 +53,10 @@ pub(crate) fn status_frame<P: Copy + PartialEq + 'static>(
     }
     if let Some(left) = left {
         // Full height, so that only the sides are cut, not a focus ring above or below.
-        bar = bar.child(vsep()).child(left.h_full().flex_row().items_center().gap_1().min_w(px(0.0)).flex_shrink(1.0).overflow_hidden());
+        if docks {
+            bar = bar.child(vsep());
+        }
+        bar = bar.child(left.h_full().flex_row().items_center().gap_1().min_w(px(0.0)).flex_shrink(1.0).overflow_hidden());
     }
     bar = bar.child(spacer()).child(note);
     if let Some(right) = right {

@@ -174,6 +174,8 @@ pub struct Cmds {
     pub(in crate::commands) pressed_on: Signal<Option<String>>,
     /// The command "Rename Command" is open for, the name typed there and why it was refused.
     pub(in crate::commands) renaming: Signal<Option<TermCmd>>,
+    /// The page's window the Rename or Set dialog was asked for in (`Ws::windows`); None: the main one.
+    pub(in crate::commands) asked_in: Signal<Option<u32>>,
     pub(in crate::commands) rename_text: Signal<String>,
     pub(in crate::commands) rename_bad: Signal<Option<String>>,
 }
@@ -230,6 +232,7 @@ impl Cmds {
             loaded: signal(Loaded::default()),
             pressed_on: signal(None),
             renaming: signal(None),
+            asked_in: signal(None),
             rename_text: signal(String::new()),
             rename_bad: signal(None),
         }

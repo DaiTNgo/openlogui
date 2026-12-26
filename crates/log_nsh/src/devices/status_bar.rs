@@ -254,9 +254,10 @@ fn transfers_item(w: Ws, name: String, width: BarWidth, hidden: Memo<bool>) -> V
     }))
 }
 
-pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
+/// `here`: the window it is in (None: the main one, whose left dock it has the buttons of).
+pub fn status_bar(w: Ws, name: String, here: Option<u32>, toast: AnyElement) -> View {
     let Ws { left, dev: devs, .. } = w;
-    let width = BarWidth::new(w.toast_has_button());
+    let width = BarWidth::new(w.toast_has_button(here));
     // In the order they give way; what stays at every tier: the docks and the state.
     let no_addr = width.below(BarTier::Medium);
     let tight = width.below(BarTier::Narrow);
@@ -323,22 +324,24 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
     let n = name.clone();
     let files = computed(move || devs.get(&n).is_some_and(|d| d.supported() && d.kind.has_files()));
     // The Transfers panel is on screen (or this Device has none): the bar says nothing of them.
+    let n = name.clone();
+    let yields = computed(move || super::conn::dock_yields(w, &n));
     let listed = computed(move || {
         let (vw, dock_on, panel) = shape.get();
-        !files.get() || (dock_on && !w.dock_hidden.get().1 && panel == DPanel::Transfers && vw != DView::Settings)
+        !files.get() || (dock_on && !yields.get() && panel == DPanel::Transfers && vw != DView::Settings)
     });
     let n = name.clone();
     // In the corner where the dock's own hide button sits while it shows.
     let show_dock = when(
         move || {
             let (vw, dock_on, _) = shape.get();
-            (!dock_on || w.dock_hidden.get().1) && vw != DView::Settings && files.get()
+            (!dock_on || yields.get()) && vw != DView::Settings && files.get()
         },
         move || {
             let n = n.clone();
             dock_btn(Lucide::PanelRight, format!("Show the right dock: Files, Transfers  {}", key_label("mod+alt+b")), "dev-show-dock", false).on_press(move || {
                 devs.update(&n, |rt| rt.dock = true);
-                w.dock_front.set(Dock::Right);
+                super::conn::dock_asked(w, &n);
             })
         },
     );
@@ -350,7 +353,7 @@ pub fn status_bar(w: Ws, name: String, toast: AnyElement) -> View {
         at_left = at_left.child(forwards_chip(w, name.clone(), no_addr));
     }
     let at_right = view().child(transfers_item(w, name, width, listed)).child(show_dock);
-    let panels = [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands];
+    let panels = here.is_none().then_some([LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands]);
     view().flex_none().child(status_frame("statusbar-device", left, panels, move || w.dock_hidden.get().0, w.palette.keymap(), width, Some(at_left), toast, Some(at_right)))
 }
 

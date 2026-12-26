@@ -8,6 +8,12 @@ const FULL_MIN_W: f32 = 900.0; // token-ok: a tier threshold
 const MEDIUM_MIN_W: f32 = 720.0; // token-ok: a tier threshold
 const NARROW_MIN_W: f32 = 560.0; // token-ok: a tier threshold
 
+/// The toolbar of a Device's Files sits in the right dock, far below [`BarTier::Tight`], so it has widths of its own:
+/// the least at which Upload and Download have room for their word beside every other button.
+pub(crate) const FILES_WORDS_MIN_W: f32 = 370.0; // token-ok: a tier threshold
+/// The same with Switch to Wi-Fi, a third word.
+pub(crate) const FILES_WORDS_WITH_WIFI_MIN_W: f32 = 500.0; // token-ok: a tier threshold
+
 /// How much room a bar has, narrowest first, so that `tier < BarTier::Full` reads "narrower than Full".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum BarTier {

@@ -281,3 +281,35 @@ fn the_old_setting_migrates_and_the_choice_survives_a_restart() {
     open_appearance(&mut app);
     assert_eq!(page_bg(&app), bg_of("One Dark"), "Dark kept across the restart, whatever the OS");
 }
+
+/// A Theme with one side only is that side for the whole app, the OS and the Appearance setting whatever they are:
+/// what the system draws (a window's title bar) goes with it. The file's other half would show if it were not.
+#[test]
+fn a_one_sided_theme_sets_the_appearance() {
+    let _serial = crate::serial();
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    fresh("theme\tDay\n");
+    let themes = dir().join("config/themes");
+    std::fs::create_dir_all(&themes).unwrap();
+    std::fs::write(
+        themes.join("day.json"),
+        r##"{"name":"Day","appearances":"light","cssVars":{"light":{"background":"#f0f1f2","foreground":"#101010"},"dark":{"background":"#010203","foreground":"#eeeeee"}}}"##,
+    )
+    .unwrap();
+    let mut app = app_in(ColorScheme::Dark);
+    open_appearance(&mut app);
+    assert_eq!(page_bg(&app), 0xf0f1f2, "from the start, under a dark OS");
+    app.press("id:set-appearance-dark").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), 0xf0f1f2, "and with Appearance on Dark");
+    // A family with both sides follows the setting again.
+    app.press("id:set-theme").unwrap();
+    settle(&mut app, 300);
+    app.press("id:theme-one").unwrap();
+    settle(&mut app, 400);
+    assert_eq!(page_bg(&app), bg_of("One Dark"), "One has a dark side: the setting counts");
+    app.press("id:set-appearance-system").unwrap();
+    settle(&mut app, 400);
+    flip_os(&mut app, ColorScheme::Light);
+    assert_eq!(page_bg(&app), bg_of("One Light"));
+}

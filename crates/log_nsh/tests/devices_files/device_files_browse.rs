@@ -8,10 +8,10 @@
 use log_core::remote::server::{AuthMethod, Server, ServerStore};
 use log_core::device::{self, FakeRemote, Store};
 use nsh_core::element::Root;
-use nsh_core::geometry::{Points, Size};
+use nsh_core::geometry::{Points, Size, point};
 use nsh_core::platform::{Environment, Idiom, Os};
 use nsh_engine::EngineConfig;
-use nsh_testing::Headless;
+use nsh_testing::{DragOptions, Headless};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -107,8 +107,21 @@ fn device_files_browse() {
     app.press("id:dev-prod-2").unwrap();
     until(&mut app, "connected", |a| has(a, "Connected · 38 ms"));
     until(&mut app, "listed", |a| shows(a, "id:dev-file-app.log") && shows(a, "id:dev-file-worker.log"));
-    // Upload and Download say their word in the toolbar.
-    assert!(has(&app, "Upload") && has(&app, "Download"), "{:?}", texts(&app));
+    // The toolbar: every button is whole at the dock's first width, its least and a wide one, where Upload and
+    // Download say their word.
+    let words = |a: &Headless| has(a, "Upload") && has(a, "Download");
+    let all = ["dev-upload", "dev-download", "dev-mkdir", "dev-newfile", "dev-delete", "dev-cd-here", "dev-follow-cwd", "dev-hidden", "dev-refresh"];
+    crate::device_window::toolbar_is_whole(&app, "id:", &all);
+    assert!(!words(&app), "no room for the words: {:?}", texts(&app));
+    let mut wide = 0;
+    // 240 pt, then wider by 10 to 480: whole on both sides of the width where the words come.
+    for by in std::iter::once(200.0).chain(std::iter::repeat_n(-10.0, 24)) {
+        app.drag("id:right-dock-splitter", point(Points(by), Points(0.0)), DragOptions::default()).unwrap();
+        settle(&mut app, 60);
+        crate::device_window::toolbar_is_whole(&app, "id:", &all);
+        wide += usize::from(words(&app));
+    }
+    assert!(wide > 3 && words(&app), "the words show in a wide dock: {wide}");
 
     // ---- Sorting: by name first, folders first; Size starts largest first, twice the other way.
     let names = ["old/", "access.log", "app.log", "worker.log"];

@@ -26,5 +26,6 @@ The status bar of a Log Space and of a Device kept empty slots so that nothing m
 - Ticket 14's "no layout shift" stays true for ticking numbers, but no longer holds across a change of tab kind.
 - A new item in a bar must be given a place in each tier, and a test checks that what shows at a tier fits in its threshold.
 - Other panels that overflow when narrow (right dock, Bottom View, toolbar) are not covered; each needs its own decision.
+- The toolbar of a Device's Files is covered since 2026-12-26: it measures itself, and below widths of its own (`kit/bar_tier.rs`) Upload, Download and Switch to Wi-Fi are icons. With text so large that the icons do not fit, they go on to a second row.
 - The tier numbers and the 720 pt minimum are a first guess to be confirmed by measuring.
 - The status bar no longer says that a Filter is on (2026-12-23): the Filter chip is gone, so where this ADR names it, only the state is meant. With the right dock hidden, no sign of an active Filter is left in the bar.

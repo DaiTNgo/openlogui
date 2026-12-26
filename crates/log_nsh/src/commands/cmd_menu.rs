@@ -94,6 +94,7 @@ fn flipped(types: &[Kind], k: Kind) -> Option<Vec<Kind>> {
 fn open_rename(w: Ws, c: &TermCmd) {
     w.cmds.rename_text.set(c.name.clone());
     w.cmds.rename_bad.set(None);
+    w.cmds.asked_in.set(untracked(|| w.windows.front()));
     w.cmds.renaming.set(Some(c.clone()));
 }
 
@@ -110,9 +111,9 @@ fn confirm(w: Ws) {
     }
 }
 
-/// The "Rename Command" dialog's layer.
-pub(crate) fn overlay(w: Ws) -> impl IntoElement {
-    when(move || w.cmds.renaming.with(|c| c.is_some()), move || dialog(size::DIALOG_TOP, Scrim::new().inert().backdrop_id("cmd-rename-backdrop"), move || back(w), card(w)))
+/// The "Rename Command" dialog's layer, in the window `here` (`Ws::windows`; None: the main one).
+pub(crate) fn overlay(w: Ws, here: Option<u32>) -> impl IntoElement {
+    when(move || w.cmds.renaming.with(|c| c.is_some()) && w.windows.host(w.cmds.asked_in.get()) == here, move || dialog(size::DIALOG_TOP, Scrim::new().inert().backdrop_id("cmd-rename-backdrop"), move || back(w), card(w)))
 }
 
 fn card(w: Ws) -> View {

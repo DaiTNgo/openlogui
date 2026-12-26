@@ -270,9 +270,10 @@ pub(in crate::devices) fn keep_secret(w: Ws, name: &str) {
     }
 }
 
-/// The dialog of a Test's question, over the form. Esc refuses or cancels.
-pub(crate) fn questions(w: Ws) -> impl IntoElement {
-    when(move || w.dev.test_ask.with(|a| a.is_some()), move || {
+/// The dialog of a Test's question, over the form, in the window the Test was run in (`here`; None: the main one).
+/// Esc refuses or cancels.
+pub(crate) fn questions(w: Ws, here: Option<u32>) -> impl IntoElement {
+    when(move || w.dev.test_ask.with(|a| a.is_some()) && w.windows.host(w.dev.test_in.get()) == here, move || {
         let card = dialog_card(size::DIALOG_MD).child(dynamic(move || match w.dev.test_ask.get() {
             None => view(),
             Some(TestAsk::HostKey { at, fingerprint, was: None }) => view()
@@ -355,6 +356,7 @@ fn ask_key(w: Ws, own: &str, at: &str, server: String, fingerprint: String, was:
 /// go to `w.dev.test`, its questions to `w.dev.test_ask`.
 fn test_device(w: Ws, key: &str, d: Device) {
     use log_core::device::ConnEvent;
+    w.dev.test_in.set(untracked(|| w.windows.front()));
     let run = RUNS.with(|r| {
         r.set(r.get() + 1);
         r.get()

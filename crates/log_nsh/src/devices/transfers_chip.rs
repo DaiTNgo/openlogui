@@ -71,5 +71,5 @@ pub(super) fn show_transfers(w: Ws, name: &str) {
         rt.panel = DPanel::Transfers;
         rt.view = DView::Shell;
     });
-    w.dock_front.set(Dock::Right);
+    super::conn::dock_asked(w, name);
 }

@@ -83,6 +83,7 @@ pub(crate) fn title_item(w: Ws, width: BarWidth) -> View {
     let devs = w.dev;
     let from = Cell::new(None);
     let now = computed(move || {
+        // One in a window of its own is said here too: that window may be out of sight.
         let skip = w.page.with(|p| match p {
             Some(Page::Device(n)) => Some(n.clone()),
             _ => None,

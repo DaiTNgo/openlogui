@@ -22,7 +22,7 @@ pub fn apply_at_start(w: Ws) {
     follow_system_text(w);
     apply_fonts(w, &p);
     // Once, before the first build: the saved Appearance (System follows the OS).
-    crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
+    crate::settings::appearance::set_appearance(w, &p.choice(prefs::APPEARANCE));
     if crate::diagnostics::perf_monitor::by_env() {
         w.set.perf_monitor.set(true);
     }
@@ -77,7 +77,7 @@ pub(crate) fn reset(w: Ws, key: &str) {
 
 pub(crate) fn apply(w: Ws, key: &str, p: &Prefs) {
     if key == prefs::APPEARANCE {
-        crate::settings::appearance::set_appearance(&p.choice(prefs::APPEARANCE));
+        crate::settings::appearance::set_appearance(w, &p.choice(prefs::APPEARANCE));
     }
     if key == "theme" {
         crate::settings::appearance::chosen_changed(w, &p.choice("theme"));

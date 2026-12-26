@@ -74,6 +74,8 @@ fn body(w: Ws, id: u64, o: Arc<Outcome>) -> View {
     on_key_with("shift+n", KeyOptions::default(), move |_| super::step(w, id, false));
     on_key_with("enter", KeyOptions::default(), move |_| super::open_line(w, id));
 
+    let (element, top) = w.cmp.new_list(id);
+    let here = element.clone();
     let rows = {
         let o = o.clone();
         list(move || shown.with(|v| v.len()), move |ix| {
@@ -86,7 +88,14 @@ fn body(w: Ws, id: u64, o: Arc<Outcome>) -> View {
             }))
         })
         .estimated_item_size(px(size::text_h(size::ROW_H)))
-        .element_ref(&w.cmp.list)
+        .element_ref(&element)
+        // Where it was before its tab was left, or moved to a window and back.
+        .initial_scroll_index(top)
+        .on_viewable_items_change(move |e: &nsh_core::element::ViewableItems| {
+            if let Some((first, _)) = e.viewable {
+                w.cmp.scrolled(id, &here, first);
+            }
+        })
         .flex_1()
         .min_h(px(0.0))
     };
@@ -342,7 +351,7 @@ pub fn scroll_to_row(w: Ws, id: u64, row: usize) {
     let tab = w.cmp.tab(id);
     let Some(o) = tab.outcome else { return };
     let shown = layout(&o.cmp, tab.only_differences, &tab.open);
-    if let Some(at) = place_of(&shown, row) {
-        w.cmp.list.scroll_to_index(at as u32, percentage(0.3), px(0.0), false);
+    if let (Some(at), Some(list)) = (place_of(&shown, row), w.cmp.list(id)) {
+        list.scroll_to_index(at as u32, percentage(0.3), px(0.0), false);
     }
 }

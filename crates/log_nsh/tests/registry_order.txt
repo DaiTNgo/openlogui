@@ -8,6 +8,8 @@ workspace.close_tab|Workspace|Close Tab||Some(CloseTab)|false|false|true|View|0
 workspace.keep_tab|Workspace|Keep Tab||None|false|false|true|Window|0
 workspace.close_other_tabs|Workspace|Close Other Tabs||Some(CloseOtherTabs)|false|false|true|Window|0
 workspace.close_all_tabs|Workspace|Close All Tabs||None|false|false|true|Window|0
+workspace.tab_window|Workspace|Move Tab to New Window||Some(MoveTabToWindow)|false|false|true|View|2
+workspace.tab_back|Workspace|Back to Tab||None|false|false|false|View|2
 compare.new|Compare|New…||None|false|true|true|View|6
 compare.next|Compare|Next Difference||None|false|false|true|View|0
 compare.previous|Compare|Previous Difference||None|false|false|true|View|0

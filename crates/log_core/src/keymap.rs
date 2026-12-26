@@ -29,6 +29,7 @@ pub enum Command {
     OpenKeymap,
     CloseTab,
     CloseOtherTabs,
+    MoveTabToWindow,
     NextTab,
     PrevTab,
     ToggleSidebar,
@@ -86,7 +87,7 @@ pub enum Command {
 
 impl Command {
     /// In the order the Keymap settings list them.
-    pub const ALL: [Command; 60] = [
+    pub const ALL: [Command; 61] = [
         Command::CommandPalette,
         Command::NewLogSpace,
         Command::QuickConnect,
@@ -94,6 +95,7 @@ impl Command {
         Command::OpenKeymap,
         Command::CloseTab,
         Command::CloseOtherTabs,
+        Command::MoveTabToWindow,
         Command::NextTab,
         Command::PrevTab,
         Command::ToggleSidebar,
@@ -187,6 +189,7 @@ impl Command {
             Command::OpenKeymap => ("app.keymap", "Workspace: Keymap", &[]),
             Command::CloseTab => ("tabs.close", "Workspace: Close Tab", &["cmd-w"]),
             Command::CloseOtherTabs => ("tabs.close_others", "Workspace: Close Other Tabs", &["cmd-alt-t"]),
+            Command::MoveTabToWindow => ("tabs.to_window", "Workspace: Move Tab to New Window", &[]),
             Command::NextTab => ("tabs.next", "Workspace: Next Tab", if mac { &["ctrl-tab", "cmd-shift-]", "cmd-alt-right"] } else { &["ctrl-tab", "ctrl-pagedown"] }),
             Command::PrevTab => ("tabs.previous", "Workspace: Previous Tab", if mac { &["ctrl-shift-tab", "cmd-shift-[", "cmd-alt-left"] } else { &["ctrl-shift-tab", "ctrl-pageup"] }),
             Command::ToggleSidebar => ("view.sidebar", "Dock: Left Sidebar", &["cmd-b"]),

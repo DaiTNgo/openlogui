@@ -80,6 +80,13 @@ Người dùng SHALL chọn theme ở Settings › Appearance hoặc bằng lệ
 - **WHEN** người dùng chọn "Gruvbox Light" rồi thoát và mở lại app
 - **THEN** app mở với Gruvbox Light
 
+### Requirement: Theme chỉ có một bản quyết định bản sáng tối của app
+Khi Theme đang dùng chỉ có bản sáng hoặc chỉ có bản tối, app SHALL dùng đúng bản đó cho mọi cửa sổ, kể cả phần hệ điều hành vẽ (thanh tiêu đề, menu), bất kể cài đặt Appearance và chế độ của hệ điều hành. Khi Theme có cả hai bản, app SHALL theo cài đặt Appearance.
+
+#### Scenario: Thanh tiêu đề của cửa sổ riêng khi hệ điều hành ở chế độ tối
+- **WHEN** macOS ở Dark, Theme là "log_nsh Light" và người dùng mở một tab ở cửa sổ riêng
+- **THEN** thanh tiêu đề của cửa sổ đó sáng và đọc được tên
+
 ### Requirement: Theme đã chọn không còn
 Nếu theme đã chọn không còn (file bị xoá, đổi tên, hay hỏng), hệ thống SHALL dùng "log_nsh Light", SHALL báo một lần tên theme không tìm thấy, và SHALL giữ tên đã chọn để dùng lại khi theme đó có lại.
 

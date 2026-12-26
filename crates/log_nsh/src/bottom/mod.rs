@@ -53,7 +53,7 @@
 mod dnd;
 mod layout;
 
-pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, docks_hidden, docks_shown, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, measure_soon, no_split_cols};
+pub(crate) use dnd::{DropKind, Rect, bottom_h, bottom_splitter, bottom_touch, column_splitter, dock_splitter, dock_w, docks_hidden, docks_shown, drag_left, drag_over, drop_group, drop_lift, edge_bands_but, lift, measure_soon, no_split_cols, right_dock_kept, window_dock_splitter, window_dock_w, WINDOW_WITH_DOCK_MIN_W};
 pub(crate) use layout::{FpTab, KINDS, LEFT_DOCK_W, Slot, id_of, idx, key_of, name_of};
 
 use crate::command::Command;

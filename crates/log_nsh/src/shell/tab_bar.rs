@@ -138,7 +138,7 @@ pub fn tab_bar(w: Ws) -> View {
         let names = names.get();
         let preview = w.preview.tab().get();
         tabs.with(|ts| {
-            user_strip(w)
+            drawn_strip(w)
                 .into_iter()
                 .filter_map(|s| match s {
                     StripTab::Log(..) => tab_order::place_of(ts, &s).map(|i| UserTab::Log(i, ts[i], names.get(i).cloned().unwrap_or_default(), preview.as_ref() == Some(&s))),
@@ -184,7 +184,7 @@ pub fn tab_bar(w: Ws) -> View {
         .border_color(theme().border)
         .test_id("tabbar");
     // Past the last of the user's tabs (the empty bar, an Agent Group): a drop goes after it.
-    drop_place(w, hand, bar, move |_| untracked(|| user_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
+    drop_place(w, hand, bar, move |_| untracked(|| drawn_strip(w)).pop().map(|last| DropAt { to: last, after: true }))
         .child(view().flex_1().min_w(px(0.0)).flex_row().items_stretch().child(strip).child(dynamic(move || status_note(w))).child(dynamic(move || apply_note(w, shown))))
         .child(dynamic(move || {
             // The tabs being read each have a bar of their own (`reading_bar`).
@@ -329,20 +329,8 @@ fn tab_name(name: &str, on: bool) -> Text {
 
 /// The tab of page `p` (Settings, a Log Format, a Device, a Terminal Command, a Compare), named `name`, showing (`on`) or not.
 fn page_tab(w: Ws, p: Page, name: String, on: bool, (hand, preview): (Hand, bool), reveal: Option<ElementRef>) -> TabElement {
-    let (show, close, middle, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
-    let menu = p.clone();
-    let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| page_menu(w, &menu));
-    // A Compare tab carries the Compare sign.
-    if matches!(p, Page::Compare(_)) {
-        tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(tab_ink(on)));
-    }
-    if preview {
-        tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
-    }
-    tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
-    tab = tab
-        .child(if preview { tab_name(&name, on).italic() } else { tab_name(&name, on) })
-        .child(close_and_ask(w, &p, close_box("Close", format!("close-tab-{key}"), Some(w.palette.keymap()), move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))));
+    let (show, key) = (p.clone(), p.test_id());
+    let tab = page_box(w, &p, &name, on, preview, reveal);
     // `Tab` carries the press and the selected state; the view inside, the look and test id.
     base_tab()
         .group_named(TAB)
@@ -359,6 +347,29 @@ fn page_tab(w: Ws, p: Page, name: String, on: bool, (hand, preview): (Hand, bool
             crate::ws::show_page(w, show.clone())
         })
         .child(draggable(w, hand, tab, StripTab::Page(p), name, &key))
+}
+
+/// The one tab of the window `p` is in: its name, its menu, and the × that closes the tab.
+pub(super) fn tab_in_window(w: Ws, p: &Page) -> View {
+    page_box(w, p, &page_name(w, p), true, false, None)
+}
+
+/// The look, the menu and the × of the tab of page `p`, in the strip or in its window.
+fn page_box(w: Ws, p: &Page, name: &str, on: bool, preview: bool, reveal: Option<ElementRef>) -> View {
+    let (close, middle, menu, key) = (p.clone(), p.clone(), p.clone(), p.test_id());
+    // In its window Close Tab's Shortcut closes the window, not the tab.
+    let keys = (!untracked(|| w.windows.has(p))).then(|| w.palette.keymap());
+    let mut tab = tab_box(on, &key, reveal).on_context_menu(move |_: &ContextMenuEvent| page_menu(w, &menu));
+    // A Compare tab carries the Compare sign.
+    if matches!(p, Page::Compare(_)) {
+        tab = tab.child(icon(Lucide::GitCompare, size::ICON_SM).text_color(tab_ink(on)));
+    }
+    if preview {
+        tab = tab.label(format!("{name} — preview")).tooltip(tip(PREVIEW_TIP));
+    }
+    tab = middle_closes(tab, move || crate::shell::page::close_page(w, &middle));
+    tab.child(if preview { tab_name(name, on).italic() } else { tab_name(name, on) })
+        .child(close_and_ask(w, p, close_box("Close", format!("close-tab-{key}"), keys, move || crate::shell::page::close_page(w, &close)).drag_value(DragValue::new(NoDrag))))
 }
 
 /// The × of the tab of `p`, and what is asked there: whether to cut the command a Device's Shell runs, or to delete the Device.
@@ -645,8 +656,9 @@ fn tab_menu(w: Ws, i: usize) {
     let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 
-/// The menu of the tab of page `p`: what its row in the dock offers (a Device, a Terminal Command), then the closing ones.
+/// The menu of the tab of page `p`: what its row in the dock offers (a Device, a Terminal Command), its window, then the closing ones.
 fn page_menu(w: Ws, p: &Page) {
+    let inside = untracked(|| w.windows.has(p));
     let mut items = keep_items(w, &StripTab::Page(p.clone()));
     let own = match p {
         Page::Device(n) => crate::devices::menu_items(w, n, w.dev.deleting_tab),
@@ -657,7 +669,19 @@ fn page_menu(w: Ws, p: &Page) {
         items.extend(own);
         items.push(MenuItem::separator());
     }
-    items.extend(closing_items(w, StripTab::Page(p.clone())));
+    if inside {
+        let p = p.clone();
+        items.push(MenuItem::new("Back to Tab").on_select(move || back_to_tab(w, &p)));
+        items.push(MenuItem::separator());
+    } else if super::page_windows::can_move(p) {
+        let p = p.clone();
+        items.push(MenuItem::new("Open in New Window").on_select(move || super::page_windows::open(w, &p)));
+        items.push(MenuItem::separator());
+    }
+    let mut closing = closing_items(w, StripTab::Page(p.clone()));
+    // The other tabs are not here.
+    closing.truncate(if inside { 1 } else { closing.len() });
+    items.extend(closing);
     let _ = crate::kit::overlay::native_menu(w.root, items, None);
 }
 

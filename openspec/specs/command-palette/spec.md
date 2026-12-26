@@ -76,3 +76,14 @@ Khi không có Command nào khớp chữ đã gõ (dù có Log Space hay Recent 
 #### Scenario: Gõ tên một cài đặt
 - **WHEN** người dùng gõ "density" vào Command Palette
 - **THEN** Command Palette báo không có lệnh nào khớp; bấm "Search settings for “density”" thì tab Settings mở và liệt kê Density
+
+### Requirement: Chuyển tab sang cửa sổ riêng bằng Command
+Command Palette, trang Keymap và menu Window của macOS SHALL có "Move Tab to New Window", không có Shortcut mặc định. Lệnh SHALL chuyển tab đang hiện của một Device, một Command hay một Compare sang cửa sổ riêng. Ở tab khác (tab log, Settings, Log Format) hoặc khi tab đã ở cửa sổ riêng, lệnh SHALL NOT làm gì và SHALL nói lý do: ngay dưới dòng của nó khi chạy từ Command Palette, trên thanh trạng thái khi chạy bằng Shortcut.
+
+#### Scenario: Tab Device
+- **WHEN** tab Device "prod-2" đang hiện và người dùng chạy "Workspace: Move Tab to New Window"
+- **THEN** tab rời thanh tab sang một cửa sổ riêng, và Shell vẫn chạy
+
+#### Scenario: Tab log
+- **WHEN** một tab log đang hiện và người dùng chạy lệnh từ Command Palette
+- **THEN** Command Palette vẫn mở, và dòng của lệnh nói chỉ tab Device, Command hay Compare chuyển được

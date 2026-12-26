@@ -662,9 +662,12 @@ pub(crate) fn column_splitter(w: Ws, c: usize) -> View {
 /// drag is the same as every other. `edge` is the edge of its container the
 /// band hugs.
 fn edge_splitter(w: Ws, part: Part, edge: HandleEdge, label: &'static str, id: &str) -> impl IntoElement {
-    let rows = part == Part::Bottom;
+    edge_handle(drag(w, part), part == Part::Bottom, edge, label, id)
+}
+
+/// The handle of `drag` on an edge; `rows`: it is dragged up and down.
+fn edge_handle(drag: Drag, rows: bool, edge: HandleEdge, label: &'static str, id: &str) -> impl IntoElement {
     let hover = signal(false);
-    let drag = drag(w, part);
     let (lit, on_start, on_move, on_end) = (drag.clone(), drag.clone(), drag.clone(), drag.clone());
     let line = view().bg(move || if hover.get() || lit.held() { theme().primary } else { AdaptiveColor::TRANSPARENT }).test_id(id).child(drag.esc());
     let line = if rows { line.h(px(HANDLE_LINE)) } else { line.w(px(HANDLE_LINE)) };
@@ -682,6 +685,40 @@ fn edge_splitter(w: Ws, part: Part, edge: HandleEdge, label: &'static str, id: &
 /// The splitter on the Bottom View's top edge.
 pub(crate) fn bottom_splitter(w: Ws) -> impl IntoElement {
     edge_splitter(w, Part::Bottom, HandleEdge::Leading, "Drag to resize the Bottom View", "bv-splitter")
+}
+
+/// The right dock of a window with a page of its own (ADR-0057), `room` wide: how wide it is drawn when `kept` is
+/// the width it was given. Its sizes are the window's: the main window's layout does not change.
+pub(crate) fn window_dock_w(kept: f32, room: f32) -> f32 {
+    kept.min(room - BETWEEN_DOCKS_W).clamp(MIN_RIGHT_DOCK_W, MAX_RIGHT_DOCK_W)
+}
+
+/// The least a window can be for a page with a right dock: both fit.
+pub(crate) const WINDOW_WITH_DOCK_MIN_W: f32 = BETWEEN_DOCKS_W + MIN_RIGHT_DOCK_W;
+
+/// The splitter of that dock.
+pub(crate) fn window_dock_splitter(kept: Signal<f32>, room: Memo<f32>) -> impl IntoElement {
+    let from = stored((0.0f32, 0.0f32));
+    let drag = Drag::new(
+        Cursor::ColResize,
+        move || {
+            let was = kept.get_untracked();
+            from.replace((was, window_dock_w(was, room.get_untracked())));
+            true
+        },
+        move |dx, _| kept.set(window_dock_w(from.get().1 - dx, room.get_untracked())),
+        move |keep| {
+            if !keep {
+                kept.try_set(from.get().0);
+            }
+        },
+    );
+    edge_handle(drag, false, HandleEdge::Leading, "Drag to resize the right dock", "window-dock-splitter")
+}
+
+/// The width the main window's right dock is kept at: what a window's starts from.
+pub(crate) fn right_dock_kept(w: Ws) -> f32 {
+    w.bottom.layout.with_untracked(|l| l.right_w)
 }
 
 /// The splitter on the inner edge of the left dock (`left`) or the right one.

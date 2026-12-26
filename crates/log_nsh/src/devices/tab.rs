@@ -62,11 +62,12 @@ pub fn center(w: Ws, name: String) -> View {
             _ => Mode::Shell,
         }
     });
-    // ⌘⌥1 Files, ⌘⌥2 Transfers, ⌘⌥B hides or shows the dock, while this tab shows.
+    // ⌘⌥1 Files, ⌘⌥2 Transfers, ⌘⌥B hides or shows the dock, while this tab shows. In a window of its
+    // own the keys are that window's, and it always shows.
     for (key, f) in [("mod+alt+1", 1), ("mod+alt+2", 2), ("mod+alt+b", 3)] {
         let n = name.clone();
         on_key(key, move |_| {
-            if super::shown(w).as_deref() != Some(n.as_str()) {
+            if !super::conn::in_window(w, &n) && super::shown(w).as_deref() != Some(n.as_str()) {
                 return;
             }
             // Only a Device with Files has the dock.
@@ -74,7 +75,7 @@ pub fn center(w: Ws, name: String) -> View {
                 return;
             }
             // Hidden by a narrow window, ⌘⌥B shows the dock; it does not switch it off.
-            let yields = w.dock_hidden.get().1;
+            let yields = super::conn::dock_yields(w, &n);
             devs.update(&n, |rt| match f {
                 1 => {
                     rt.dock = true;
@@ -87,7 +88,7 @@ pub fn center(w: Ws, name: String) -> View {
                 _ => rt.dock = yields || !rt.dock,
             });
             if devs.rt_with(&n, |rt| rt.dock) {
-                w.dock_front.set(Dock::Right);
+                super::conn::dock_asked(w, &n);
             }
         });
     }

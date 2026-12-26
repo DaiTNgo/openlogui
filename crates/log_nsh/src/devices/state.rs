@@ -473,6 +473,8 @@ pub struct Devs {
     pub(in crate::devices) form_error: Signal<Option<FormError>>,
     pub(in crate::devices) test: Signal<Option<Tested>>,
     pub(in crate::devices) test_ask: Signal<Option<TestAsk>>,
+    /// The window the Test was run in, whose questions show there (`PageWindows::host`).
+    pub(in crate::devices) test_in: Signal<Option<u32>>,
     /// Whether the Test's Details popover is open.
     pub(in crate::devices) test_details: Signal<bool>,
     pub(in crate::devices) naming: Signal<Option<Naming>>,
@@ -539,6 +541,7 @@ impl Devs {
             form_error: signal(None),
             test: signal(None),
             test_ask: signal(None),
+            test_in: signal(None),
             test_details: signal(false),
             naming: signal(None),
             renamed: signal(None),

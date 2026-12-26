@@ -76,6 +76,7 @@ const ITEMS: &[(&str, &str, Option<K>, Option<&str>)] = &[
     ("Log", "Follow newest lines", Some(K::ToggleFollow), Some("mod+alt+f")),
     ("Log", "Pause Live Log", Some(K::TogglePause), Some("f5")),
     ("Log", "Clear Live Log", None, None),
+    ("Window", "Move Tab to New Window", Some(K::MoveTabToWindow), None),
     ("Help", "Save Diagnostics…", None, None),
 ];
 

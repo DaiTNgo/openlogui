@@ -33,6 +33,11 @@ impl MainWindow {
         self.open.set(false);
     }
 
+    /// Open, and it has said where it is: what it shows is built, and can be scrolled (tracked).
+    pub(crate) fn is_ready(self) -> bool {
+        self.open.get() && self.handle.with(|h| h.as_ref().and_then(|h| h.state())).is_some()
+    }
+
     /// Open and not minimized (tracked). A window that has not reported yet counts as shown.
     pub(crate) fn in_sight(self) -> bool {
         self.open.get() && !self.handle.with(|h| h.as_ref().and_then(|h| h.state())).is_some_and(|s| s.minimized)
@@ -52,6 +57,12 @@ impl MainWindow {
                 self.handle.with(|h| h.iter().for_each(|h| h.focus()));
             }
         });
+    }
+
+    /// Shows the window and gives it the keyboard: something shows in it that was asked for in a window of a page.
+    pub(crate) fn come_forward(self) {
+        self.show();
+        self.handle.with_untracked(|h| h.iter().for_each(|h| h.focus()));
     }
 
     /// Shows the window on a press on the Dock icon, and for a file opened from Finder. macOS only: elsewhere the
