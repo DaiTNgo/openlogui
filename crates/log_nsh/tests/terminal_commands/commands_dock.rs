@@ -123,9 +123,11 @@ fn the_dock_is_a_tree_under_the_head_of_the_other_docks() {
     click(&mut app, "cmds-set-Mine");
     assert_eq!(expanded(&app, "cmds-set-Mine"), Some(false));
     assert!(!shows(&app, "id:cmds-row-logs"));
-    // Kept while another dock shows.
-    click(&mut app, "dock-devices");
-    click(&mut app, "dock-commands");
+    // Kept while another dock shows (⇧⌘D and ⇧⌘X go between them).
+    app.press_key("mod+shift+d").unwrap();
+    until(&mut app, "⇧⌘D shows Devices", |a| !shows(a, "id:cmds-set-Mine"));
+    app.press_key("mod+shift+x").unwrap();
+    until(&mut app, "⇧⌘X shows Commands", |a| shows(a, "id:cmds-set-Mine"));
     assert!(!shows(&app, "id:cmds-row-logs"));
 
     // ---- A filter unfolds what matches and leaves the other Sets out; cleared, the folding is back.

@@ -76,8 +76,8 @@ fn line_menu_selection_menu_and_copy() {
     // Nothing selected, no Bookmark yet: Copy line and Bookmark, on the line clicked.
     app.right_click("id:msg-7").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app), vec!["Copy line", "Bookmark  B"]);
-    app.choose_menu_item("Copy line").unwrap();
+    assert_eq!(menu(&app), vec!["Copy line  ⌘C", "Bookmark  B"]);
+    app.choose_menu_item("Copy line  ⌘C").unwrap();
     settle(&mut app, 100);
     assert_eq!(clipboard(&app), line(7));
 
@@ -88,15 +88,15 @@ fn line_menu_selection_menu_and_copy() {
     app.hold_keys("shift", false).unwrap();
     app.right_click("id:msg-3").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app)[0], "Copy 3 lines");
-    app.choose_menu_item("Copy 3 lines").unwrap();
+    assert_eq!(menu(&app)[0], "Copy 3 lines  ⌘C");
+    app.choose_menu_item("Copy 3 lines  ⌘C").unwrap();
     settle(&mut app, 100);
     assert_eq!(clipboard(&app), [line(2), line(3), line(4)].join("\n"));
 
     // A right click outside them: the selection becomes that line alone.
     app.right_click("id:msg-9").unwrap();
     settle(&mut app, 100);
-    assert_eq!(menu(&app)[0], "Copy line");
+    assert_eq!(menu(&app)[0], "Copy line  ⌘C");
     app.choose_menu_item("Bookmark  B").unwrap();
     settle(&mut app, 200);
     assert!(has(&app, "Bookmarked"), "{:?}", texts(&app));
@@ -106,7 +106,7 @@ fn line_menu_selection_menu_and_copy() {
     app.right_click("id:msg-2").unwrap();
     settle(&mut app, 100);
     let m = menu(&app);
-    assert_eq!(m, vec!["Copy line", "Bookmark  B", "Add to Bookmark > Bookmark 1  ⇧B"]);
+    assert_eq!(m, vec!["Copy line  ⌘C", "Bookmark  B", "Add to Bookmark > Bookmark 1  ⇧B"]);
     assert!(!m.iter().any(|l| l.contains("Log Format")), "{m:?}");
     app.choose_menu_item("Add to Bookmark > Bookmark 1  ⇧B").unwrap();
     settle(&mut app, 200);

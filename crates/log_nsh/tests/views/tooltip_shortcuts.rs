@@ -51,7 +51,8 @@ fn the_buttons_say_the_shortcut_of_their_command() {
 
     // The status bar's and the docks' toggles.
     tooltip_says(&mut app, "dock-spaces", "Log Spaces  ⇧⌘E");
-    tooltip_says(&mut app, "dock-devices", "Devices");
+    tooltip_says(&mut app, "dock-devices", "Devices  ⇧⌘D");
+    tooltip_says(&mut app, "dock-commands", "Commands  ⇧⌘X");
     tooltip_says(&mut app, "bottom-view", "Bottom View  ⌘J — Focus, Bookmarks, Terminal, Inspector");
     tooltip_says(&mut app, "hide-right-dock", "Hide the right dock  ⌥⌘B");
     tooltip_says(&mut app, "panel-filter", "Filter: Focus below only  ⌥⌘1");

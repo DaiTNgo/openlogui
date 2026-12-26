@@ -150,8 +150,8 @@ fn toolbar(w: Ws, id: u64, o: Arc<Outcome>) -> View {
         .border_color(theme().border)
         .child(view().flex_1().min_w(px(0.0)).child(ui(says).truncate().text_sm().text_color(theme().foreground).test_id("compare-summary")))
         .child(mono(move || counter.get()).text_xs().text_color(theme().muted_foreground).test_id("compare-counter"))
-        .child(btn("Previous Difference", "compare-prev").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, false)))
-        .child(btn("Next Difference", "compare-next").size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, true)))
+        .child(btn("Previous Difference", "compare-prev").tip(with_key("Previous Difference", &crate::kit::key_label("shift+n"))).size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, false)))
+        .child(btn("Next Difference", "compare-next").tip(with_key("Next Difference", &crate::kit::key_label("n"))).size(BtnSize::Medium).disabled(n == 0).on_press(move || super::step(w, id, true)))
         .child(
             btn("Only differences", "compare-only")
                 .appearance(Appearance::Subtle)

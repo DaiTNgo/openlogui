@@ -445,7 +445,7 @@ fn flood_hands() {
                     settle(app, 1500);
                     let open = app.menu().is_some();
                     app.set_clipboard(None);
-                    let chosen = app.choose_menu_item("Copy line");
+                    let chosen = app.choose_menu_item("Copy line  ⌘C");
                     settle(app, 150);
                     let got = number(app.screen().clipboard().unwrap_or_default());
                     if !open || chosen.is_err() || got != want { menu.push(format!("open {open}, {got:?} for {want:?}")) }
@@ -616,12 +616,12 @@ fn flood_drag() {
                         scroll_up(app, 60.0);
                         on_line(app, 8, |a, r| a.right_click(&format!("id:msg-{r}")));
                         settle(app, 1500);
-                        let _ = app.choose_menu_item("Copy line");
+                        let _ = app.choose_menu_item("Copy line  ⌘C");
                         scroll_up(app, 60.0);
                     }
                     "a menu" | "a menu, no Escape" => {
                         on_line(app, 6, |a, r| a.right_click(&format!("id:msg-{r}")));
-                        let _ = app.choose_menu_item("Copy line");
+                        let _ = app.choose_menu_item("Copy line  ⌘C");
                     }
                     _ => {}
                 }

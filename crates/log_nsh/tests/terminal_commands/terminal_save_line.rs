@@ -447,7 +447,7 @@ fn the_focus_goes_to_the_name_and_back_to_the_prompt() {
     open(&mut app, 0);
     app.right_click("id:term-console").unwrap();
     settle(&mut app, 100);
-    app.choose_menu_item("Clear").unwrap();
+    app.choose_menu_item("Clear  ⌃L").unwrap();
     until(&mut app, "cleared", |a| !shows(a, "id:term-save-form"));
     settle(&mut app, 100);
     app.press_key("enter").unwrap();

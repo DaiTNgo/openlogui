@@ -93,6 +93,8 @@ fn compare(app: &mut Headless) -> String {
     app.press("id:compare-right-run-2").unwrap();
     app.press("id:compare-open").unwrap();
     until(app, "the Compare tab", |a| compare_tabs(a).len() > before.len() && shows(a, "id:compare-summary"));
+    app.hover("id:compare-next").unwrap();
+    until(app, "its key in the tooltip", |a| texts(a).iter().any(|t| t == "Next Difference  N"));
     compare_tabs(app).into_iter().find(|t| !before.contains(t)).unwrap()
 }
 
