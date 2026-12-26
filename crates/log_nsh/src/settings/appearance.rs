@@ -11,7 +11,7 @@
 //! rewritten to its family at start). Both variants go into the same nsh
 //! Tokens (`tokens::apply`: `set_tokens` of the family's file) and the `appearance` setting (System, Light,
 //! Dark) is `nsh_core::element::set_color_scheme`: with System the family
-//! switches variant when the OS flips, with no restart.
+//! switches variant when the OS flips, with no restart. A family with one variant only stays on its side.
 //!
 //! nsh reads a color when it builds an element, so a new Theme builds the
 //! window's content again (`tokens::apply` sets the nsh Tokens, the window root reads them); this list and the
@@ -164,23 +164,28 @@ fn show(w: Ws, name: &str) -> bool {
     // driven by `tokens::apply` (`set_tokens`), which the window root reads, and an OS flip by `dark()`.
     crate::kit::tokens::apply(t.family.tokens(t.light, t.dark));
     w.theme.shown.set(name.to_string());
+    let sides = t.family.appearances();
+    nsh_core::element::set_color_scheme(scheme(&w.set.prefs().with_untracked(|p| p.choice(log_core::prefs::APPEARANCE)), sides));
     true
 }
 
-/// The `appearance` setting's id as nsh's `Appearance`.
-fn scheme(id: &str) -> Appearance {
-    match id {
-        "light" => Appearance::Light,
-        "dark" => Appearance::Dark,
-        _ => Appearance::System,
+/// nsh's `Appearance` for the `appearance` setting's id and the sides the Theme has. A Theme with one side only is
+/// that side, whatever the setting and the OS: what the system draws (a window's title bar, its menus) goes with the
+/// Theme's colors.
+fn scheme(id: &str, sides: Appearances) -> Appearance {
+    match (sides, id) {
+        (Appearances::LightOnly, _) | (Appearances::Both, "light") => Appearance::Light,
+        (Appearances::DarkOnly, _) | (Appearances::Both, "dark") => Appearance::Dark,
+        (Appearances::Both, _) => Appearance::System,
     }
 }
 
 /// Tells nsh the Appearance (`system`, `light`, `dark`): with System the surface follows the OS and
-/// `dark()` flips with it; Light and Dark ignore the OS. Called once at start (before the first build)
-/// and at each change of the setting.
-pub fn set_appearance(id: &str) {
-    nsh_core::element::set_color_scheme(scheme(id));
+/// `dark()` flips with it; Light and Dark ignore the OS; a Theme with one side only stays on it. Called once at
+/// start (before the first build) and at each change of the setting; [`show`] does it for a new Theme.
+pub fn set_appearance(w: Ws, id: &str) {
+    let sides = w.theme.catalog.with_untracked(|c| w.theme.shown.with_untracked(|s| resolve(c, s).map(|t| t.family.appearances())));
+    nsh_core::element::set_color_scheme(scheme(id, sides.unwrap_or(Appearances::Both)));
 }
 
 /// Keeps Appearance `id` (the setting) and applies it.
