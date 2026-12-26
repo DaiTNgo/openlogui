@@ -12,6 +12,7 @@ pub fn nav(w: Ws, q: impl Into<String>) {
         w.pk.opt.back.update(|b| b.push(cur));
     }
     w.pk.opt.pop.set(None);
+    w.pk.opt.chosen.set(true);
     w.pk.q.set(q);
 }
 
@@ -27,6 +28,7 @@ pub fn go_back(w: Ws) {
     let prev = b.pop().unwrap_or_default();
     w.pk.opt.back.set(b);
     w.pk.opt.pop.set(None);
+    w.pk.opt.chosen.set(true);
     w.pk.q.set(prev);
     w.pk.field.focus();
 }

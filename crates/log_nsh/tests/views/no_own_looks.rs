@@ -43,7 +43,6 @@ const CEILINGS: &[(&str, [usize; 5])] = &[
     ("highlight/panel.rs", [1, 1, 0, 0, 0]),
     ("live/console/panel.rs", [1, 0, 0, 0, 0]),
     ("live/edit.rs", [0, 0, 0, 0, 1]),
-    ("live/picker.rs", [1, 0, 0, 0, 0]),
     ("live/sources.rs", [0, 0, 0, 0, 3]),
     ("marks/bookmarks.rs", [2, 0, 0, 0, 0]),
     ("mcp/settings_block.rs", [0, 0, 0, 0, 1]),

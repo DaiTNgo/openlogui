@@ -198,6 +198,8 @@ fn the_pickers_choices() {
     press(&mut app, "recent-edit-0");
     assert!(shows(&app, "id:pk-options-panel") && has(&app, "Copy whole"), "{:?}", texts(&app));
 
+    // The Device is in the head now: Back leaves it, for another server to be typed.
+    press(&mut app, "pk-back");
     // ---- Quick Connect: how to sign in is a choice of the sentence.
     app.clear("id:pk-input").unwrap();
     app.type_text("id:pk-input", "ops@10.0.9.14:/var/log/").unwrap();

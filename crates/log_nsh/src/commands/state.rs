@@ -145,6 +145,8 @@ pub struct Cmds {
     pub(in crate::commands) new_form: Signal<Option<NewForm>>,
     pub(in crate::commands) new_script: Signal<String>,
     pub(in crate::commands) new_name: Signal<String>,
+    /// The Device Variables dialog, and the Device it is on.
+    pub(in crate::commands) vars_of: Signal<Option<String>>,
     /// The New Set / Edit Set dialog, and what it holds: the new Set's name, "Only these", the
     /// Devices ticked, the Projects ticked, why it was refused.
     pub(in crate::commands) set_form: Signal<Option<SetForm>>,
@@ -216,6 +218,7 @@ impl Cmds {
             new_form: signal(None),
             new_script: signal(String::new()),
             new_name: signal(String::new()),
+            vars_of: signal(None),
             set_form: signal(None),
             set_name: signal(String::new()),
             set_only: signal(false),

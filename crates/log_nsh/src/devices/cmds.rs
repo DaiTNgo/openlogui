@@ -293,7 +293,7 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
     Ok(())
 }
 
-/// The Open picker keeps a Default Log or a Device Variable of `name`: saved at once, and put on
+/// A Default Log (the Open picker) or a Device Variable (the Commands dock) of `name`: saved at once, and put on
 /// its Settings' unsaved draft too, so that draft's Save does not undo it.
 pub(crate) fn keep_on_device(w: Ws, name: &str, change: impl Fn(&mut Device)) {
     let Some(mut d) = untracked(|| w.dev.get(name)) else { return };
