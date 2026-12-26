@@ -46,7 +46,12 @@ pub(super) fn fast_wheel(list: List) -> List {
         .on_mouse_move(move |e: &MouseEvent| held(e.modifiers.alt))
         // And with each notch, for a key let go while another app had the keyboard (the notches after the first).
         // The list is itself the scroll view, so this only observes: the wheel still scrolls natively.
-        .on_wheel(move |e: &nsh_core::WheelEvent| held(e.modifiers.alt))
+        .on_wheel(move |e: &nsh_core::WheelEvent| {
+            held(e.modifiers.alt);
+            if e.modifiers.alt {
+                crate::view::alt_menu::alt_wheel_used();
+            }
+        })
 }
 
 #[cfg(test)]

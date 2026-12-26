@@ -83,7 +83,7 @@ Looked at and left as is:
 
 ## Second look at Windows (review 2026-12-26)
 
-Read in the source, log_nsh, log_core, log_mcp and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 21–23. 22 and 23 are built; 21 is open.
+Read in the source, log_nsh, log_core, log_mcp and nsh 0.11.0's Windows backend; nothing was run on Windows. Tickets 21–23. All are built.
 Two bugs the user met on Windows came first: text could not be selected in a log cell (nsh's Windows
 `selectable_view.rs` finds only the texts inside a selectable view, not the view itself: `kit::selectable_area`),
 and the ⋯ menu of a Log Space closed at once (`kit::overlay::native_menu`, in main since 2026-12-25).

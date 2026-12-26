@@ -260,6 +260,7 @@ impl Lens {
             if !e.modifiers.alt {
                 return;
             }
+            crate::view::alt_menu::alt_wheel_used();
             let dy = e.delta.points(Points(40.0)).y.0;
             if dy == 0.0 {
                 return;
