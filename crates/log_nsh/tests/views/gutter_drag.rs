@@ -153,3 +153,33 @@ fn a_drag_in_a_focus_tab_follows_its_scroll_too() {
     settle(&mut app, 300);
     assert!(app.screen().texts().iter().any(|t| *t == ": 2–43"), "{:?}", app.screen().texts());
 }
+
+/// A finger goes down in the gutter of line 3 and nsh cancels it, as on Windows when the row it is on leaves the list.
+fn cancelled_in_line_3(app: &mut Headless) {
+    use nsh_testing::{TouchAction, TouchPointer};
+    let down = TouchAction::Down { target: "id:gutter-3".into(), position: None };
+    app.touch(&[TouchPointer::new(1, vec![down, TouchAction::Cancel])]).unwrap();
+}
+
+#[test]
+fn a_cancelled_drag_goes_on_while_the_button_is_down() {
+    let _serial = crate::serial();
+    use log_nsh::diagnostics::probe::hold_mouse;
+    let mut app = start("cancelled", "");
+    // Under the list: it scrolls by itself, with no touch to tell.
+    hold_mouse(Some(890.0));
+    cancelled_in_line_3(&mut app);
+    settle(&mut app, 5000);
+    assert!(shows(&app, &format!("gutter-{LINES}")), "it scrolls on");
+    hold_mouse(None);
+    settle(&mut app, 100);
+    assert_eq!(selected(&mut app), (3, LINES));
+    // The button is up: it is over.
+    app.wheel("id:grid", point(Points(0.0), Points(-20000.0))).unwrap();
+    settle(&mut app, 1000);
+    assert!(shows(&app, "gutter-1"));
+    // Cancelled with the button up: nothing goes on.
+    cancelled_in_line_3(&mut app);
+    settle(&mut app, 500);
+    assert!(shows(&app, "gutter-1"));
+}

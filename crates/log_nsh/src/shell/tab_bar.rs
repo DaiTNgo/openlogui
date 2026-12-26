@@ -33,7 +33,7 @@ use crate::spaces::agent_groups::{AgentGroup, GROUPS_MAX, group_colors};
 use crate::kit::*;
 use nsh_base::{TabElement, tab as base_tab, tabs as base_tabs, theme};
 use crate::spaces::entry::{SpaceEntry, TabRef};
-use crate::kit::overlay::tip;
+use crate::kit::overlay::{tip, tip_live};
 use crate::ws::*;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::prelude::*;
@@ -543,6 +543,19 @@ fn sign_of(w: Ws, t: &TabRef, on: bool) -> Option<Sign> {
     None
 }
 
+/// The tooltip of a tab's sign (empty for no sign).
+fn sign_says(sign: Option<Sign>) -> String {
+    let (says, n) = match sign {
+        Some(Sign::Watch(crate::live::Reason::Command, n)) => ("Reads while its tab is open (Remote Command or Browser Console: they have no file to read again)", n),
+        Some(Sign::Watch(crate::live::Reason::Terminal, n)) => ("Reads while its tab is open: a command runs in its Log Terminal, and its output has no file to read again", n),
+        Some(Sign::Watch(_, n)) => ("On Watch — reads while another tab is shown", n),
+        Some(Sign::NewLines) => ("New lines since you left this tab", 0),
+        Some(Sign::Live) => ("Live — new lines come in as they are written", 0),
+        None => ("", 0),
+    };
+    if n == 0 { says.to_string() } else { format!("{says} · {}", new_errors_text(n)) }
+}
+
 /// What a tab of a Live Log Space named `name` says to a screen reader.
 fn tab_says(name: &str, sign: Option<Sign>) -> String {
     match sign {
@@ -579,18 +592,15 @@ fn count_text(n: u64) -> String {
 /// corner and takes no room.
 fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor, key: &str) -> View {
     let key = key.to_string();
-    view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().test_id(&format!("tab-sign-{key}")).child(dynamic(move || {
-        let slot = || view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().items_center().justify_center();
+    // The slot takes the pointer and says the tooltip, what is drawn in it does not: on Windows a drag ends when
+    // the view it began on is taken out, and the sign is drawn again with each new ERROR.
+    let says = tip_live(move || SharedString::from(sign_says(sign.get()))).disabled(move || sign.get().is_none());
+    view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().test_id(&format!("tab-sign-{key}")).tooltip(says).child(dynamic(move || {
+        let slot = || view().w(px(size::ICON_SM)).h(px(size::ICON_SM)).flex_none().relative().items_center().justify_center().pointer_events(PointerEvents::None);
         let file = |color: AdaptiveColor| view().flex_none().child(icon(Lucide::File, TAB_FILE_ICON).text_color(color));
         match sign.get() {
-            Some(Sign::Watch(why, n)) => {
-                let says = match why {
-                    crate::live::Reason::Command => "Reads while its tab is open (Remote Command or Browser Console: they have no file to read again)",
-                    crate::live::Reason::Terminal => "Reads while its tab is open: a command runs in its Log Terminal, and its output has no file to read again",
-                    _ => "On Watch — reads while another tab is shown",
-                };
-                let tip_text = if n == 0 { says.to_string() } else { format!("{says} · {}", new_errors_text(n)) };
-                let mut v = slot().tooltip(tip(tip_text)).test_id(&format!("tab-watch-{key}")).child(icon(Lucide::Eye, size::ICON_SM).text_color(theme().primary));
+            Some(Sign::Watch(_, n)) => {
+                let mut v = slot().test_id(&format!("tab-watch-{key}")).child(icon(Lucide::Eye, size::ICON_SM).text_color(theme().primary));
                 if n > 0 {
                     v = v.child(
                         view()
@@ -611,8 +621,8 @@ fn sign_slot(sign: Memo<Option<Sign>>, part: Option<usize>, mark: AdaptiveColor,
                 }
                 v
             }
-            Some(Sign::NewLines) => slot().tooltip(tip("New lines since you left this tab")).test_id(&format!("tab-new-lines-{key}")).child(dot(theme().primary, size::DOT)),
-            Some(Sign::Live) => slot().tooltip(tip("Live — new lines come in as they are written")).test_id(&format!("tab-live-{key}")).child(match part {
+            Some(Sign::NewLines) => slot().test_id(&format!("tab-new-lines-{key}")).child(dot(theme().primary, size::DOT)),
+            Some(Sign::Live) => slot().test_id(&format!("tab-live-{key}")).child(match part {
                 None => dot(theme().ok_dot(), size::DOT),
                 Some(_) => file(theme().ok_dot()),
             }),

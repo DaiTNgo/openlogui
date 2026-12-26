@@ -51,6 +51,20 @@ pub fn without_row_ids() {
 #[cfg(any(test, feature = "testing"))]
 static NO_ROW_IDS: AtomicBool = AtomicBool::new(false);
 
+/// The mouse as Windows would say it is (`view/grid/held_mouse.rs`): the button down at this y in the window, or up.
+#[cfg(any(test, feature = "testing"))]
+pub fn hold_mouse(y: Option<f32>) {
+    *HELD_MOUSE.lock().unwrap() = y;
+}
+
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn held_mouse() -> Option<f32> {
+    *HELD_MOUSE.lock().unwrap()
+}
+
+#[cfg(any(test, feature = "testing"))]
+static HELD_MOUSE: std::sync::Mutex<Option<f32>> = std::sync::Mutex::new(None);
+
 /// Whether rows carry their test ids (yes, unless the probe said no).
 #[cfg(any(test, feature = "testing"))]
 pub(crate) fn row_ids() -> bool {

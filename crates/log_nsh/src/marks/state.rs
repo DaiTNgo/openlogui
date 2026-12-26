@@ -121,6 +121,8 @@ pub struct GutterDrag {
     pub held: bool,
     /// It selected a range: letting go is not a click on the row.
     pub moved: bool,
+    /// nsh said the press was cancelled with the button still down: the drag asks where the mouse is itself.
+    pub asks: bool,
 }
 
 /// What the gutter keeps while the pointer works it: where a range starts, the drag, the row hovered.
