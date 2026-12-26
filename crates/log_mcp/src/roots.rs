@@ -66,7 +66,7 @@ impl Roots {
 
     /// The folders that may be read, one a line. `None`: there are none.
     pub fn folders(&self) -> Option<String> {
-        let lines: Vec<String> = self.0.iter().map(|r| clean(&r.display().to_string())).collect();
+        let lines: Vec<String> = self.0.iter().map(|r| clean(&log_core::local_path::plain(&r.to_string_lossy()))).collect();
         (!lines.is_empty()).then(|| format!("folders (--root), each a dir for list\n{}", lines.join("\n")))
     }
 

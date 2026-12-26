@@ -732,8 +732,7 @@ impl Actor {
         };
         match next.canonicalize() {
             Ok(path) if path.is_dir() => {
-                let text = path.to_string_lossy().into_owned();
-                let text = text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text);
+                let text = crate::local_path::plain(&path.to_string_lossy()).into_owned();
                 self.previous_folder = Some(std::mem::replace(&mut self.folder, text.clone()));
                 self.publish();
                 self.emit(TerminalEvent::Folder(text)).await;

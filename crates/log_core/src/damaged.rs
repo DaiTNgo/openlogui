@@ -71,7 +71,7 @@ pub fn set_aside(path: &Path) -> io::Result<PathBuf> {
         .map(|n| path.with_file_name(if n == 1 { format!("{name}.bad") } else { format!("{name}.bad{n}") }))
         .find(|p| std::fs::symlink_metadata(p).is_err())
         .expect("a free name");
-    std::fs::rename(path, &to)?;
+    crate::rename::rename(path, &to)?;
     log::warn!("set aside a config file that did not read: {} is now {}", path.display(), to.display());
     Ok(to)
 }

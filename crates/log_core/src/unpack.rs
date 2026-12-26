@@ -383,21 +383,9 @@ impl Part {
 
     /// Rename to `to`, which nothing is at.
     fn finish(mut self, to: &Path) -> io::Result<()> {
-        let mut attempt = 0;
-        loop {
-            match std::fs::rename(&self.path, to) {
-                Ok(()) => {
-                    self.kept = true;
-                    return Ok(());
-                }
-                // An antivirus may hold the file for a moment.
-                Err(_) if cfg!(windows) && attempt < 5 => {
-                    attempt += 1;
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                Err(e) => return Err(e),
-            }
-        }
+        crate::rename::rename(&self.path, to)?;
+        self.kept = true;
+        Ok(())
     }
 }
 

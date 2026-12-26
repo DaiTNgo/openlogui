@@ -80,6 +80,21 @@ fn a_log_space_tabs_menu() {
     assert!(!shows(&app, "tab-2") && shows(&app, "tab-3"), "the tab it was opened on closes: {:?}", app.screen().texts());
 }
 
+/// The ⋯ of a Log Space's row shows only under the pointer. On Windows an open menu takes the pointer from the
+/// window, so the ⋯ goes the moment its menu is up: the menu stays.
+#[test]
+fn a_log_space_rows_more_menu() {
+    let _serial = crate::serial();
+    let (mut app, _) = start("more", 1);
+    app.hover("id:space-1").unwrap();
+    until(&mut app, "the row's ⋯", |a| shows(a, "row-more-1-space"));
+    app.press("id:row-more-1-space").unwrap();
+    app.hover("id:msg-1").unwrap();
+    until(&mut app, "the ⋯ gone", |a| !shows(a, "row-more-1-space"));
+    pick(&mut app, "Remove Log Space");
+    until(&mut app, "the Log Space removed", |a| !shows(a, "space-1"));
+}
+
 #[test]
 fn a_focus_tabs_menu() {
     let _serial = crate::serial();

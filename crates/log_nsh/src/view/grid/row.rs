@@ -47,10 +47,10 @@ pub(crate) fn cell_paint(paint: &[(std::ops::Range<usize>, u32)], at: Option<usi
 /// paint it (M, H, the Selection Menu a right click on it opens). `shown`
 /// is at `at` of row `n`'s stored line; `name` tells the row's cells apart.
 /// The handler keeps where the text is, not a copy of it: it is read when a
-/// selection comes, not each time the row is bound. `body` (a `cell`) is the
-/// selectable area itself, so a selection stays in it.
-pub(crate) fn text_cell(body: Text, w: Ws, n: usize, name: Cow<'static, str>, shown: CellText, at: CellAt) -> Text {
-    body.selectable(true).selection_menu(move || crate::marks::markers::text_menu(w)).on_text_selection_change(move |e: &TextSelectionEvent| crate::marks::markers::text_selected(w, n, &name, shown.text(), at, &e.text, e.start))
+/// selection comes, not each time the row is bound. `body` (a `cell`) is
+/// alone in its selectable area ([`selectable_area`]), so a selection stays in it.
+pub(crate) fn text_cell(body: Text, w: Ws, n: usize, name: Cow<'static, str>, shown: CellText, at: CellAt) -> SelectableArea {
+    selectable_area(body).selectable(true).selection_menu(move || crate::marks::markers::text_menu(w)).on_text_selection_change(move |e: &TextSelectionEvent| crate::marks::markers::text_selected(w, n, &name, shown.text(), at, &e.text, e.start))
 }
 
 /// What a selectable cell shows, as its selection handler finds it again:
@@ -139,9 +139,9 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
         }
     };
     // `bold`: the weight of the text, when the column sets one (LEVEL).
-    let one = |width: f32, name: Cow<'static, str>, text: CellText, at: CellAt, color: u32, bold: Option<bool>| -> Text {
+    let one = |width: f32, name: Cow<'static, str>, text: CellText, at: CellAt, color: u32, bold: Option<bool>| -> SelectableArea {
         if cont {
-            return cell(log_mono("_").text_color(theme().ghost()), width);
+            return selectable_area(cell(log_mono("_").text_color(theme().ghost()), width));
         }
         let shown = text.text();
         let body = painted_marked(&pal, shown, color, hl, selected, || if in_pane { format!("fp-{}-{name}", n + 1) } else { format!("hit-{n}-{name}") }, &marks(at, shown), finds);
@@ -150,6 +150,8 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
             Some(false) => body.font_weight(FontWeight::NORMAL),
             None => body,
         };
+        // An Arrival Time (when the app read the line, not a time written in it) is in italics.
+        let body = if r.arrival && name == "time" { body.italic() } else { body };
         let id = || if in_pane { format!("fp-{name}-{}", n + 1) } else { format!("cell-{name}-{}", n + 1) };
         // What a right click on the row can hide in the Scope: this cell's column and value.
         let hide = (!matches!(&*name, "time" | "msg")).then(|| (name.to_string(), text.text().to_string()));
@@ -181,16 +183,14 @@ pub(crate) fn parsed_row(w: Ws, n: usize, r: &ParsedRow, g: GutterState, layout:
                 // Time): the time muted, ↩ before it, and how late it is on hover. A Clock Offset is
                 // never beside it: it applies in Time only, where there are no Late Lines.
                 let late = w.file.with_untracked(|f| f.as_ref().and_then(|f| f.space.late(n)));
-                let time = match (late, crate::live::ui::shifted_time(w, r)) {
+                match (late, crate::live::ui::shifted_time(w, r)) {
                     (Some(secs), _) => {
                         let shown = format!("{LATE_MARK} {}", r.time.text(&r.raw));
                         one(wd.time, "time".into(), CellText::Name(shown.into()), CellAt::Outside, pal.faint(), None).tooltip(crate::kit::overlay::tip(late_tip(secs)))
                     }
                     (None, Some(shifted)) => one(wd.time, "time".into(), CellText::Name(shifted.into()), CellAt::Outside, pal.muted(), None),
                     (None, None) => one(wd.time, "time".into(), CellText::of(r, &r.time), at_or(r.time.at(), false), pal.muted(), None),
-                };
-                // An Arrival Time (when the app read the line, not a time written in it) is in italics.
-                if r.arrival { time.italic() } else { time }
+                }
             }
             ViewCol::Source => {
                 let c = if look.value_colors { value_color(&pal, &r.source) } else { pal.source() };

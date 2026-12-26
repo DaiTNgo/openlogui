@@ -202,14 +202,14 @@ impl PluginStore {
                 .join(REMOVED)
                 .join(format!("{}-{}-update", manifest.name, stamp()));
             fs::create_dir_all(old.parent().expect("has a parent"))?;
-            fs::rename(&dir, &old)?;
-            if let Err(e) = fs::rename(&top, &dir) {
-                let _ = fs::rename(&old, &dir);
+            crate::rename::rename(&dir, &old)?;
+            if let Err(e) = crate::rename::rename(&top, &dir) {
+                let _ = crate::rename::rename(&old, &dir);
                 return Err(e.into());
             }
             let _ = fs::remove_dir_all(&old);
         } else {
-            fs::rename(&top, &dir)?;
+            crate::rename::rename(&top, &dir)?;
         }
         Ok(Installed {
             manifest,
@@ -229,7 +229,7 @@ impl PluginStore {
         }
         let kept = self.root.join(REMOVED).join(format!("{name}-{}", stamp()));
         fs::create_dir_all(kept.parent().expect("has a parent"))?;
-        fs::rename(&dir, &kept)?;
+        crate::rename::rename(&dir, &kept)?;
         Ok(Removed {
             name: name.to_string(),
             kept,
@@ -242,7 +242,7 @@ impl PluginStore {
         if dir.exists() {
             return Err(InstallError::Exists(removed.name.clone()));
         }
-        fs::rename(&removed.kept, &dir)?;
+        crate::rename::rename(&removed.kept, &dir)?;
         Ok(())
     }
 
