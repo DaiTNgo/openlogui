@@ -17,13 +17,16 @@ use nsh_icon_lucide::Lucide;
 /// The size a page's window opens with the first time.
 const PAGE_WINDOW_W: f32 = 760.0;
 const PAGE_WINDOW_H: f32 = 560.0;
-/// The least it can be: the head of a Command's page keeps its buttons.
+/// A Device's: 80 columns of its Shell beside its right dock.
+const DEVICE_WINDOW_W: f32 = 1000.0;
+const DEVICE_WINDOW_H: f32 = 640.0;
+/// The least it can be: the head of a Command's page keeps its buttons. (A Device's: its Shell and its right dock fit.)
 const PAGE_WINDOW_MIN_W: f32 = 420.0;
 const PAGE_WINDOW_MIN_H: f32 = 240.0;
 
 /// Whether `p` can go to a window of its own.
 pub(super) fn can_move(p: &Page) -> bool {
-    matches!(p, Page::Command(_))
+    matches!(p, Page::Command(_) | Page::Device(_))
 }
 
 /// Open in New Window: the tab of `p` moves to a window of its own.
@@ -32,9 +35,12 @@ pub(super) fn open(w: Ws, p: &Page) {
         return;
     }
     let id = w.windows.free_id();
-    let attrs = || {
+    let device = matches!(p, Page::Device(_));
+    let (first_w, first_h) = if device { (DEVICE_WINDOW_W, DEVICE_WINDOW_H) } else { (PAGE_WINDOW_W, PAGE_WINDOW_H) };
+    let min_w = if device { crate::bottom::WINDOW_WITH_DOCK_MIN_W } else { PAGE_WINDOW_MIN_W };
+    let attrs = move || {
         let mut attrs = WindowAttributes::default();
-        attrs.min_size = Some(Some(size(px(PAGE_WINDOW_MIN_W), px(PAGE_WINDOW_MIN_H))));
+        attrs.min_size = Some(Some(size(px(min_w), px(PAGE_WINDOW_MIN_H))));
         attrs
     };
     let opened = open_window(
@@ -42,7 +48,7 @@ pub(super) fn open(w: Ws, p: &Page) {
             .id(format!("page-{id}"))
             .title(move || w.windows.page(id).map(|p| super::tab_bar::page_name(w, &p)).unwrap_or_default())
             .attributes(attrs)
-            .default_size(size(px(PAGE_WINDOW_W), px(PAGE_WINDOW_H)))
+            .default_size(size(px(first_w), px(first_h)))
             .restore_bounds(true)
             // Its tab is back in the strip; it was closed if its page was.
             .on_open_change(move |_| window_closed(w, id))
@@ -62,6 +68,10 @@ fn content(w: Ws, id: u32) -> View {
             untracked(|| w.windows.went_to(Some(id)));
         }
     });
+    // Its right dock's width is the window's own; it stays through a new Theme.
+    let sized = this.clone();
+    let room = computed(move || sized.state().map_or(DEVICE_WINDOW_W, |s| s.content_bounds.size.width.0));
+    let dock = SideDock { kept: signal(crate::bottom::right_dock_kept(w)), room };
     // What this window shows, not every change of the list.
     let page = computed(move || w.windows.page(id));
     view()
@@ -74,17 +84,25 @@ fn content(w: Ws, id: u32) -> View {
             crate::kit::tokens::track();
             let shown = page.get();
             untracked(|| match shown {
-                Some(p) => body(w, id, p),
+                Some(p) => body(w, id, p, dock),
                 None => view(),
             })
         }))
         .child(drag_cursor())
         .child(crate::commands::set_dialog::overlay(w, Some(id)))
         .child(crate::commands::cmd_menu::overlay(w, Some(id)))
+        .child(crate::devices::test_questions(w, Some(id)))
         .child(close_keys(w, this))
 }
 
-fn body(w: Ws, id: u32, p: Page) -> View {
+/// The right dock of this window: the width it was given, and the window's.
+#[derive(Clone, Copy)]
+struct SideDock {
+    kept: Signal<f32>,
+    room: Memo<f32>,
+}
+
+fn body(w: Ws, id: u32, p: Page, dock: SideDock) -> View {
     let back = p.clone();
     let head = view()
         .h(px(size::text_h(size::TAB_BAR_H)))
@@ -98,9 +116,19 @@ fn body(w: Ws, id: u32, p: Page) -> View {
         .child(super::tab_bar::tab_in_window(w, &p))
         .child(spacer())
         .child(view().flex_none().self_center().pr_2().child(ibtn(Lucide::SquareSplitHorizontal, "Back to Tab", "page-window-back").no_tip().on_press(move || back_to_tab(w, &back)).tooltip(tip("Back to Tab"))));
+    let window = view().flex_1().bg(theme().background).text_color(theme().foreground).test_id("page-window").child(head);
+    // A Device has its own status bar and right dock, as in the main window.
+    if let Page::Device(n) = &p {
+        let bar = crate::devices::status_bar::status_bar(w, n.clone(), Some(id), toast_view(w, Some(id)).into_element());
+        let right = crate::devices::right_dock(w, n.clone(), move |v| {
+            v.w(move || px(crate::bottom::window_dock_w(dock.kept.get(), dock.room.get()))).child(crate::bottom::window_dock_splitter(dock.kept, dock.room))
+        });
+        let left = view().flex_1().min_w(px(0.0)).child(super::page_view(w, p.clone())).child(bar);
+        return window.child(view().flex_1().min_h(px(0.0)).flex_row().child(left).child(view().flex_none().flex_row().child(right)));
+    }
     // The note of what is done here: always there, so that one that comes moves nothing.
     let foot = small_toolbar(true).accessibility_label("Status Bar").test_id("page-window-status").child(spacer()).child(toast_view(w, Some(id)));
-    view().flex_1().bg(theme().background).text_color(theme().foreground).test_id("page-window").child(head).child(super::page_view(w, p)).child(foot)
+    window.child(super::page_view(w, p)).child(foot)
 }
 
 /// Close Tab's Shortcut closes this window, and the tab goes back. The macOS menu bar has the standard ⌘W then.

@@ -283,8 +283,11 @@ pub(crate) fn save_device_from(w: Ws, old_name: &str, d: &Device, agent: bool, f
         });
         let page = Page::Device(old_name.to_string());
         if w.pages.with_untracked(|v| v.contains(&page)) {
-            super::conn::close_tab(w, old_name);
-            crate::ws::show_page(w, Page::Device(d.name.clone()));
+            super::conn::tab_closed(w, old_name);
+            // In its place, or in its window.
+            let new = Page::Device(d.name.clone());
+            crate::ws::rename_page(w, &page, new.clone());
+            crate::ws::show_page(w, new);
         }
     }
     Ok(())

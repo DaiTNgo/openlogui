@@ -58,6 +58,7 @@ mod device_shell_sshd;
 mod device_status_bar;
 mod device_test_button;
 mod device_variables;
+mod device_window;
 mod devices;
 mod devices_adb;
 mod devices_adb_server;

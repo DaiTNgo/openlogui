@@ -69,4 +69,6 @@ pub fn set_collapsed(w: Ws, id: u64, collapsed: bool) {
 /// The tab strip brings the shown tab into sight.
 pub fn reveal_tab(w: Ws) {
     w.sp.tab_reveal.update(|n| *n += 1);
+    // Asked for in a window of a page (Follow in a Device's Files): the main one, where it shows, comes forward.
+    crate::ws::ask_main(w);
 }

@@ -113,7 +113,7 @@ pub(super) fn show_window_of(w: Ws, p: &Page) -> bool {
 }
 
 /// Something shows in the main window: it comes forward if the user is in a page's.
-pub(super) fn ask_main(w: Ws) {
+pub fn ask_main(w: Ws) {
     if w.windows.front.with_untracked(Option::is_some) && !agent_acts() {
         w.windows.main_asked.update(|n| *n += 1);
     }

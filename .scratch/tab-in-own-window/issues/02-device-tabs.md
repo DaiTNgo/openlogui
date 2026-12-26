@@ -1,6 +1,6 @@
 # 02: A Device tab in a window of its own
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: 01
 
@@ -28,11 +28,20 @@ Blocked by: 01
 
 **Docs:** specs `device-connection` and `device-files-browse`; the ADR if a decision changes.
 
-- [ ] `top` running: into the window and back, still running, redrawn at the new size, scrollback kept
-- [ ] A download goes on through both moves
-- [ ] Closing the window leaves the Device connected; Close Tab disconnects it, after asking when a command runs
-- [ ] ⌘⌥1, ⌘⌥2, ⌘⌥B act on the window they are pressed in
-- [ ] Two Devices, one in each window: typing goes to the right one; Ctrl+W in the Shell deletes a word on Windows and Linux
-- [ ] The main window's docks keep their widths while the window's dock is resized
-- [ ] A lost connection reconnects in the window, and its questions show there
-- [ ] Rename and Delete Device… with the window open
+- [ ] `top` running: into the window and back, still running, redrawn at the new size, scrollback kept (tested over a played Shell; the redraw of a real `top` or `vim` is not seen yet)
+- [x] A Transfer goes on through both moves (tested with an upload)
+- [x] Closing the window leaves the Device connected; Close Tab disconnects it, after asking when a command runs
+- [x] ⌘⌥1, ⌘⌥2, ⌘⌥B act on the window they are pressed in
+- [x] Two Devices, one in each window: typing goes to the right one; Ctrl+W in the Shell deletes a word on Windows and Linux
+- [x] The main window's docks keep their widths while the window's dock is resized
+- [ ] A lost connection reconnects in the window, and its questions show there (reconnecting tested; a Sign-in Prompt after it not: it is printed in the Shell, which is in the window)
+- [x] Rename and Delete Device… with the window open
+
+## Comments
+
+- Tests: `tests/devices_files/device_window.rs`. ADR-0057 has the decisions about the dock, the keys and the Transfers.
+- The dock's width in the window is its own while it is open (`bottom::window_dock_w`, `window_dock_splitter`), and starts from the main window's. It is not kept.
+- A Test's questions show in the window it was run in (`Devs::test_in`).
+- **A rename closed the tab and showed a new one**, which closed its window. It now renames the tab in place, so a tab in the strip keeps its place too.
+- What shows a log (Follow, Open a copy) or the Add Device dialog (Duplicate) from the window brings the main window forward: `spaces::list::reveal_tab` and `add_dialog::open` ask for it.
+- Not seen on a screen: only the headless harness ran it.

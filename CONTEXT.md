@@ -34,7 +34,7 @@ The one tab of the user's that the next thing looked at takes the place of; its 
 _Avoid_: temporary tab, transient tab.
 
 **Tab Window**:
-A window of its own that a tab of the tab strip is moved into with "Open in New Window" in its right-click menu, to stay in sight beside a log or on another screen. Command tabs can. The tab leaves the strip, and what runs in it goes on. Closing the window (also `⌘W` there) or "Back to Tab" puts the tab back in its place, not in front; × on the tab in the window's head closes the tab. Showing the tab from anywhere brings its window forward. Not kept across restarts (ADR-0057).
+A window of its own that a tab of the tab strip is moved into with "Open in New Window" in its right-click menu, to stay in sight beside a log or on another screen. Command and Device tabs can; a Device's window has its own status bar and right dock (Files, Transfers), whose width is the window's. The tab leaves the strip, and what runs in it goes on. Closing the window (also `⌘W` there) or "Back to Tab" puts the tab back in its place, not in front; × on the tab in the window's head closes the tab. Showing the tab from anywhere brings its window forward. Not kept across restarts (ADR-0057).
 _Avoid_: Focus Window (that is a part of the Bottom View), popup, second window, detached tab.
 
 **Pinned Tab**:

@@ -15,6 +15,8 @@ A tab can be moved into a **Tab Window** with Open in New Window in its right-cl
 - **Close Other Tabs, Close All Tabs, ⌃Tab and the tab numbers are the strip's.**
 - **Asked and said where the user is.** A dialog opens in the window it was asked for in; the note of the status bar shows in the window the user is in. What shows in the main window brings it forward. An agent's call moves neither.
 - **It is opened beside the app's root** (`open_window`), not in the main window's tree, which a new Theme builds again and which closes on macOS. Off macOS the app ends with its main window, so closing that closes these too.
+- **A Device's window has its own status bar and right dock**, with no left dock buttons. Its dock starts as wide as the main window's and is then the window's own: neither resizes the other. The window is never too narrow for both (`WINDOW_WITH_DOCK_MIN_W`), so its dock never yields. ⌘⌥1, ⌘⌥2 and ⌘⌥B act on the window they are pressed in; the letters with Ctrl are the Shell's there, Ctrl+W too.
+- **Its Transfers are said in the main window's title bar as well**: its window may be out of sight.
 - **Not kept across restarts.**
 
 ## Rejected
@@ -27,4 +29,5 @@ A tab can be moved into a **Tab Window** with Open in New Window in its right-cl
 ## Consequences
 
 - A new way to show a page goes through `ws::show_page`, or it would show one in both places.
+- A page that is renamed is renamed in place (`ws::rename_page`): closed and shown again, it would lose its window.
 - What a page opens over itself has to be drawn in its window too: its overlay takes the window it is in (`here`).

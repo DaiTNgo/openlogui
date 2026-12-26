@@ -39,6 +39,8 @@ pub fn open(w: Ws, seed: Device, from: Option<String>) {
         m.insert(ADDING.to_string(), seed.clone());
     });
     w.dev.adding.set(Some(Adding { seed, from }));
+    // Duplicate in the menu of a tab in a window of its own.
+    ask_main(w);
 }
 
 /// Add Device with nothing to start from: SSH, every field empty.

@@ -64,6 +64,21 @@ Tab Device SHALL NOT có thanh nào ở trên Files và Shell. Status bar ở đ
 - **WHEN** người dùng vào một thư mục chưa tick file nào
 - **THEN** không có thanh Follow ở dưới Files
 
+### Requirement: Tab Device ở cửa sổ riêng
+Menu chuột phải của tab Device SHALL có "Open in New Window", chuyển tab sang một cửa sổ riêng: Shell, kết nối và Transfers SHALL chạy tiếp, và nội dung cũ của Shell SHALL còn. Cửa sổ SHALL có thanh trạng thái của Device và dock phải riêng (Files, Transfers); đổi độ rộng dock ở đó SHALL NOT đổi dock của cửa sổ chính. ⌘⌥1, ⌘⌥2 và ⌘⌥B SHALL chỉ tác động lên cửa sổ đang dùng. Đóng cửa sổ hoặc "Back to Tab" SHALL đưa tab về chỗ cũ, SHALL NOT hỏi và SHALL NOT ngắt kết nối. Nút × của tab trong cửa sổ SHALL đóng tab như trên thanh tab: hỏi khi một lệnh đang chạy hoặc còn file sửa chưa upload, rồi ngắt kết nối. Các câu hỏi của Device và của Test chạy ở đó SHALL hiện trong cửa sổ đó, một lần. Double click lên Device trong dock SHALL đưa cửa sổ của nó lên trước, ở Shell. Log mở từ Files của nó SHALL hiện ở cửa sổ chính, và cửa sổ chính SHALL lên trước. Đổi tên Device SHALL giữ cửa sổ; xoá Device SHALL đóng cửa sổ.
+
+#### Scenario: Chuyển khi `top` đang chạy
+- **WHEN** `top` đang chạy trong Shell và người dùng chọn "Open in New Window", rồi đóng cửa sổ đó
+- **THEN** `top` vẫn chạy, Shell cũ và kết nối cũ còn, và tab ở lại chỗ cũ trên thanh tab
+
+#### Scenario: Đóng tab khi lệnh đang chạy
+- **WHEN** `make` đang chạy và người dùng bấm × của tab trong cửa sổ
+- **THEN** câu hỏi hiện trong cửa sổ đó; Cancel giữ mọi thứ, Close Tab ngắt kết nối và cửa sổ đóng theo
+
+#### Scenario: Hai Device cùng hiện
+- **WHEN** "prod-2" ở cửa sổ riêng, "other" ở cửa sổ chính, và người dùng gõ trong Shell của "prod-2"
+- **THEN** chỉ Shell của "prod-2" nhận phím
+
 ### Requirement: Shell ở giữa, Files và Transfers ở dock phải
 Tab của một Device SSH hoặc ADB đã kết nối SHALL có cùng layout với tab log: Device Shell ở giữa (như view log), và dock phải chạy hết chiều cao cửa sổ (như dock Filter, Columns, Highlights) với hai panel Device Files và Transfers, mỗi lần hiện đúng một panel. Hàng nút ở chân dock, thẳng hàng với status bar, SHALL có nút Files (⌘⌥1), Transfers (⌘⌥2, có chấm khi có Transfer đang chạy) và nút ẩn dock (⌘⌥B); bấm nút của panel đang hiện SHALL không làm gì. Dock ẩn thì Shell chiếm cả tab và nút hiện dock nằm ở góc phải status bar. Upload hay download SHALL NOT tự chuyển panel hay tự mở dock. Dock SHALL chỉ có khi Device đã kết nối và đang ở view Files, không có ở Settings. Device Shell SHALL là shell thật của Device: `ssh` với SSH, `adb shell` với ADB. Serial, Telnet và Browser SHALL NOT có Device Shell, dock hay Transfers: phần chọn thứ để đọc chiếm cả tab. Những gì Device Shell in ra SHALL NOT vào Log Space nào. Với SSH, Device Files SHALL có nút icon "Follow the Shell’s folder" trên thanh công cụ (mặc định bật): `cd` trong Shell thì Files chuyển theo.
 

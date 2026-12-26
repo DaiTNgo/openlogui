@@ -17,7 +17,7 @@ pub fn status_bar(w: Ws) -> View {
     let only_docks = computed(move || w.page.with(|p| matches!(p, Some(Page::Settings | Page::LogFormat(_) | Page::Command(_) | Page::Compare(_)))));
     let start = computed(move || w.page.with(|p| p.is_none()) && w.tabs.with(|v| v.is_empty()));
     // One for all the forms of this bar, so a change of tab starts at the width already measured.
-    let width = BarWidth::new(w.toast_has_button());
+    let width = BarWidth::new(w.toast_has_button(None));
     view().flex_none().child(dynamic(move || {
         if only_docks.get() {
             // What the app says shows here too (Copy connection config on Settings › Agents).
@@ -34,7 +34,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
 fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, w.palette.keymap(), width, left, toast_view(w, None), right)
+    status_frame("statusbar", w.left, Some([LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands]), move || w.dock_hidden.get().0, w.palette.keymap(), width, left, toast_view(w, None), right)
 }
 
 fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {

@@ -20,7 +20,7 @@ pub(crate) use ids::{Dock, GroupId, LeftPanel, Page, Panel, SettingsJump, StripT
 pub(crate) use preview::{Asked, Preview, PressedOn, hold_preview, keep_tab, open_kept, overtaken, pressed_twice, preview_page, replace_in_order, replace_page, set_preview, take_wish, wish_preview, wished};
 pub(crate) use toast::{Toast, ToastAction, ToastButton, ToastHold, acting, agent_acts, by_agent};
 pub(crate) use undo::Undo;
-pub(crate) use windows::{PageWindows, back_to_tab, drawn_strip, moved_to_window, window_closed};
+pub(crate) use windows::{PageWindows, ask_main, back_to_tab, drawn_strip, moved_to_window, window_closed};
 
 use crate::files::paths::Recent;
 use crate::files::reading::Stats;

@@ -161,10 +161,11 @@ impl Ws {
         }
     }
 
-    /// Whether a note with a button (Undo, an action) is up: a status bar makes room for it (ADR-0050).
-    pub fn toast_has_button(self) -> Memo<bool> {
-        let toast = self.toast;
-        computed(move || toast.with(|t| t.as_ref().is_some_and(|t| t.button.is_some())))
+    /// Whether a note with a button (Undo, an action) is up in the window `here` (None: the main one): its status
+    /// bar makes room for it (ADR-0050).
+    pub fn toast_has_button(self, here: Option<u32>) -> Memo<bool> {
+        let Ws { toast, windows, .. } = self;
+        computed(move || windows.front() == here && toast.with(|t| t.as_ref().is_some_and(|t| t.button.is_some())))
     }
 
     /// Shows `text` (with `button`) for six seconds, unless another note comes first.

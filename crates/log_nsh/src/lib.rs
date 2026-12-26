@@ -304,7 +304,7 @@ pub fn App() -> impl IntoElement {
                             .child(view().flex_1().min_h(px(0.0)).flex_row().child(when(move || left_on.get(), move || shell::left_dock::left_dock(w))).child(center))
                             // Each tab has its own status bar and right dock: a Device tab's are its own.
                             .child(dynamic(move || match devices::shown(w) {
-                                Some(n) => untracked(|| devices::status_bar::status_bar(w, n, shell::status_bar::toast_view(w, None).into_element())),
+                                Some(n) => untracked(|| devices::status_bar::status_bar(w, n, None, shell::status_bar::toast_view(w, None).into_element())),
                                 None => untracked(|| shell::status_bar(w)),
                             })),
                     )
@@ -324,7 +324,7 @@ pub fn App() -> impl IntoElement {
             .child(commands::new_dialog::overlay(w))
             .child(commands::set_dialog::overlay(w, None))
             .child(commands::cmd_menu::overlay(w, None))
-            .child(devices::test_questions(w))
+            .child(devices::test_questions(w, None))
             .child(live::follow_browser::overlay(w))
             .child(spaces::ask::overlay(w, shell::space_menu::ASKS))
             .child(view::share::copy_overlay(w))

@@ -46,6 +46,24 @@ pub fn shown(w: Ws) -> Option<String> {
     w.shown_dev.get()
 }
 
+/// Whether the tab of `name` is in a window of its own (ADR-0057). Tracked.
+pub(super) fn in_window(w: Ws, name: &str) -> bool {
+    w.windows.has(&Page::Device(name.to_string()))
+}
+
+/// Whether the right dock of `name` is asked for and the main window has no room for it beside the left one. In a
+/// window of its own it is the only dock. Tracked.
+pub(super) fn dock_yields(w: Ws, name: &str) -> bool {
+    !in_window(w, name) && w.dock_hidden.get().1
+}
+
+/// The right dock of `name` was asked for: a main window too narrow for both docks shows it, not the left one.
+pub(super) fn dock_asked(w: Ws, name: &str) {
+    if !untracked(|| in_window(w, name)) {
+        w.dock_front.set(crate::ws::Dock::Right);
+    }
+}
+
 /// Its tab, on Device Settings, to stay. Nothing connects.
 pub fn open_settings(w: Ws, name: &str) {
     if w.dev.get(name).is_none() {
@@ -475,7 +493,7 @@ pub fn watch_tabs(w: Ws) {
     });
 }
 
-/// Closes the Device's tab from inside `devices` (a removal, a rename) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
+/// Closes the Device's tab from inside `devices` (a removal) and lets go of it at once: `watch_tabs` diffs the open Pages between runs, so a close
 /// and a `show_page` of the same Device in one batch would not show up there.
 pub(super) fn close_tab(w: Ws, name: &str) {
     crate::ws::close_page(w, &Page::Device(name.to_string()));
