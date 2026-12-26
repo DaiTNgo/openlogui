@@ -220,6 +220,8 @@ fn the_pickers_choices() {
     until(&mut app, "lists the new Device", |a| !has(a, "Sign in to") && shows(a, "id:pk-dir-api"));
     // `..` goes up the folders of the Device, naming the folder above; none at /.
     assert!(shows(&app, "id:pk-up") && has(&app, "var"), "the .. row names the folder above: {:?}", texts(&app));
+    app.hover("id:pk-up").unwrap();
+    until(&mut app, "its key in the tooltip", |a| texts(a).iter().any(|t| t.starts_with("Up one folder  ")));
     press(&mut app, "pk-up");
     until(&mut app, "up to /var/", |a| shows(a, "id:pk-dir-log"));
     press(&mut app, "pk-up");

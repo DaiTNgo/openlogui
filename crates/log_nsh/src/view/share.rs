@@ -509,7 +509,7 @@ pub fn items(w: Ws, part: Part) -> Vec<MenuItem> {
     vec![
         MenuItem::new(format!("Copy {} as View Settings", part.label())).on_select(move || copy_part(w, part)),
         MenuItem::new("Copy View Settings…").on_select(move || open_copy(w)),
-        MenuItem::new("Paste View Settings…").on_select(move || paste_clipboard(w, true)),
+        MenuItem::new(crate::kit::with_key("Paste View Settings…", &crate::kit::key_label("mod+v"))).on_select(move || paste_clipboard(w, true)),
     ]
 }
 

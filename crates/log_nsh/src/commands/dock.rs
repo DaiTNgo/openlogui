@@ -301,7 +301,9 @@ fn row(w: Ws, set: Option<CmdSet>, c: TermCmd, devs: &[log_core::device::Device]
     let filled: String = engine::filled_by(&c.args, devs).into_iter().map(|(v, by)| format!("\n{v} filled by {}{}", by.join(", "), if by.len() < devs.len() { "; asked elsewhere" } else { "" })).collect();
     let tip_text = match &why {
         Some(y) => format!("{y}{filled}\nClick: edit · Double-click: run"),
-        None => format!("{what}{filled}\nClick: edit · Double-click: run"),
+        // On the row, not on ▷: the Shortcut runs it in the Terminal, ▷ in its tab. The key at the row's end gives way
+        // to the buttons under the pointer.
+        None => format!("{}{filled}\nClick: edit · Double-click: run", crate::kit::with_key(&what, &if c.key.is_empty() { String::new() } else { crate::kit::key_label(&c.key) })),
     };
     let args = match &hidden {
         Some(by) => format!("hidden by the {by}'s"),

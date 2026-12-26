@@ -92,3 +92,12 @@ Next / Previous Tab, Previous Error / Warning, Next / Previous Bookmark, Marker,
 - Chưa mở app để xem tooltip thật.
 - Nút Run trong trang một Terminal Command (`commands/tab.rs:199`).
 - Cách ghi phím trên Windows / Linux.
+
+## Bổ sung 2026-12-26 (Device, Commands, Search Highlight)
+
+- Dòng command: phím ở cuối dòng nhường chỗ cho ▷ và ⋯ khi rê chuột, nên câu "Run trong dock Commands không cần sửa" ở trên là sai. Tooltip của dòng giờ ghi phím; ▷ thì không, vì nó chạy trong tab riêng còn phím chạy trong Terminal.
+- Dòng Device: có tooltip (địa chỉ, trạng thái, lỗi, nhấp làm gì).
+- Files của Device: Up one folder và Delete ghi phím.
+- Search Highlight: tooltip ghi tên và phím người dùng gán.
+- ▾ cạnh Add Device: tên cho screen reader là "More ways to add Devices".
+- Cố ý không thêm phím: New Command, Add Device, Connect.

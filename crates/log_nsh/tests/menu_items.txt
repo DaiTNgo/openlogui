@@ -150,7 +150,7 @@ user: the clipboard is the user's; get_state gives the rules <- highlight/panel.
 
 user: the clipboard is the user's; get_state gives the last run <- live/console/panel.rs: "Copy"
 user: the clipboard is the user's; get_state gives the last run <- live/console/panel.rs: "Copy all"
-terminal./clear <- live/console/panel.rs: "Clear"
+terminal./clear <- live/console/panel.rs: crate::kit::with_key("Clear", &crate::commands::all(w).iter().find(|c| c.name == "clear").…
 terminal./launch <- live/console/panel.rs: "Run"
 user: the steps of a command are the user's (ADR-0025) <- live/console/panel.rs: "Edit…"
 commands.pin <- live/console/panel.rs: "Unpin"
@@ -204,7 +204,7 @@ marker.add highlight.add_everywhere highlight.color marker.remove highlight.text
 highlight.color <- marks/markers.rs: format!("Mark here in {name}")
 highlight.color <- marks/markers.rs: format!("Everywhere in {name}")
 
-user: the clipboard is the user's; read_rows gives the lines <- marks/selection.rs: if count == 1 { "Copy line".to_string() } else { format!("Copy {count} lines") }
+user: the clipboard is the user's; read_rows gives the lines <- marks/selection.rs: crate::kit::with_key(&if count == 1 { "Copy line".to_string() } else { format!("Copy {coun…
 bookmark.create <- marks/selection.rs: w.palette.named("Bookmark", log_core::keymap::Command::AddBookmark)
 scope.set <- marks/selection.rs: format!("Stop hiding {column} “{label}”")
 scope.set <- marks/selection.rs: format!("Hide {column} “{label}”")
@@ -252,7 +252,7 @@ listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
 live.watch <- shell/tab_bar.rs: "Watch"
 live.reconnect <- shell/tab_bar.rs: "Reconnect"
 workspace.keep_tab <- shell/tab_bar.rs: "Keep Tab"
-workspace.tab_window <- shell/tab_bar.rs: "Open in New Window"
+workspace.tab_window <- shell/tab_bar.rs: w.palette.named("Open in New Window", log_core::keymap::Command::MoveTabToWindow)
 workspace.tab_back <- shell/tab_bar.rs: "Back to Tab"
 workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
 workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
@@ -268,4 +268,4 @@ panel.columns <- view/grid/header.rs: w.palette.named("Columns…", log_core::ke
 
 view_settings.copy_filter view_settings.copy_columns view_settings.copy_highlights view_settings.copy_scope view_settings.copy_search <- view/share.rs: format!("Copy {} as View Settings", part.label())
 view_settings.copy <- view/share.rs: "Copy View Settings…"
-view_settings.paste <- view/share.rs: "Paste View Settings…"
+view_settings.paste <- view/share.rs: crate::kit::with_key("Paste View Settings…", &crate::kit::key_label("mod+v"))

@@ -317,6 +317,8 @@ fn device_files_browse() {
     assert!(shows(&app, "id:dev-file-app.log"), "typing does not go there: {:?}", texts(&app));
     app.submit("id:dev-path").unwrap();
     until(&mut app, "Enter goes there", |a| shows(a, "id:dev-file-x.log"));
+    app.hover("id:dev-up").unwrap();
+    until(&mut app, "its key in the tooltip", |a| texts(a).iter().any(|t| t.starts_with("Up one folder  ")));
     app.press("id:dev-up").unwrap();
     until(&mut app, "Up goes there", |a| shows(a, "id:dev-file-app.log"));
     // A glob in this folder dims what it does not match at once; Esc puts the path back.

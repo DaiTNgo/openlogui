@@ -289,7 +289,7 @@ fn a_lines_menu_stays_open_over_a_trim() {
     s.wait(200);
     s.trim(|s| assert!(s.app.menu().is_some(), "the menu closed by itself"));
     s.app.set_clipboard(None);
-    s.app.choose_menu_item("Copy line").unwrap();
+    s.app.choose_menu_item("Copy line  ⌘C").unwrap();
     s.wait(200);
     assert_eq!(number(s.app.screen().clipboard().unwrap_or_default()), Some(request));
 }

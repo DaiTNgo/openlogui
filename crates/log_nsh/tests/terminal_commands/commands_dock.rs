@@ -9,7 +9,7 @@ use nsh_engine::EngineConfig;
 use nsh_testing::Headless;
 use std::time::Duration;
 
-const MINE: &str = "[[command]]\nname = \"disk\"\nrun = \"echo disk\"\n\n[[command]]\nname = \"logs\"\nabout = \"Service log\"\nrun = \"echo logs\"\n";
+const MINE: &str = "[[command]]\nname = \"disk\"\nrun = \"echo disk\"\n\n[[command]]\nname = \"logs\"\nabout = \"Service log\"\nkey = \"f7\"\nrun = \"echo logs\"\n";
 
 fn texts(app: &Headless) -> Vec<String> {
     app.screen().texts().into_iter().map(str::to_string).collect()
@@ -123,9 +123,11 @@ fn the_dock_is_a_tree_under_the_head_of_the_other_docks() {
     click(&mut app, "cmds-set-Mine");
     assert_eq!(expanded(&app, "cmds-set-Mine"), Some(false));
     assert!(!shows(&app, "id:cmds-row-logs"));
-    // Kept while another dock shows.
-    click(&mut app, "dock-devices");
-    click(&mut app, "dock-commands");
+    // Kept while another dock shows (⇧⌘D and ⇧⌘X go between them).
+    app.press_key("mod+shift+d").unwrap();
+    until(&mut app, "⇧⌘D shows Devices", |a| !shows(a, "id:cmds-set-Mine"));
+    app.press_key("mod+shift+x").unwrap();
+    until(&mut app, "⇧⌘X shows Commands", |a| shows(a, "id:cmds-set-Mine"));
     assert!(!shows(&app, "id:cmds-row-logs"));
 
     // ---- A filter unfolds what matches and leaves the other Sets out; cleared, the folding is back.
@@ -146,6 +148,8 @@ fn the_dock_is_a_tree_under_the_head_of_the_other_docks() {
     app.hover("id:cmds-row-logs").unwrap();
     settle(&mut app);
     assert_eq!((bounds(&app, "cmds-row-logs"), bounds(&app, "cmds-run-logs")), (row, run));
+    // Its key gives way to the buttons there, so the tooltip has it.
+    until(&mut app, "the key in the tooltip", |a| has(a, "Service log  F7\nClick: edit · Double-click: run"));
     let set = bounds(&app, "cmds-set-ops");
     app.hover("id:cmds-set-ops").unwrap();
     settle(&mut app);

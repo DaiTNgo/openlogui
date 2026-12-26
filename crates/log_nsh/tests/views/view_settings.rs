@@ -283,7 +283,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
         app.right_click("id:panel-head").unwrap();
         settle(&mut app, 150);
         let menu: Vec<String> = app.menu().unwrap_or_default().into_iter().map(|e| e.label.to_string()).collect();
-        for item in [format!("Copy {part} as View Settings"), "Copy View Settings…".to_string(), "Paste View Settings…".to_string()] {
+        for item in [format!("Copy {part} as View Settings"), "Copy View Settings…".to_string(), "Paste View Settings…  ⌘V".to_string()] {
             assert!(menu.contains(&item), "{part}: {item} in {menu:?}");
         }
         app.choose_menu_item(&format!("Copy {part} as View Settings")).unwrap();
@@ -304,7 +304,7 @@ fn copies_parts_and_applies_view_settings_with_one_undo() {
     settle(&mut app, 200);
     app.right_click("id:panel-head").unwrap();
     settle(&mut app, 150);
-    app.choose_menu_item("Paste View Settings…").unwrap();
+    app.choose_menu_item("Paste View Settings…  ⌘V").unwrap();
     settle(&mut app, 400);
     assert!(shows(&app, "vs-paste-sheet"), "{:?}", texts(&app));
     app.press("id:vs-paste-cancel").unwrap();

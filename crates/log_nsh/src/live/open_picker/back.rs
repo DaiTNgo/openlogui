@@ -60,7 +60,7 @@ fn up_name(up: &str, platform: picker::Platform) -> String {
 /// named on the right. None at `~/` or `/`, or when no folder is listed.
 pub fn up_row(w: Ws) -> Option<View> {
     let up = untracked(|| up_of(w, &w.pk.q().get_untracked()))?;
-    Some(row(list_row("pk-up"), Lucide::ArrowUp, theme().faint(), "..".into(), String::new(), up_name(&up, picker::Platform::current())).label("Up to the folder holding this one").on_press(move || go_up(w)))
+    Some(row(list_row("pk-up"), Lucide::ArrowUp, theme().faint(), "..".into(), String::new(), up_name(&up, picker::Platform::current())).label("Up to the folder holding this one").tooltip(crate::kit::overlay::tip(crate::kit::with_key("Up one folder", &crate::kit::key_label("mod+up")))).on_press(move || go_up(w)))
 }
 
 /// Up (⌘↑, the `..` row): to the folder holding the one listed. Back comes here again.

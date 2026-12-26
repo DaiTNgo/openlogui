@@ -345,6 +345,9 @@ fn filters_by_time_and_level_and_paints_rows_with_highlight_rules() {
     // No count by a rule.
     assert_eq!(numbers(&app), no_rule_numbers, "no count: {:?}", texts(&app));
     // Held over the first rule: shows drop line + native drag preview (nsh 0.10.0); Esc cancels.
+    app.hover("id:hl-grip-3").unwrap();
+    app.wait(std::time::Duration::from_millis(900)).unwrap();
+    assert!(app.screen().texts().iter().any(|t| t.starts_with("Drag to reorder  ")), "the grip says its keys");
     app.drag_and_hold("id:hl-grip-3", point(Points(0.0), Points(-26.0)), Default::default()).unwrap();
     settle(&mut app, 100);
     assert!(shows(&app, "hl-drop-1") && shows(&app, "hl-drag-preview"), "drop line and preview while dragging: {:?}", texts(&app));

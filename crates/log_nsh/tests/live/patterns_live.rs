@@ -153,7 +153,7 @@ fn a_live_log_space_keeps_its_patterns_with_the_lines_it_holds() {
     // (coding-guides-review 09).
     app.press_key("mod+down").unwrap();
     settle(&mut app, 300);
-    for (n, id, item) in [(0, "patterns-row-0", "Copy pattern"), (1, "msg-15", "Copy line")] {
+    for (n, id, item) in [(0, "patterns-row-0", "Copy pattern"), (1, "msg-15", "Copy line  ⌘C")] {
         app.right_click(&format!("id:{id}")).unwrap();
         settle(&mut app, 100);
         assert!(app.menu().is_some(), "the menu of {id}");

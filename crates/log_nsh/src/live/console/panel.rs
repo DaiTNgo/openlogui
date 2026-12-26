@@ -84,7 +84,7 @@ fn console_menu(w: Ws, at: Point<Points>) {
     items.push(MenuItem::new("Copy all").on_select(move || {
         let _ = set_clipboard_text(console_text(w));
     }));
-    items.push(MenuItem::new("Clear").on_select(move || builtin(w, "clear", "")));
+    items.push(MenuItem::new(crate::kit::with_key("Clear", &crate::commands::all(w).iter().find(|c| c.name == "clear").map(|c| key_label(&c.key)).unwrap_or_default())).on_select(move || builtin(w, "clear", "")));
     let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }
 

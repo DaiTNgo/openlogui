@@ -665,6 +665,7 @@ fn rule_row(w: Ws, r: Rule, editing: bool, up: Up, rf: &crate::kit::row_focus::R
             }
         })
         .label("Drag to reorder: the rule on top wins")
+        .tooltip(overlay::tip(format!("Drag to reorder  {} {} — the rule on top wins", crate::kit::key_label("alt+up"), crate::kit::key_label("alt+down"))))
         .test_id(&format!("hl-grip-{id}"))
         .drag_value(DragValue::new(RuleDrag(id)))
         .drag_preview(rule_preview(r.color, r.text.clone()))

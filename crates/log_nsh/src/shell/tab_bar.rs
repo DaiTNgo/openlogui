@@ -675,7 +675,7 @@ fn page_menu(w: Ws, p: &Page) {
         items.push(MenuItem::separator());
     } else if super::page_windows::can_move(p) {
         let p = p.clone();
-        items.push(MenuItem::new("Open in New Window").on_select(move || super::page_windows::open(w, &p)));
+        items.push(MenuItem::new(w.palette.named("Open in New Window", log_core::keymap::Command::MoveTabToWindow)).on_select(move || super::page_windows::open(w, &p)));
         items.push(MenuItem::separator());
     }
     let mut closing = closing_items(w, StripTab::Page(p.clone()));
