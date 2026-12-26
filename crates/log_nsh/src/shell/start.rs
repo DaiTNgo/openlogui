@@ -36,16 +36,16 @@ fn section(title: &'static str, rows: Vec<View>) -> View {
     rows.into_iter().fold(view().child(heading), |v, r| v.child(r))
 }
 
-/// A row: icon, name, where it is (faint), and what ends it (a key, an age); a press does it.
-fn entry(glyph: nsh_icon::Icon, name: String, place: String, end: String, id: String, press: impl Fn() + 'static) -> View {
+/// A row: icon, name, where it is (faint), and what ends it (key caps, an age); a press does it.
+fn entry(glyph: nsh_icon::Icon, name: String, place: String, end: Option<View>, id: String, press: impl Fn() + 'static) -> View {
     let mut row = list_row(id)
         .rounded()
         .on_press(press)
         .child(icon(glyph, size::ICON).text_color(theme().fg_2()))
         .child(ui(name).text_color(theme().foreground))
         .child(view().flex_1().min_w(px(0.0)).child(ui(place).truncate().text_xs().text_color(theme().faint())));
-    if !end.is_empty() {
-        row = row.child(key_hint(end));
+    if let Some(end) = end {
+        row = row.child(end);
     }
     row
 }
@@ -66,15 +66,16 @@ fn title() -> View {
         )
 }
 
-/// A row with no place or age: its Command's key at its end, if it has one.
-fn command(glyph: nsh_icon::Icon, name: &'static str, key: String, id: &'static str, press: impl Fn() + 'static) -> View {
-    entry(glyph, name.into(), String::new(), key, id.into(), press)
+/// A row with no place or age: its Command's Shortcut (`stroke`) at its end, if it has one.
+fn command(glyph: nsh_icon::Icon, name: &'static str, stroke: String, id: &'static str, press: impl Fn() + 'static) -> View {
+    let caps = (!stroke.is_empty()).then(|| key_caps(&stroke));
+    entry(glyph, name.into(), String::new(), caps, id.into(), press)
 }
 
 /// What is read once: files here or on a server.
 fn open(w: Ws) -> View {
     use log_core::keymap::Command as K;
-    let key = |k: K| w.palette.shortcut(k);
+    let key = |k: K| w.palette.stroke(k);
     section(
         "OPEN",
         vec![
@@ -102,7 +103,7 @@ fn live(w: Ws) -> View {
 /// Devices, and the two ways to the rest of the app.
 fn set_up(w: Ws) -> View {
     use log_core::keymap::Command as K;
-    let key = |k: K| w.palette.shortcut(k);
+    let key = |k: K| w.palette.stroke(k);
     section(
         "SET UP",
         vec![
@@ -129,7 +130,8 @@ fn recent(w: Ws) -> View {
         .map(|(i, r)| {
             let glyph = if r.device.is_some() { Lucide::Server } else { Lucide::File };
             let (name, place, age) = (crate::live::open_picker::recent_name(&r), r.place(), ago(r.at, at));
-            entry(glyph, name, place, age, format!("start-recent-{i}"), move || open_again(w, r.clone()))
+            let age = view().flex_none().child(ui(age).text_xs().text_color(theme().faint()));
+            entry(glyph, name, place, Some(age), format!("start-recent-{i}"), move || open_again(w, r.clone()))
         })
         .collect();
     if rows.is_empty() { view() } else { section("RECENT", rows) }
