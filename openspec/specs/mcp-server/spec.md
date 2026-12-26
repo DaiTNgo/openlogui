@@ -193,3 +193,10 @@ Tool `apply_view_settings` SHALL dùng được khi MCP Server bật, không c�
 #### Scenario: Người dùng hoàn tác
 - **WHEN** agent áp text có Filter rồi người dùng bấm Undo trên toast
 - **THEN** Filter trở lại như trước khi agent áp
+
+### Requirement: Agent biết và chuyển tab ở cửa sổ riêng
+`get_state` SHALL ghi `in_window` cho mỗi trang trong `pages`; `shown` SHALL luôn là tab đang hiện của cửa sổ chính. Agent SHALL chuyển được tab của một Device, một Command hay một Compare sang cửa sổ riêng bằng `run_command` "workspace.tab_window" và đưa về thanh tab bằng "workspace.tab_back", với `kind` và `name` như trong `pages`; cả hai SHALL cần Allow control. Cửa sổ do agent mở SHALL NOT lấy bàn phím của người dùng. `close_tab` với target "user" SHALL chỉ đóng tab đang hiện ở cửa sổ chính, SHALL NOT đóng tab ở cửa sổ riêng.
+
+#### Scenario: Chuyển rồi đọc lại
+- **WHEN** agent chạy "workspace.tab_window" với `kind` "device", `name` "prod-2", rồi gọi `get_state`
+- **THEN** trang "prod-2" có `in_window` là true, `shown` là tab của cửa sổ chính, và bàn phím vẫn ở cửa sổ người dùng đang dùng

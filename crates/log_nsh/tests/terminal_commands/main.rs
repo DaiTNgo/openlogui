@@ -33,6 +33,7 @@ mod menu_parity;
 mod patterns_compare_commands;
 mod preview_commands;
 mod script_key_cost;
+mod tab_window_commands;
 mod script_writes;
 mod shell_remote;
 mod terminal;

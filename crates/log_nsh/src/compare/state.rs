@@ -100,8 +100,15 @@ pub struct Compares {
     /// What each has worked out, by id.
     pub(in crate::compare) tabs: Signal<BTreeMap<u64, Tab>>,
     pub(in crate::compare) picker: picker::Picker,
-    /// The list of the tab shown, to scroll it.
-    pub(in crate::compare) list: ElementRef,
+    /// The list of each tab and where it is scrolled to. Two can show at once, each in its window (ADR-0057).
+    places: Stored<BTreeMap<u64, Place>>,
+}
+
+/// The list of a tab: its element, and its first row in view.
+#[derive(Clone, Default)]
+struct Place {
+    list: Option<ElementRef>,
+    top: usize,
 }
 
 impl Compares {
@@ -112,7 +119,7 @@ impl Compares {
 
 impl Compares {
     pub fn new() -> Self {
-        Compares { specs: signal(Vec::new()), tabs: signal(BTreeMap::new()), picker: picker::Picker::new(), list: element_ref() }
+        Compares { specs: signal(Vec::new()), tabs: signal(BTreeMap::new()), picker: picker::Picker::new(), places: stored(BTreeMap::new()) }
     }
 
     pub fn tab(self, id: u64) -> Tab {
@@ -121,6 +128,34 @@ impl Compares {
 
     pub fn update(self, id: u64, f: impl FnOnce(&mut Tab)) {
         self.tabs.update(|m| f(m.entry(id).or_default()));
+    }
+
+    /// The page of tab `id` is built: its new list, and the row it was at (in the strip, in its window).
+    pub(in crate::compare) fn new_list(self, id: u64) -> (ElementRef, usize) {
+        let list = element_ref();
+        let top = self.places.with(|m| {
+            let p = m.entry(id).or_default();
+            p.list = Some(list.clone());
+            p.top
+        });
+        (list, top)
+    }
+
+    pub(in crate::compare) fn list(self, id: u64) -> Option<ElementRef> {
+        self.places.with(|m| m.get(&id).and_then(|p| p.list.clone()))
+    }
+
+    /// `list` shows rows from `top` on. One that another took the place of does not count.
+    pub(in crate::compare) fn scrolled(self, id: u64, list: &ElementRef, top: usize) {
+        self.places.with(|m| {
+            if let Some(p) = m.get_mut(&id).filter(|p| p.list.as_ref() == Some(list)) {
+                p.top = top;
+            }
+        });
+    }
+
+    pub(in crate::compare) fn forget_place(self, id: u64) {
+        self.places.with(|m| m.remove(&id));
     }
 
     pub fn spec(self, id: u64) -> Option<CompareSpec> {

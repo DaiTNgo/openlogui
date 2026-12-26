@@ -71,6 +71,7 @@ pub fn closed(w: Ws, id: u64) {
     w.cmp.tabs.update(|m| {
         m.remove(&id);
     });
+    w.cmp.forget_place(id);
 }
 
 /// The Log Space `space` is removed: the Compare tabs that use it close.
@@ -78,11 +79,8 @@ pub fn closed(w: Ws, id: u64) {
 pub fn close_using(w: Ws, space: u64) -> Vec<CompareSpec> {
     let gone: Vec<CompareSpec> = w.cmp.specs.with_untracked(|v| v.iter().filter(|s| s.uses(space)).cloned().collect());
     for s in &gone {
-        let p = Page::Compare(s.id);
-        w.pages.update(|v| v.retain(|x| *x != p));
-        if w.page.with_untracked(|x| x.as_ref() == Some(&p)) {
-            w.page.set(None);
-        }
+        // One in a window of its own: the window goes too.
+        untracked(|| crate::ws::close_page(w, &Page::Compare(s.id)));
         closed(w, s.id);
     }
     gone

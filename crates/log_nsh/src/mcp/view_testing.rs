@@ -314,6 +314,12 @@ pub async fn get_state(args: serde_json::Value) -> Result<serde_json::Value, Str
     super::get_state::get_state(&handle(), a, &super::target::Who::default()).await
 }
 
+/// The tool `close_tab` on the user's tab, as a client sends it (needs Allow control).
+pub async fn close_shown_tab() -> Result<serde_json::Value, String> {
+    let a = super::groups::CloseTab { target: Some("user".into()), group: None };
+    super::groups::close_tab(&handle(), a, &super::target::Who::default()).await
+}
+
 // ----- Commands with args on a View (tests/view_commands.rs, task 5.11) ------
 
 /// One column of a View's Filter: its key, the Filter Values it shows and

@@ -34,6 +34,11 @@ impl PageWindows {
         self.list.with(|v| v.iter().find(|m| m.id == id).map(|m| m.page.clone()))
     }
 
+    /// Every page in a window of its own. Tracked.
+    pub fn pages(self) -> Vec<Page> {
+        self.list.with(|v| v.iter().map(|m| m.page.clone()).collect())
+    }
+
     /// Whether `p` is in a window of its own. Tracked.
     pub fn has(self, p: &Page) -> bool {
         self.list.with(|v| v.iter().any(|m| m.page == *p))
@@ -71,6 +76,14 @@ impl PageWindows {
             m.window.close();
         }
     }
+}
+
+/// The page in front where the user is: the one of the window they are in, else the main window's. Not tracked.
+pub fn page_in_hand(w: Ws) -> Option<Page> {
+    untracked(|| match w.windows.front() {
+        Some(id) => w.windows.page(id),
+        None => w.page.get(),
+    })
 }
 
 /// `p` moved to window `id`, `window`: it leaves the strip, and is kept (ADR-0056).

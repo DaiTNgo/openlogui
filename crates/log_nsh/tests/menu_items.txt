@@ -250,8 +250,8 @@ listed: the `Item`s of this menu <- shell/space_menu.rs: it.label
 live.watch <- shell/tab_bar.rs: "Watch"
 live.reconnect <- shell/tab_bar.rs: "Reconnect"
 workspace.keep_tab <- shell/tab_bar.rs: "Keep Tab"
-gap: tab-in-own-window/04 <- shell/tab_bar.rs: "Open in New Window"
-gap: tab-in-own-window/04 <- shell/tab_bar.rs: "Back to Tab"
+workspace.tab_window <- shell/tab_bar.rs: "Open in New Window"
+workspace.tab_back <- shell/tab_bar.rs: "Back to Tab"
 workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
 workspace.close_tab <- shell/tab_bar.rs: w.palette.named("Close Tab", log_core::keymap::Command::CloseTab)
 workspace.close_all_tabs <- shell/tab_bar.rs: "Close All Tabs"

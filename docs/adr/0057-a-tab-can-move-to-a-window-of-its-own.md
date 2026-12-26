@@ -6,8 +6,9 @@ The center shows one tab at a time, so what a Command prints cannot stay in sigh
 
 ## Decision
 
-A tab can be moved into a **Tab Window** with Open in New Window in its right-click menu. Command tabs first, then Device and Compare tabs (`.scratch/tab-in-own-window/`).
+A tab can be moved into a **Tab Window** with Open in New Window in its right-click menu. Command, Device and Compare tabs can (`.scratch/tab-in-own-window/`).
 
+- **The move is a Command**, Move Tab to New Window, in the Keymap with no default Shortcut. The Shortcuts of Commands are the main window's; a Tab Window does not hear them, but for ⌘W. An agent names the tab (`workspace.tab_window`, `workspace.tab_back`) and reads `in_window` in get_state; `shown` and `close_tab` stay the main window's. A window an agent opens does not take the keyboard.
 - **It moves, it is not doubled.** It leaves the strip, and showing it from anywhere brings its window forward.
 - **Closing the window gives the tab back**, in its place and not in front. Closing a Command's tab stops its run, and closing a Device's disconnects it: a window's close button must do neither. × on the tab in the window's head closes the tab; Back to Tab stands beside it.
 - **⌘W (Ctrl+W on Windows and Linux) there closes the window**, not the tab.
@@ -17,7 +18,8 @@ A tab can be moved into a **Tab Window** with Open in New Window in its right-cl
 - **It is opened beside the app's root** (`open_window`), not in the main window's tree, which a new Theme builds again and which closes on macOS. Off macOS the app ends with its main window, so closing that closes these too.
 - **A Device's window has its own status bar and right dock**, with no left dock buttons. Its dock starts as wide as the main window's and is then the window's own: neither resizes the other. The window is never too narrow for both (`WINDOW_WITH_DOCK_MIN_W`), so its dock never yields. ⌘⌥1, ⌘⌥2 and ⌘⌥B act on the window they are pressed in; the letters with Ctrl are the Shell's there, Ctrl+W too.
 - **Its Transfers are said in the main window's title bar as well**: its window may be out of sight.
-- **Not kept across restarts.**
+- **Open Line of a Compare in a window shows the line in the main window**, opened again if it was closed (macOS); the Compare stays where it is. Two Compares can show at once, so each has its own list and its own place in it.
+- **Not kept across restarts.** A Compare is a tab again, in its place.
 
 ## Rejected
 

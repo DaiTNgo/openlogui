@@ -64,6 +64,16 @@ impl Page {
             Page::Compare(_) => "Compare".to_string(),
         }
     }
+    /// What an agent knows it by: its kind, and its name when there can be several.
+    pub fn kind_and_name(&self) -> (&'static str, Option<String>) {
+        match self {
+            Page::Settings => ("settings", None),
+            Page::LogFormat(n) => ("log_format", Some(n.clone())),
+            Page::Device(n) => ("device", Some(n.clone())),
+            Page::Command(n) => ("command", Some(n.clone())),
+            Page::Compare(id) => ("compare", Some(id.to_string())),
+        }
+    }
     pub fn test_id(&self) -> String {
         match self {
             Page::Settings => "page-settings".to_string(),

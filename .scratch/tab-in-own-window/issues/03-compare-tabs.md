@@ -1,6 +1,6 @@
 # 03: A Compare tab in a window of its own
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: 01
 
@@ -19,8 +19,15 @@ Blocked by: 01
 
 **Docs:** spec `log-compare`.
 
-- [ ] Into the window and back: same result, folds and row, not read again
-- [ ] `Enter` shows the line in the main window, also when that was closed (macOS)
-- [ ] Two Compares in two windows: `n` moves only the one with the keyboard
-- [ ] A Log Space of it removed: the window closes; Undo brings the tab back
-- [ ] Quit with it in a window: after the restart it is a tab, in its place
+- [x] Into the window and back: same result, folds and row, not read again
+- [x] `Enter` shows the line in the main window, also when that was closed (macOS)
+- [x] Two Compares in two windows: `n` moves only the one with the keyboard
+- [x] A Log Space of it removed: the window closes; Undo brings the tab back
+- [x] Quit with it in a window: after the restart it is a tab, in its place
+
+## Comments
+
+- Tests: `tests/views/compare_window.rs`.
+- The one list of `Compares` was shared by every tab; each has its own now, with its first row in view (`Compares::new_list`). So a Compare also keeps its scroll place when another tab was in front.
+- A main window that was closed opens again with its log at the first line; it is now scrolled to the line selected (`page_windows::to_selected_line`).
+- Not seen on a screen: only the headless harness ran it.

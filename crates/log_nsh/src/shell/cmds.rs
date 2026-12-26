@@ -7,6 +7,7 @@ use crate::command::{Command, Refusal, Scope};
 use crate::live::space_group::{files_of, int_arg, names_arg};
 use crate::spaces::entry::SpaceKind;
 use crate::ws::{LeftPanel, Page, Panel, Ws};
+use nsh_core::prelude::untracked;
 use serde_json::{Value, json};
 
 /// Edit: Undo (⌘Z) and the status bar note's other button, for an agent (no key of their own: ⌘Z is the root's).
@@ -65,6 +66,9 @@ pub fn workspace() -> Vec<Command> {
         // With a page in front too: it is the tab kept.
         Command { keymap: Some(K::CloseOtherTabs), scope: Scope::Window, ..Command::view("workspace.close_other_tabs", "Workspace", "Close Other Tabs", close_other_tabs) },
         Command { scope: Scope::Window, ..Command::view("workspace.close_all_tabs", "Workspace", "Close All Tabs", close_all_tabs) },
+        // A window of its own (ADR-0057). An agent names the tab, whatever its own target.
+        Command { keymap: Some(K::MoveTabToWindow), refuses: Some(cannot_move), args: PAGE_ARGS, ..Command::view("workspace.tab_window", "Workspace", "Move Tab to New Window", tab_to_window) },
+        Command { palette: false, args: PAGE_ARGS, ..Command::view("workspace.tab_back", "Workspace", "Back to Tab", tab_back) },
     ]
 }
 
@@ -156,6 +160,72 @@ fn keep_shown(cx: &Ctx) -> Result<Value, String> {
         crate::ws::keep_tab(w, &t);
     }
     Ok(Value::Null)
+}
+
+/// The tab of a page, as get_state lists it in `pages`.
+const PAGE_ARGS: &[Arg] = &[
+    Arg::optional("kind", ArgKind::OneOf(&["device", "command", "compare"]), "The tab's `kind` in get_state's `pages`. Left out with `name`: the tab in front in the main window."),
+    Arg::optional("name", ArgKind::Text, "The tab's `name` in get_state's `pages` (needed with `kind`)."),
+];
+
+/// The page `kind` and `name` give, else the one in front: the user's own, or the main window's for an agent.
+fn page_of(cx: &Ctx) -> Result<Option<Page>, String> {
+    let w = cx.w;
+    match (cx.text("kind"), cx.text("name")) {
+        (None, None) if cx.actor.is_some() => Ok(w.page.get_untracked()),
+        (None, None) => Ok(crate::ws::page_in_hand(w)),
+        (Some(kind), Some(name)) => {
+            let is_it = |p: &&Page| matches!(p.kind_and_name(), (k, Some(n)) if k == kind && n == name);
+            let page = w.pages.with_untracked(|v| v.iter().find(is_it).cloned());
+            page.map(Some).ok_or_else(|| format!("there is no {kind} tab \"{name}\" open: get_state lists them in `pages`"))
+        }
+        _ => Err("give `kind` and `name` together".into()),
+    }
+}
+
+/// Why `p` cannot go to a window of its own.
+fn why_not(w: Ws, p: Option<&Page>) -> Option<&'static str> {
+    match p {
+        Some(p) if untracked(|| w.windows.has(p)) => Some("This tab is in a window of its own already"),
+        Some(p) if super::page_windows::can_move(p) => None,
+        _ => Some("Only the tab of a Device, a Command or a Compare can move to a window of its own"),
+    }
+}
+
+fn cannot_move(w: Ws) -> Option<Refusal> {
+    why_not(w, crate::ws::page_in_hand(w).as_ref()).map(|why| Refusal { why: why.into(), next: None })
+}
+
+/// Move Tab to New Window. The Command Palette says why not in its row; a Shortcut, on the status bar.
+fn tab_to_window(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let page = page_of(cx)?;
+    if let Some(why) = why_not(w, page.as_ref()) {
+        if cx.actor.is_none() {
+            w.say(why.to_string());
+        }
+        return Err(why.into());
+    }
+    let Some(p) = page else { return Ok(Value::Null) };
+    super::page_windows::open(w, &p);
+    if !untracked(|| w.windows.has(&p)) {
+        return Err("the window could not be opened".into());
+    }
+    if cx.actor.is_some() {
+        w.say(format!("Moved {} to a new window", untracked(|| super::tab_bar::page_name(w, &p))));
+    }
+    Ok(json!({ "page": p.label(), "in_window": true }))
+}
+
+/// Back to Tab: its window closes, and the tab is in the strip again, not in front.
+fn tab_back(cx: &Ctx) -> Result<Value, String> {
+    let w = cx.w;
+    let Some(p) = page_of(cx)?.filter(|p| untracked(|| w.windows.has(p))) else { return Err("this tab is not in a window of its own".into()) };
+    crate::ws::back_to_tab(w, &p);
+    if cx.actor.is_some() {
+        w.say(format!("Put {} back in the tabs", untracked(|| super::tab_bar::page_name(w, &p))));
+    }
+    Ok(json!({ "page": p.label(), "in_window": false }))
 }
 
 /// Close Other Tabs: but the one in front. An agent closes tabs of Log Spaces only, from one of them.

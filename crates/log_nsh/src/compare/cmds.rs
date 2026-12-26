@@ -60,10 +60,11 @@ pub fn new(cx: &Ctx) -> Result<Value, String> {
     Ok(json!({ "compare": id }))
 }
 
-/// The Compare tab shown, for Next / Previous Difference.
+/// The Compare tab shown, for Next / Previous Difference: the one of the window the user is in. An agent means the main window's.
 fn shown_tab(cx: &Ctx) -> Result<u64, String> {
     let w = cx.window()?;
-    match w.page.get_untracked() {
+    let page = if cx.actor.is_some() { w.page.get_untracked() } else { crate::ws::page_in_hand(w) };
+    match page {
         Some(Page::Compare(id)) => Ok(id),
         _ => Err("no Compare tab is shown".to_string()),
     }

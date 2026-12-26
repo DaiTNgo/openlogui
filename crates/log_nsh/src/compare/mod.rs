@@ -42,6 +42,14 @@ pub fn install(w: Ws) {
             untracked(|| shown(w, id));
         }
     });
+    // Or in a window of its own, where it can go before it ever showed.
+    effect(move || {
+        for p in w.windows.pages() {
+            if let Page::Compare(id) = p {
+                untracked(|| shown(w, id));
+            }
+        }
+    });
     // A Compare tab closed (its x, or its Log Space removed): its spec and result go.
     let open = std::cell::RefCell::new(w.pages.get_untracked());
     effect(move || {

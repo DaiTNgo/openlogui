@@ -133,7 +133,7 @@ const MENUS: &[(&str, &[Entry])] = &[
         Named("live.pause", "Pause Live Log"),
         Named("live.clear", "Clear Live Log"),
     ]),
-    ("Window", &[Role(R::Minimize), Role(R::Zoom), Line, Role(R::Close)]),
+    ("Window", &[Role(R::Minimize), Role(R::Zoom), Line, Cmd("workspace.tab_window"), Line, Role(R::Close)]),
     ("Help", &[Cmd("diagnostics.save")]),
 ];
 

@@ -1,6 +1,6 @@
 # 04: Command Palette, Keymap and agents
 
-Status: ready-for-agent
+Status: done
 Type: task
 Blocked by: 01, 02, 03
 
@@ -17,8 +17,15 @@ Blocked by: 01, 02, 03
 
 **Docs:** specs `command-palette` and `mcp-server`.
 
-- [ ] The Command moves the tab in front, and is refused with the reason on the others
-- [ ] A Shortcut given on the Keymap page works
-- [ ] `get_state` before, during and after a move
-- [ ] `close_tab` with a page only in a window: nothing in that window closes
-- [ ] The registry and menu lists are updated on purpose
+- [x] The Command moves the tab in front, and is refused with the reason on the others
+- [x] A Shortcut given on the Keymap page works
+- [x] `get_state` before, during and after a move
+- [x] `close_tab` with a page only in a window: nothing in that window closes
+- [x] The registry and menu lists are updated on purpose
+
+## Comments
+
+- Tests: `tests/terminal_commands/tab_window_commands.rs`.
+- Commands `workspace.tab_window` (Keymap `tabs.to_window`) and `workspace.tab_back` (agents only: the user has Back to Tab and ⌘W). Both take `kind` and `name` as get_state gives them.
+- Also in the macOS menu bar, under Window: every Command of the Keymap is in a menu or says why not.
+- A window an agent opens has `activate: false`. That a real one leaves the keyboard alone is only tested headless.

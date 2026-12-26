@@ -20,13 +20,21 @@ const PAGE_WINDOW_H: f32 = 560.0;
 /// A Device's: 80 columns of its Shell beside its right dock.
 const DEVICE_WINDOW_W: f32 = 1000.0;
 const DEVICE_WINDOW_H: f32 = 640.0;
+/// A Compare's: its two sides, and never less than its buttons beside a few words of where the Runs part.
+const COMPARE_WINDOW_W: f32 = 1000.0;
+const COMPARE_WINDOW_H: f32 = 640.0;
+const COMPARE_WINDOW_MIN_W: f32 = 720.0;
 /// The least it can be: the head of a Command's page keeps its buttons. (A Device's: its Shell and its right dock fit.)
 const PAGE_WINDOW_MIN_W: f32 = 420.0;
 const PAGE_WINDOW_MIN_H: f32 = 240.0;
 
+/// How often, and how many times, a main window that opens again is looked at until it is built.
+const READY_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+const READY_TRIES: usize = 40;
+
 /// Whether `p` can go to a window of its own.
 pub(super) fn can_move(p: &Page) -> bool {
-    matches!(p, Page::Command(_) | Page::Device(_))
+    matches!(p, Page::Command(_) | Page::Device(_) | Page::Compare(_))
 }
 
 /// Open in New Window: the tab of `p` moves to a window of its own.
@@ -35,11 +43,16 @@ pub(super) fn open(w: Ws, p: &Page) {
         return;
     }
     let id = w.windows.free_id();
-    let device = matches!(p, Page::Device(_));
-    let (first_w, first_h) = if device { (DEVICE_WINDOW_W, DEVICE_WINDOW_H) } else { (PAGE_WINDOW_W, PAGE_WINDOW_H) };
-    let min_w = if device { crate::bottom::WINDOW_WITH_DOCK_MIN_W } else { PAGE_WINDOW_MIN_W };
+    let (first_w, first_h, min_w) = match p {
+        Page::Device(_) => (DEVICE_WINDOW_W, DEVICE_WINDOW_H, crate::bottom::WINDOW_WITH_DOCK_MIN_W),
+        Page::Compare(_) => (COMPARE_WINDOW_W, COMPARE_WINDOW_H, COMPARE_WINDOW_MIN_W),
+        _ => (PAGE_WINDOW_W, PAGE_WINDOW_H, PAGE_WINDOW_MIN_W),
+    };
+    // An agent's call leaves the keyboard where it is.
+    let quiet = agent_acts();
     let attrs = move || {
         let mut attrs = WindowAttributes::default();
+        attrs.activate = quiet.then_some(false);
         attrs.min_size = Some(Some(size(px(min_w), px(PAGE_WINDOW_MIN_H))));
         attrs
     };
@@ -148,6 +161,24 @@ fn close_keys(w: Ws, this: nsh_core::element::desktop::WindowRef) -> impl IntoEl
     })
 }
 
+/// The main window was closed and is built again, its log at the first line: it goes to the line selected, the one
+/// Open Line asked for (its scroll came before there was a list).
+fn to_selected_line(w: Ws, main: MainWindow) {
+    w.root.run(|| {
+        spawn(async move {
+            for _ in 0..READY_TRIES {
+                timer(READY_POLL).await;
+                if untracked(|| main.is_ready()) {
+                    break;
+                }
+            }
+            if let Some(n) = w.selected.get_untracked() {
+                crate::spaces::show::show_line(w, n);
+            }
+        });
+    });
+}
+
 /// Called once, at the app's start.
 pub(crate) fn install(w: Ws, main: MainWindow) {
     effect(move || {
@@ -160,7 +191,13 @@ pub(crate) fn install(w: Ws, main: MainWindow) {
     effect(move || {
         let n = w.windows.main_asked().get();
         if seen.replace(n) != n {
-            untracked(|| main.come_forward());
+            untracked(|| {
+                let closed = !main.is_open();
+                main.come_forward();
+                if closed {
+                    to_selected_line(w, main);
+                }
+            });
         }
     });
     // Off macOS the app ends with its main window: the last window closed ends it.
