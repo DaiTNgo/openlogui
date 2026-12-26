@@ -1,5 +1,5 @@
-//! The Open picker keeps what a Device keeps (headless, `nsh-testing`): the group "Default logs of
-//! <device>", the Keep / Default pin of a file row, and the Device Variables under the list, each
+//! The Open picker keeps what a Device keeps (headless, `nsh-testing`): the group "Pinned on
+//! <device>" and the pin of a file row,
 //! saved at once. Its own test binary: the config folder and the fake are per process.
 
 use log_core::device::{self, Device, FakeRemote, Store};
@@ -54,7 +54,7 @@ fn kept(name: &str) -> Device {
 }
 
 #[test]
-fn default_logs_and_variables_in_the_picker() {
+fn default_logs_in_the_picker() {
     let _serial = crate::serial();
     let root = std::env::temp_dir().join(format!("log_nsh_pick_kept_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -91,11 +91,11 @@ fn default_logs_and_variables_in_the_picker() {
 
     let at = |a: &Headless, id: &str| a.screen().layout(&format!("id:{id}")).unwrap().expect("shown").bounds;
     let (row, pin) = (at(&app, "pk-rfile-app.log.1"), at(&app, "pk-pin-app.log.1"));
-    // ---- Keep adds the file and the others stay; nothing moves.
+    // ---- The pin adds the file and the others stay; nothing moves.
     press(&mut app, "pk-pin-app.log.1");
     assert_eq!(kept("prod-2").default_logs, "/var/log/api/, /srv/other/x.log, /var/log/api/app.log.1");
     assert_eq!((at(&app, "pk-rfile-app.log.1"), at(&app, "pk-pin-app.log.1")), (row, pin), "no layout shift");
-    // Default takes it out again.
+    // Pressed again, it is out.
     press(&mut app, "pk-pin-app.log.1");
     assert_eq!(kept("prod-2").default_logs, "/var/log/api/, /srv/other/x.log");
 
@@ -114,19 +114,6 @@ fn default_logs_and_variables_in_the_picker() {
     press(&mut app, "pk-pin-app.log");
     assert_eq!(kept("prod-2").default_logs, "/srv/other/x.log, /var/log/api/app.log");
 
-    // ---- Variables: added, saved as typed; a bad name is said and not kept.
-    press(&mut app, "pk-var-add");
-    type_in(&mut app, "pk-var-name-0", "log_dir");
-    type_in(&mut app, "pk-var-value-0", "/srv/api/logs");
-    assert_eq!(kept("prod-2").variables, vec![("log_dir".to_string(), "/srv/api/logs".to_string())]);
-    press(&mut app, "pk-var-add");
-    type_in(&mut app, "pk-var-name-1", "user");
-    type_in(&mut app, "pk-var-value-1", "bob");
-    assert!(shows(&app, "id:pk-vars-not-kept-0"), "{:?}", texts(&app));
-    assert_eq!(kept("prod-2").variables.len(), 1);
-    type_in(&mut app, "pk-var-name-1", "unit");
-    assert_eq!(kept("prod-2").variables.len(), 2);
-    press(&mut app, "pk-var-remove-0");
-    assert_eq!(kept("prod-2").variables, vec![("unit".to_string(), "bob".to_string())]);
-    assert_eq!(kept("prod-2").default_logs, "/srv/other/x.log, /var/log/api/app.log");
+    // Device Variables are not here: a command typed in the picker does not fill them (`terminal_commands`).
+    assert!(!shows(&app, "id:vars-add"), "{:?}", texts(&app));
 }

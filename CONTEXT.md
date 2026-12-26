@@ -306,7 +306,7 @@ It is also run from where it is managed, needing no Log Space open: in the Comma
 _Avoid_: Slash command, macro, alias, Device script, remote script (it lives in the app, not on the Device).
 
 **Device Variable**:
-A named value kept with one Device, such as `log_dir = /srv/api/logs`, that a Terminal Command uses so that one script serves Devices that differ only in such values. Along with them a command can use the Device's name and user. Variables, and the Device's Default Logs (the files and folders ticked when the Device is opened in Open Files without a path), are edited in Open Files with the Device chosen, not in its Settings.
+A named value kept with one Device, such as `log_dir = /srv/api/logs`, that a Terminal Command uses so that one script serves Devices that differ only in such values. Along with them a command can use the Device's name and user. The Device's Default Logs (the files and folders ticked when the Device is opened in Open Files without a path; shown there as "Pinned", each with a pin) are edited in Open Files with the Device chosen; Variables, in Device Variables… of the Commands dock's ▾. Neither is in its Settings.
 _Avoid_: Environment variable (that is the Device's own shell), per-Device script, Device-specific command.
 
 **Command Set**:

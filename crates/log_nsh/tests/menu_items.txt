@@ -24,6 +24,8 @@ user: a Connection Type bounds where an agent's run goes (ticket 18) <- commands
 commands.use_here <- commands/dock.rs: "Use a Set from another Project… (there is none)"
 commands.add_set <- commands/dock.rs: "New Set…"
 user: an imported Set brings shell text (ADR-0025) <- commands/dock.rs: "Import Set from file…"
+devices.edit <- commands/dock.rs: "Device Variables…"
+devices.edit <- commands/dock.rs: "Device Variables… (there is no Device)"
 terminal./launch <- commands/dock.rs: "Run…"
 
 user: the steps of a command are the user's (ADR-0025) <- commands/set_menu.rs: "New Command in this Set…"

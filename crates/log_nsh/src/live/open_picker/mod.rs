@@ -1,8 +1,8 @@
 //! The Open picker (⌘O), over the workspace: one input, one list, one
 //! sentence. The sentence says what Enter does; each of its accent words is
 //! a choice (Open or Follow, which Device, from when, into which Log Space).
-//! Options (⌘.) lays the same choices out, with the rarer ones: names, the
-//! folder and files apart, rotated files, a command instead.
+//! Options (⌘.) lays the same choices out, with the rarer ones: names,
+//! rotated files. On a Device the head has the Device, and its files or a command.
 //! Belongs here: the dialog that composes the picker's state and parts
 //! (`files::picker`) with the Device part (`live::picker`), Quick Connect
 //! (`devices`) and the Log Spaces opened or followed. Not here: the picker's
@@ -17,6 +17,7 @@ use crate::files::picker::DIALOG_TOP;
 
 mod actions;
 mod back;
+mod device_head;
 mod dialog;
 mod into;
 mod local;
@@ -27,6 +28,7 @@ mod start;
 
 pub(crate) use actions::{browse_mac, pk_go};
 pub(crate) use back::{go_up, up_row};
+pub(crate) use device_head::examples;
 pub(crate) use menu::open_menu;
 pub(crate) use into::{IntoNow, browsed, follow_dest, into_now, keep_recent, local_into, local_named, local_targets, suggested_base};
 pub(crate) use local::{INTO_SEG_CHARS, LIST_ROWS_MAX, go_local, head, is_archive_name, local_can, local_foot, local_list, local_options, more_line, open_local, row};

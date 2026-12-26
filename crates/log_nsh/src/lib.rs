@@ -323,6 +323,7 @@ pub fn App() -> impl IntoElement {
             .child(devices::name_dialog::overlay(w))
             .child(commands::new_dialog::overlay(w))
             .child(commands::set_dialog::overlay(w, None))
+            .child(commands::variables::overlay(w))
             .child(commands::cmd_menu::overlay(w, None))
             .child(devices::test_questions(w, None))
             .child(live::follow_browser::overlay(w))

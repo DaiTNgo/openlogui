@@ -4,10 +4,11 @@ use nsh_icon_lucide::Lucide;
 use crate::kit::*;
 use nsh_base::theme;
 use crate::files::paths as picker;
-use crate::files::picker::{Choice, Pick, Section};
+use crate::files::picker::Choice;
 use crate::ws::*;
 use nsh_core::prelude::*;
 use crate::kit::tokens::AppTheme;
+use crate::live::open_picker::device_head::{self, Side};
 use crate::live::open_picker::into_now;
 use crate::live::open_picker::is_quick;
 use crate::live::open_picker::local_can;
@@ -37,15 +38,16 @@ pub(super) fn picker_dialog(w: Ws) -> View {
         .test_id("picker")
         .on_press(|| {})
         .child(field_bar(w))
-        // Under the list, the Variables of the Device typed: not made again as the list is.
-        .child(scroll().flex_1().min_h(px(0.0)).child(view().child(picker_list(w)).child(crate::live::kept::variables(w))))
+        .child(scroll().flex_1().min_h(px(0.0)).child(picker_list(w)))
         .child(options_panel(w))
         .child(picker_foot(w))
 }
 
-/// Back, the field, and how many are ticked.
+/// Back, the Device and Files / Command once one is chosen, the field, and how many are ticked.
 fn field_bar(w: Ws) -> View {
     let (pk_q, pk_ticked, o) = (w.pk.q(), w.pk.ticked(), w.pk.opt());
+    let on = computed(move || device_head::on(w));
+    let on_device = computed(move || on.with(|d| d.is_some()));
     view()
         .h(px(size::text_h(FIELD_BAR_H)))
         .flex_none()
@@ -61,9 +63,18 @@ fn field_bar(w: Ws) -> View {
             let can = !pk_q.get().trim().is_empty() || o.quick().get();
             btn("Back", if can { "pk-back" } else { "pk-back-off" }).icon(Lucide::ArrowLeft).disabled(!can).on_press(move || go_back(w))
         }))
-        // The field: framed, and its frame rings while typed in.
-        .child(field_box(FieldSize::Large).flex_1().min_w(px(0.0)).child(path_field(w)))
-        .child(view().w(px(TICKED_W)).h(px(size::text_h(size::BTN_SM))).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
+        .child(device_head::controls(w))
+        // The field: framed, and its frame rings while typed in. A Logcat has no path to type.
+        .child(
+            field_box(FieldSize::Large)
+                .flex_1()
+                .min_w(px(0.0))
+                .style_when(move || on.with(|d| d.as_ref().is_some_and(|d| d.android && d.side == Side::Files)), |s| s.invisible())
+                .child(when(move || on.with(|d| d.as_ref().is_some_and(|d| d.side == Side::Command)), || mono("$").flex_none().text_sm().text_color(theme().muted_foreground)))
+                .child(path_field(w)),
+        )
+        // On a Device the foot names what is ticked, and the field has the room.
+        .child(when(move || !on_device.get(), move || view().w(px(TICKED_W)).h(px(size::text_h(size::BTN_SM))).flex_none().items_end().justify_center().test_id("pk-ticked").child(note_line(move || {
             let q = pk_q.get();
             let n = if picker::is_local(q.trim()) { pk_ticked.with(|t| t.len()) + o.entries().with(|e| e.len()) } else { w.live.pk.ticks.with(|t| t.len()) };
             SharedString::from(if is_quick(w, &q) {
@@ -73,10 +84,10 @@ fn field_bar(w: Ws) -> View {
             } else {
                 String::new()
             })
-        }, NoteTone::Hint)))
+        }, NoteTone::Hint))))
 }
 
-/// The field: a path, a glob, a Device's path, or user@host.
+/// The field: a path, a glob, a Device's path, or user@host; on a Device chosen, its path or a command.
 /// Not a `kit` field: the picker's one query field, mono and `text_sm`, in its own framed box.
 fn path_field(w: Ws) -> impl IntoElement {
     let (pk_q, o) = (w.pk.q(), w.pk.opt());
@@ -85,20 +96,21 @@ fn path_field(w: Ws) -> impl IntoElement {
         .font_family(crate::kit::mono_family())
         .text_sm()
         // Quick Connect: what to type, in place of a line saying it.
-        .placeholder(move || if o.quick().get() { "user@host[:port][:/path]".to_string() } else { "Open a file, folder, *.log or user@host:/path".to_string() })
-        .label("Path or user@host:/path")
-        .value(move || pk_q.get())
+        .placeholder(move || device_head::placeholder(w))
+        .label(move || match device_head::on(w) {
+            Some(d) if d.side == Side::Command => "Command",
+            Some(_) => "Folder, file or pattern",
+            None => "Path or user@host:/path",
+        })
+        .value(move || device_head::field_text(w))
         .on_change(move |s: &str| {
-            // Typing leaves the chosen section: the start list is back to All.
-            if pk_q.with_untracked(|q| q != s) {
-                w.pk.apply(Pick::Section(Section::All));
-            }
-            w.pk.apply(Pick::Q(s.to_string()));
+            device_head::typed(w, s);
             o.apply(Choice::Pop(None));
         })
-        .on_submit(move |q: &str| {
-            if is_quick(w, q) {
-                quick_go(w, q);
+        .on_submit(move |_: &str| {
+            let q = pk_q.get_untracked();
+            if is_quick(w, &q) {
+                quick_go(w, &q);
             } else if !o.quick().get_untracked() {
                 pk_go(w)
             }

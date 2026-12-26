@@ -16,6 +16,7 @@ use crate::commands::import;
 use crate::commands::import_dialog;
 use crate::commands::model;
 use crate::commands::new_dialog;
+use crate::commands::variables;
 use crate::commands::pinned;
 use crate::commands::set_dialog;
 use crate::commands::set_menu::{self, open_file};
@@ -51,7 +52,7 @@ pub fn panel(w: Ws) -> View {
         .child(list(w))
 }
 
-/// The ▾ of the dock's head, at `at`: more ways to add commands.
+/// The ▾ of the dock's head, at `at`: more ways to add commands, and the values Devices fill in them.
 pub fn add_menu(w: Ws, at: Point<Points>) {
     let others = set_menu::other_sets(w);
     let none = others.is_empty();
@@ -61,6 +62,9 @@ pub fn add_menu(w: Ws, at: Point<Points>) {
         MenuItem::new("New Set…").on_select(move || set_dialog::open_new(w, None)),
         other,
         MenuItem::new("Import Set from file…").subtitle(".toml").on_select(move || import_dialog(w)),
+        MenuItem::separator(),
+        // Off, it says why in its own words, as above.
+        if variables::can_open(w) { MenuItem::new("Device Variables…").on_select(move || variables::open(w)) } else { MenuItem::new("Device Variables… (there is no Device)").disabled(true) },
     ];
     let _ = crate::kit::overlay::native_menu(w.root, items, Some(at));
 }

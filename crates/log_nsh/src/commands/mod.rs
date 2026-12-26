@@ -29,6 +29,7 @@ pub(crate) mod new_dialog;
 pub(crate) mod set_dialog;
 pub(crate) mod set_menu;
 pub(crate) mod tab;
+pub(crate) mod variables;
 
 pub use loaded::{all, project_name, reload_now, watch};
 pub use run::{run_in_tab, shown_device};

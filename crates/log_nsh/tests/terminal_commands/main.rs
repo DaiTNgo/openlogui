@@ -29,6 +29,7 @@ mod command_window;
 mod commands;
 mod commands_dock;
 mod commands_tab;
+mod device_variables_dialog;
 mod menu_parity;
 mod patterns_compare_commands;
 mod preview_commands;

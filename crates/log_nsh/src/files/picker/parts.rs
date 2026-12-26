@@ -199,7 +199,7 @@ pub(crate) const TRAIL_W: f32 = 28.0; // token-ok: an archive chevron's button
 /// "N ticked" / "new server" after the field: a fixed slot, right-aligned,
 /// so the field keeps its width as the count comes and goes (ticket 20).
 pub(crate) const TICKED_W: f32 = 72.0; // token-ok: room for "new server" and "999 ticked"
-/// A file row's pin: one width for "Keep" and "Default".
-pub(crate) const PIN_W: f32 = TICKED_W;
+/// A file row's pin: the box of a `Small` icon button.
+pub(crate) const PIN_W: f32 = size::BTN_SM;
 /// The go button keeps one width for Open, Follow and Copy (ticket 20).
 pub(crate) const GO_MIN_W: f32 = 92.0; // token-ok: "Follow ⏎" with its padding

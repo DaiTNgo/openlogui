@@ -171,6 +171,8 @@ pub struct PkOpts {
     /// What was typed before each step into a folder, a Device or Quick
     /// Connect, newest last: Back goes to it (the start list when empty).
     pub(in crate::files) back: Signal<Vec<String>>,
+    /// The text was put there by a choice (a row, a menu, Back), not typed: a Device's name alone is then the Device.
+    pub(in crate::files) chosen: Signal<bool>,
 }
 
 impl PkOpts {
@@ -191,6 +193,7 @@ impl PkOpts {
             more_devs: signal(false),
             live_name: signal(None),
             back: signal(Vec::new()),
+            chosen: signal(false),
         }
     }
 
@@ -210,6 +213,7 @@ impl PkOpts {
         self.more_devs.set(false);
         self.live_name.set(None);
         self.back.set(Vec::new());
+        self.chosen.set(false);
     }
 }
 
@@ -237,6 +241,8 @@ pub enum Choice {
     /// Every Device shows in the start list.
     MoreDevs(bool),
     LiveName(Option<String>),
+    /// The text was put there by a choice, not typed.
+    Chosen(bool),
 }
 
 impl PkOpts {
@@ -257,6 +263,7 @@ impl PkOpts {
             Choice::Entries(v) => self.entries.set(v),
             Choice::MoreDevs(v) => self.more_devs.set(v),
             Choice::LiveName(v) => self.live_name.set(v),
+            Choice::Chosen(v) => self.chosen.set(v),
         }
     }
 
@@ -322,6 +329,10 @@ impl PkOpts {
 
     pub fn live_name(self) -> ReadSignal<Option<String>> {
         self.live_name.read_only()
+    }
+
+    pub fn chosen(self) -> ReadSignal<bool> {
+        self.chosen.read_only()
     }
 
     pub fn back(self) -> ReadSignal<Vec<String>> {
