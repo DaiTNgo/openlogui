@@ -34,7 +34,7 @@ pub fn status_bar(w: Ws) -> View {
 
 /// The shared frame (`kit::status_frame`) with the app's left dock and what the app says.
 fn bar(w: Ws, width: BarWidth, left: Option<View>, right: Option<View>) -> nsh_base::ToolbarElement {
-    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, w.palette.keymap(), width, left, toast_view(w), right)
+    status_frame("statusbar", w.left, [LeftPanel::Spaces, LeftPanel::Devices, LeftPanel::Commands], move || w.dock_hidden.get().0, w.palette.keymap(), width, left, toast_view(w, None), right)
 }
 
 fn log_status_bar(w: Ws, width: BarWidth) -> nsh_base::ToolbarElement {
@@ -185,7 +185,8 @@ fn selection_delta(w: Ws) -> Signal<Option<(usize, Option<Span>)>> {
 /// text stays in the note's announcement for screen readers.
 const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 
-/// The note the app says (with Undo, or another button), at the right of the status bar.
+/// The note the app says (with Undo, or another button), at the right of the status bar of the window `here`
+/// (`Ws::windows`; None: the main one): it shows in the one the user is in.
 ///
 /// Reads aloud as a polite live region (role `status`: said without moving the focus). Hover and focus
 /// hold the timeout ([`Ws::toast_hold`]; WCAG 2.2.1, 2.2.2); six seconds more after both have left.
@@ -194,14 +195,14 @@ const TOAST_TEXT_MIN_W: f32 = 32.0; // token-ok: the note's own minimum
 /// and polite announcement, and the manager's pause-while-hovered timeout. Not `ToastManager` itself: it
 /// needs an interval and keeps a list; the note is one signal. Ask nsh for a stack-less `Toast` host if a
 /// second note at a time is ever wanted.
-pub(crate) fn toast_view(w: Ws) -> impl IntoElement {
+pub(crate) fn toast_view(w: Ws, here: Option<u32>) -> impl IntoElement {
     let Ws { toast, .. } = w;
     let undo = move || w.undo();
     let button = move || toast.with(|t| t.as_ref().and_then(|t| t.button.clone()));
     let focus = move |on: bool| w.toast_hold(ToastHold::Focus, on);
     // As wide as the buttons drawn: the note keeps that much, so none is cut.
     let buttons_w = signal(0.0f32);
-    when(move || toast.with(|t| t.is_some()), move || {
+    when(move || toast.with(|t| t.is_some()) && w.windows.front() == here, move || {
     cleanup(move || w.toast_unheld());
     view()
         .flex_row()

@@ -49,7 +49,7 @@ pub fn key(app: &mut Headless, k: &str) {
 }
 
 /// A Command of the Command Palette, by what is typed there and its id.
-fn palette(app: &mut Headless, q: &str, id: &str) {
+pub fn palette(app: &mut Headless, q: &str, id: &str) {
     key(app, "mod+k");
     type_in(app, "pal-input", q);
     press(app, &format!("pal-{id}"));
@@ -78,6 +78,10 @@ pub struct Setup {
 }
 
 pub fn setup(tag: &str) -> Setup {
+    setup_on(tag, Os::MacOs)
+}
+
+pub fn setup_on(tag: &str, os: Os) -> Setup {
     let root = std::env::temp_dir().join(format!("log_nsh_cmd_dialogs_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let proj = root.join("shop");
@@ -103,7 +107,7 @@ pub fn setup(tag: &str) -> Setup {
 
     log_nsh::set_open_path(Some(log));
     let mut config = EngineConfig::new(Root::of::<log_nsh::App>());
-    config.environment = Environment { os: Os::MacOs, idiom: Idiom::Desktop, ..Environment::default() };
+    config.environment = Environment { os, idiom: Idiom::Desktop, ..Environment::default() };
     config.viewport = Size { width: Points(1400.0), height: Points(900.0) };
     config.environment.window = config.viewport;
     let mut app = Headless::start(config).unwrap();
@@ -147,7 +151,7 @@ fn new_command_writes_nothing_until_create_and_undo_takes_it_back() {
     key(&mut app, "mod+enter");
     assert!(!shows(&app, "id:cmds-new-dialog") && shows(&app, "id:close-tab-page-command-ship"), "{:?}", texts(&app));
     assert_eq!(read(&mine).matches("name = \"ship\"").count(), 1, "{}", read(&mine));
-    // Its tab has the menu of its row, and the closing ones.
+    // Its tab has the menu of its row, the window, and the closing ones.
     let labels = |app: &mut Headless, id: &str| {
         app.right_click(id).unwrap();
         settle(app, 100);
@@ -160,7 +164,7 @@ fn new_command_writes_nothing_until_create_and_undo_takes_it_back() {
     assert!(row.len() > 3 && tab.starts_with(&row), "{row:?} {tab:?}");
     // Without the Shortcut after a name.
     let closing: Vec<&str> = tab[row.len()..].iter().filter_map(|l| l.split("  ").next()).collect();
-    assert_eq!(closing, ["Close Tab", "Close Other Tabs", "Close All Tabs"], "{tab:?}");
+    assert_eq!(closing, ["Open in New Window", "Close Tab", "Close Other Tabs", "Close All Tabs"], "{tab:?}");
     assert!(texts(&app).iter().any(|t| t.starts_with("Added /ship")), "{:?}", texts(&app));
 
     // Undo from the note removes it and closes its tab.

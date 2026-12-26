@@ -1,0 +1,30 @@
+# 0057. A Tab Can Move To A Window Of Its Own
+
+## Context
+
+The center shows one tab at a time, so what a Command prints cannot stay in sight on another screen while a log is read. The Bottom View's parts have had Focus Windows for that; the tabs of the strip had nothing.
+
+## Decision
+
+A tab can be moved into a **Tab Window** with Open in New Window in its right-click menu. Command tabs first, then Device and Compare tabs (`.scratch/tab-in-own-window/`).
+
+- **It moves, it is not doubled.** It leaves the strip, and showing it from anywhere brings its window forward.
+- **Closing the window gives the tab back**, in its place and not in front. Closing a Command's tab stops its run, and closing a Device's disconnects it: a window's close button must do neither. × on the tab in the window's head closes the tab; Back to Tab stands beside it.
+- **⌘W (Ctrl+W on Windows and Linux) there closes the window**, not the tab.
+- **The page stays in `Ws::pages`.** Every feature takes a page that leaves it as closed. `ws/windows.rs` knows which pages are in windows; `Ws::page` is the page in front in the main window, never one of them.
+- **Close Other Tabs, Close All Tabs, ⌃Tab and the tab numbers are the strip's.**
+- **Asked and said where the user is.** A dialog opens in the window it was asked for in; the note of the status bar shows in the window the user is in. What shows in the main window brings it forward. An agent's call moves neither.
+- **It is opened beside the app's root** (`open_window`), not in the main window's tree, which a new Theme builds again and which closes on macOS. Off macOS the app ends with its main window, so closing that closes these too.
+- **Not kept across restarts.**
+
+## Rejected
+
+- **A tab in two places**: two copies of one form, and "close" would mean two things.
+- **Closing the window closes the tab**, as VS Code does: there a closed editor loses nothing that runs.
+- **Dragging a tab out of the strip**: a drag of nsh 0.11 stays in its window.
+- **Tabs of Log Spaces now**: the app has one shown log (`Ws::file`), which Filter, Search, the Inspector and the Bottom View follow. That needs a View per window, and its own decision about ADR-0026.
+
+## Consequences
+
+- A new way to show a page goes through `ws::show_page`, or it would show one in both places.
+- What a page opens over itself has to be drawn in its window too: its overlay takes the window it is in (`here`).

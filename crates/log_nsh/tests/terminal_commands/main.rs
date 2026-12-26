@@ -25,6 +25,7 @@ mod browser_console_gui;
 mod command_args;
 mod command_dialogs;
 mod command_files;
+mod command_window;
 mod commands;
 mod commands_dock;
 mod commands_tab;

@@ -33,6 +33,10 @@ _Avoid_: File tab, single view.
 The one tab of the user's that the next thing looked at takes the place of; its name is in italics. A press in the left dock on a Static Log Space, a file of one, a Device or a Terminal Command shows it there: one tab for all of them. A double click (on the row or the tab), Keep Tab, a drag, or work in it (a Filter, a Search, a Bookmark; a field of a Device changed, or its connection; a Command typed in or run; ...) makes it a kept tab, and the next press opens a new Preview Tab beside it. A Live Log Space, and all that Open Files, a drop or the Command Palette opens, is kept from the start (ADR-0056).
 _Avoid_: temporary tab, transient tab.
 
+**Tab Window**:
+A window of its own that a tab of the tab strip is moved into with "Open in New Window" in its right-click menu, to stay in sight beside a log or on another screen. Command tabs can. The tab leaves the strip, and what runs in it goes on. Closing the window (also `⌘W` there) or "Back to Tab" puts the tab back in its place, not in front; × on the tab in the window's head closes the tab. Showing the tab from anywhere brings its window forward. Not kept across restarts (ADR-0057).
+_Avoid_: Focus Window (that is a part of the Bottom View), popup, second window, detached tab.
+
 **Pinned Tab**:
 A tab of the tab strip kept at its start. It moves in front of the other tabs, shows a pin in place of the close button, and stays when Close Others, Close to the Left/Right or Close All run and when `⌘W` is pressed on it; clicking its pin closes it. Like every tab, it is kept across restarts. The right-click menu of a tab also copies the path of a File View's file, shows it in Finder, and shows its Log Space in the sidebar.
 _Avoid_: frozen tab, sticky tab.

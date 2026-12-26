@@ -84,6 +84,8 @@ The smallest that does the job:
 
 Prefer Undo to a question when it can be undone.
 
+A tab in a window of its own (ADR-0057) keeps its look: the window's head is the tab strip with that one tab, and Back to Tab at its end. Its status bar is always there, so a note that comes moves nothing.
+
 ## Where we differ from the Design Guides
 
 On purpose. Do not "fix" these.

@@ -32,6 +32,7 @@ fn open(w: Ws, form: SetForm, devices: Vec<String>, projects: Vec<PathBuf>) {
     c.set_devs.set(devices);
     c.set_projects.set(projects);
     c.set_bad.set(None);
+    c.asked_in.set(untracked(|| w.windows.front()));
     c.set_form.set(Some(form));
 }
 
@@ -99,10 +100,10 @@ fn confirm(w: Ws) {
     }
 }
 
-/// The dialog's layer.
-pub(crate) fn overlay(w: Ws) -> impl IntoElement {
+/// The dialog's layer, in the window `here` (`Ws::windows`; None: the main one).
+pub(crate) fn overlay(w: Ws, here: Option<u32>) -> impl IntoElement {
     let c = w.cmds;
-    when(move || c.set_form.with(|f| f.is_some()), move || {
+    when(move || c.set_form.with(|f| f.is_some()) && w.windows.host(c.asked_in.get()) == here, move || {
         dialog_with(
             size::DIALOG_TOP,
             Scrim::new().overlay_id("cmds-set-overlay").backdrop_id("cmds-set-backdrop"),

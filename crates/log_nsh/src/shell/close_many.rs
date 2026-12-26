@@ -39,7 +39,7 @@ pub(super) fn close_others(w: Ws, keep: &StripTab) {
     close(w, |t| t != keep, Some(keep.clone()));
 }
 
-/// Close All Tabs: every tab of the user's but the pinned ones.
+/// Close All Tabs: every tab of the user's in the strip but the pinned ones.
 pub(super) fn close_all(w: Ws) {
     close(w, |_| true, None);
 }
@@ -47,7 +47,7 @@ pub(super) fn close_all(w: Ws) {
 fn close(w: Ws, gone: impl Fn(&StripTab) -> bool, then: Option<StripTab>) {
     let at_front = front(w);
     let (mut logs, mut pages) = (Vec::new(), VecDeque::new());
-    for t in untracked(|| user_strip(w)).into_iter().filter(gone) {
+    for t in untracked(|| drawn_strip(w)).into_iter().filter(gone) {
         match t {
             StripTab::Page(p) => pages.push_back(p),
             log => logs.push(log),

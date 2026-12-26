@@ -75,9 +75,12 @@ impl Page {
     }
 }
 
-/// Opens `p` in its own tab (or shows its tab, if it is open). Only the open Pages and the
+/// Opens `p` in its own tab (or shows its tab, if it is open, or its window, if it is in one). Only the open Pages and the
 /// shown Page change; what a Page does when it shows is its feature's Effect on `w.page`.
 pub fn show_page(w: Ws, p: Page) {
+    if super::windows::show_window_of(w, &p) {
+        return;
+    }
     let mut v = w.pages.get();
     if !v.contains(&p) {
         // Closed as the Preview Tab, opened again to stay.
@@ -86,6 +89,7 @@ pub fn show_page(w: Ws, p: Page) {
         w.pages.set(v);
     }
     w.page.set(Some(p));
+    super::windows::ask_main(w);
 }
 
 /// Closes the tab of `p`; if it showed, the Log Space shows again. What a Page lets go of
@@ -95,6 +99,7 @@ pub fn close_page(w: Ws, p: &Page) {
     let mut v = w.pages.get();
     v.retain(|x| x != p);
     w.pages.set(v);
+    super::back_to_tab(w, p);
     if w.page.with(|s| s.as_ref() == Some(p)) {
         w.page.set(None);
     }
@@ -102,8 +107,11 @@ pub fn close_page(w: Ws, p: &Page) {
 
 /// What the tab of `old` shows is now called `new`: the tab keeps its place, and shows if it did.
 pub fn rename_page(w: Ws, old: &Page, new: Page) {
+    // A window left under the new name goes with what it showed.
+    super::back_to_tab(w, &new);
     // Together: the order lets go of a tab that is not open (`shell::tab_order::install`).
     batch(|| {
+        super::windows::rename_in_window(w, old, &new);
         // Naming it is work: it stays.
         super::keep_tab(w, &StripTab::Page(old.clone()));
         w.tab_order.update(|v| {
@@ -122,7 +130,7 @@ pub fn rename_page(w: Ws, old: &Page, new: Page) {
     });
 }
 
-/// The user's tabs, left to right. Tracked.
+/// The user's tabs, left to right, with the pages in windows of their own, which keep their places. Tracked.
 pub fn user_strip(w: Ws) -> Vec<StripTab> {
     let logs: Vec<StripTab> = w.tabs.with(|v| v.iter().filter(|t| t.is_user()).map(|t| StripTab::Log(t.space, t.part)).collect());
     let pages: Vec<StripTab> = w.pages.with(|v| v.iter().cloned().map(StripTab::Page).collect());

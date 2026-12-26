@@ -54,6 +54,12 @@ impl MainWindow {
         });
     }
 
+    /// Shows the window and gives it the keyboard: something shows in it that was asked for in a window of a page.
+    pub(crate) fn come_forward(self) {
+        self.show();
+        self.handle.with_untracked(|h| h.iter().for_each(|h| h.focus()));
+    }
+
     /// Shows the window on a press on the Dock icon, and for a file opened from Finder. macOS only: elsewhere the
     /// app ends with its window.
     pub(crate) fn install(self) {
